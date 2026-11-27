@@ -1,0 +1,158 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from tests.conftest import FakeBw, MemoryCache, login_item
+from yeti.connectors.registry import build_registry
+from yeti.credentials import Credentials
+from yeti.main import create_app
+from yeti.settings import load_settings
+
+REQUIRED = {
+    "YETI_SECRET_KEY": "k" * 64,
+    "DATABASE_URL": "postgresql+asyncpg://u:p@h/d",
+    "VALKEY_URL": "redis://h/1",
+    "LITELLM_BASE_URL": "http://h:4000",
+    "LITELLM_API_KEY": "sk-x" * 5,
+}
+
+
+@pytest.mark.parametrize("missing", list(REQUIRED))
+def test_each_missing_required_setting_exits_with_one_line_naming_it(
+    missing, monkeypatch, tmp_path
+):
+    for key, value in REQUIRED.items():
+        if key != missing:
+            monkeypatch.setenv(key, value)
+    with pytest.raises(SystemExit) as exit_:
+        load_settings(tmp_path / "no.env")
+    assert str(exit_.value) == f"Missing required setting: {missing}"
+
+
+def test_env_is_found_from_any_folder_and_bw_settings_are_optional(monkeypatch, tmp_path):
+    env = tmp_path / ".env"
+    env.write_text(
+        "\n".join(f"{k}={v}" for k, v in REQUIRED.items())
+        + "\nBW_CLIENTID=\nCONNECTORS_LIVE=a, b\n"
+    )
+    other_dir = tmp_path / "elsewhere"
+    other_dir.mkdir()
+    monkeypatch.chdir(other_dir)
+    settings = load_settings(env)
+    assert settings.connectors_live == ["a", "b"] and not settings.bw_configured
+
+
+def test_the_example_env_loads_once_its_pasted_lines_are_filled(monkeypatch, tmp_path):
+    from yeti.settings import REPO_ROOT
+
+    text = (REPO_ROOT / ".env.example").read_text()
+    for key, value in REQUIRED.items():
+        text = text.replace(f"\n{key}=\n", f"\n{key}={value}\n")
+    env = tmp_path / ".env"
+    env.write_text(text)
+    assert load_settings(env).bw_collection == "YETI"
+
+
+def test_the_env_file_is_gitignored_and_the_example_has_none_of_the_removed_settings():
+    from yeti.settings import REPO_ROOT
+
+    assert ".env" in (REPO_ROOT / ".gitignore").read_text().splitlines()
+    example = (REPO_ROOT / ".env.example").read_text()
+    for gone in (
+        "HOME_ASSISTANT_URL",
+        "HOME_ASSISTANT_TOKEN",
+        "HA_VACUUM_ENTITY_ID",
+        "MUSIC_ASSISTANT_URL",
+        "SHERPA_API_URL",
+        "SHERPA_API_TOKEN",
+        "TFI_API_KEY",
+        "MINIFLUX_URL",
+        "MINIFLUX_API_KEY",
+        "DISCORD_BOT_TOKEN",
+        "OIDC_CLIENT_SECRET",
+        "FIREFLY_",
+        "PAPERLESS_URL",
+        "YETI_STT_URL",
+        "GITHUB_TOKEN",
+    ):
+        assert gone not in example
+
+
+@pytest.fixture
+def client(make_settings, monkeypatch):
+    """The real routes, with the database and Vaultwarden replaced."""
+    settings = make_settings(yeti_dev_login=True, connectors_live=["sherpa"])
+    creds = Credentials(
+        settings,
+        MemoryCache(),
+        run=FakeBw([login_item("sherpa", "t" * 20, uris=["http://homelab:8320"])]),
+    )
+    app = create_app(settings)
+
+    async def reachable(url):
+        return True
+
+    async def noop_lifespan_setup(app_):
+        await creds.load()
+        app_.state.credentials = creds
+        app_.state.registry = await build_registry(settings, creds, reachable)
+
+    monkeypatch.setattr("yeti.main.run_migrations", lambda s: _done())
+    monkeypatch.setattr("yeti.main.connect", lambda s: _pool())
+    monkeypatch.setattr("yeti.main.refresh", noop_lifespan_setup)
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+async def _done():
+    return None
+
+
+async def _pool():
+    class Pool:
+        async def close(self):
+            return None
+
+    return Pool()
+
+
+def test_connectors_endpoint_is_owner_only_and_never_shows_values(client):
+    assert client.get("/v1/health/connectors").status_code == 401
+    assert (
+        client.get("/v1/health/connectors", headers={"X-Dev-User": "flatmate"}).status_code == 403
+    )
+    response = client.get("/v1/health/connectors", headers={"X-Dev-User": "owner"})
+    assert response.status_code == 200
+    assert {"name": "sherpa", "state": "live (read-only)", "host": "homelab"} in response.json()
+    assert "t" * 20 not in response.text
+
+
+def test_reload_is_owner_only(client):
+    assert (
+        client.post("/v1/admin/credentials/reload", headers={"X-Dev-User": "partner"}).status_code
+        == 403
+    )
+    response = client.post("/v1/admin/credentials/reload", headers={"X-Dev-User": "owner"})
+    assert response.status_code == 200 and response.json()["items"] == ["sherpa"]
+    assert "t" * 20 not in response.text
+
+
+def test_dev_header_is_ignored_outside_development(make_settings, monkeypatch):
+    app = create_app(make_settings(yeti_env="production", yeti_dev_login=True))
+    monkeypatch.setattr("yeti.main.run_migrations", lambda s: _done())
+    monkeypatch.setattr("yeti.main.connect", lambda s: _pool())
+
+    async def nothing(app_):
+        app_.state.registry = await build_registry(
+            app_.state.settings, Credentials(app_.state.settings, MemoryCache()), _up
+        )
+
+    monkeypatch.setattr("yeti.main.refresh", nothing)
+    with TestClient(app) as test_client:
+        assert (
+            test_client.get("/v1/health/connectors", headers={"X-Dev-User": "owner"}).status_code
+            == 401
+        )
+
+
+async def _up(url):
+    return True
