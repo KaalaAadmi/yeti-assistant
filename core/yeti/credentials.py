@@ -9,12 +9,14 @@ import base64
 import json
 import logging
 import os
+import sys
 from asyncio.subprocess import DEVNULL, PIPE
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal, Protocol
+from urllib.parse import urlparse
 
 from cryptography.fernet import Fernet, InvalidToken
 from cryptography.hazmat.primitives import hashes
@@ -264,3 +266,34 @@ def litellm_api_key(settings: Settings, creds: Credentials) -> str:
     if item is None:
         raise CredentialsUnavailable("no litellm credential")
     return item.secret
+
+
+# --- First run against the real vault: `uv run python -m yeti.credentials --check` -----------
+
+
+async def check(settings: Settings, run: Runner = run_bw) -> int:
+    """Run the real `bw` flow once and print what was found. Secrets only ever print masked."""
+    if not settings.bw_configured:
+        print("BW_SERVER, BW_CLIENTID, BW_CLIENTSECRET and BW_PASSWORD must all be set in .env")
+        return 1
+    try:
+        found = await fetch_items(settings, run)
+    except CredentialsUnavailable as err:
+        print(f"Vaultwarden not readable: {err}")
+        return 1
+    print(f"Collection {settings.bw_collection!r}: {len(found)} known item(s)")
+    for c in sorted(found, key=lambda c: c.name):
+        host = urlparse(c.base_url).hostname if c.base_url else None
+        user = c.username or "-"
+        print(f"  {c.name:<18} user={user:<24} secret={mask(c.secret)}  host={host or '-'}")
+    missing = sorted(ITEM_NAMES - {c.name for c in found})
+    print(f"Missing: {', '.join(missing) if missing else 'none'}")
+    return 0
+
+
+if __name__ == "__main__":
+    from yeti.settings import load_settings
+
+    if "--check" not in sys.argv[1:]:
+        raise SystemExit("usage: python -m yeti.credentials --check")
+    raise SystemExit(asyncio.run(check(load_settings())))

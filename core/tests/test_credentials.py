@@ -153,3 +153,22 @@ async def test_litellm_key_is_env_in_development_and_the_item_elsewhere(
     creds = Credentials(settings, MemoryCache(), run=FakeBw([login_item("litellm", "item-key")]))
     await creds.load()
     assert litellm_api_key(settings, creds) == expected
+
+
+async def test_check_prints_masked_items_and_missing_names(make_settings, capsys):
+    from yeti.credentials import check
+
+    assert await check(make_settings(), run=FakeBw(ITEMS)) == 0
+    out = capsys.readouterr().out
+    assert "home-assistant" in out and "host=homelab" in out and "…" in out
+    assert "Missing:" in out and "kan" in out and "sherpa," not in out
+    for secret in (*ALL_SECRETS, "sherpa-token-0123456789", "SESSION-TOKEN-0123456789"):
+        assert secret not in out
+    assert "/api/mcp/assist" not in out  # host only, no path
+
+
+async def test_check_reports_an_unreadable_vault_and_exits_nonzero(make_settings, capsys):
+    from yeti.credentials import check
+
+    assert await check(make_settings(), run=FakeBw(fail=True)) == 1
+    assert "not readable" in capsys.readouterr().out
