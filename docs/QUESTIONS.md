@@ -4,10 +4,10 @@ Open questions for Arnav. Newest last.
 
 ## Prompt 2 (credentials)
 
-1. **Prompt 1 code is missing.** No dev login picker, LiteLLM roles, web app or real Discord bot existed. I built a minimal skeleton only. Should prompt 1 be run before prompt 3, or should prompt 2's skeleton stand in for it?
-2. **Spec paths.** AGENTS.md names `docs/spec/*`, `docs/prompts/` and `docs/service-access.md`. The files in `docs/` are flat with other names. I treated the flat files as the spec. Do you want them renamed, or AGENTS.md updated?
-3. **Email approval setting.** `email.require_approval` is a constructor argument. There is no settings table or UI yet. Which table should hold it?
-4. **Approval mechanism.** The email connector raises `NeedsApproval`. Milestone 2 has to turn that into an approval row. Is that the shape you want?
-5. **Foreign keys.** `email_log.turn_id` and `approval_id` are plain uuids because `turns` and `approvals` do not exist yet. Add the keys in the migration that creates those tables?
-6. **Catalogue.** `CATALOGUE` includes `scrutiny` and `prometheus`, which are not Vaultwarden items in the setup doc. It omits `litellm`, `discord` and `firefly-proxy`. Which connectors belong in it?
-7. **Live Vaultwarden.** `bw` is not installed here. Tests and the end-to-end run used a fake `bw`. Can you run once against the real vault and tell me what breaks?
+1. **Prompt 1 code is missing.** ANSWERED (03-foundations): prompt 2's skeleton stands. Part B builds the rest of prompt 1 on it.
+2. **Spec paths.** ANSWERED: `AGENTS.md` now names the flat files in `docs/`. No renaming.
+3. **Email approval setting.** ANSWERED: `email.require_approval` stays a constructor argument, default true. Milestone 2 adds the owner-only `house_settings` table and the setting moves there. List the table under "Spec changes to make" when it's built.
+4. **Approval mechanism.** ANSWERED: yes. `NeedsApproval` carries the exact server, tool and inputs. In milestone 2 it becomes an `approvals` row and the stored action runs exactly once after approval.
+5. **Foreign keys.** ANSWERED: add `email_log.turn_id → turns` in the migration that creates `turns` (Part B). Add `email_log.approval_id → approvals` in milestone 2's migration.
+6. **Catalogue.** ANSWERED: the catalogue holds the 12 service items plus `searxng`, `weather`, `scrutiny` and `prometheus`. `litellm` and `discord` stay out. `firefly-proxy`, `authentik-oidc`, `google-oauth` and `github` join with their features. The code already matched, so no change was needed.
+7. **Live Vaultwarden.** ANSWERED as a task: Arnav runs `cd core && uv run python -m yeti.credentials --check` and reports back. Open until he does.

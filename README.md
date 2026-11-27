@@ -1,7 +1,7 @@
 # YETI
 
 A self-hosted household assistant. Python core in `core/`, the Discord bot in `discord/`. The web
-app (`apps/web/`) is not in this repo yet. The spec lives in `docs/`; start with `docs/AGENTS.md`.
+app (`apps/web/`) is not in this repo yet. The spec lives in `docs/`; start with `AGENTS.md`.
 
 ## Run it on a Mac
 
@@ -27,8 +27,16 @@ At start-up core logs one table with each connector's state: `live`, `live (read
 In development, send `X-Dev-User: owner` (needs `YETI_DEV_LOGIN=true`) to call owner-only routes:
 
 ```bash
-curl -H 'X-Dev-User: owner' localhost:8000/v1/health/connectors
+curl -H 'X-Dev-User: owner' localhost:8000/v1/health/connectors                  # 200, the list
+curl -H 'X-Dev-User: flatmate' localhost:8000/v1/health/connectors               # 403, owner only
 curl -H 'X-Dev-User: owner' -X POST localhost:8000/v1/admin/credentials/reload
+```
+
+The first time you point it at the real vault, check what it finds (prints names, masked secrets
+and hosts only, then exits):
+
+```bash
+cd core && uv run python -m yeti.credentials --check
 ```
 
 ## Real or fake connectors
