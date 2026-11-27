@@ -1,0 +1,192 @@
+# Connectors and API
+
+## Connectors
+
+Each outside system gets its own, narrowest credential, stored in YETI's `.env` or encrypted in `connector_accounts`.
+
+Where YETI acts for the house it has its own credential, usually a non-admin `yeti` user, kept in a `YETI` collection in Vaultwarden that only a `yeti` Vaultwarden account can read. Where it acts *as* a person (their habits, workouts, documents) it uses that person's own token or app password, which they link in their YETI app; it is used only when that person asks. YETI never reads anyone's own vault. Setup steps: the YETI – service access setup doc.
+
+| System | How YETI connects | Credential | YETI may | Data class |
+| --- | --- | --- | --- | --- |
+| Home Assistant | WebSocket API for events and service calls; HA's built-in MCP server | Long-lived token of a non-admin `yeti` HA user | Control and read only the entities exposed to Assist, through Home Assistant's Model Context Protocol **Device control** URL (`/api/mcp/assist`) with the non-admin `yeti` user's token. Never the plain REST/WebSocket API: Home Assistant has no per-user entity limits, so the same token there could reach every entity | Personal |
+| Voice (HA Assist) | `yeti_conversation` integration calls `/v1/converse`; `yeti-stt` over Wyoming | Shared secret between HA and YETI | – | Personal |
+| Obsidian vault | The livesync-bridge folder on the K8 Plus | Filesystem permissions | Read everything; write `YETI/` only; proposals for the rest | Personal / private |
+| Google Calendar | Calendar API | OAuth per person (Google app set to In production) | Read; create and change events on calendars the person owns or shares | Personal |
+| Google Contacts | People API | OAuth, `contacts.readonly` | Read birthdays | Personal |
+| Fitbit / Google Health | Arnav's Google Health MCP server | His existing OAuth | Read sleep, HRV, resting heart rate, workouts | Private |
+| Firefly III | REST API through a proxy that only allows GET | Personal access token held by the proxy | Read transactions, bills, budgets | Private |
+| Sherpa (in front of Seerr, Lidarr, Chaptarr, Mylar3, Suwayomi) | Sherpa's REST API on the K8 Plus | Sherpa's bearer token; the app keys stay in Sherpa | Search and request films, series, anime, albums, books, comics and manga for whoever asked; read requests, downloads and disk use per person. No delete | Personal |
+| Jellyfin | REST API | API key of a non-admin user | Search the library, playback status | Personal |
+| Music Assistant | Music Assistant's API (players, queue, now playing); Home Assistant for HA speakers | A Music Assistant token for a yeti user | Play, pause, skip, seek, volume, queue and move music between speakers; feed the apps' player | Personal |
+| Immich | REST API | API key limited to reading, downloading and tagging assets | Read, download, tag; never delete | Personal |
+| Paperless-ngx | REST API at http://paperless:8000/api | Each person's own API token (made in their Paperless profile), stored in connector\_accounts | Search and read that person's documents, add tags, upload a photo or PDF; never delete | Private |
+| Mealie | REST API at http://mealie:9000/api | API token of a yeti user in the household group | Search recipes, read and add to the meal plan, import a recipe from a link, read ingredients; never delete | Personal |
+| Miniflux | REST API | API token | Read feeds and entries | Public |
+| SearXNG | JSON search API on the K8 Plus | None (internal only) | Search the web | Public |
+| Met Éireann | Public forecast API | None | Read forecasts and warnings | Public |
+| TFI real-time (GTFS-R) | NTA developer API | API key | Read live Luas and bus times | Public |
+| Google Maps travel time | Home Assistant integration | Google Maps key in HA | Read transit journey times | Personal |
+| Discord | yeti-discord bot, a client of core's app API (separate from Sherpa) | Its own bot token; Message Content intent on; no Administrator | Read every channel it can see, reply, DM, react and open threads; never approves anything | Personal |
+| GitHub | REST API and `gh` in the sandbox | Fine-grained token: create repos, write to repos it created; pull requests elsewhere | Coding jobs only | Personal |
+| Homelab | `ops` MCP server through a Docker socket proxy that only allows listing and restarting | Proxy on an internal network; allowlist of container names in `ops` | List containers, read logs, restart allowlisted services | Personal |
+| Prometheus, Grafana | Prometheus HTTP API; Grafana alert webhook to YETI | Read-only | Read metrics, receive alerts | Personal |
+| Backrest | Its API | Read-only user | Check last backup and restore test | Personal |
+| Dreame X50 | Through Home Assistant (HACS integration, Matter fallback) | – | Start, stop, clean rooms; camera entity never exposed | Personal |
+| Tesla | Through Home Assistant (Teslemetry) once the car is bought; until then the tools answer "Not connected yet" | – | Climate, charging, status; no unlock, frunk, trunk, Sentry, Valet, speed limit or navigation | Personal |
+| Model providers | Only through LiteLLM; OmniRoute is one more upstream behind it, API-key providers only | One LiteLLM key per caller; provider keys live in LiteLLM | – | – |
+| Claude Code | Unmodified CLI in the sandbox | Arnav's own subscription login | Coding jobs, only after he taps hand-over | – |
+| Push | Direct to APNs and FCM | Apple .p8 key, Firebase service account | Content-free notifications | – |
+| Authentik | OpenID Connect | YETI is an OIDC client; tokens checked against Authentik's keys | Verify who's signed in | – |
+| Downloads (Radarr, Sonarr, Lidarr, Chaptarr and Suwayomi queues) | Sherpa's /v1/downloads; arr-readonly (GET on queue endpoints only) stays as a fallback | API keys held by Sherpa and the proxy | Read what's downloading and how far along; no Deluge access | Personal |
+| Trakt | Trakt API: the same lists Blockbusterr uses | Trakt API app, read-only | Read lists for suggestions; requests still go through Seerr | Public |
+| SuggestArr | Not called by YETI; it requests from Jellyfin history through Seerr on its own | Its own LiteLLM key (suggestarr) with its own budget | – | Personal |
+| ComfyUI (AI box) | Its API, through YETI's image job queue | Internal only, Tailscale access rule | Queue image and video jobs with fixed workflows | Personal |
+| Neohabit | Its REST API, signed in the way its web app is (it has no API tokens) | Each person's own Neohabit login, linked in their YETI app, encrypted in connector\_accounts | Read that person's habits; mark a habit done or undone on a day, add a note; never delete | Personal |
+| openGym | Its REST API (the one its phone app uses) | Each person's paired-device token (Settings → Pair the mobile app), valid 90 days; YETI reminds a week before | Read routines, workouts, body weight and PRs; log sets, workouts and body weight; never delete | Private |
+| Kan | REST API at /api/v1 with an x-api-key header | API key of a yeti user who is a member of Arnav's workspace | Create a board per coding project, a card per ticket, move cards as the job's status changes, comment; never delete boards | Personal |
+| Nextcloud | WebDAV for files, OCS API for shares | Each person's app password named YETI, encrypted in connector\_accounts | Save documents YETI writes to YETI/ in that person's Nextcloud, read files they point to; sharing needs their approval; never delete | Personal |
+| n8n | Public API (X-N8N-API-KEY) and webhook URLs | API key of Arnav's n8n account | List workflows and runs; run workflows tagged yeti; anything else needs Arnav's approval; never edit workflows | Personal |
+| Uptime Kuma | /metrics (Prometheus format); alerts by webhook | API key (Settings → API Keys) | Read which monitors are up or down and their response times | Personal |
+| Speedtest Tracker | REST API | API token with read-only abilities | Read recent speed tests and averages | Personal |
+| Scrutiny | REST API (/api/summary) on the internal network | None (internal only) | Read disk health and SMART warnings | Personal |
+| Kavita | REST API | Each person's auth key | Search comics and manga, reading progress, what's new | Personal |
+| Audiobookshelf | REST API | Each person's API key | Search the library, listening progress, what's next | Personal |
+| Vaultwarden | Bitwarden CLI at start-up, against a YETI collection in a Homelab organisation | A yeti Vaultwarden account with view-only access to that one collection | Read its own service credentials; never sees any person's vault or folders | Private |
+| Email | SMTP over implicit TLS to smtp.mail.yahoo.com:465, from YETI's own Yahoo address | A Yahoo app password: the email item in the YETI collection (username = the address) | Send plain-text email only to people linked to YETI who added an email in their profile (the tool takes a person, never an address; no CC, BCC or attachments). Every send approved at first; at most 20 a day; refused once private data is in the turn; logged without the body. In development every email goes to DEV\_EMAIL\_TO with \[YETI dev\] in the subject | Personal |
+
+## Addresses
+
+Where each connector sends its requests: the base URL of that app's API. YETI keeps it in the URL field of the app's item in the Vaultwarden `YETI` collection, beside the token, so moving YETI from the Mac to the box only means changing these. Two rules:
+
+- **Never the `https://….home.arnavbhattacharya.com` names.** Fifteen tools sit behind Caddy's Authentik login (Glance, Prometheus, Tdarr, llama-swap, SearXNG, Komf, Bazarr, Mylar3, Boxarr, Blockbusterr, SuggestArr, Zigbee2MQTT, Dozzle, Scrutiny, ESPHome) and would answer an API call with a login page; the addresses below skip Caddy altogether.
+- **Most of those fifteen have no port on the box** (only SearXNG and ESPHome keep one). They're reachable only by container name on the `homelab` network, so only YETI running on the box can use Scrutiny and Prometheus.
+
+On the box, YETI's container joins the `homelab` and `db` networks and gets `extra_hosts: host.docker.internal:host-gateway`, the same as Caddy.
+
+| Service | YETI on the box | Dev copy on the Mac |
+| --- | --- | --- |
+| YETI's own database | `postgres:5432` (`db` network) | the Mac's Postgres (`yeti_dev`) |
+| Home Assistant | `http://host.docker.internal:8123` | `http://homelab:8123` |
+| Music Assistant | `http://host.docker.internal:8095` | `http://homelab:8095` |
+| Kan | `http://host.docker.internal:3005` | `http://homelab:3005` |
+| Mealie | `http://mealie:9000` | `http://homelab:9925` |
+| Jellyfin | `http://host.docker.internal:8096` | `http://homelab:8096` |
+| Miniflux | `http://miniflux:8080` | `http://homelab:8085` |
+| n8n | `http://n8n:5678` | `http://homelab:5678` |
+| Uptime Kuma | `http://uptime-kuma:3001` | `http://homelab:3001` |
+| Speedtest Tracker | `http://host.docker.internal:8070` | `http://homelab:8070` |
+| Sherpa | `http://host.docker.internal:8320` | `http://homelab:8320` |
+| LiteLLM | `http://litellm:4000` | `http://homelab:4000` |
+| Vaultwarden (`BW_SERVER`) | `http://host.docker.internal:8222` | `https://vault.home.arnavbhattacharya.com` |
+| Neohabit | `http://host.docker.internal:8284` | `http://homelab:8284` |
+| openGym | `http://host.docker.internal:8283` | `http://homelab:8283` |
+| Nextcloud | `http://nextcloud` | `http://homelab:9875` |
+| Paperless-ngx | `http://paperless:8000` | `http://homelab:8010` |
+| Kavita | `http://host.docker.internal:5001` | `http://homelab:5001` |
+| Audiobookshelf | `http://host.docker.internal:13378` | `http://homelab:13378` |
+| Immich | `http://host.docker.internal:2283` | `http://homelab:2283` |
+| Scrutiny | `http://scrutiny:8080` | not reachable: fake data |
+| Prometheus | `http://prometheus:9090` | not reachable: fake data |
+| SearXNG | `http://searxng:8080` | `http://homelab:8089` |
+
+An app that refuses one of these with "untrusted domain" or "400 Bad Request" needs that host name added to its allowed list: Nextcloud's `trusted_domains`, Paperless's `PAPERLESS_ALLOWED_HOSTS`. Full setup steps, per app: the **YETI – service access setup** doc.
+
+## MCP tool servers YETI ships
+
+Each server lives in `mcp/<name>/`, declares a risk level and data class per tool, and is reachable only by YETI core.
+
+| Server | Example tools | Risk levels |
+| --- | --- | --- |
+| `home` | `list_rooms`, `get_state`, `lights_on`, `lights_off`, `set_scene`, `vacuum_clean` | read, write |
+| `vault` | `search`, `read_note`, `write_memory`, `propose_change` | read, write (YETI/ only) |
+| `calendar` | `list_events`, `create_event`, `move_event` | read, write |
+| `contacts` | `upcoming_birthdays` | read |
+| `lists` | `add_item`, `list_items`, `mark_done` | read, write |
+| reminders | set\_reminder, list\_reminders, cancel\_reminder, snooze\_reminder, start\_timer, cancel\_timer | read, write |
+| documents | search\_documents, read\_document, file\_document, tag\_document | read, write (own documents only; private) |
+| recipes | search\_recipes, get\_recipe, meal\_plan, add\_to\_meal\_plan, import\_recipe, ingredients\_to\_list | read, write |
+| music | play, pause, next, previous, seek, volume, queue, transfer, now\_playing, play\_on\_device | read, write (speakers the person may use) |
+| `media` | `search_media(kind, query)`, `request_media(kind, ref)`, `my_requests`, `space_report` (Arnav only), `play_music`, `suggest_titles` | read, write (search and request only, through Sherpa; nothing deletes) |
+| `finance` | `spend_summary`, `upcoming_bills` | read (private) |
+| `health` | `sleep_last_night`, `readiness`, `recent_workouts` | read (private) |
+| `transport` | `next_departures`, `journey_time`, `leave_by` | read |
+| `weather` | `forecast`, `warnings` | read |
+| `news` | `headlines`, `read_entry` | read |
+| `web` | `search`, `fetch` | read |
+| `homelab` | `service_status`, `recent_logs`, `restart_service`, `last_backup` | read, sensitive (restart) |
+| `coding` | `start_job`, `job_status`, `handoff_to_claude_code` | sensitive |
+| `notify` | `push`, `speak_in_room` | write |
+| `skills` | `load_skill`, `propose_skill` | read, write |
+| `browser` | Microsoft's Playwright MCP, wrapped so submit, send, book and post become approvals | read, sensitive |
+| `notes` | `add_note, search_notes, list_shared` | read, write (own and shared notes only) |
+| `downloads` | `queue_status` (all seven kinds, through Sherpa) | read |
+| `tesla` | `car_status, climate_on, start_charging` | read, write; answers "not connected" until the car is added |
+| `wardrobe` | `add_item, outfit_today, log_worn, shop_verdict` | read, write |
+| `image` | `generate_image, generate_video, job_status` | write (queued jobs, Arnav only) |
+| habits | list\_habits, mark\_done, mark\_undone, add\_note, streak | read, write (the asker's own habits) |
+| gym | todays\_workout, log\_set, log\_workout, log\_body\_weight, recent\_prs | read, write (the asker's own; private) |
+| tickets | create\_board, add\_card, move\_card, comment, my\_cards | read, write (Kan, coding jobs and anything Arnav asks) |
+| files | save\_document, list\_folder, read\_file, share\_link | read, write (the asker's own Nextcloud; sharing needs approval) |
+| automations | list\_workflows, run\_workflow, recent\_runs | read, write (workflows tagged yeti; others need Arnav's approval) |
+| status | services\_up, internet\_speed, disk\_health | read (Arnav only) |
+| reading | search\_books, reading\_progress, whats\_new, continue\_listening | read |
+| email | send\_email (to a household member) | sensitive |
+
+## YETI core API
+
+REST under `/v1`, described by an OpenAPI spec that generates the TypeScript client. Apps sign in with Authentik (OpenID Connect with PKCE) and send the access token on every request; YETI checks it against Authentik's keys and applies the person's permission level.
+
+Service callers (`yeti-discord`, Home Assistant, the alert sources) each have their own token; `yeti-discord` also names the Discord user it acts for, and core checks that link before using that person's permissions. Every write request carries an `Idempotency-Key` (see Safe retries in the TRD).
+
+| Method and path | Purpose | Who |
+| --- | --- | --- |
+| `POST /v1/chat` | Send a message; the reply streams back (server-sent events) | Everyone |
+| `POST /v1/converse` | Voice turn from Home Assistant (text, area, pipeline run ID) | Home Assistant only (shared secret) |
+| `GET /v1/conversations`, `GET /v1/conversations/{id}` | Conversation list and history | Own; Arnav all |
+| `GET /v1/today` | Brief, leave-by time, office-week count, reminders | Everyone (own) |
+| `GET /v1/approvals`, `POST /v1/approvals/{id}/decision` | Waiting approvals for you; approve or reject from your registered device | Own; Arnav all |
+| `GET /v1/proposals`, `POST /v1/proposals/{id}/decision` | Memory and skill proposals | Arnav |
+| `GET /v1/home/rooms`, `POST /v1/home/actions` | Devices the person may control; run an action | Everyone (by level) |
+| `GET /v1/lists`, `POST /v1/lists/{id}/items`, `PATCH /v1/lists/{id}/items/{item}` | Shopping and personal lists | Everyone (by list) |
+| `GET /v1/history` | Command log with filters | Own; Arnav all |
+| `POST /v1/jobs`, `GET /v1/jobs/{id}`, `GET /v1/jobs/{id}/events`, `POST /v1/jobs/{id}/handoff` | Start a coding or browsing job, follow it, hand over to Claude Code | Arnav |
+| `POST /v1/voice/enrol` | Upload enrolment phrases; YETI keeps only the voiceprint | Everyone (own, after consent) |
+| `GET /v1/me`, `PATCH /v1/me/settings` | Profile, quiet mode, notifications, skills on/off | Everyone (own) |
+| `POST /v1/devices` | Register a push token | Everyone |
+| `GET /v1/usage` | Spend per key, model roles used | Arnav |
+| `POST /v1/openai/chat/completions` | OpenAI-compatible endpoint for Open WebUI | Arnav |
+| `POST /v1/webhooks/ha`, `/alerts`, `/shortcuts` | Home Assistant events (including zone changes), alerts from Grafana, Uptime Kuma, Diun and Scrutiny at /alerts/{source}, iOS Shortcuts | Signed callers only |
+| `GET /metrics`, `GET /healthz` | Prometheus metrics, health check | Tailscale only |
+| `GET /v1/requests/{id}` | A request's status and its sub-agents | Own; Arnav all |
+| `GET /v1/notes, POST /v1/notes, PATCH /v1/notes/{id}` | Personal and shared house notes | Everyone (own personal notes; shared for all) |
+| `POST /v1/usage/budget` | Raise this month's cap or change the monthly cap; needs a fresh Face ID check | Arnav, Tailscale only |
+| `GET /v1/wardrobe, POST /v1/wardrobe/items` | Items, today's outfit, add a photographed item | Arnav |
+| `GET /v1/tesla` | Car card data, or not\_connected | Arnav |
+| POST /v1/voice/turn | Hold-to-talk from an app: audio in, text and spoken reply out | Everyone |
+| GET /v1/reminders, POST /v1/reminders, PATCH /v1/reminders/{id}, DELETE /v1/reminders/{id}, POST /v1/timers | Reminders and timers | Everyone (own; shared reminders for all) |
+| GET /v1/memories, PATCH /v1/memories/{id}, DELETE /v1/memories/{id} | What YETI remembers about you | Everyone (own) |
+| POST /v1/approvals/{id}/decision body | The approval ID signed by the device key (phone apps) or a passkey assertion (web app); anything else is refused | The approver's registered device |
+| POST /v1/discord/triage | Should YETI reply to this Discord message? Rules, then yeti-fast | yeti-discord only (service token) |
+| POST /v1/discord/link | Start linking a Discord account to a person; the approval goes to that person's app | yeti-discord only (service token) |
+| GET /v1/people, POST /v1/people, PATCH /v1/people/{id}, DELETE /v1/people/{id} | Add or remove people; roles and approval grants | Arnav, Tailscale only |
+| GET /v1/services, PUT /v1/services/{app}, POST /v1/services/discover, POST /v1/services/{app}/test | Connected services, discovery and key checks | Arnav, Tailscale only |
+| GET /v1/music/players, POST /v1/music/{player}/command, POST /v1/music/play | Home speakers, now playing, play/pause/skip/seek/volume/queue, start something; the app's player uses these | Everyone (speakers they may control) |
+| GET /v1/home/vacuum, POST /v1/home/vacuum/clean, POST /v1/home/vacuum/{command}, GET/POST/DELETE /v1/home/vacuum/sets | Robot status and the rooms on its map; clean the whole home or chosen rooms (mode, passes); pause, stop, send home; saved room sets | Everyone (rooms they may clean) |
+
+**Live events** go over `WS /v1/events`, one stream per signed-in person:
+
+| Event | Sent when |
+| --- | --- |
+| `reply.delta`, `reply.done` | A reply is streaming or finished |
+| `approval.created`, `approval.decided` | An approval is waiting or was decided |
+| `proposal.created` | A memory or skill proposal is ready |
+| `job.progress`, `job.done` | A coding or browsing job moves on |
+| `routine.notice` | A routine has something to say (leave-by reminder, brief ready) |
+| `presence.changed` | Room presence changed (Arnav's app only) |
+| `request.status` | A request changes state: queued, thinking, searching, using\_tools, waiting\_approval, writing, done, failed |
+| `agent.status` | A sub-agent starts, changes state or finishes (with the model that answered) |
+| `budget.changed` | The monthly cap was raised or changed (Arnav's app only) |
+| reminder.due, timer.done | A reminder or timer is due (the push notification carries Snooze and Done) |
+| alert.received | A homelab alert worth telling Arnav about (Arnav's app only) |
+| link.requested | Someone asked to link a Discord account to you |
+| music.state | A home speaker starts, stops or changes track, volume or queue |

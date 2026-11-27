@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>YETI Web Dashboard — Complete Design System</title>
+  <style>
+    :root {
+      --bg-canvas: #0A0B0E;
+      --bg-sidebar: rgba(16, 18, 24, 0.75);
+      --surface-glass: rgba(255, 255, 255, 0.04);
+      --surface-glass-hover: rgba(255, 255, 255, 0.08);
+      --surface-card: rgba(22, 24, 32, 0.7);
+      --surface-border: rgba(255, 255, 255, 0.08);
+      --surface-border-subtle: rgba(255, 255, 255, 0.04);
+      --text-main: #FFFFFF;
+      --text-muted: #8E8E93;
+      --accent-blue: #0A84FF;
+      --accent-amber: #FF9F0A;
+      --accent-green: #30D158;
+      --accent-purple: #BF5AF2;
+      --accent-red: #FF453A;
+      --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      --font-mono: "SF Mono", "Fira Code", Menlo, monospace;
+      --radius-outer: 22px;
+      --radius-inner: 16px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-font-smoothing: antialiased; }
+
+    body {
+      background-color: var(--bg-canvas);
+      color: var(--text-main);
+      font-family: var(--font-display);
+      min-height: 100vh;
+      display: flex;
+      overflow-x: hidden;
+      background-image: 
+        radial-gradient(circle at 10% 20%, rgba(10, 132, 255, 0.08) 0%, transparent 40%),
+        radial-gradient(circle at 90% 80%, rgba(191, 90, 242, 0.06) 0%, transparent 40%);
+    }
+
+    /* Sidebar */
+    .sidebar {
+      width: 270px;
+      height: 100vh;
+      position: sticky;
+      top: 0;
+      background: var(--bg-sidebar);
+      backdrop-filter: blur(30px);
+      border-right: 1px solid var(--surface-border);
+      display: flex;
+      flex-direction: column;
+      padding: 24px 16px;
+      z-index: 10;
+      flex-shrink: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 0 8px 20px 8px;
+      border-bottom: 1px solid var(--surface-border-subtle);
+    }
+
+    .brand-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      background: linear-gradient(135deg, #1C1C1E, #2C2C2E);
+      border: 1px solid var(--surface-border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+    }
+
+    .brand-title { font-weight: 700; font-size: 17px; letter-spacing: -0.02em; }
+    .brand-subtitle { font-size: 11px; color: var(--text-muted); text-transform: uppercase; font-weight: 600; letter-spacing: 0.04em; }
+
+    .nav-list { list-style: none; margin-top: 18px; display: flex; flex-direction: column; gap: 4px; }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      color: var(--text-muted);
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .nav-item:hover { background: var(--surface-glass); color: var(--text-main); }
+    .nav-item.active { background: rgba(10, 132, 255, 0.15); color: var(--accent-blue); font-weight: 600; }
+
+    .badge {
+      margin-left: auto;
+      background: var(--accent-amber);
+      color: #000;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 20px;
+    }
+
+    .system-status {
+      margin-top: auto;
+      background: var(--surface-glass);
+      border: 1px solid var(--surface-border-subtle);
+      border-radius: var(--radius-inner);
+      padding: 12px 14px;
+    }
+    .pulse-dot {
+      width: 8px; height: 8px; background: var(--accent-green); border-radius: 50%;
+      box-shadow: 0 0 10px var(--accent-green);
+    }
+
+    /* Main Container */
+    .main-content {
+      flex: 1;
+      padding: 32px 44px;
+      max-width: 1280px;
+      overflow-y: auto;
+    }
+
+    .top-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 28px;
+    }
+
+    .greeting-title { font-size: 30px; font-weight: 700; letter-spacing: -0.03em; }
+    .greeting-sub { color: var(--text-muted); font-size: 13px; margin-top: 4px; }
+
+    .orb-indicator {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: var(--surface-glass);
+      border: 1px solid var(--surface-border);
+      padding: 8px 16px;
+      border-radius: 40px;
+      backdrop-filter: blur(20px);
+    }
+    .orb-visual {
+      width: 14px; height: 14px; border-radius: 50%;
+      background: radial-gradient(circle, #0A84FF, #BF5AF2);
+      box-shadow: 0 0 12px rgba(10, 132, 255, 0.8);
+      animation: orb-spin 4s linear infinite;
+    }
+    @keyframes orb-spin { 0% { transform: scale(0.9); } 50% { transform: scale(1.1); } 100% { transform: scale(0.9); } }
+
+    /* Tab Pages */
+    .tab-page { display: none; }
+    .tab-page.active { display: block; animation: fadeIn 0.25s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* Bento Grid */
+    .bento-grid {
+      display: grid;
+      grid-template-columns: repeat(12, 1fr);
+      gap: 20px;
+    }
+    .col-12 { grid-column: span 12; }
+    .col-8 { grid-column: span 8; }
+    .col-6 { grid-column: span 6; }
+    .col-4 { grid-column: span 4; }
+
+    .card-shell {
+      background: var(--surface-card);
+      border: 1px solid var(--surface-border);
+      border-radius: var(--radius-outer);
+      padding: 6px;
+      box-shadow: 0 16px 36px -10px rgba(0, 0, 0, 0.5);
+    }
+    .card-inner {
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid var(--surface-border-subtle);
+      border-radius: var(--radius-inner);
+      padding: 20px;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .card-label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .big-num { font-size: 40px; font-weight: 800; letter-spacing: -0.04em; }
+
+    /* Pills & Badges */
+    .pills-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto; }
+    .pill {
+      background: var(--surface-glass);
+      border: 1px solid var(--surface-border);
+      padding: 5px 12px;
+      border-radius: 30px;
+      font-size: 12px;
+      font-weight: 500;
+      color: #D1D1D6;
+    }
+    .pill.highlight { background: rgba(10, 132, 255, 0.15); border-color: rgba(10, 132, 255, 0.3); color: var(--accent-blue); }
+
+    /* Action Tiles */
+    .action-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 6px; }
+    .action-btn {
+      background: var(--surface-glass);
+      border: 1px solid var(--surface-border);
+      border-radius: 14px;
+      padding: 14px;
+      color: var(--text-main);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      font-family: inherit;
+    }
+    .action-btn:hover { background: var(--surface-glass-hover); border-color: rgba(255,255,255,0.2); transform: scale(1.02); }
+    .action-btn:active { transform: scale(0.97); }
+
+    /* Approvals Card */
+    .approval-row {
+      background: rgba(255, 159, 10, 0.06);
+      border: 1px solid rgba(255, 159, 10, 0.25);
+      border-radius: 14px;
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .approval-meta { display: flex; flex-direction: column; gap: 4px; }
+    .risk-badge { font-size: 10px; font-weight: 700; text-transform: uppercase; color: var(--accent-amber); letter-spacing: 0.05em; }
+
+    .btn-approve {
+      background: var(--accent-blue);
+      color: #FFF;
+      border: none;
+      border-radius: 10px;
+      padding: 8px 16px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-reject {
+      background: var(--surface-glass);
+      color: var(--text-muted);
+      border: 1px solid var(--surface-border);
+      border-radius: 10px;
+      padding: 8px 14px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    /* Table / Lists */
+    .item-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+    .item-table th { text-align: left; padding: 10px; color: var(--text-muted); border-bottom: 1px solid var(--surface-border); font-weight: 600; }
+    .item-table td { padding: 12px 10px; border-bottom: 1px solid var(--surface-border-subtle); }
+
+    /* Sandbox Jobs */
+    .job-card {
+      background: rgba(0, 0, 0, 0.3);
+      border: 1px solid var(--surface-border);
+      border-radius: 14px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    /* Media Player */
+    .player-card {
+      background: linear-gradient(135deg, rgba(20, 20, 30, 0.8), rgba(40, 30, 50, 0.8));
+      border: 1px solid var(--surface-border);
+      border-radius: 16px;
+      padding: 20px;
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+    .album-art { width: 64px; height: 64px; border-radius: 12px; background: #333; display: flex; align-items: center; justify-content: center; font-size: 28px; }
+  </style>
+</head>
+<body>
+
+  <!-- Left Sidebar -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-icon">🛋️</div>
+      <div>
+        <div class="brand-title">YETI</div>
+        <div class="brand-subtitle">Composed Home Intelligence</div>
+      </div>
+    </div>
+
+    <ul class="nav-list">
+      <li class="nav-item active" onclick="showTab('today', this)">
+        <span>❖</span> Today in Dublin
+      </li>
+      <li class="nav-item" onclick="showTab('approvals', this)">
+        <span>🛡️</span> Approvals <span class="badge">2</span>
+      </li>
+      <li class="nav-item" onclick="showTab('notes', this)">
+        <span>📝</span> Notes & Lists
+      </li>
+      <li class="nav-item" onclick="showTab('memory', this)">
+        <span>🧠</span> Vault Memory
+      </li>
+      <li class="nav-item" onclick="showTab('sandbox', this)">
+        <span>💻</span> Sandbox Jobs
+      </li>
+      <li class="nav-item" onclick="showTab('wardrobe', this)">
+        <span>🧥</span> Wardrobe AI
+      </li>
+      <li class="nav-item" onclick="showTab('media', this)">
+        <span>🎵</span> Media & Music
+      </li>
+      <li class="nav-item" onclick="showTab('homelab', this)">
+        <span>🎛️</span> Homelab Ops
+      </li>
+    </ul>
+
+    <div class="system-status">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+        <span style="font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 6px;"><div class="pulse-dot"></div> K8 Plus Hub</span>
+        <span style="font-size: 10px; font-family: var(--font-mono); color: var(--accent-green);">ONLINE</span>
+      </div>
+      <div style="font-size: 11px; color: var(--text-muted);">LiteLLM & Parakeet Active (38ms)</div>
+    </div>
+  </aside>
+
+  <!-- Main Content Views -->
+  <main class="main-content">
+    <header class="top-header">
+      <div>
+        <h1 class="greeting-title" id="page-title">Good morning, Arnav.</h1>
+        <p class="greeting-sub" id="page-sub">Wednesday, 22 November · Dublin Hub</p>
+      </div>
+
+      <div class="orb-indicator">
+        <div class="orb-visual"></div>
+        <span style="font-size: 12px; font-weight: 600; color: #D1D1D6;" id="orb-label">Yeti State: Composed & Idle</span>
+      </div>
+    </header>
+
+    <!-- 1. TODAY TAB -->
+    <section id="tab-today" class="tab-page active">
+      <div class="bento-grid">
+        <div class="card-shell col-8">
+          <div class="card-inner">
+            <div class="card-label">⛅ Dublin Morning Brief · Met Éireann</div>
+            <div style="display: flex; align-items: baseline; gap: 16px; margin-bottom: 12px;">
+              <span class="big-num">11°C</span>
+              <span style="color: var(--text-muted); font-size: 15px;">Overcast with light drizzle · Wind 14 km/h W</span>
+            </div>
+            <p style="font-size: 14px; line-height: 1.5; color: #E5E5EA; margin-bottom: 16px;">
+              Leave by <strong>09:15 AM</strong> for 10:15 Damastown office arrival (39A Bus, on schedule). You have 2 calendar events: Architecture Review at 14:00 and 1:1 Sync at 16:30.
+            </p>
+            <div class="pills-row">
+              <span class="pill highlight">Office: Day 2 of 3</span>
+              <span class="pill">Rain: 0.2mm</span>
+              <span class="pill">Air Quality: Good (AQI 22)</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card-shell col-4">
+          <div class="card-inner">
+            <div class="card-label">⚡ Household Controls</div>
+            <div class="action-grid">
+              <button class="action-btn" onclick="triggerAction('Dreame X50 vacuum scheduled for whole flat cleaning')">
+                <span style="font-size: 18px;">🧹</span>
+                <span style="font-weight: 600; font-size: 13px;">Clean Flat</span>
+                <span style="font-size: 11px; color: var(--text-muted);">Dreame X50</span>
+              </button>
+              <button class="action-btn" onclick="triggerAction('Playing Daily Mix on Marshall Acton III')">
+                <span style="font-size: 18px;">🎵</span>
+                <span style="font-weight: 600; font-size: 13px;">Marshall</span>
+                <span style="font-size: 11px; color: var(--text-muted);">Living Room</span>
+              </button>
+              <button class="action-btn" onclick="triggerAction('Selected Merino knit & navy trousers for drizzle')">
+                <span style="font-size: 18px;">🧥</span>
+                <span style="font-weight: 600; font-size: 13px;">Wardrobe</span>
+                <span style="font-size: 11px; color: var(--text-muted);">Rain Pick</span>
+              </button>
+              <button class="action-btn" onclick="triggerAction('Quiet mode engaged until bed load cell releases')">
+                <span style="font-size: 18px;">🌙</span>
+                <span style="font-weight: 600; font-size: 13px;">Quiet Mode</span>
+                <span style="font-size: 11px; color: var(--text-muted);">Bed Active</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card-shell col-12">
+          <div class="card-inner">
+            <div class="card-label">🛡️ Pending Risk-Gated Approvals</div>
+            <div class="approval-row">
+              <div class="approval-meta">
+                <span class="risk-badge">Risk Level 2 · Finance</span>
+                <span style="font-size: 14px; font-weight: 600;">Commit €42.50 Tesco Ireland automated expense match in Firefly III</span>
+              </div>
+              <div style="display: flex; gap: 10px;">
+                <button class="btn-reject" onclick="this.closest('.approval-row').remove()">Dismiss</button>
+                <button class="btn-approve" onclick="alert('Signed via Passkey TouchID! Hash committed.')">Approve (TouchID)</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. APPROVALS TAB -->
+    <section id="tab-approvals" class="tab-page">
+      <div class="bento-grid">
+        <div class="card-shell col-12">
+          <div class="card-inner">
+            <div class="card-label">🛡️ Sensitive Actions Awaiting Signature (Level 2 & Level 3)</div>
+            
+            <div class="approval-row">
+              <div class="approval-meta">
+                <span class="risk-badge" style="color: var(--accent-amber);">Level 2 · Finance</span>
+                <span style="font-size: 14px; font-weight: 600;">Firefly III: Tag receipt #8832 as Shared Grocery (€54.00)</span>
+                <span style="font-size: 12px; color: var(--text-muted);">Triggered by: Receipt OCR scan in Shared Notes</span>
+              </div>
+              <div style="display: flex; gap: 8px;">
+                <button class="btn-reject">Inspect Diff</button>
+                <button class="btn-approve" onclick="alert('Passkey Verified!')">Approve</button>
+              </div>
+            </div>
+
+            <div class="approval-row">
+              <div class="approval-meta">
+                <span class="risk-badge" style="color: var(--accent-red);">Level 3 · Infrastructure</span>
+                <span style="font-size: 14px; font-weight: 600;">Homelab: Restart Deluge & Plex container stack on K8 Plus</span>
+                <span style="font-size: 12px; color: var(--text-muted);">Triggered by: Memory usage spike alert from Uptime Kuma</span>
+              </div>
+              <div style="display: flex; gap: 8px;">
+                <button class="btn-reject">Cancel</button>
+                <button class="btn-approve" style="background: var(--accent-red);" onclick="alert('Stack restart scheduled with WebAuthn signature.')">Authorize Restart</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. NOTES & LISTS TAB -->
+    <section id="tab-notes" class="tab-page">
+      <div class="bento-grid">
+        <div class="card-shell col-6">
+          <div class="card-inner">
+            <div class="card-label">📝 Household Notes (Author RLS Isolated)</div>
+            <table class="item-table">
+              <thead><tr><th>Note</th><th>Scope</th><th>Author</th></tr></thead>
+              <tbody>
+                <tr><td>Check boiler pressure before weekend</td><td><span class="pill">Shared</span></td><td>Arnav</td></tr>
+                <tr><td>Electric Ireland account PIN</td><td><span class="pill" style="color: var(--accent-amber);">Personal</span></td><td>Arnav</td></tr>
+                <tr><td>Bin collection: Brown bin Thursday</td><td><span class="pill">Shared</span></td><td>Partner</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card-shell col-6">
+          <div class="card-inner">
+            <div class="card-label">🛒 Shared Grocery List</div>
+            <table class="item-table">
+              <thead><tr><th>Item</th><th>Category</th><th>Action</th></tr></thead>
+              <tbody>
+                <tr><td>Oat Milk (Barista)</td><td>Dairy/Alt</td><td><button class="btn-reject" style="padding: 2px 8px; font-size: 11px;">✓</button></td></tr>
+                <tr><td>Sourdough Loaf</td><td>Bakery</td><td><button class="btn-reject" style="padding: 2px 8px; font-size: 11px;">✓</button></td></tr>
+                <tr><td>Avocados (x4)</td><td>Produce</td><td><button class="btn-reject" style="padding: 2px 8px; font-size: 11px;">✓</button></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. VAULT MEMORY TAB -->
+    <section id="tab-memory" class="tab-page">
+      <div class="bento-grid">
+        <div class="card-shell col-12">
+          <div class="card-inner">
+            <div class="card-label">🧠 Obsidian LiveSync Memory Proposals</div>
+            <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 16px;">
+              Extracted long-term candidate facts from chat & voice interactions awaiting sync into Obsidian Vault:
+            </p>
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+              <div style="background: rgba(255,255,255,0.03); border: 1px solid var(--surface-border); padding: 14px; border-radius: 12px; display: flex; justify-content: space-between; align-items: center;">
+                <div>
+                  <div style="font-size: 14px; font-weight: 600;">Arnav visits the gym on Tuesday and Thursday mornings.</div>
+                  <div style="font-size: 11px; color: var(--text-muted); font-family: var(--font-mono);">Target: Vault/Person/Arnav.md · Confidence: 0.94</div>
+                </div>
+                <button class="btn-approve" onclick="alert('Fact written to Obsidian CouchDB LiveSync!')">Commit</button>
+              </div>
+
+              <div style="background: rgba(255,255,255,0.03); border: 1px solid var(--surface-border); padding: 14px; border-radius: 12px; display: flex; justify-content: space-between; align-items: center;">
+                <div>
+                  <div style="font-size: 14px; font-weight: 600;">Apartment heater schedule turns off at 23:00.</div>
+                  <div style="font-size: 11px; color: var(--text-muted); font-family: var(--font-mono);">Target: Vault/Home/Routines.md · Confidence: 0.98</div>
+                </div>
+                <button class="btn-approve" onclick="alert('Fact written to Obsidian CouchDB LiveSync!')">Commit</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. SANDBOX JOBS TAB -->
+    <section id="tab-sandbox" class="tab-page">
+      <div class="bento-grid">
+        <div class="card-shell col-12">
+          <div class="card-inner">
+            <div class="card-label">💻 AI Box Autonomous Coding Sandboxes</div>
+            <div class="job-card">
+              <div style="display: flex; justify-content: space-between; align-items: center;">
+                <span style="font-size: 14px; font-weight: 700;">Weather Widget React Component</span>
+                <span class="pill highlight">Running · OpenCode</span>
+              </div>
+              <div style="font-size: 12px; color: var(--text-muted);">Brief: "Build an interactive Met Éireann radar map widget using Leaflet & Tailwind."</div>
+              <div style="display: flex; justify-content: space-between; font-size: 12px; color: #FFF; font-family: var(--font-mono);">
+                <span>Budget: €5.00 (Spent: €0.85)</span>
+                <span>Preview: https://preview-8832a.local</span>
+              </div>
+              <div style="margin-top: 6px;">
+                <button class="btn-approve" style="font-size: 12px; padding: 6px 12px;" onclick="alert('Job escalated to Claude Code!')">Escalate to Claude Code</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. WARDROBE TAB -->
+    <section id="tab-wardrobe" class="tab-page">
+      <div class="bento-grid">
+        <div class="card-shell col-6">
+          <div class="card-inner">
+            <div class="card-label">🧥 Daily Outfit Recommendation</div>
+            <div style="font-size: 16px; font-weight: 700; margin-bottom: 6px;">Rainproof Smart Casual</div>
+            <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 14px;">Selected for Dublin 11°C with light drizzle and Office schedule.</p>
+            <div style="display: flex; flex-direction: column; gap: 8px;">
+              <div class="pill">🧥 Navy Merino Wool Overcoat (Water-resistant)</div>
+              <div class="pill">👕 Charcoal Mockneck Sweater</div>
+              <div class="pill">👖 Tailored Stretch Chinos</div>
+              <div class="pill">👞 Waterproof Chelsea Boots</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card-shell col-6">
+          <div class="card-inner">
+            <div class="card-label">🛍️ Shopping Verdict Analyzer</div>
+            <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 12px;">Ask Yeti whether an item fits existing capsule wardrobe before purchasing:</p>
+            <div style="background: rgba(255,255,255,0.03); border: 1px solid var(--surface-border); padding: 12px; border-radius: 12px;">
+              <div style="font-size: 13px; font-weight: 600;">Verdict: BUY (Score: 8.5/10)</div>
+              <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">"Dark olive field jacket pairs with 6 existing pants and fills autumn rain gap."</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. MEDIA TAB -->
+    <section id="tab-media" class="tab-page">
+      <div class="bento-grid">
+        <div class="card-shell col-12">
+          <div class="card-inner">
+            <div class="card-label">🎵 Music Assistant & Multi-Room Audio</div>
+            <div class="player-card">
+              <div class="album-art">🎸</div>
+              <div style="flex: 1;">
+                <div style="font-size: 16px; font-weight: 700;">Dire Straits — Sultans of Swing</div>
+                <div style="font-size: 13px; color: var(--text-muted);">Playing on: Marshall Acton III (Living Room)</div>
+                <div style="width: 100%; height: 4px; background: rgba(255,255,255,0.1); border-radius: 2px; margin-top: 10px;">
+                  <div style="width: 45%; height: 100%; background: var(--accent-blue); border-radius: 2px;"></div>
+                </div>
+              </div>
+              <button class="btn-approve" onclick="alert('Playback Toggled!')">Pause</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8. HOMELAB OPS TAB -->
+    <section id="tab-homelab" class="tab-page">
+      <div class="bento-grid">
+        <div class="card-shell col-4">
+          <div class="card-inner">
+            <div class="card-label">🎛️ Dublin Hub K8 Plus</div>
+            <div class="big-num" style="font-size: 32px; color: var(--accent-green);">100% UP</div>
+            <div style="font-size: 12px; color: var(--text-muted); margin-top: 6px;">RAM: 14.2 / 32 GB (44%)</div>
+            <div style="font-size: 12px; color: var(--text-muted);">Storage: 840 GB Free</div>
+          </div>
+        </div>
+
+        <div class="card-shell col-4">
+          <div class="card-inner">
+            <div class="card-label">⚡ AI Box MS-S1 Max</div>
+            <div class="big-num" style="font-size: 32px; color: var(--accent-blue);">WARM</div>
+            <div style="font-size: 12px; color: var(--text-muted); margin-top: 6px;">Unified RAM: 42 / 128 GB</div>
+            <div style="font-size: 12px; color: var(--text-muted);">llama-swap: yeti-fast resident</div>
+          </div>
+        </div>
+
+        <div class="card-shell col-4">
+          <div class="card-inner">
+            <div class="card-label">📊 LiteLLM Gateway</div>
+            <div class="big-num" style="font-size: 32px; color: var(--accent-purple);">€0.42</div>
+            <div style="font-size: 12px; color: var(--text-muted); margin-top: 6px;">Today's Cost (Cap: €5.00)</div>
+            <div style="font-size: 12px; color: var(--text-muted);">Total Tokens: 184,200</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const titles = {
+      today: ["Good morning, Arnav.", "Wednesday, 22 November · Dublin Hub", "Yeti State: Composed & Idle"],
+      approvals: ["Pending Approvals", "Risk Level 2 & 3 Cryptographic Signatures", "Awaiting Passkey"],
+      notes: ["Household Notes & Lists", "Row-Level Security Isolation Enabled", "Storage: Postgres 17"],
+      memory: ["Obsidian Vault Memory", "CouchDB LiveSync Bridge", "Confidence Threshold: 0.85"],
+      sandbox: ["Autonomous Coding Sandboxes", "AI Box Execution Pool", "llama-swap: yeti-coder"],
+      wardrobe: ["Wardrobe AI Intelligence", "Weather & Schedule Recommendations", "Capsule Catalog Active"],
+      media: ["Media & Multi-Room Audio", "Sherpa 7-Media & Music Assistant", "Connected: Marshall Acton III"],
+      homelab: ["Homelab Infrastructure Ops", "K8 Plus & AI Box Realtime Telemetry", "All Services Healthy"]
+    };
+
+    function showTab(tabId, el) {
+      document.querySelectorAll('.tab-page').forEach(tab => tab.classList.remove('active'));
+      document.querySelectorAll('.nav-item').forEach(nav => nav.classList.remove('active'));
+      
+      document.getElementById('tab-' + tabId).classList.add('active');
+      el.classList.add('active');
+
+      const info = titles[tabId];
+      if (info) {
+        document.getElementById('page-title').innerText = info[0];
+        document.getElementById('page-sub').innerText = info[1];
+        document.getElementById('orb-label').innerText = info[2];
+      }
+    }
+
+    function triggerAction(msg) {
+      alert("YETI Action: " + msg);
+    }
+  </script>
+</body>
+</html>

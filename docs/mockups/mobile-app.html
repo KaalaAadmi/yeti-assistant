@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>YETI Mobile App Mockup (iPhone 15 Pro — All Screens)</title>
+  <style>
+    :root {
+      --phone-w: 390px;
+      --phone-h: 844px;
+      --bg-stage: #101114;
+      --bg-phone: #000000;
+      --surface-glass: rgba(255, 255, 255, 0.08);
+      --surface-border: rgba(255, 255, 255, 0.12);
+      --text-main: #FFFFFF;
+      --text-muted: #8E8E93;
+      --accent-blue: #0A84FF;
+      --accent-amber: #FF9F0A;
+      --accent-green: #30D158;
+      --accent-purple: #BF5AF2;
+      --accent-red: #FF453A;
+      --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+      --font-mono: "SF Mono", Menlo, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-font-smoothing: antialiased; user-select: none; }
+
+    body {
+      background: var(--bg-stage);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-display);
+      color: #FFF;
+      padding: 30px 20px;
+    }
+
+    .device-caption { margin-bottom: 20px; text-align: center; }
+    .device-title { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+    .device-sub { color: var(--text-muted); font-size: 13px; margin-top: 4px; }
+
+    /* iPhone 15 Pro Chassis */
+    .iphone-chassis {
+      width: var(--phone-w);
+      height: var(--phone-h);
+      background: var(--bg-phone);
+      border-radius: 54px;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 
+        0 0 0 12px #26272B,
+        0 0 0 14px #1A1A1D,
+        0 30px 80px rgba(0, 0, 0, 0.8),
+        0 0 40px rgba(10, 132, 255, 0.15);
+      border: 4px solid #000;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Dynamic Island */
+    .dynamic-island {
+      position: absolute;
+      top: 11px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 120px;
+      height: 35px;
+      background: #000;
+      border-radius: 20px;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      box-shadow: 0 0 1px rgba(255, 255, 255, 0.2);
+    }
+    .island-mic { width: 8px; height: 8px; border-radius: 50%; background: var(--accent-green); box-shadow: 0 0 6px var(--accent-green); }
+    .island-cam { width: 10px; height: 10px; border-radius: 50%; background: #111; border: 1px solid #222; }
+
+    /* Status Bar */
+    .status-bar {
+      height: 48px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      padding: 0 28px 8px 28px;
+      font-size: 14px;
+      font-weight: 600;
+      color: #FFF;
+      z-index: 10;
+    }
+
+    /* Phone Screen Content Container */
+    .screen-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 18px 84px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .screen-tab { display: none; }
+    .screen-tab.active { display: flex; flex-direction: column; gap: 14px; animation: screenFade 0.2s ease-out; }
+    @keyframes screenFade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+    .header-block { margin-top: 4px; }
+    .date-label { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--text-muted); letter-spacing: 0.05em; }
+    .hero-greeting { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; margin-top: 2px; }
+
+    /* Widget Glass Cards */
+    .glass-card {
+      background: var(--surface-glass);
+      border: 1px solid var(--surface-border);
+      border-radius: 20px;
+      padding: 16px;
+      backdrop-filter: blur(20px);
+    }
+    .card-title { font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .big-temp { font-size: 32px; font-weight: 800; letter-spacing: -0.03em; margin: 4px 0; }
+
+    .commute-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(10, 132, 255, 0.15);
+      border: 1px solid rgba(10, 132, 255, 0.3);
+      color: var(--accent-blue);
+      padding: 4px 10px;
+      border-radius: 12px;
+      font-size: 11px;
+      font-weight: 600;
+      margin-top: 6px;
+    }
+
+    /* Quick Grid */
+    .quick-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .tile-btn {
+      background: var(--surface-glass);
+      border: 1px solid var(--surface-border);
+      border-radius: 16px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .tile-btn:active { transform: scale(0.96); background: rgba(255, 255, 255, 0.14); }
+
+    /* Voice Visualizer (Full Screen Siri Style) */
+    .voice-orb-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 40px 10px;
+      gap: 24px;
+    }
+    .fluid-voice-orb {
+      width: 130px;
+      height: 130px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, #0A84FF, #BF5AF2 60%, #30D158 90%);
+      box-shadow: 0 0 50px rgba(10, 132, 255, 0.6), 0 0 80px rgba(191, 90, 242, 0.4);
+      animation: orb-fluid 3s ease-in-out infinite alternate;
+    }
+    @keyframes orb-fluid {
+      0% { transform: scale(0.92) rotate(0deg); border-radius: 50% 45% 55% 48%; }
+      50% { transform: scale(1.08) rotate(180deg); border-radius: 48% 54% 46% 52%; }
+      100% { transform: scale(0.95) rotate(360deg); border-radius: 52% 48% 50% 50%; }
+    }
+
+    .voice-transcript {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--surface-border);
+      border-radius: 16px;
+      padding: 14px 18px;
+      font-size: 14px;
+      line-height: 1.4;
+      text-align: center;
+      color: #E5E5EA;
+      width: 100%;
+    }
+
+    /* List Items */
+    .list-item-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px;
+      background: var(--surface-glass);
+      border: 1px solid var(--surface-border);
+      border-radius: 14px;
+      font-size: 13px;
+    }
+
+    /* Approvals Card */
+    .mobile-approval-card {
+      background: rgba(255, 159, 10, 0.08);
+      border: 1px solid rgba(255, 159, 10, 0.25);
+      border-radius: 18px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .btn-mobile-auth {
+      background: var(--accent-blue);
+      color: #FFF;
+      border: none;
+      border-radius: 12px;
+      padding: 12px;
+      font-size: 14px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+    }
+
+    /* Bottom Glass Tab Bar */
+    .tab-bar {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 74px;
+      background: rgba(16, 16, 20, 0.88);
+      backdrop-filter: blur(25px);
+      border-top: 1px solid var(--surface-border);
+      display: flex;
+      justify-content: space-around;
+      align-items: center;
+      padding-bottom: 14px;
+      z-index: 20;
+    }
+
+    .tab-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: color 0.15s ease;
+    }
+    .tab-item.active { color: var(--accent-blue); }
+    .tab-icon { font-size: 18px; }
+
+    /* Home Indicator */
+    .home-indicator {
+      position: absolute;
+      bottom: 8px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 134px;
+      height: 5px;
+      background: #FFF;
+      border-radius: 3px;
+      z-index: 30;
+      opacity: 0.6;
+    }
+  </style>
+</head>
+<body>
+  <div class="device-caption">
+    <div class="device-title">YETI Mobile Client (iPhone 15 Pro)</div>
+    <div class="device-sub">Click tabs to switch views · Full Voice, Approvals & Notes</div>
+  </div>
+
+  <div class="iphone-chassis">
+    <!-- Dynamic Island -->
+    <div class="dynamic-island">
+      <div class="island-mic"></div>
+      <div class="island-cam"></div>
+    </div>
+
+    <!-- Status Bar -->
+    <div class="status-bar">
+      <span>09:41</span>
+      <div style="display: flex; gap: 6px;">
+        <span>5G</span>
+        <span>100%</span>
+      </div>
+    </div>
+
+    <!-- Phone Screen Body -->
+    <div class="screen-body">
+
+      <!-- 1. TODAY TAB -->
+      <div id="m-tab-today" class="screen-tab active">
+        <div class="header-block">
+          <div class="date-label">Wednesday, 22 Nov</div>
+          <h1 class="hero-greeting">Good morning, Arnav</h1>
+        </div>
+
+        <div class="glass-card">
+          <div style="display: flex; justify-content: space-between;">
+            <span class="card-title">Dublin Morning Brief</span>
+            <span>⛅</span>
+          </div>
+          <div class="big-temp">11°C</div>
+          <p style="font-size: 13px; color: #D1D1D6;">Overcast with light drizzle.</p>
+          <div class="commute-badge">
+            <span>🚌 39A Bus leave in 14 mins</span>
+          </div>
+        </div>
+
+        <div class="quick-tiles">
+          <div class="tile-btn" onclick="triggerMobile('Vacuum starting: Dreame X50 scheduled')">
+            <span style="font-size: 20px;">🧹</span>
+            <span style="font-size: 13px; font-weight: 600;">Clean Flat</span>
+            <span style="font-size: 11px; color: var(--text-muted);">Dreame X50</span>
+          </div>
+
+          <div class="tile-btn" onclick="triggerMobile('Playing Daily Mix on Marshall Acton III')">
+            <span style="font-size: 20px;">🎵</span>
+            <span style="font-size: 13px; font-weight: 600;">Marshall</span>
+            <span style="font-size: 11px; color: var(--text-muted);">Living Room</span>
+          </div>
+
+          <div class="tile-btn" onclick="switchMobileTab('approvals', 3)">
+            <span style="font-size: 20px;">🛡️</span>
+            <span style="font-size: 13px; font-weight: 600;">Approvals</span>
+            <span style="font-size: 11px; color: var(--accent-amber);">2 Pending</span>
+          </div>
+
+          <div class="tile-btn" onclick="triggerMobile('Wardrobe: Selected Merino wool coat')">
+            <span style="font-size: 20px;">🧥</span>
+            <span style="font-size: 13px; font-weight: 600;">Wardrobe</span>
+            <span style="font-size: 11px; color: var(--text-muted);">Rain Pick</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. VOICE CONVERSE TAB -->
+      <div id="m-tab-voice" class="screen-tab">
+        <div class="header-block" style="text-align: center;">
+          <div class="date-label">Voice Pipeline · Parakeet STT</div>
+          <h1 class="hero-greeting" style="font-size: 20px;">Speaker: Arnav (Owner)</h1>
+        </div>
+
+        <div class="voice-orb-container">
+          <div class="fluid-voice-orb"></div>
+          <div class="voice-transcript">
+            "Are there any reminders before I leave for the office at 09:15?"
+          </div>
+          <div style="font-size: 12px; color: var(--accent-green); font-weight: 600; display: flex; align-items: center; gap: 6px;">
+            <span>🟢</span> Speaker Verified (ECAPA-TDNN 99.4%)
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. NOTES & LISTS TAB -->
+      <div id="m-tab-notes" class="screen-tab">
+        <div class="header-block">
+          <div class="date-label">Household Notes & Lists</div>
+          <h1 class="hero-greeting">Shared Tasks</h1>
+        </div>
+
+        <div class="list-item-row">
+          <span>🥛 Oat Milk (Barista)</span>
+          <span style="color: var(--text-muted); font-size: 11px;">Groceries</span>
+        </div>
+        <div class="list-item-row">
+          <span>🥖 Sourdough Loaf</span>
+          <span style="color: var(--text-muted); font-size: 11px;">Groceries</span>
+        </div>
+        <div class="list-item-row">
+          <span>🔧 Check boiler pressure</span>
+          <span style="color: var(--accent-amber); font-size: 11px;">Reminder</span>
+        </div>
+        <div class="list-item-row">
+          <span>🗑️ Brown Bin Thursday</span>
+          <span style="color: var(--text-muted); font-size: 11px;">Household</span>
+        </div>
+      </div>
+
+      <!-- 4. APPROVALS TAB -->
+      <div id="m-tab-approvals" class="screen-tab">
+        <div class="header-block">
+          <div class="date-label">Security & Risk Gate</div>
+          <h1 class="hero-greeting">Passkey Sign</h1>
+        </div>
+
+        <div class="mobile-approval-card">
+          <div style="display: flex; justify-content: space-between;">
+            <span style="font-size: 11px; font-weight: 700; color: var(--accent-amber);">LEVEL 2 · FINANCE</span>
+            <span style="font-size: 11px; color: var(--text-muted);">Firefly III</span>
+          </div>
+          <div style="font-size: 14px; font-weight: 600;">Log €42.50 Tesco grocery receipt to shared expense ledger</div>
+          <button class="btn-mobile-auth" onclick="triggerMobile('Passkey Signed with FaceID!')">
+            <span>🛡️</span> Authorize with FaceID
+          </button>
+        </div>
+
+        <div class="mobile-approval-card" style="background: rgba(255, 69, 58, 0.08); border-color: rgba(255, 69, 58, 0.25);">
+          <div style="display: flex; justify-content: space-between;">
+            <span style="font-size: 11px; font-weight: 700; color: var(--accent-red);">LEVEL 3 · HOMELAB</span>
+            <span style="font-size: 11px; color: var(--text-muted);">K8 Plus</span>
+          </div>
+          <div style="font-size: 14px; font-weight: 600;">Restart Deluge & Plex container stack</div>
+          <button class="btn-mobile-auth" style="background: var(--accent-red);" onclick="triggerMobile('Infrastructure restart authorized with FaceID!')">
+            <span>⚡</span> Authorize Restart
+          </button>
+        </div>
+      </div>
+
+      <!-- 5. SETTINGS TAB -->
+      <div id="m-tab-settings" class="screen-tab">
+        <div class="header-block">
+          <div class="date-label">Household Configuration</div>
+          <h1 class="hero-greeting">Settings</h1>
+        </div>
+
+        <div class="glass-card">
+          <div class="card-title">Active Role & Profile</div>
+          <div style="font-size: 15px; font-weight: 700; margin-top: 4px;">Arnav (Owner / Tier 1)</div>
+          <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">Full infrastructure, financial & household permissions</div>
+        </div>
+
+        <div class="glass-card">
+          <div class="card-title">Obsidian Vault LiveSync</div>
+          <div style="font-size: 14px; font-weight: 600; margin-top: 4px; color: var(--accent-green);">🟢 Synced (CouchDB)</div>
+          <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">Last synced 2 mins ago</div>
+        </div>
+
+        <div class="glass-card">
+          <div class="card-title">Bed Sensors & Quiet Mode</div>
+          <div style="font-size: 14px; font-weight: 600; margin-top: 4px;">5-State Machine Active</div>
+          <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">4x HX711 Load cells connected</div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Bottom Tab Bar -->
+    <nav class="tab-bar">
+      <div class="tab-item active" onclick="switchMobileTab('today', 0, this)">
+        <div class="tab-icon">❖</div>
+        <span>Today</span>
+      </div>
+      <div class="tab-item" onclick="switchMobileTab('voice', 1, this)">
+        <div class="tab-icon">🎙️</div>
+        <span>Voice</span>
+      </div>
+      <div class="tab-item" onclick="switchMobileTab('notes', 2, this)">
+        <div class="tab-icon">📝</div>
+        <span>Notes</span>
+      </div>
+      <div class="tab-item" onclick="switchMobileTab('approvals', 3, this)">
+        <div class="tab-icon">🛡️</div>
+        <span>Approvals</span>
+      </div>
+      <div class="tab-item" onclick="switchMobileTab('settings', 4, this)">
+        <div class="tab-icon">⚙️</div>
+        <span>Settings</span>
+      </div>
+    </nav>
+
+    <!-- Home Indicator -->
+    <div class="home-indicator"></div>
+  </div>
+
+  <script>
+    function switchMobileTab(tabName, index, el) {
+      document.querySelectorAll('.screen-tab').forEach(tab => tab.classList.remove('active'));
+      document.getElementById('m-tab-' + tabName).classList.add('active');
+
+      document.querySelectorAll('.tab-item').forEach(item => item.classList.remove('active'));
+      if (el) {
+        el.classList.add('active');
+      } else {
+        const items = document.querySelectorAll('.tab-item');
+        if (items[index]) items[index].classList.add('active');
+      }
+    }
+
+    function triggerMobile(msg) {
+      alert("YETI Mobile: " + msg);
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,81 @@
+﻿Stack,Container,Ports on the box,HTTPS address,Authentik login,Fixed IP (media network),Notes
+adguard,adguardhome,"3000 (UI), 53 (DNS)",https://adguard.home.arnavbhattacharya.com,No,,
+ai,litellm,4000,https://litellm.home.arnavbhattacharya.com,No,,
+ai,omniroute,20128,https://omniroute.home.arnavbhattacharya.com,No,,
+ai,omniroute-valkey,none,,,,Cache
+ai,llama-swap,none (llama-swap:8080),https://llama.home.arnavbhattacharya.com,Yes,,No port on the box: only through the HTTPS name and the Authentik login (containers use the name in column C)
+ai,searxng,8089,https://search.home.arnavbhattacharya.com,Yes,,"Behind the Authentik login, but port 8089 kept on purpose so YETI's dev copy on the Mac can search"
+ai,open-webui,3010,https://chat.home.arnavbhattacharya.com,No,,
+authentik,authentik-server,"9000 (HTTP), 9444 (HTTPS)",https://auth.home.arnavbhattacharya.com,No,,
+authentik,worker,none,,,,Authentik background worker
+caddy,caddy,"80, 443 (TCP and UDP)",,,,Serves every HTTPS name
+cloudflared,cloudflared,none,,,,Cloudflare Tunnel
+code-server,code-server,8443,https://code.home.arnavbhattacharya.com,No,,
+dashboard,glance,none (glance:8080),https://glance.home.arnavbhattacharya.com,Yes,,No port on the box: only through the HTTPS name and the Authentik login (containers use the name in column C)
+dashboard,socket-proxy,none,,,,Docker socket proxy for Glance
+firefly,firefly_iii_core,1212,https://firefly.home.arnavbhattacharya.com,No,,
+firefly,firefly_iii_importer,1313,https://importer.home.arnavbhattacharya.com,No,,
+firefly,firefly_iii_cron,none,,,,Scheduled jobs
+homeassistant,homeassistant,8123,https://ha.home.arnavbhattacharya.com,No,,Host network
+homeassistant,music-assistant,"8095 (UI), 8097 (stream)",https://music.home.arnavbhattacharya.com,No,,Host network
+homeassistant,esphome,6052,https://esphome.home.arnavbhattacharya.com,Yes,,"Host network, so port 6052 stays open: ESPHome also has its own login (ESPHOME_USERNAME, ESPHOME_PASSWORD)"
+homeassistant,mosquitto,1883 (MQTT),,,,
+homeassistant,matter-server,5580,,,,Host network
+homeassistant,zigbee2mqtt,none (zigbee2mqtt:8080),https://zigbee.home.arnavbhattacharya.com,Yes,,Optional: zigbee profile. No port on the box: only through the HTTPS name and the Authentik login (containers use the name in column C)
+immich,immich_server,2283,https://immich.home.arnavbhattacharya.com,No,,
+immich,immich_machine_learning,none,,,,Photo search and faces
+immich,immich_redis,none,,,,Cache
+immich,immich_postgres,none,,,,Immich's own database
+kan,migrate,none,,,,Runs once at start-up
+kan,kan,3005,https://kan.home.arnavbhattacharya.com,No,,
+mealie,mealie,9925,https://recipes.home.arnavbhattacharya.com,No,,
+media,gluetun,"8112, 9696, 4567 (for the apps inside it)",,,172.30.0.2,"VPN for Deluge, Prowlarr, FlareSolverr and Suwayomi"
+media,deluge,8112,https://deluge.home.arnavbhattacharya.com,No,,Runs inside the VPN (Gluetun)
+media,prowlarr,9696,https://prowlarr.home.arnavbhattacharya.com,No,,Runs inside the VPN (Gluetun)
+media,flaresolverr,none (localhost:8191 inside the VPN),,,,Runs inside the VPN (Gluetun)
+media,suwayomi,4567,https://manga.home.arnavbhattacharya.com,No,,Runs inside the VPN (Gluetun)
+media,radarr,7878,https://radarr.home.arnavbhattacharya.com,No,172.30.0.11,
+media,sonarr,8989,https://sonarr.home.arnavbhattacharya.com,No,172.30.0.12,
+media,lidarr,8686,https://lidarr.home.arnavbhattacharya.com,No,172.30.0.15,
+media,mylar3,none (mylar3:8090),https://mylar.home.arnavbhattacharya.com,Yes,172.30.0.16,No port on the box: only through the HTTPS name and the Authentik login (containers use the name in column C)
+media,bazarr,none (bazarr:6767),https://bazarr.home.arnavbhattacharya.com,Yes,172.30.0.17,No port on the box: only through the HTTPS name and the Authentik login (containers use the name in column C)
+media,seerr,5055,https://seerr.home.arnavbhattacharya.com,No,172.30.0.13,
+media,jellyfin,8096,https://jellyfin.home.arnavbhattacharya.com,No,172.30.0.14,
+media,chaptarr,8789,https://chaptarr.home.arnavbhattacharya.com,No,172.30.0.18,
+media,audiobookshelf,13378,https://audiobooks.home.arnavbhattacharya.com,No,,
+media,kavita,5001,https://comics.home.arnavbhattacharya.com,No,,
+media,komf,none (komf:8085),https://komf.home.arnavbhattacharya.com,Yes,,No port on the box: only through the HTTPS name and the Authentik login (containers use the name in column C)
+media,recyclarr,none,,,,Quality profiles sync
+media,suggestarr,none (suggestarr:5000),https://suggestarr.home.arnavbhattacharya.com,Yes,,No port on the box: only through the HTTPS name and the Authentik login (containers use the name in column C)
+media,boxarr,none (boxarr:8888),https://boxarr.home.arnavbhattacharya.com,Yes,,No port on the box: only through the HTTPS name and the Authentik login (containers use the name in column C)
+media,blockbusterr,none (blockbusterr:9090),https://blockbusterr.home.arnavbhattacharya.com,Yes,,No port on the box: only through the HTTPS name and the Authentik login (containers use the name in column C)
+media,tdarr,none (tdarr:8265),https://tdarr.home.arnavbhattacharya.com,Yes,,8266 (nodes) closed too until a second Tdarr node joins. No port on the box: only through the HTTPS name and the Authentik login (containers use the name in column C)
+media,jellydash,8094,https://jellydash.home.arnavbhattacharya.com,No,,
+media,arr-readonly,none,,,,Read-only proxy for download queues
+miniflux,miniflux,8085,https://miniflux.home.arnavbhattacharya.com,No,,
+monitoring,prometheus,none (prometheus:9090),https://prometheus.home.arnavbhattacharya.com,Yes,,No port on the box: only through the HTTPS name and the Authentik login (containers use the name in column C)
+monitoring,grafana,1234,https://grafana.home.arnavbhattacharya.com,No,,
+monitoring,node-exporter,none,,,,Host metrics
+monitoring,cadvisor,8282,,,,
+n8n,n8n,5678,https://n8n.home.arnavbhattacharya.com,No,,
+neohabit,backend,none,,,,App backend
+neohabit,frontend,none,,,,App frontend
+neohabit,web,8284,https://habits.home.arnavbhattacharya.com,No,,Neohabit web (Caddy)
+nextcloud,redis,none,,,,Nextcloud cache
+nextcloud,nextcloud,"9875 (HTTP), 9876 (HTTPS)",https://nextcloud.home.arnavbhattacharya.com,No,,
+obsidian-livesync,obsidian-livesync,5984,https://couchdb.home.arnavbhattacharya.com,No,,CouchDB for Obsidian LiveSync
+obsidian-livesync,livesync-bridge,none,,,,Syncs ~/vault with CouchDB
+opengym,api,none,,,,App backend
+opengym,web,8283,https://gym.home.arnavbhattacharya.com,No,,openGym web
+ops,ops-socket-proxy,none,,,,Docker socket proxy (list and restart)
+ops,dozzle,none (dozzle:8080),https://logs.home.arnavbhattacharya.com,Yes,,No port on the box: only through the HTTPS name and the Authentik login (containers use the name in column C)
+ops,diun,none,,,,Image update alerts
+paperless,paperless-broker,none,,,,Task queue (Valkey)
+paperless,paperless,8010,https://docs.home.arnavbhattacharya.com,No,,
+portainer,portainer,9443 (HTTPS),https://portainer.home.arnavbhattacharya.com,No,,
+postgres,postgres,none (5432 on the db network),,,,Shared database
+scrutiny,scrutiny,none (scrutiny:8080),https://disks.home.arnavbhattacharya.com,Yes,,No port on the box: only through the HTTPS name and the Authentik login (containers use the name in column C)
+sherpa,sherpa,8320,,,,API only (Discord bot and YETI)
+speedtest-tracker,speedtest-tracker,8070,https://speedtest.home.arnavbhattacharya.com,No,,
+uptime-kuma,uptime-kuma,3001,https://uptime.home.arnavbhattacharya.com,No,,
+vaultwarden,vaultwarden,8222,https://vault.home.arnavbhattacharya.com,No,,
