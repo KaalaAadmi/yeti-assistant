@@ -7,21 +7,22 @@ work, and the rules that are never negotiable.
 
 ## 1. Sources of truth (read before writing code)
 
-Everything is in `docs/` in this repo, exported as Markdown from Arnav's docs:
+Everything is in `docs/`, exported as Markdown from Arnav's docs, one file per tab with the tab's
+name. If a file name differs slightly, match it by title.
 
-| File | What it decides |
+| File in `docs/` | What it decides |
 |---|---|
-| `docs/spec/01-product.md` | What YETI does: users and roles, permissions, approvals, every feature with its priority (P0, P1, P2), non-goals, decisions log |
-| `docs/spec/02-technical-design.md` | How it's built: architecture, tech stack, core, model routing and data classes, Discord, approvals, memory, security model, repo layout, dev environment |
-| `docs/spec/03-app-flows.md` | What each screen and conversation looks like |
-| `docs/spec/04-data-model.md` | The database: tables and migrations |
-| `docs/spec/05-connectors-and-api.md` | Every connector (what YETI may do in each app), MCP tool servers and their risk levels, the core REST and WebSocket API, the address of every service |
-| `docs/spec/06-roadmap.md` | Phases, gates and the setup checklist |
-| `docs/service-access.md` | How YETI gets credentials: the Vaultwarden YETI collection, item names, per-person links |
-| `docs/prompts/` | Task prompts already given (prompt 1: dev setup; prompt 2: credentials, real or fake connectors, email) |
+| `Product (PRD).md` | What YETI does: users and roles, permissions, approvals, every feature with its priority (P0, P1, P2), non-goals, decisions log |
+| `Technical design (TRD).md` | How it's built: architecture, tech stack, core, model routing and data classes, Discord, approvals, memory, security model, repo layout, dev environment |
+| `App flows.md` | What each screen and conversation looks like |
+| `Data model.md` | The database: tables and migrations |
+| `Connectors and API.md` | Every connector (what YETI may do in each app), MCP tool servers and their risk levels, the core REST and WebSocket API, the address of every service |
+| `Roadmap and setup.md` | Phases, gates, build progress and the setup checklist |
+| `YETI – service access setup.md` | How YETI gets credentials: the Vaultwarden YETI collection, item names, per-person links |
+| `01-dev-setup.md`, `02-credentials.md`, `03-foundations.md` | Task prompts, in order. Where a later prompt disagrees with an earlier one, the later one wins |
 
-If the spec was exported as one file (`docs/spec.md`), the same parts are its tabs, in that order.
-When Arnav re-exports the docs, the new files replace the old ones: always read the current files.
+`AGENTS.md` itself lives in the repo root. When Arnav re-exports the docs, the new files replace
+the old ones: always read the current files.
 
 - **The spec wins** over this file, over task prompts and over your own ideas. If two parts of the
   spec disagree, or the spec is silent on something that matters (a permission, what data leaves
@@ -35,23 +36,28 @@ When Arnav re-exports the docs, the new files replace the old ones: always read 
 
 ## 2. Where things stand
 
-- Done: prompt 1 (settings, LiteLLM roles, dev login with four fake users, thin Discord bot with a
-  channel allowlist, text chat in the web app).
-- Next: **prompt 2** (`docs/prompts/02-credentials.md`): credentials from Vaultwarden, every
-  connector fake unless listed in `CONNECTORS_LIVE`, Home Assistant only through its Device control
-  URL, the email connector. Finish it before anything in section 3.
-- Development runs on Arnav's Mac without Docker. It reaches the box over Tailscale at
-  `http://homelab:<port>`; see "Addresses" in the connectors spec. Production comes later, as a
-  compose project on the box.
+Read the last entry of `docs/PROGRESS.md` for the details. In short:
+- Done: prompt 2's credentials, connector modes, Home Assistant client and email connector, on a
+  minimal skeleton (the repo was restarted from scratch, so prompt 1's work doesn't exist).
+- Next: milestone 0, **foundations** (`docs/03-foundations.md`): finish prompt 2's loose ends,
+  then the parts of prompt 1 still missing, including the web app.
+- Development runs on Arnav's Mac without Docker: its own Postgres (with pgvector) and Valkey on
+  the Mac, and the box over Tailscale at `http://homelab:<port>` (see "Addresses" in the
+  connectors spec). Production comes later, as a compose project on the box using YETI's own
+  database (`yeti`) in the homelab's shared Postgres.
 
 ## 3. Build order: Phase 0, the P0 features
 
-One milestone at a time, in this order, each on its own branch and merged only when its "done
+Milestones 0 to 12, one at a time, in this order, each on its own branch and merged only when its "done
 when" holds. A milestone may span several sessions. The feature list and its exact wording are in
 the product spec; the line under each milestone is how you know it's finished.
 
-1. **Prompt 2** (above).
-   Done when: prompt 2's tests pass and the start-up table shows each connector's real state.
+0. **Foundations** (`docs/03-foundations.md`): prompt 2 committed and clean; LiteLLM roles; the dev
+   login picker with four seeded users; the chat API; the web app with text chat; the real Discord
+   bot. Done when: on a fresh Mac, the README's commands give a working chat in the web app and in
+   Discord, as any of the four fake users, and every test passes.
+1. **Prompt 2**, checked against a real Vaultwarden.
+   Done when: the start-up table shows each connector's real state with Arnav's real collection.
 2. **Permissions, approvals and the command log.** Roles (owner, partner, flatmate, guest) and what
    each may do; every tool call checked against its risk level (`read`, `write`, `sensitive`,
    `forbidden`); sensitive calls create an approval on the data owner's own device (in development,
@@ -100,10 +106,14 @@ the product spec; the line under each milestone is how you know it's finished.
     Done when: a linked member can do each P0 feature from Discord, private answers arrive only by
     DM, and approvals still happen on the owner's device.
 
+12. **The phone app** (Expo, iOS first, Android from the same code): sign-in, text chat with live
+    request status, approvals on the device (the device key from the spec), push notifications,
+    installed through EAS internal builds. Done when: Arnav's iPhone can chat with YETI and approve a
+    sensitive action, and the request shows the same steps as the web app.
+
 Then stop and report: Gate 0 in the roadmap decides what comes next, and Arnav decides when it's
-met. Text chat in the iOS app is also P0; build it in the phase the roadmap gives it, and if that
-isn't clear, ask in `docs/QUESTIONS.md` rather than starting it early. P1 features (voice, sensors, parallel agents, Neohabit, openGym, Nextcloud, Paperless, Kan
-tickets and the rest) are not started before that, even when they look quick.
+met. P1 features (voice, sensors, parallel agents, Neohabit, openGym, Nextcloud, Paperless, Kan
+tickets and the rest) wait for Gate 0, even when they look quick.
 
 ## 4. How to work
 

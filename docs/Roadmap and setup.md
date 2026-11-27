@@ -6,6 +6,25 @@
 
 Phases 0 and 1 need no new hardware. Phase 2 starts when the Voice PE and sensors arrive, Phase 3 when the AI box does; neither has a date yet, so the gates, not the calendar, decide when each phase starts. The side track needs no new hardware either and can be picked up any time after Gate 0. Phase 0 includes the YETI Discord bot, so core can be tried end to end before any app exists; media requests already work through Sherpa.
 
+### Phase 0 build progress
+
+The coding agent's milestones (`AGENTS.md` in the YETI repo), in order. Details of each session are in the repo's `docs/PROGRESS.md`. *Updated 27 Nov 2026: the repo was restarted from scratch; prompt 2's credentials work is built, prompt 1's foundations aren't yet.*
+
+- [ ] 0\. Foundations (prompt 3): prompt 2 finished and committed; LiteLLM roles; dev login with four fake users; chat API; the web app with text chat; the real Discord bot. *Prompt 2's part is built (81 core tests pass); committed in five commits, ruff clean, reviewed. Next: the vault check command, then the rest of prompt 3.*
+- [ ] 1\. Prompt 2 checked against the real Vaultwarden (`python -m yeti.credentials --check`)
+- [ ] 2\. Permissions, approvals and the command log; People screen
+- [ ] 3\. Live request status (`WS /v1/events`) in the web app and Discord
+- [ ] 4\. System prompts for every role, with evals
+- [ ] 5\. Memory and notes: the vault, proposals, personal and shared notes
+- [ ] 6\. Reminders, timers and shopping lists
+- [ ] 7\. Home control through Home Assistant's Device control URL
+- [ ] 8\. Media requests through Sherpa, who requested what
+- [ ] 9\. Web research (SearXNG and page reading)
+- [ ] 10\. Mornings and office days: morning brief, night-before check-in, Luas and bus times, office-day tracking
+- [ ] 11\. Discord finished, including `/link`
+- [ ] 12\. The phone app (Expo): iOS first, then Android; chat, request status, approvals on the device, push
+- [ ] Gate 0: Arnav decides Phase 0 is done
+
 ## Setup checklist
 
 Nothing here blocks Phase 0 except the first three items under Accounts and keys.
@@ -40,7 +59,7 @@ Nothing here blocks Phase 0 except the first three items under Accounts and keys
 - [ ] Sherpa stack: Discord requests for all seven media kinds; `/link` household members to their Seerr accounts; turn off Seerr's own "available" Discord post
 - [ ] Register a passkey for YETI's web app, for approvals until the phone apps ship
 - [ ] Music Assistant and ESPHome (homeassistant stack) and Open WebUI (ai stack); the firewall (firewalld while the box is on Fedora) allows port 8097 from the home network
-- [ ] `yeti-dev` compose project on the K8 Plus with the `yeti_dev` database, Valkey database 1 and its own LiteLLM key
+- [ ] YETI dev on the Mac: its own Postgres 17 with pgvector (`yeti_dev`), Valkey database 1, the `yeti-dev` LiteLLM key. The box's `yeti` and `yeti_dev` databases already exist in the shared Postgres; `yeti` is for production
 - [ ] Home Assistant Companion app on each phone that opts in; zones Home and Office, 150 m or more
 - [ ] Register the household's iPhones in Expo (`eas device:create`) before the first iOS build
 - [ ] Once YETI runs: point Uptime Kuma, Diun, Scrutiny, the container checker and the \*arr health warnings at its alerts webhook (they keep posting to Discord too)
