@@ -1,0 +1,96 @@
+import os
+from datetime import datetime
+
+import pytest
+
+from yeti.credentials import CachedRow
+from yeti.settings import Settings
+
+SECRET_KEY = "k" * 64
+BW_CLIENTSECRET = "client-secret-0123456789"
+BW_PASSWORD = "master-password-0123456789"
+HA_TOKEN = "ha-long-lived-token-abcdef123456"
+EMAIL_PASSWORD = "yahoo-app-password-xyz987654"
+ALL_SECRETS = (SECRET_KEY, BW_CLIENTSECRET, BW_PASSWORD, HA_TOKEN, EMAIL_PASSWORD)
+
+
+@pytest.fixture(autouse=True)
+def clean_env(monkeypatch):
+    """Tests never read the developer's environment or .env."""
+    for key in list(os.environ):
+        if key.isupper() and key.startswith(
+            ("YETI_", "BW_", "DATABASE_", "VALKEY_", "LITELLM_", "CONNECTORS_", "DEV_")
+        ):
+            monkeypatch.delenv(key)
+
+
+@pytest.fixture
+def make_settings():
+    def make(**overrides) -> Settings:
+        values = dict(
+            yeti_secret_key=SECRET_KEY,
+            database_url="postgresql+asyncpg://u:p@localhost/db",
+            valkey_url="redis://localhost:6379/1",
+            litellm_base_url="http://homelab:4000",
+            litellm_api_key="sk-dev-key-0123456789",
+            bw_server="https://vault.example",
+            bw_clientid="user.abc",
+            bw_clientsecret=BW_CLIENTSECRET,
+            bw_password=BW_PASSWORD,
+        )
+        values.update(overrides)
+        return Settings(_env_file=None, **values)
+
+    return make
+
+
+class MemoryCache:
+    def __init__(self):
+        self.rows: list[CachedRow] = []
+
+    async def load(self):
+        return list(self.rows)
+
+    async def replace(self, rows):
+        self.rows = list(rows)
+
+
+def login_item(name, password, *, username=None, uris=()):
+    return {
+        "name": name,
+        "login": {"username": username, "password": password, "uris": [{"uri": u} for u in uris]},
+    }
+
+
+class FakeBw:
+    """Stands in for the `bw` subprocess: records every call, answers from a table."""
+
+    def __init__(self, items=None, collections=None, fail=False):
+        self.calls: list[tuple[list[str], dict[str, str]]] = []
+        self.items = items or []
+        self.collections = collections or [
+            {"id": "c-other", "name": "Other"},
+            {"id": "c-yeti", "name": "YETI"},
+        ]
+        self.fail = fail
+
+    async def __call__(self, args, env):
+        from yeti.credentials import CredentialsUnavailable
+
+        self.calls.append((list(args), dict(env)))
+        if self.fail:
+            raise CredentialsUnavailable("bw login failed: connection refused")
+        import json
+
+        match args:
+            case ["unlock", *_]:
+                return "SESSION-TOKEN-0123456789\n"
+            case ["list", "collections"]:
+                return json.dumps(self.collections)
+            case ["list", "items", "--collectionid", cid]:
+                return json.dumps(self.items if cid == "c-yeti" else [])
+            case _:
+                return ""
+
+
+NOW = datetime(2025, 1, 1)
