@@ -1,0 +1,34 @@
+"""Turn a resolved mode into an implementation. The only place that picks fake or live."""
+
+from yeti.connectors.email import Email, EmailStore, FakeTransport, SmtpTransport
+from yeti.connectors.home_assistant import HomeAssistant
+from yeti.connectors.registry import Mode, Registry
+from yeti.credentials import Credentials
+from yeti.settings import Settings
+
+
+def home_assistant(registry: Registry, creds: Credentials) -> HomeAssistant | None:
+    """None when the connector is off: its tools are not offered at all."""
+    match registry.mode("home-assistant"):
+        case Mode.FAKE:
+            return HomeAssistant.make_fake()
+        case Mode.LIVE | Mode.LIVE_READ_ONLY:
+            return HomeAssistant.live(creds.get("home-assistant"))  # type: ignore[arg-type]
+        case _:
+            return None
+
+
+def email(
+    registry: Registry, creds: Credentials, settings: Settings, store: EmailStore
+) -> Email | None:
+    match registry.mode("email"):
+        case Mode.FAKE:
+            return Email(FakeTransport(), store, fake=True)
+        case Mode.LIVE | Mode.LIVE_READ_ONLY:
+            return Email(
+                SmtpTransport(creds.get("email")),  # type: ignore[arg-type]
+                store,
+                dev_redirect_to=settings.dev_email_to if settings.is_dev else None,
+            )
+        case _:
+            return None
