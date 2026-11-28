@@ -45,5 +45,13 @@ Step 1 (two machines):
    yeti-fast and yeti-deep, and a wrong key gets 400.
 6. `pre-commit install`, stage a file with a fake `gsk_...` key, `git commit` is blocked.
 
+Step 2 (local services):
+1. Follow README "Local services". `valkey-cli ping` prints `PONG`.
+2. `psql -h 127.0.0.1 -p 5433 -U yeti_dev yeti_dev -c '\dx'` lists `vector` and `pg_trgm`.
+3. Run the role/database block a second time. It exits 0 and changes nothing.
+4. Start core (`uvicorn`). It applies the migrations, and `curl -H 'X-Dev-User: <owner>' localhost:8000/v1/health/connectors`
+   lists 16 connectors, all `fake`. (Checked by me against Postgres 17.12 and real dbmate.)
+
 ### Test at home
 Step 1: `cd core && uv run python -m yeti.credentials --check` against the real vault (question 7).
+Step 2: nothing. Postgres and Valkey on the box come with the production compose (not written yet).

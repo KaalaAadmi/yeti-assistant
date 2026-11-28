@@ -57,6 +57,44 @@ uv run uvicorn yeti.main:app --host 127.0.0.1 --port 8000 --reload   # migrates,
 cd ../discord && uv sync && uv run python -m yeti_discord             # token from the test vault
 ```
 
+### Local services (work laptop)
+
+Core needs Postgres 17 with `pgvector` and `pg_trgm`, and Valkey. Homebrew's `pgvector` bottle
+supports only Postgres 18 and 19, so build it for 17 (a harmless linker warning is printed).
+
+```bash
+brew install postgresql@17 valkey
+git clone --branch v0.8.1 https://github.com/pgvector/pgvector.git /tmp/pgvector-src
+make -C /tmp/pgvector-src PG_CONFIG=/opt/homebrew/opt/postgresql@17/bin/pg_config
+make -C /tmp/pgvector-src PG_CONFIG=/opt/homebrew/opt/postgresql@17/bin/pg_config install
+
+# Port 5433 keeps any other Postgres on 5432 untouched.
+printf "port = 5433\nlisten_addresses = '127.0.0.1'\n" >> /opt/homebrew/var/postgresql@17/postgresql.conf
+brew services start postgresql@17
+brew services start valkey
+```
+
+Create the role, database and extensions. This is safe to run twice.
+
+```bash
+/opt/homebrew/opt/postgresql@17/bin/psql -h 127.0.0.1 -p 5433 -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'yeti_dev') THEN
+    CREATE ROLE yeti_dev LOGIN PASSWORD 'yeti_dev';
+  END IF;
+END $$;
+SELECT 'CREATE DATABASE yeti_dev OWNER yeti_dev'
+  WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'yeti_dev') \gexec
+\c yeti_dev
+CREATE EXTENSION IF NOT EXISTS vector;
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+SQL
+```
+
+The extensions need the superuser, which is why they are not in a migration. `.env.example` already
+holds `DATABASE_URL` (port 5433) and `VALKEY_URL`. Check: `valkey-cli ping` prints `PONG`.
+Everything in `yeti_dev` is fake data and can be dropped at any time.
+
 ### The model gateway
 
 Fake data only: this sends prompts to Groq. `yeti-fast` is `gpt-oss-20b`, `yeti-deep` is
