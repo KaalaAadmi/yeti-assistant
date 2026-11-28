@@ -31,7 +31,17 @@
 Each step adds its "test at work" and "test at home" lines here as it lands.
 
 ### Test at work
-(none yet)
+Step 1 (two machines):
+1. `cd core && uv run pytest -q` passes with no network and no keys.
+2. Start core with `BW_CLIENTID`, `BW_CLIENTSECRET` and `BW_PASSWORD` empty. One INFO line says
+   "Credentials are off (no BW_* settings): every connector is fake". No warnings.
+3. `dev/vaultwarden/run.sh start`, then follow the README's "The test Vaultwarden" steps.
+   Not run by me: the accounts and items are yours to create. `--check` should list the four items.
+4. Stop the vault (`dev/vaultwarden/run.sh stop`) and reload credentials: the cache is used and the
+   log says so. Start it again and reload: source goes back to `vaultwarden`.
+5. `GROQ_API_KEY=... uvx --from 'litellm[proxy]' litellm --config dev/litellm.yaml --host 127.0.0.1 --port 4000`,
+   then `curl localhost:4000/v1/models -H 'Authorization: Bearer x'` lists only yeti-fast and yeti-deep.
+6. `pre-commit install`, stage a file with a fake `gsk_...` key, `git commit` is blocked.
 
 ### Test at home
-(none yet)
+Step 1: `cd core && uv run python -m yeti.credentials --check` against the real vault (question 7).
