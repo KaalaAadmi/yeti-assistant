@@ -20,3 +20,7 @@ Open questions for Arnav. Newest last.
 11. **Postgres.** ANSWERED: install `postgresql@17` on port 5433 and leave Postgres 18 untouched.
 12. **Agent library.** ANSWERED: `pydantic-ai-slim[openai]`, with a one-line reason in the report.
 13. **Dev seed.** ANSWERED, changes 03-foundations item 3: no `core/migrations_dev`. The four fake users are seeded from code at start-up, only when `YETI_ENV=development` and only if missing. A test proves it never runs outside development.
+14. **Test vault over HTTPS.** ANSWERED: `https://localhost:8222` with Vaultwarden's `ROCKET_TLS` and an mkcert certificate; `BW_CA_CERT` goes to `bw` as `NODE_EXTRA_CA_CERTS`; `BW_SERVER` must be https; TLS checks are never turned off. The web vault and `bw` 2025.11+ refuse http.
+15. **One test vault.** ANSWERED: `yeti-test-vault` (`dev/vaultwarden/data/`) is the only one. YETI's test account gets "Can view" on the `YETI` collection, not "except passwords".
+16. **Gateway key.** ANSWERED: `master_key: os.environ/LITELLM_MASTER_KEY` (starts with `sk-`), the same value as `LITELLM_API_KEY` in the work `.env`. Still bound to 127.0.0.1.
+17. **Production settings.** ANSWERED: `LITELLM_API_KEY` is required only when `YETI_ENV=development`. In production, `CONNECTORS_LIVE`, `DEV_EMAIL_TO` and `YETI_DEV_LOGIN` are ignored, with one start-up warning if any is set. The production compose comes later and needs its own `yeti-valkey`, the `homelab` and `db` networks, and `extra_hosts` for `host.docker.internal:host-gateway` and `vault.home.arnavbhattacharya.com:host-gateway`.

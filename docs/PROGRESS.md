@@ -35,12 +35,14 @@ Step 1 (two machines):
 1. `cd core && uv run pytest -q` passes with no network and no keys.
 2. Start core with `BW_CLIENTID`, `BW_CLIENTSECRET` and `BW_PASSWORD` empty. One INFO line says
    "Credentials are off (no BW_* settings): every connector is fake". No warnings.
-3. `dev/vaultwarden/run.sh start`, then follow the README's "The test Vaultwarden" steps.
-   Not run by me: the accounts and items are yours to create. `--check` should list the four items.
+3. `brew install mkcert && mkcert -install`, free port 8222, `dev/vaultwarden/run.sh start` (serves
+   `https://localhost:8222`), then follow the README's "The test Vaultwarden" steps. Not run by me
+   against a real account: the accounts and items are yours to create. `--check` should list the four items.
 4. Stop the vault (`dev/vaultwarden/run.sh stop`) and reload credentials: the cache is used and the
    log says so. Start it again and reload: source goes back to `vaultwarden`.
-5. `GROQ_API_KEY=... uvx --from 'litellm[proxy]' litellm --config dev/litellm.yaml --host 127.0.0.1 --port 4000`,
-   then `curl localhost:4000/v1/models -H 'Authorization: Bearer x'` lists only yeti-fast and yeti-deep.
+5. With `GROQ_API_KEY` and `LITELLM_MASTER_KEY=sk-...` exported, start the gateway as in the README.
+   `curl localhost:4000/v1/models -H "Authorization: Bearer $LITELLM_MASTER_KEY"` lists only
+   yeti-fast and yeti-deep, and a wrong key gets 400.
 6. `pre-commit install`, stage a file with a fake `gsk_...` key, `git commit` is blocked.
 
 ### Test at home

@@ -35,6 +35,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         import asyncio
 
         s = app.state.settings
+        if s.ignored_in_production:
+            log.warning("Ignored in production: %s", ", ".join(s.ignored_in_production))
         await run_migrations(s)
         pool = await connect(s)
         app.state.pool = pool

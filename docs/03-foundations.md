@@ -54,7 +54,11 @@ Use the spec for names and shapes: tables from `Data model.md`, endpoints from t
    Arnav runs the check at home; don't ask for it again.
    - **A local test Vaultwarden** in `dev/vaultwarden/`: a way to run it on this laptop (a container
      with Podman or Colima, or Homebrew; no Docker Desktop, which needs a paid licence at large
-     companies), listening on `http://localhost:8222` only, data in a git-ignored folder. README
+     companies), listening on `https://localhost:8222` only, data in a git-ignored folder. It must be
+     HTTPS even on localhost: the Bitwarden web vault and `bw` 2025.11+ refuse plain http ("Insecure
+     URL not allowed"). Use Vaultwarden's built-in TLS (`ROCKET_TLS`) with a `localhost` certificate
+     from mkcert, and have `yeti.credentials` pass `BW_CA_CERT` (a CA file path, empty at home) to
+     the `bw` subprocess as `NODE_EXTRA_CA_CERTS`; never turn TLS checks off. README
      steps to create a test organisation, a `YETI` collection, a view-only test account with an API
      key, and the items: `discord` (the "YETI Dev" bot's token, which Arnav creates) and two or three
      fake service items. With `BW_*` pointing at it, `python -m yeti.credentials --check` and core's

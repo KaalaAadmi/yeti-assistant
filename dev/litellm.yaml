@@ -1,8 +1,8 @@
 # Work-laptop model gateway. FAKE DATA ONLY: this sends prompts to Groq.
 #   export GROQ_API_KEY=...        (in your shell, never in a file in this repo)
+#   export LITELLM_MASTER_KEY=sk-... (in your shell; use the same value as LITELLM_API_KEY in .env)
 #   uvx --from 'litellm[proxy]' litellm --config dev/litellm.yaml --host 127.0.0.1 --port 4000
-# No master key is set (local only, fake data), so any placeholder LITELLM_API_KEY works. yeti-private and yeti-embed are
-# deliberately unmapped: a private turn gets YETI's "can't do that" reply.
+# Keep it on 127.0.0.1. yeti-private and yeti-embed are deliberately unmapped: a private turn gets YETI's "can't do that" reply.
 model_list:
   - model_name: yeti-fast
     litellm_params:
@@ -14,5 +14,4 @@ model_list:
       api_key: os.environ/GROQ_API_KEY
 
 general_settings:
-  # This gateway listens on 127.0.0.1 only. Never copy this setting to a gateway others can reach.
-  dangerously_permit_weak_or_unset_master_key: true
+  master_key: os.environ/LITELLM_MASTER_KEY  # must start with sk-

@@ -133,6 +133,8 @@ async def fetch_items(settings: Settings, run: Runner) -> list[Credential]:
         "BW_CLIENTSECRET": settings.bw_clientsecret or "",
         "BW_PASSWORD": settings.bw_password or "",
     }
+    if settings.bw_ca_cert:  # trust the test vault's CA, never turn certificate checks off
+        env["NODE_EXTRA_CA_CERTS"] = settings.bw_ca_cert
 
     async def logout() -> None:
         try:
@@ -261,7 +263,7 @@ class Credentials:
 def litellm_api_key(settings: Settings, creds: Credentials) -> str:
     """Development uses the yeti-dev key from `.env`; anywhere else it is the `litellm` item."""
     if settings.is_dev:
-        return settings.litellm_api_key
+        return settings.litellm_api_key or ""  # development settings require it
     item = creds.get("litellm")
     if item is None:
         raise CredentialsUnavailable("no litellm credential")

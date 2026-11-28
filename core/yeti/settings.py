@@ -2,15 +2,18 @@
 
 from pathlib import Path
 from typing import Annotated, Literal
-from urllib.parse import urlparse
 
-from pydantic import ValidationError, field_validator
+from pydantic import PrivateAttr, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ENV_FILE = REPO_ROOT / ".env"
 
 CsvList = Annotated[list[str], NoDecode]
+
+
+class MissingSetting(ValueError):
+    """A setting that is required only in some environments (so not a plain required field)."""
 
 
 class Settings(BaseSettings):
@@ -32,12 +35,13 @@ class Settings(BaseSettings):
     bw_clientsecret: str | None = None
     bw_password: str | None = None
     bw_collection: str = "YETI"
+    bw_ca_cert: str | None = None  # work laptop: the mkcert CA for the test vault. Empty elsewhere.
 
     connectors_live: CsvList = []
     dev_email_to: str | None = None
 
     litellm_base_url: str
-    litellm_api_key: str
+    litellm_api_key: str | None = None  # required in development; production reads the vault
 
     oidc_issuer_url: str | None = None
     oidc_client_id: str | None = None
@@ -78,13 +82,34 @@ class Settings(BaseSettings):
 
     @field_validator("bw_server")
     @classmethod
-    def _bw_server_is_https_unless_local(cls, value: str | None) -> str | None:
-        """Plain http carries the API key and master password: allowed for this machine only."""
+    def _bw_server_is_https(cls, value: str | None) -> str | None:
+        """The API key and master password cross this connection, and `bw` refuses http anyway."""
         if value and not value.startswith("https://"):
-            local = urlparse(value)
-            if local.scheme != "http" or local.hostname not in ("localhost", "127.0.0.1"):
-                raise ValueError("BW_SERVER must be https, or http on localhost")
+            raise ValueError("BW_SERVER must be https")
         return value
+
+    _ignored_in_production: list[str] = PrivateAttr(default_factory=list)
+
+    @model_validator(mode="after")
+    def _environment_rules(self) -> "Settings":
+        if self.is_dev:
+            if not self.litellm_api_key:
+                raise MissingSetting("LITELLM_API_KEY")
+            return self
+        for name, is_set in (
+            ("CONNECTORS_LIVE", bool(self.connectors_live)),
+            ("DEV_EMAIL_TO", bool(self.dev_email_to)),
+            ("YETI_DEV_LOGIN", self.yeti_dev_login),
+        ):
+            if is_set:
+                self._ignored_in_production.append(name)
+        self.connectors_live, self.dev_email_to, self.yeti_dev_login = [], None, False
+        return self
+
+    @property
+    def ignored_in_production(self) -> list[str]:
+        """Development-only settings that were set but are ignored here. Core warns about them."""
+        return list(self._ignored_in_production)
 
     @property
     def is_dev(self) -> bool:
@@ -109,6 +134,12 @@ def load_settings(env_file: Path | None = ENV_FILE) -> Settings:
         return Settings(_env_file=env_file)  # type: ignore[call-arg]
     except ValidationError as err:
         missing = [e["loc"][0].upper() for e in err.errors() if e["type"] == "missing"]
+        missing += [
+            str(e["ctx"]["error"])
+            for e in err.errors()
+            if e["type"] == "value_error" and isinstance(e["ctx"]["error"], MissingSetting)
+        ]
         if missing:
             raise SystemExit(f"Missing required setting: {', '.join(missing)}") from None
-        raise SystemExit(f"Invalid setting: {err.errors()[0]['loc'][0].upper()}") from None
+        name = err.errors()[0]["loc"]
+        raise SystemExit(f"Invalid setting: {name[0].upper() if name else 'combination'}") from None
