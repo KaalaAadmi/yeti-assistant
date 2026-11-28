@@ -40,9 +40,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.pool = pool
         app.state.credentials = Credentials(s, PgCacheStore(pool))
         await refresh(app)
-        task = asyncio.create_task(refresh_forever(app))
+        task = None
+        if s.bw_configured:
+            task = asyncio.create_task(refresh_forever(app))
+        else:
+            what = "every connector is fake" if s.is_dev else "every connector is off"
+            log.info("Credentials are off (no BW_* settings): %s", what)
         yield
-        task.cancel()
+        if task:
+            task.cancel()
         await pool.close()
 
     app = FastAPI(title="YETI core", lifespan=lifespan)

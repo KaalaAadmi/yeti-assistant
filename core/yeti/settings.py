@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import urlparse
 
 from pydantic import ValidationError, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -73,6 +74,16 @@ class Settings(BaseSettings):
     def _split_csv(cls, value: object) -> object:
         if isinstance(value, str):
             return [part.strip() for part in value.split(",") if part.strip()]
+        return value
+
+    @field_validator("bw_server")
+    @classmethod
+    def _bw_server_is_https_unless_local(cls, value: str | None) -> str | None:
+        """Plain http carries the API key and master password: allowed for this machine only."""
+        if value and not value.startswith("https://"):
+            local = urlparse(value)
+            if local.scheme != "http" or local.hostname not in ("localhost", "127.0.0.1"):
+                raise ValueError("BW_SERVER must be https, or http on localhost")
         return value
 
     @property

@@ -156,3 +156,54 @@ def test_dev_header_is_ignored_outside_development(make_settings, monkeypatch):
 
 async def _up(url):
     return True
+
+
+@pytest.mark.parametrize(
+    "server,ok",
+    [
+        ("https://vault.example", True),
+        ("http://localhost:8222", True),
+        ("http://127.0.0.1:8222", True),
+        ("http://vault.example", False),
+        ("http://localhost.evil.example", False),
+        ("ftp://localhost", False),
+    ],
+)
+def test_bw_server_may_be_plain_http_only_on_localhost(make_settings, server, ok):
+    if ok:
+        assert make_settings(bw_server=server).bw_server == server
+    else:
+        with pytest.raises(ValueError):
+            make_settings(bw_server=server)
+
+
+def test_startup_without_bw_settings_logs_one_line_and_never_calls_bw(
+    make_settings, monkeypatch, caplog
+):
+    import logging
+
+    calls = []
+
+    async def no_bw(args, env):
+        calls.append(args)
+        return ""
+
+    settings = make_settings(bw_server=None, bw_clientid=None)
+    monkeypatch.setattr("yeti.credentials.run_bw", no_bw)
+    monkeypatch.setattr("yeti.main.run_migrations", lambda s: _done())
+    monkeypatch.setattr("yeti.main.connect", lambda s: _pool())
+    monkeypatch.setattr("yeti.main.PgCacheStore", lambda pool: MemoryCache())
+    monkeypatch.setattr("yeti.main.build_registry", lambda s, c: _registry(s, c))
+    started = []
+    monkeypatch.setattr("yeti.main.refresh_forever", lambda app: started.append(1))
+    caplog.set_level(logging.INFO, logger="yeti")
+    with TestClient(create_app(settings)):
+        pass
+    assert calls == [] and started == []
+    lines = [r.getMessage() for r in caplog.records if "Credentials are off" in r.getMessage()]
+    assert lines == ["Credentials are off (no BW_* settings): every connector is fake"]
+    assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
+
+
+async def _registry(settings, creds):
+    return await build_registry(settings, creds, _up)
