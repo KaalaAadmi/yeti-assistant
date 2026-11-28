@@ -25,3 +25,13 @@
 3. `cd core && uv run uvicorn yeti.main:create_app --factory`.
 4. `curl -H 'X-Dev-User: <owner>' localhost:8000/v1/health/connectors`.
 5. Tests: `cd core && uv run pytest -q`.
+
+## Milestone 0: foundations (branch `m0-foundations`), in progress
+
+Each step adds its "test at work" and "test at home" lines here as it lands.
+
+### Test at work
+(none yet)
+
+### Test at home
+(none yet)

@@ -41,10 +41,22 @@ Read the last entry of `docs/PROGRESS.md` for the details. In short:
   minimal skeleton (the repo was restarted from scratch, so prompt 1's work doesn't exist).
 - Next: milestone 0, **foundations** (`docs/03-foundations.md`): finish prompt 2's loose ends,
   then the parts of prompt 1 still missing, including the web app.
-- Development runs on Arnav's Mac without Docker: its own Postgres (with pgvector) and Valkey on
-  the Mac, and the box over Tailscale at `http://homelab:<port>` (see "Addresses" in the
-  connectors spec). Production comes later, as a compose project on the box using YETI's own
-  database (`yeti`) in the homelab's shared Postgres.
+- Development happens on **two machines**, through the same GitHub repo:
+  - **Work laptop (where you run):** no Tailscale, no homelab access, and no homelab credential,
+    ever. `BW_*` point at a **local test Vaultwarden** on this laptop (`dev/vaultwarden/`) holding
+    only test items: the `discord` item is a separate "YETI Dev" bot that lives in a test Discord
+    server with only Arnav in it, plus fake service items. `CONNECTORS_LIVE` stays empty, so every
+    connector is fake. Models go through a LiteLLM gateway on the laptop (`dev/litellm.yaml`, Groq
+    for `yeti-fast` and `yeti-deep`, fake data only; `yeti-private` unmapped). Its own Postgres
+    (with pgvector) and Valkey. YETI must also start cleanly with `BW_*` empty.
+  - **Personal laptop (Arnav, at home):** pulls the latest code and tests end to end: Tailscale,
+    the real Vaultwarden collection and the real YETI bot in Base Camp, `CONNECTORS_LIVE`, LiteLLM
+    on the box at `http://homelab:4000`
+    (see "Addresses" in the connectors spec). Same commands, a different `.env`.
+  - So everything must run with homelab access and without it, chosen only by `.env`. Code that
+    only works with the homelab is a bug.
+- Production comes later, as a compose project on the box using YETI's own database (`yeti`) in
+  the homelab's shared Postgres.
 
 ## 3. Build order: Phase 0, the P0 features
 
@@ -117,8 +129,9 @@ tickets and the rest) wait for Gate 0, even when they look quick.
 
 ## 4. How to work
 
-- **Start of a session:** read this file, `docs/QUESTIONS.md` and the last entry of
-  `docs/PROGRESS.md`. Say which milestone you're on and what you'll do this session.
+- **Start of a session:** `git pull` first (Arnav may have pushed fixes from home), then read this
+  file, `docs/QUESTIONS.md` and the last entry of `docs/PROGRESS.md`, including any home-test
+  results Arnav wrote there. Say which milestone you're on and what you'll do this session.
 - **Plan, then build:** for anything bigger than a small fix, write a short plan first (files to
   touch, tables, endpoints, tests) and keep to it; if the plan changes, say why.
 - **Tests first where it's cheap:** every rule in section 5 that code enforces has a test that
@@ -137,13 +150,18 @@ tickets and the rest) wait for Gate 0, even when they look quick.
   4. anything you couldn't do and why;
   5. assumptions you made;
   6. questions added to `docs/QUESTIONS.md`;
-  7. "Spec changes to make", if any.
+  7. "Spec changes to make", if any;
+  8. **To test at home:** what can only be checked on the personal laptop (live connectors, the
+     real vault, real devices), as numbered steps with the exact commands and what Arnav should
+     see. Add the same list to the `docs/PROGRESS.md` entry; Arnav ticks it off there.
 
 ## 5. Rules that are never negotiable
 
 **Secrets and data**
 - Never commit `.env`, tokens, the credentials cache or real personal data. Never print a secret
   in a log, an error, an API response or a model prompt.
+- A secret scan (gitleaks) runs as a pre-commit hook and in CI; a commit that trips it is fixed,
+  never forced through. Push only to the private GitHub repo.
 - Service credentials come only from the Vaultwarden YETI collection through `yeti.credentials`.
   YETI never reads anyone's own vault and never writes to Vaultwarden.
 - Development never touches the household's real data: connectors are fake unless listed in

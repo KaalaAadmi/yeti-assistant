@@ -47,10 +47,36 @@ Prompt 2 is committed, ruff is clean and the review found nothing. What's left:
 Use the spec for names and shapes: tables from `Data model.md`, endpoints from the YETI core API in
 `Connectors and API.md`, screens from `App flows.md`, the stack from `Technical design (TRD).md`.
 
+0. **Two machines.** Read section 2 of `AGENTS.md`: you work on a laptop with no homelab access
+   and no homelab credentials; Arnav tests end to end at home. Make core start cleanly with `BW_*`
+   and `CONNECTORS_LIVE` empty: one log line saying credentials are off and every connector is fake,
+   no errors, no retries against Vaultwarden. Question 7 (the real homelab vault) stays open until
+   Arnav runs the check at home; don't ask for it again.
+   - **A local test Vaultwarden** in `dev/vaultwarden/`: a way to run it on this laptop (a container
+     with Podman or Colima, or Homebrew; no Docker Desktop, which needs a paid licence at large
+     companies), listening on `http://localhost:8222` only, data in a git-ignored folder. README
+     steps to create a test organisation, a `YETI` collection, a view-only test account with an API
+     key, and the items: `discord` (the "YETI Dev" bot's token, which Arnav creates) and two or three
+     fake service items. With `BW_*` pointing at it, `python -m yeti.credentials --check` and core's
+     start-up use the real `bw` flow. Add a test-at-work list: check passes; the cache is used when
+     the test Vaultwarden is stopped; reload works after it restarts.
+   - **The YETI Dev bot:** the Discord bot runs for real on this laptop with that token, in Arnav's
+     test server (its IDs go in the work `.env`). The real YETI bot and Base Camp are home-only.
+   - **A local model gateway first:** `dev/litellm.yaml` and README steps to run LiteLLM on the
+     laptop (`uvx --from 'litellm[proxy]' litellm --config dev/litellm.yaml --port 4000`).
+     `yeti-fast` and `yeti-deep` go to Groq models through `GROQ_API_KEY` from the environment,
+     never from a file in the repo; `yeti-private` and `yeti-embed` stay unmapped, so a private turn
+     gets YETI's "can't do that" reply (test it). Only fake data may ever go through it.
+   - **Two `.env` setups in the README:** "work laptop" (gateway at `http://localhost:4000`, any
+     placeholder `LITELLM_API_KEY`, `BW_*` pointing at the local test Vaultwarden or empty, the YETI
+     Dev bot's test server IDs) and "home" (`http://homelab:4000`, the `yeti-dev`
+     key, `BW_*` filled, `CONNECTORS_LIVE` as wanted).
+   - **gitleaks** as a pre-commit hook (and in CI when CI exists), with README setup.
 1. **Local services on the Mac.** README steps for `brew install postgresql@17 pgvector valkey
    bitwarden-cli dbmate`, starting them, and creating the `yeti_dev` role and database with the
    `vector` and `pg_trgm` extensions (the same extensions the homelab's `yeti` database has, so
-   production behaves the same). `DATABASE_URL` and `VALKEY_URL` stay as in `.env.example`.
+   production behaves the same). Leave any Postgres already on the machine untouched: on the work laptop, 17 runs on port
+   5433 (`DATABASE_URL` in `.env.example`). `VALKEY_URL` stays as it is.
 2. **Models through LiteLLM** (prompt 1, section 2, unchanged): one client, role names only
    (`yeti-fast` default, `yeti-deep`, `yeti-private`, `yeti-embed`, …), the data-class rule
    (`private` in a turn means `yeti-private` for the rest of it, no retry elsewhere), 30 s timeout,
@@ -96,4 +122,5 @@ On a fresh Mac, following the README: Postgres, Valkey and core start; the web a
 login picker; each of the four fake users can chat; the owner sees the Connectors page; the
 Discord bot answers in an allowed channel and ignores the rest; `uv run pytest` and the web app's
 tests pass; ruff is clean; everything is committed on `m0-foundations` with a `docs/PROGRESS.md`
-entry. Then reply with the seven-part report from `AGENTS.md`.
+entry. Then reply with the eight-part report from `AGENTS.md`, including what to test at home (the
+vault check, the real Discord bot, a live connector such as `searxng`).
