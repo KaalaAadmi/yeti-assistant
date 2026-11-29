@@ -147,9 +147,8 @@ class ApprovalService:
             )
         ]
 
-    async def decide(
-        self, decider: User, approval_id: UUID, decision: Decision, proof: dict
-    ) -> Decided:
+    async def yours(self, decider: User, approval_id: UUID) -> Approval:
+        """The approval, if this person may decide it (pending or not). Else a 403."""
         approval = await self.store.get_approval(approval_id)
         grants = await self.store.grants_of(decider.id) if decider.id else set()
         if approval is None or not policy.can_decide(
@@ -160,6 +159,12 @@ class ApprovalService:
             grants=grants,
         ):
             raise ApprovalError(403, "That isn't yours to approve.")
+        return approval
+
+    async def decide(
+        self, decider: User, approval_id: UUID, decision: Decision, proof: dict
+    ) -> Decided:
+        approval = await self.yours(decider, approval_id)
         if approval.status == "pending" and approval.expires_at <= self.now():
             await self.store.expire(approval.id)
             approval = replace(approval, status="expired")

@@ -5,7 +5,12 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 
 def make_fake_house() -> MCPServer:
-    lights = {"living room lights": 0, "kitchen lights": 0, "bedroom lamp": 0}  # brightness %
+    lights = {  # brightness %
+        "living room lights": 0,
+        "kitchen lights": 0,
+        "bedroom lamp": 0,
+        "garage lights": 0,  # "garage" is a sensitive word: a call that needs approval and can run
+    }
     server = MCPServer("fake-home-assistant")
 
     def known(name: str) -> str:

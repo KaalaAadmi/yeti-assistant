@@ -248,9 +248,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         user: Annotated[User, Depends(current_user)],
     ) -> dict:
         """The passkey request options for this one approval and decision."""
-        service: ApprovalService = app.state.approvals
-        if not any(a.id == approval_id for a in await service.waiting(user)):
-            raise HTTPException(403, "That isn't yours to approve.")
+        try:
+            await app.state.approvals.yours(user, approval_id)
+        except ApprovalError as err:
+            raise refuse(err) from None
         return await app.state.passkeys.decision_options(user, approval_id, decision)
 
     @app.post("/v1/approvals/{approval_id}/decision")
