@@ -263,3 +263,12 @@ async def _registry(settings, creds):
 
 async def _never(app):
     return None
+
+
+def test_the_gateway_reads_its_master_key_from_the_environment_and_binds_locally():
+    from yeti.settings import REPO_ROOT
+
+    config = (REPO_ROOT / "dev" / "litellm.yaml").read_text()
+    assert "master_key: os.environ/LITELLM_MASTER_KEY" in config
+    assert not [line for line in config.splitlines() if "sk-" in line and "#" not in line]
+    assert "--host 127.0.0.1" in config
