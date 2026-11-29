@@ -1,7 +1,7 @@
 # YETI
 
-A self-hosted household assistant. Python core in `core/`, the Discord bot in `discord/`. The web
-app (`apps/web/`) is not built yet. The spec lives in `docs/`; start with `AGENTS.md`.
+A self-hosted household assistant. Python core in `core/`, the Discord bot in `discord/`, the web
+app in `apps/web/`. The spec lives in `docs/`; start with `AGENTS.md`.
 
 ## Three setups
 
@@ -163,6 +163,17 @@ Then, once, in the browser at https://localhost:8222:
 4. In Discord, Settings, Advanced, Developer Mode. Right-click the server, yourself and each channel
    to copy IDs into `DISCORD_GUILD_ID`, `DISCORD_OWNER_ID`, `DISCORD_ALLOWED_CHANNEL_IDS` and
    `DISCORD_ALWAYS_ANSWER_CHANNEL_IDS` in `.env`.
+5. Set `YETI_DISCORD_SERVICE_TOKEN` in `.env` (`openssl rand -hex 32`). Core and the bot read the same value.
+6. Start core, then the bot, each in its own terminal:
+
+```bash
+cd core && uv run uvicorn yeti.main:app --host 127.0.0.1 --port 8000
+cd discord && uv run python -m yeti_discord
+```
+
+The bot answers every message in the always-answer channels, and anywhere else on the list when
+mentioned or replied to. It ignores every other channel and leaves any other server. Private answers
+come by DM. Tests (no network, no Discord): `cd discord && uv run pytest`.
 
 At start-up core logs one table with each connector's state: `live`, `live (read-only)`, `fake`,
 `off (no credential)` or `off (unreachable)`. The owner sees the same at `GET /v1/health/connectors`.

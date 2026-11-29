@@ -89,6 +89,19 @@ Step 6 (web app):
 3. Pick Marco: no Connectors tab. Pick Arnav: Connectors lists 16 rows and "Reload credentials" works.
    (I drove steps 2 and 3 in real Chrome against real core, Postgres 17 and a stand-in gateway. Not against Groq.)
 
+Step 7 (Discord bot):
+1. `cd discord && uv run pytest -q` (33 tests, no network, no Discord). They prove a message outside the allowlist, from a
+   bot, or from a stranger's DM makes no call about its text and logs nothing, another server is left, an always-answer
+   channel skips triage, triage allows 30 an hour then resumes, it speaks once per thread, "Not now, YETI" and the
+   shushing-face reaction mute a channel for an hour, a private answer goes by DM only, a closed DM (50007) is explained in
+   the channel without the answer, and "waiting for approval" is shown but never approved.
+2. `cd core && uv run pytest tests/test_discord_entry.py -q`. The service token plus `X-Discord-User-Id` is the only way in:
+   the owner's id acts as the owner, a linked id as that person, any other id as a guest with no tools.
+3. Start core and the bot (README, "The YETI Dev Discord bot"). In an always-answer channel say "turn on the living room
+   lights" and see a reply with the fake house. In another allowed channel say "anyone know when the next bus is?" and see
+   it stay quiet or answer once. In a channel not on the list, @mention it: nothing happens. Say "Not now, YETI": it
+   confirms and stays quiet for an hour. I did not run this (no bot token on this session).
+
 ### Test at home
 Step 1: `cd core && uv run python -m yeti.credentials --check` against the real vault (question 7).
 Step 2: nothing. Postgres and Valkey on the box come with the production compose (not written yet).
@@ -96,3 +109,5 @@ Step 3: with the home `.env`, the same two commands as work step 3, pointing at 
 Step 4: nothing new. The same four users appear on the home laptop's own `yeti_dev` database.
 Step 5: the same `curl -N` chat command against the local gateway. Then ask something the fake house cannot do and see a plain reply.
 Step 6: the same steps with the home `.env`. Also check the browser console shows no CORS error.
+Step 7: the same bot steps with the home `.env` (Base Camp IDs). Also: ask something private and check the answer is a DM,
+then close your DMs from the server and check the channel says why without the answer. Invite the bot to a second server and check it leaves.

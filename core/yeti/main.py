@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from yeti.auth import Caller, User, chat_caller, current_user, discord_caller, require_owner
+from yeti.auth import GUEST, Caller, User, chat_caller, current_user, discord_caller, require_owner
 from yeti.chat import ChatService
 from yeti.connectors import factory
 from yeti.connectors.registry import Registry, build_registry
@@ -151,6 +151,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def triage(body: TriageRequest, _: Annotated[Caller, Depends(discord_caller)]) -> Triage:
         """Should the bot join in? For the Discord bot only (its service token)."""
         return Triage(reply=await should_reply(body.message, app.state.chat.models))
+
+    class Linked(BaseModel):
+        linked: bool
+
+    @app.get("/v1/discord/linked")
+    async def linked(caller: Annotated[Caller, Depends(discord_caller)]) -> Linked:
+        """Is the Discord user in the header the owner or a linked account? For the bot only."""
+        return Linked(linked=caller.user is not GUEST)
 
     @app.get("/v1/conversations")
     async def conversations(

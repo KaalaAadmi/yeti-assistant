@@ -132,6 +132,19 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "Linked": {
+        "properties": {
+          "linked": {
+            "title": "Linked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "linked"
+        ],
+        "title": "Linked",
+        "type": "object"
+      },
       "Reloaded": {
         "properties": {
           "items": {
@@ -574,6 +587,69 @@
           }
         },
         "summary": "Dev Users"
+      }
+    },
+    "/v1/discord/linked": {
+      "get": {
+        "description": "Is the Discord user in the header the owner or a linked account? For the bot only.",
+        "operationId": "linked_v1_discord_linked_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-discord-user-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Discord-User-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Linked"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Linked"
       }
     },
     "/v1/discord/triage": {

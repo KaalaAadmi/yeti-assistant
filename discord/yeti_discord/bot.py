@@ -1,0 +1,101 @@
+"""The discord.py glue: turns Discord events into `Incoming`, and a message into a `Sender`.
+
+The decisions live in rules.py and handler.py, which are tested without Discord. This file stays
+thin on purpose. It is checked against the real YETI Dev bot (see the README), not in unit tests.
+"""
+
+import logging
+from contextlib import AbstractAsyncContextManager
+
+import discord
+
+from yeti_discord.handler import DmClosed, Handler
+from yeti_discord.rules import MUTE_REACTION, Incoming, Rules
+
+log = logging.getLogger(__name__)
+DM_CLOSED_CODE = 50007
+
+
+def intents() -> discord.Intents:
+    i = discord.Intents.none()
+    i.guilds = i.guild_messages = i.dm_messages = i.guild_reactions = True
+    i.message_content = True  # the portal switch is in the README
+    return i
+
+
+class MessageSender:
+    def __init__(self, message: discord.Message, bot: discord.Client):
+        self.message, self.bot = message, bot
+
+    async def reply(self, text: str) -> None:
+        # Mentions off: an echoed "@everyone" in a model's answer must not ping anyone.
+        await self.message.channel.send(text, allowed_mentions=discord.AllowedMentions.none())
+
+    async def dm(self, text: str) -> None:
+        try:
+            await self.message.author.send(text, allowed_mentions=discord.AllowedMentions.none())
+        except discord.Forbidden as exc:
+            if exc.code == DM_CLOSED_CODE:
+                raise DmClosed from exc
+            raise
+
+    async def leave_guild(self) -> None:
+        if self.message.guild:
+            await self.message.guild.leave()
+
+    def typing(self) -> AbstractAsyncContextManager:
+        return self.message.channel.typing()
+
+
+def incoming(message: discord.Message, bot_user: discord.abc.User) -> Incoming:
+    channel = message.channel
+    thread_id = None
+    if isinstance(channel, discord.Thread):  # a thread is judged by its parent channel
+        thread_id, channel_id = str(channel.id), str(channel.parent_id)
+    else:
+        channel_id = str(channel.id)
+    ref = message.reference.resolved if message.reference else None
+    return Incoming(
+        author_id=str(message.author.id),
+        author_is_bot=message.author.bot,
+        text=message.content,
+        guild_id=str(message.guild.id) if message.guild else None,
+        channel_id=channel_id,
+        thread_id=thread_id,
+        mentioned=bot_user in message.mentions,
+        replied_to_bot=isinstance(ref, discord.Message) and ref.author == bot_user,
+    )
+
+
+def build(handler: Handler, rules: Rules) -> discord.Client:
+    bot = discord.Client(intents=intents())
+
+    @bot.event
+    async def on_ready() -> None:
+        log.info("Discord: logged in as %s", bot.user)
+        for guild in bot.guilds:
+            if str(guild.id) != rules.config.guild_id:
+                log.warning("Leaving a guild that is not the configured one")
+                await guild.leave()
+
+    @bot.event
+    async def on_guild_join(guild: discord.Guild) -> None:
+        if str(guild.id) != rules.config.guild_id:
+            await guild.leave()
+
+    @bot.event
+    async def on_message(message: discord.Message) -> None:
+        if bot.user is None or message.author == bot.user:
+            return
+        await handler.handle(incoming(message, bot.user), MessageSender(message, bot))
+
+    @bot.event
+    async def on_raw_reaction_add(event: discord.RawReactionActionEvent) -> None:
+        if str(event.emoji) != MUTE_REACTION or event.user_id == getattr(bot.user, "id", None):
+            return
+        if str(event.guild_id) == rules.config.guild_id:
+            channel = bot.get_channel(event.channel_id)
+            parent = getattr(channel, "parent_id", None)  # a thread mutes its parent channel
+            rules.mute(str(parent or event.channel_id))
+
+    return bot

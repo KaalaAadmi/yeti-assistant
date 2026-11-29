@@ -115,6 +115,18 @@ def test_no_token_configured_means_the_bot_cannot_get_in(make_settings, world):
     assert client.post("/v1/chat", json={"message": "hi"}, headers=bot("222")).status_code == 401
 
 
+def test_linked_says_who_may_dm_and_only_to_the_bot(world):
+    client, _ = world
+    assert [
+        client.get("/v1/discord/linked", headers=bot(i)).json() for i in ("111", "222", "999")
+    ] == [
+        {"linked": True},
+        {"linked": True},
+        {"linked": False},
+    ]
+    assert client.get("/v1/discord/linked").status_code == 401
+
+
 def test_triage_answers_for_the_bot_only(world):
     client, _ = world
     assert client.post(
