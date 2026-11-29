@@ -134,8 +134,10 @@ class ChatService:
             started = time.monotonic()
             try:
                 result = await connector_call()
-            except NeedsApproval as err:
-                log.info("Turn %s stopped for approval: %s", turn_id, err.summary.splitlines()[0])
+            except NeedsApproval:
+                log.info(
+                    "Turn %s stopped for approval", turn_id
+                )  # the summary names people: not logged
                 out.status = "awaiting_approval"
                 raise ApprovalStop from None
             except ConnectorError as err:  # messages on these are safe to show
