@@ -114,12 +114,22 @@ Everything in `yeti_dev` is fake data and can be dropped at any time.
 
 Fake data only: this sends prompts to Groq. `yeti-fast` is `gpt-oss-20b`, `yeti-deep` is
 `gpt-oss-120b`. `yeti-private` and `yeti-embed` are unmapped on purpose, so a private turn gets
-YETI's "can't do that" reply. Put the same `LITELLM_MASTER_KEY` value in `.env` as
-`LITELLM_API_KEY` (keep it in your shell profile so both agree). The gateway listens on 127.0.0.1 only.
+YETI's "can't do that" reply. The gateway listens on 127.0.0.1 only.
+
+`LITELLM_API_KEY` in `.env` is the one copy of the gateway's key. Make it once, paste it into
+`.env`, and never generate another (a new key will not match the old one and every call fails
+with "No connected db"):
 
 ```bash
+echo sk-$(openssl rand -hex 16)   # once only: paste the output as LITELLM_API_KEY= in .env
+```
+
+Every time you start the gateway, it reads the key from `.env`:
+
+```bash
+cd yeti-assistant              # the config path is relative to the project root
 export GROQ_API_KEY=...        # in your shell only, never in a file in this repo
-export LITELLM_MASTER_KEY=sk-$(openssl rand -hex 16)   # the gateway's key; must start with sk-
+export LITELLM_MASTER_KEY=$(grep '^LITELLM_API_KEY=' .env | cut -d= -f2-)
 uvx --from 'litellm[proxy]' litellm --config dev/litellm.yaml --host 127.0.0.1 --port 4000
 ```
 

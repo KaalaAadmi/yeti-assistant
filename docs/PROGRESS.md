@@ -40,8 +40,8 @@ Step 1 (two machines):
    against a real account: the accounts and items are yours to create. `--check` should list the four items.
 4. Stop the vault (`dev/vaultwarden/run.sh stop`) and reload credentials: the cache is used and the
    log says so. Start it again and reload: source goes back to `vaultwarden`.
-5. With `GROQ_API_KEY` and `LITELLM_MASTER_KEY=sk-...` exported, start the gateway as in the README.
-   `curl localhost:4000/v1/models -H "Authorization: Bearer $LITELLM_MASTER_KEY"` lists only
+5. With `GROQ_API_KEY` exported and `LITELLM_API_KEY` set once in `.env`, start the gateway as in the README (it reads the key from `.env`).
+   `curl localhost:4000/v1/models -H "Authorization: Bearer $(grep '^LITELLM_API_KEY=' .env | cut -d= -f2-)"` lists only
    yeti-fast and yeti-deep, and a wrong key gets 400.
 6. `pre-commit install`, stage a file with a fake `gsk_...` key, `git commit` is blocked.
 

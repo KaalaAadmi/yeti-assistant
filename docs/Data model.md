@@ -13,9 +13,9 @@
 
 **Conventions.**
 
-- IDs are UUIDv7 (time-ordered); all times are `timestamptz` in UTC.
+- IDs are `uuid`, made by YETI: uuid4 for now (Python 3.13 has no UUIDv7), UUIDv7 later in the same columns with no migration; all times are `timestamptz` in UTC.
 - Enums are `text` with `CHECK` constraints, so adding a value is a one-line migration.
-- Migrations live in `core/migrations` (Alembic, plain SQL).
+- Migrations live in `core/migrations` (plain SQL, applied with dbmate); a new file for every change, never an edited old one.
 - Connector tokens are encrypted at rest with a key from the environment, never stored in plain text.
 - Command log retention: `turns` and `tool_calls` older than 90 days are deleted nightly by a Procrastinate task. No audio is ever stored.
 - The embedding size (1024) matches Qwen3-Embedding-0.6B; changing models means re-embedding `note_chunks` and `household_note_chunks`.
@@ -512,6 +512,12 @@ CREATE TABLE email_log (
   sent_at     timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX ON email_log (sent_at);
+```
+
+**Fake data (milestone 0).** Each turn records whether its answer used a fake connector, so the apps can mark it "(demo data)".
+
+```sql
+ALTER TABLE turns ADD COLUMN used_fake_data boolean NOT NULL DEFAULT false;
 ```
 
 **Personality and voice modes.** Each person picks a personality style and how YETI addresses them; the room's voice mode lives in Valkey.

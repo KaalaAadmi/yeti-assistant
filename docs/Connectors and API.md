@@ -104,8 +104,8 @@ The same setting names in `.env` on all three; only the values change. Rows mark
 | `BW_CLIENTID`, `BW_CLIENTSECRET`, `BW_PASSWORD` | test vault's `yeti` user | real `yeti` user | real `yeti` user |
 | `BW_COLLECTION` | `YETI` | `YETI` | `YETI` |
 | `BW_CA_CERT` | `$(mkcert -CAROOT)/rootCA.pem` | empty | empty |
-| `LITELLM_BASE_URL` | `http://localhost:4000` | `http://localhost:4000` | `http://litellm:4000` |
-| `LITELLM_API_KEY` | local gateway key | local gateway key | empty ⚠️ read from the vault item `litellm` |
+| `LITELLM_BASE_URL` | `http://localhost:4000` | `http://homelab:4000` (the box's LiteLLM) | `http://litellm:4000` |
+| `LITELLM_API_KEY` | local gateway key | the box's `yeti-dev` key | empty ⚠️ read from the vault item `litellm` |
 | `DISCORD_*` IDs | YETI Dev bot's server | Base Camp | Base Camp |
 | `SEARXNG_URL` | not reachable: fake | `http://homelab:8089` | `http://searxng:8080` |
 | `OBSIDIAN_VAULT_PATH` | `./dev-data/vault` | `./dev-data/vault` | the real vault, mounted |
@@ -113,7 +113,7 @@ The same setting names in `.env` on all three; only the values change. Rows mark
 | `DEV_EMAIL_TO` | your address | your address | ignored ⚠️ |
 | `YETI_DEV_LOGIN` | on | on | ignored ⚠️ |
 
-The work laptop has no Tailscale, so the "Dev copy on the Mac" column above applies to the home laptop only; on the work laptop every homelab connector stays fake. On the home laptop `yeti-private` still has no model in `dev/litellm.yaml`, so private data is refused rather than sent to Groq.
+The work laptop has no Tailscale, so the "Dev copy on the Mac" column above applies to the home laptop only; on the work laptop every homelab connector stays fake. The work laptop's own gateway (`dev/litellm.yaml`) leaves `yeti-private` unmapped, so private turns get "can't do that". The home laptop uses the box's gateway with the `yeti-dev` key, where `yeti-private` is the box's own choice and never a cloud model, because real connectors there can return private data.
 
 ## MCP tool servers YETI ships
 
