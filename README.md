@@ -57,6 +57,21 @@ uv run uvicorn yeti.main:app --host 127.0.0.1 --port 8000 --reload   # migrates,
 cd ../discord && uv sync && uv run python -m yeti_discord             # token from the test vault
 ```
 
+### The web app
+
+```bash
+cd apps/web && npm install
+npm run dev                  # http://localhost:3000, talks to core on http://127.0.0.1:8000
+npm test && npm run typecheck
+npm run api                  # after changing core's routes: regenerates src/api/schema.d.ts
+```
+
+Needs `YETI_DEV_LOGIN=true` and `YETI_ALLOWED_ORIGINS=http://localhost:3000` in `.env` (both are in
+`.env.example`). Pick one of the four fake people, then chat. Answers from fake data end with
+"(demo data)". Only the owner sees the Connectors page. Change core's address with
+`NEXT_PUBLIC_YETI_CORE_URL`. `typescript` is pinned to 5 because `openapi-typescript` 7 does not
+work with TypeScript 7.
+
 ### Local services (work laptop)
 
 Core needs Postgres 17 with `pgvector` and `pg_trgm`, and Valkey. Homebrew's `pgvector` bottle

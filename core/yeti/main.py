@@ -4,6 +4,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -84,6 +85,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="YETI core", lifespan=lifespan)
     app.state.settings = settings or load_settings()
     app.state.registry = None
+    app.add_middleware(  # the web app calls core from its own origin
+        CORSMiddleware,
+        allow_origins=app.state.settings.yeti_allowed_origins,
+        allow_headers=["Content-Type", "X-Dev-User"],
+        allow_methods=["GET", "POST"],
+    )
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:

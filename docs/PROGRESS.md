@@ -80,9 +80,19 @@ Step 5 (conversations and chat):
 3. `curl -H 'X-Dev-User: owner' localhost:8000/v1/conversations` lists it, and `/v1/conversations/<id>` shows the turn.
 4. `psql -h 127.0.0.1 -p 5433 -U yeti_dev yeti_dev -c 'select status, model_role, data_class, used_fake_data from turns'`.
 
+Step 6 (web app):
+1. `cd apps/web && npm install && npm test && npm run typecheck && npm run build`. 9 tests: the SSE reader (split chunks,
+   error event, unknown events ignored), the picker, sending a message with "(demo data)", a plain error, the owner-only
+   Connectors page with reload, and "dev login is off".
+2. `npm run dev` with core running. `http://localhost:3000` shows the four fake people. Pick Priya, send "turn on the
+   living room lights" (the gateway must be up with `GROQ_API_KEY`), and the answer streams in with "(demo data)".
+3. Pick Marco: no Connectors tab. Pick Arnav: Connectors lists 16 rows and "Reload credentials" works.
+   (I drove steps 2 and 3 in real Chrome against real core, Postgres 17 and a stand-in gateway. Not against Groq.)
+
 ### Test at home
 Step 1: `cd core && uv run python -m yeti.credentials --check` against the real vault (question 7).
 Step 2: nothing. Postgres and Valkey on the box come with the production compose (not written yet).
 Step 3: with the home `.env`, the same two commands as work step 3, pointing at the local gateway. No new home-only check.
 Step 4: nothing new. The same four users appear on the home laptop's own `yeti_dev` database.
 Step 5: the same `curl -N` chat command against the local gateway. Then ask something the fake house cannot do and see a plain reply.
+Step 6: the same steps with the home `.env`. Also check the browser console shows no CORS error.

@@ -100,3 +100,21 @@ def test_with_the_flag_off_in_development_there_is_no_picker_either(make_setting
         assert (
             client.get("/v1/health/connectors", headers={"X-Dev-User": "owner"}).status_code == 501
         )
+
+
+def test_only_the_listed_web_origin_may_call_core(make_settings, monkeypatch):
+    client, _ = booted(
+        make_settings,
+        monkeypatch,
+        yeti_dev_login=True,
+        yeti_allowed_origins=["http://localhost:3000"],
+    )
+    with client:
+        ask = {
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "x-dev-user",
+        }
+        ok = client.options("/v1/chat", headers={"Origin": "http://localhost:3000", **ask})
+        assert ok.headers["access-control-allow-origin"] == "http://localhost:3000"
+        other = client.options("/v1/chat", headers={"Origin": "http://evil.example", **ask})
+        assert "access-control-allow-origin" not in other.headers
