@@ -36,7 +36,7 @@ def settings(**overrides) -> Settings:
         "valkey_url": "x",
         "litellm_base_url": "x",
         "litellm_api_key": "x",
-        "bw_server": "s",
+        "bw_server": "https://vault.example",
         "bw_clientid": "c",
         "bw_clientsecret": "c" * 20,
         "bw_password": "p" * 20,
