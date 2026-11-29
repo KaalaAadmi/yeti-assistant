@@ -124,6 +124,12 @@ class PgUserStore:
         )
         return User(row["id"], row["display_name"], row["role"]) if row else None
 
+    async def by_discord_id(self, discord_id: str) -> User | None:
+        row = await self._pool.fetchrow(
+            "SELECT id, display_name, role FROM users WHERE discord_id = $1", discord_id
+        )
+        return User(row["id"], row["display_name"], row["role"]) if row else None
+
     async def all(self) -> list[User]:
         rows = await self._pool.fetch("SELECT id, display_name, role FROM users")
         users = [User(r["id"], r["display_name"], r["role"]) for r in rows]
@@ -135,6 +141,8 @@ class PgChatStore:
         self._pool = pool
 
     async def conversation_owned_by(self, conversation_id: UUID, user: User) -> bool:
+        if user.id is None:
+            return False  # a guest from Discord has no conversations to resume
         # ponytail: own conversations only. The spec's "Arnav sees all" waits for permissions.
         return bool(
             await self._pool.fetchval(

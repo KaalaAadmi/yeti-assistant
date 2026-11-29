@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from yeti.auth import User, current_user, require_owner
+from yeti.auth import Caller, User, chat_caller, current_user, discord_caller, require_owner
 from yeti.chat import ChatService
 from yeti.connectors import factory
 from yeti.connectors.registry import Registry, build_registry
@@ -25,6 +25,7 @@ from yeti.dev_seed import seed_dev_users
 from yeti.models import Gateway
 from yeti.schemas import ConnectorState, ConversationSummary, DevUser, Reloaded, TurnRecord
 from yeti.settings import Settings, load_settings
+from yeti.triage import should_reply
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("yeti")
@@ -112,27 +113,44 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/v1/chat")
     async def chat(
-        body: ChatRequest, user: Annotated[User, Depends(current_user)]
+        body: ChatRequest, caller: Annotated[Caller, Depends(chat_caller)]
     ) -> StreamingResponse:
         """The reply streams back as server-sent events: `text`, then `done` or `error`."""
         service: ChatService = app.state.chat
         try:
-            conversation_id = await service.open_conversation(user, body.conversation_id, "web")
+            conversation_id = await service.open_conversation(
+                caller.user, body.conversation_id, caller.channel
+            )
         except LookupError:
             raise HTTPException(404, "No such conversation") from None
         creds, registry, s = app.state.credentials, app.state.registry, app.state.settings
+        # ponytail: until the permissions milestone, a guest gets conversation and nothing else
+        tools = caller.user.role != "guest"
         events = service.stream(
-            user,
+            caller.user,
             conversation_id,
-            "web",
+            caller.channel,
             body.message,
             registry=registry,
-            home=factory.home_assistant(registry, creds),
-            email=factory.email(registry, creds, s, PgEmailStore(app.state.pool)),
+            home=factory.home_assistant(registry, creds) if tools else None,
+            email=(
+                factory.email(registry, creds, s, PgEmailStore(app.state.pool)) if tools else None
+            ),
         )
         return StreamingResponse(
             events, media_type="text/event-stream", headers={"Cache-Control": "no-store"}
         )
+
+    class TriageRequest(BaseModel):
+        message: Annotated[str, Field(min_length=1, max_length=4000)]
+
+    class Triage(BaseModel):
+        reply: bool
+
+    @app.post("/v1/discord/triage")
+    async def triage(body: TriageRequest, _: Annotated[Caller, Depends(discord_caller)]) -> Triage:
+        """Should the bot join in? For the Discord bot only (its service token)."""
+        return Triage(reply=await should_reply(body.message, app.state.chat.models))
 
     @app.get("/v1/conversations")
     async def conversations(

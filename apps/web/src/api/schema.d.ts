@@ -112,6 +112,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/discord/triage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Triage
+         * @description Should the bot join in? For the Discord bot only (its service token).
+         */
+        post: operations["triage_v1_discord_triage_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/health/connectors": {
         parameters: {
             query?: never;
@@ -189,6 +209,16 @@ export interface components {
             items: string[];
             /** Source */
             source: string;
+        };
+        /** Triage */
+        Triage: {
+            /** Reply */
+            reply: boolean;
+        };
+        /** TriageRequest */
+        TriageRequest: {
+            /** Message */
+            message: string;
         };
         /** TurnRecord */
         TurnRecord: {
@@ -292,6 +322,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                authorization?: string | null;
+                "x-discord-user-id"?: string | null;
                 "x-dev-user"?: string | null;
             };
             path?: never;
@@ -403,6 +435,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DevUser"][];
+                };
+            };
+        };
+    };
+    triage_v1_discord_triage_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-discord-user-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TriageRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Triage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

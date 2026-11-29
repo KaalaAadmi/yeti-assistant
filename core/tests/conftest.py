@@ -100,6 +100,7 @@ NOW = datetime(2025, 1, 1)
 class MemoryUsers:
     def __init__(self):
         self.users: dict = {}
+        self.linked: dict = {}  # discord id -> User
 
     async def add_missing(self, users):
         for u in users:
@@ -107,6 +108,9 @@ class MemoryUsers:
 
     async def by_role(self, role):
         return next((u for u in self.users.values() if u.role == role), None)
+
+    async def by_discord_id(self, discord_id):
+        return self.linked.get(discord_id)
 
     async def all(self):
         return sorted(self.users.values(), key=lambda u: ROLES.index(u.role))

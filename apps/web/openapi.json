@@ -153,6 +153,34 @@
         "title": "Reloaded",
         "type": "object"
       },
+      "Triage": {
+        "properties": {
+          "reply": {
+            "title": "Reply",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "reply"
+        ],
+        "title": "Triage",
+        "type": "object"
+      },
+      "TriageRequest": {
+        "properties": {
+          "message": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "TriageRequest",
+        "type": "object"
+      },
       "TurnRecord": {
         "properties": {
           "created_at": {
@@ -335,6 +363,38 @@
         "parameters": [
           {
             "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-discord-user-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Discord-User-Id"
+            }
+          },
+          {
+            "in": "header",
             "name": "x-dev-user",
             "required": false,
             "schema": {
@@ -514,6 +574,79 @@
           }
         },
         "summary": "Dev Users"
+      }
+    },
+    "/v1/discord/triage": {
+      "post": {
+        "description": "Should the bot join in? For the Discord bot only (its service token).",
+        "operationId": "triage_v1_discord_triage_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-discord-user-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Discord-User-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TriageRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Triage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Triage"
       }
     },
     "/v1/health/connectors": {
