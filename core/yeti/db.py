@@ -8,6 +8,7 @@ from uuid import UUID
 
 import asyncpg
 
+from yeti.auth import ROLES, User
 from yeti.connectors.email import Person
 from yeti.credentials import CachedRow
 from yeti.settings import REPO_ROOT, Settings
@@ -101,3 +102,27 @@ class PgEmailStore:
             approval_id,
             dev_redirected,
         )
+
+
+class PgUserStore:
+    def __init__(self, pool: asyncpg.Pool):
+        self._pool = pool
+
+    async def add_missing(self, users: list[User]) -> None:
+        await self._pool.executemany(
+            "INSERT INTO users (id, display_name, role) VALUES ($1, $2, $3)"
+            " ON CONFLICT (id) DO NOTHING",
+            [(u.id, u.display_name, u.role) for u in users],
+        )
+
+    async def by_role(self, role: str) -> User | None:
+        row = await self._pool.fetchrow(
+            "SELECT id, display_name, role FROM users WHERE role = $1 ORDER BY created_at LIMIT 1",
+            role,
+        )
+        return User(row["id"], row["display_name"], row["role"]) if row else None
+
+    async def all(self) -> list[User]:
+        rows = await self._pool.fetch("SELECT id, display_name, role FROM users")
+        users = [User(r["id"], r["display_name"], r["role"]) for r in rows]
+        return sorted(users, key=lambda u: ROLES.index(u.role))

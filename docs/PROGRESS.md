@@ -61,7 +61,16 @@ Step 3 (model client):
 3. Same, with `private=True` added to `ask(...)`: prints the "can't do that" line and `yeti-private`
    (the dev gateway has no such model).
 
+Step 4 (dev login):
+1. `cd core && uv run pytest tests/test_dev_login.py -q`. It proves the seed adds four users in development, is safe
+   to repeat, never runs when `YETI_ENV=production`, and that production has no picker and answers "not set up yet".
+2. Start core with `YETI_DEV_LOGIN=true`. `curl localhost:8000/v1/dev/users` lists Arnav, Priya, Marco and Jess with roles.
+   (Checked by me against Postgres 17: seeded twice, four rows.)
+3. `curl -H 'X-Dev-User: owner' localhost:8000/v1/health/connectors` returns 200. With `flatmate` it returns 403.
+   With `YETI_DEV_LOGIN=false`, `/v1/dev/users` is 404 and sign-in is 501.
+
 ### Test at home
 Step 1: `cd core && uv run python -m yeti.credentials --check` against the real vault (question 7).
 Step 2: nothing. Postgres and Valkey on the box come with the production compose (not written yet).
 Step 3: with the home `.env`, the same two commands as work step 3, pointing at the local gateway. No new home-only check.
+Step 4: nothing new. The same four users appear on the home laptop's own `yeti_dev` database.

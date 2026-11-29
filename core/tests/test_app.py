@@ -1,7 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.conftest import FakeBw, MemoryCache, login_item
+from tests.conftest import FakeBw, MemoryCache, MemoryUsers, login_item
 from yeti.connectors.registry import build_registry
 from yeti.credentials import Credentials
 from yeti.main import create_app
@@ -98,6 +98,7 @@ def client(make_settings, monkeypatch):
 
     monkeypatch.setattr("yeti.main.run_migrations", lambda s: _done())
     monkeypatch.setattr("yeti.main.connect", lambda s: _pool())
+    monkeypatch.setattr("yeti.main.PgUserStore", lambda pool: MemoryUsers())
     monkeypatch.setattr("yeti.main.refresh", noop_lifespan_setup)
     with TestClient(app) as test_client:
         yield test_client
@@ -117,6 +118,7 @@ async def _pool():
 
 def test_connectors_endpoint_is_owner_only_and_never_shows_values(client):
     assert client.get("/v1/health/connectors").status_code == 401
+    assert client.get("/v1/health/connectors", headers={"X-Dev-User": "nobody"}).status_code == 401
     assert (
         client.get("/v1/health/connectors", headers={"X-Dev-User": "flatmate"}).status_code == 403
     )
@@ -140,6 +142,7 @@ def test_dev_header_is_ignored_outside_development(make_settings, monkeypatch):
     app = create_app(make_settings(yeti_env="production", yeti_dev_login=True))
     monkeypatch.setattr("yeti.main.run_migrations", lambda s: _done())
     monkeypatch.setattr("yeti.main.connect", lambda s: _pool())
+    monkeypatch.setattr("yeti.main.PgUserStore", lambda pool: MemoryUsers())
 
     async def nothing(app_):
         app_.state.registry = await build_registry(
@@ -150,7 +153,7 @@ def test_dev_header_is_ignored_outside_development(make_settings, monkeypatch):
     with TestClient(app) as test_client:
         assert (
             test_client.get("/v1/health/connectors", headers={"X-Dev-User": "owner"}).status_code
-            == 401
+            == 501
         )
 
 
@@ -212,6 +215,7 @@ def test_production_startup_logs_one_warning_about_ignored_settings(
     )
     monkeypatch.setattr("yeti.main.run_migrations", lambda s: _done())
     monkeypatch.setattr("yeti.main.connect", lambda s: _pool())
+    monkeypatch.setattr("yeti.main.PgUserStore", lambda pool: MemoryUsers())
     monkeypatch.setattr("yeti.main.PgCacheStore", lambda pool: MemoryCache())
     monkeypatch.setattr("yeti.main.build_registry", lambda s, c: _registry(s, c))
     monkeypatch.setattr("yeti.main.refresh_forever", _never)
@@ -238,6 +242,7 @@ def test_startup_without_bw_settings_logs_one_line_and_never_calls_bw(
     monkeypatch.setattr("yeti.credentials.run_bw", no_bw)
     monkeypatch.setattr("yeti.main.run_migrations", lambda s: _done())
     monkeypatch.setattr("yeti.main.connect", lambda s: _pool())
+    monkeypatch.setattr("yeti.main.PgUserStore", lambda pool: MemoryUsers())
     monkeypatch.setattr("yeti.main.PgCacheStore", lambda pool: MemoryCache())
     monkeypatch.setattr("yeti.main.build_registry", lambda s, c: _registry(s, c))
     started = []

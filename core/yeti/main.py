@@ -1,12 +1,13 @@
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, HTTPException
 
 from yeti.auth import require_owner
 from yeti.connectors.registry import Registry, build_registry
 from yeti.credentials import REFRESH_SECONDS, Credentials
-from yeti.db import PgCacheStore, connect, run_migrations
+from yeti.db import PgCacheStore, PgUserStore, connect, run_migrations
+from yeti.dev_seed import seed_dev_users
 from yeti.settings import Settings, load_settings
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -40,6 +41,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         await run_migrations(s)
         pool = await connect(s)
         app.state.pool = pool
+        app.state.users = PgUserStore(pool)
+        await seed_dev_users(s, app.state.users)
         app.state.credentials = Credentials(s, PgCacheStore(pool))
         await refresh(app)
         task = None
@@ -60,6 +63,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/v1/dev/users")
+    async def dev_users() -> list[dict[str, str]]:
+        """The login picker's list. Does not exist unless development login is on."""
+        if not app.state.settings.dev_login_enabled:
+            raise HTTPException(404, "Not found")
+        return [
+            {"id": str(u.id), "display_name": u.display_name, "role": u.role}
+            for u in await app.state.users.all()
+        ]
 
     @app.get("/v1/health/connectors", dependencies=[Depends(require_owner)])
     async def connectors() -> list[dict[str, str | None]]:
