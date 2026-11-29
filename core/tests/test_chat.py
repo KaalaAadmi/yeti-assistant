@@ -1,4 +1,5 @@
 import json
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
@@ -39,7 +40,11 @@ class MemoryChat:
 
     async def begin_turn(self, turn_id, conversation_id, user, channel, text):
         self.turns[turn_id] = dict(
-            conversation_id=conversation_id, input_text=text, status="error", reply_text=None
+            conversation_id=conversation_id,
+            input_text=text,
+            status="error",
+            reply_text=None,
+            used_fake_data=False,
         )
 
     async def finish_turn(self, turn_id, outcome):
@@ -52,10 +57,18 @@ class MemoryChat:
         )
 
     async def conversations(self, user):
-        return [{"id": str(c)} for c, u in self.owners.items() if u == user.id]
+        return [
+            dict(id=c, channel="web", last_at=datetime.now(UTC), first_message="hi")
+            for c, u in self.owners.items()
+            if u == user.id
+        ]
 
     async def history(self, conversation_id):
-        return [t for t in self.turns.values() if t["conversation_id"] == conversation_id]
+        return [
+            {"data_class": None, **t, "id": tid, "created_at": datetime.now(UTC)}
+            for tid, t in self.turns.items()
+            if t["conversation_id"] == conversation_id
+        ]
 
 
 def calls_tool(name: str, args: dict, then: str):
@@ -260,7 +273,7 @@ def test_the_chat_route_streams_events_for_a_signed_in_person(make_settings, mon
         evs = events(reply.text)
         assert text_of(evs) == "Hi from YETI" and evs[-1][0] == "done"
         cid = evs[-1][1]["conversation_id"]
-        assert client.get("/v1/conversations", headers=head).json() == [{"id": cid}]
+        assert [c["id"] for c in client.get("/v1/conversations", headers=head).json()] == [cid]
         assert client.get("/v1/conversations", headers={"X-Dev-User": "owner"}).json() == []
         assert len(client.get(f"/v1/conversations/{cid}", headers=head).json()) == 1
         other = client.get(f"/v1/conversations/{cid}", headers={"X-Dev-User": "owner"})

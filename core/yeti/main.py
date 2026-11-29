@@ -22,6 +22,7 @@ from yeti.db import (
 )
 from yeti.dev_seed import seed_dev_users
 from yeti.models import Gateway
+from yeti.schemas import ConnectorState, ConversationSummary, DevUser, Reloaded, TurnRecord
 from yeti.settings import Settings, load_settings
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -89,12 +90,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"status": "ok"}
 
     @app.get("/v1/dev/users")
-    async def dev_users() -> list[dict[str, str]]:
+    async def dev_users() -> list[DevUser]:
         """The login picker's list. Does not exist unless development login is on."""
         if not app.state.settings.dev_login_enabled:
             raise HTTPException(404, "Not found")
         return [
-            {"id": str(u.id), "display_name": u.display_name, "role": u.role}
+            DevUser(id=u.id, display_name=u.display_name, role=u.role)
             for u in await app.state.users.all()
         ]
 
@@ -127,26 +128,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     @app.get("/v1/conversations")
-    async def conversations(user: Annotated[User, Depends(current_user)]) -> list[dict]:
+    async def conversations(
+        user: Annotated[User, Depends(current_user)],
+    ) -> list[ConversationSummary]:
         return await app.state.chat_store.conversations(user)
 
     @app.get("/v1/conversations/{conversation_id}")
     async def conversation(
         conversation_id: UUID, user: Annotated[User, Depends(current_user)]
-    ) -> list[dict]:
+    ) -> list[TurnRecord]:
         if not await app.state.chat_store.conversation_owned_by(conversation_id, user):
             raise HTTPException(404, "No such conversation")
         return await app.state.chat_store.history(conversation_id)
 
     @app.get("/v1/health/connectors", dependencies=[Depends(require_owner)])
-    async def connectors() -> list[dict[str, str | None]]:
+    async def connectors() -> list[ConnectorState]:
         registry: Registry = app.state.registry
-        return registry.public()
+        return [ConnectorState(**row) for row in registry.public()]
 
     @app.post("/v1/admin/credentials/reload", dependencies=[Depends(require_owner)])
-    async def reload_credentials() -> dict[str, object]:
+    async def reload_credentials() -> Reloaded:
         await refresh(app)
-        return {"source": app.state.credentials.source, "items": app.state.credentials.names}
+        creds = app.state.credentials
+        return Reloaded(source=creds.source, items=list(creds.names))
 
     return app
 
