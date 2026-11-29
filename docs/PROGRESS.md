@@ -111,3 +111,40 @@ Step 5: the same `curl -N` chat command against the local gateway. Then ask some
 Step 6: the same steps with the home `.env`. Also check the browser console shows no CORS error.
 Step 7: the same bot steps with the home `.env` (Base Camp IDs). Also: ask something private and check the answer is a DM,
 then close your DMs from the server and check the channel says why without the answer. Invite the bot to a second server and check it leaves.
+
+## Milestone 0 closed
+
+Merged `m0-foundations` to `main` (`6e7f3b0`). Work laptop result from Arnav: all tests pass, and the web app, the Discord bot and everything else connected.
+
+## Milestone 2: permissions, approvals, command log (branch `m2-permissions`)
+
+**Done**
+- One policy check (`yeti/policy.py`) on every tool call. Guests get no tools. A forbidden call never runs, even with an approval on file.
+- A sensitive call stops and creates an approval. The right person approves it with a passkey in the web app. It runs exactly once, through an atomic claim (`PgAccess.claim`). Reject and expiry never run it.
+- Discord, chat and voice never approve. Discord shows "waiting for approval".
+- Every step is in `tool_calls` and `approvals`. `GET /v1/history`: your own entries, Arnav sees everyone's.
+- People screen and routes (Arnav only): add, change role, grant `shared_house` and `homelab`, remove. `POST /v1/people` takes an `Idempotency-Key`.
+- `house_settings` (`email.require_approval`) and `email_log.approval_id` foreign key. The two ponytail rules (guest gets no tools, own conversations only) are now real permissions.
+- The phone device key is a seam only (`devices.approval_pubkey`, the proof `kind`). Milestone 12 fills it in.
+- New dependency: `webauthn`, to verify passkey registrations and assertions.
+- Tests: core 183, discord 33, web 14, ruff clean. A mutation check (dropping the pending and expiry check in the claim) failed 3 tests. 20 concurrent claims on real Postgres gave one winner.
+
+**Left**
+- Authentik invite and disable when adding or removing a person. The 7-day memory deletion on removal.
+- A write route for `house_settings` (it must itself need approval, Q19).
+- A startup sweep for approvals stuck between claim and finish. A crash there runs the action zero times, never twice.
+- Push notifications and phone approval (milestone 12). Approvals show in the web screen only.
+- Open questions: Q18 (locks and alarms), Q19 (server to approval category), Q20 (idempotency keys in Postgres, not Valkey).
+
+### Test at work
+1. `cd core && uv run pytest -q && uv run ruff check yeti tests`. `cd discord && uv run pytest -q`. `cd apps/web && npm test && npm run typecheck`.
+2. Start core and the web app (README). Sign in as Marco and ask "turn on the garage lights". The reply says it is waiting for approval.
+3. Switch to Arnav, open Approvals, Register this browser, Approve. The garage lights turn on once. Press nothing twice: History shows one run.
+
+### Test at home
+1. Pull the branch. Start core and the web app on the personal laptop.
+2. Approve from the web app on the personal laptop: register its passkey (Touch ID), then approve a flatmate's sensitive request.
+3. Grant Marco `shared_house` on People. Marco can then approve a shared-house request, but not a `homelab` one.
+4. Reject one, and let one expire (10 minutes). Neither runs. History shows both.
+5. In the Discord server, ask for a sensitive action. It says waiting for approval and nothing runs until the web approval.
+6. Check the browser console has no CORS error on PATCH and DELETE from People.

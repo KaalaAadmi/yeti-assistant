@@ -38,8 +38,9 @@ the old ones: always read the current files.
 
 Read the last entry of `docs/PROGRESS.md` for the details. In short:
 - Done: milestone 0, foundations (prompt 2's credentials, connector modes, Home Assistant client and
-  email connector, the dev login picker, the chat API, the web app, the Discord bot).
-- Next: milestone 2, permissions, approvals and the command log (`docs/04-close-m0-start-m2.md`).
+  email connector, the dev login picker, the chat API, the web app, the Discord bot), and milestone 2,
+  permissions, approvals and the command log (branch `m2-permissions`, plan in `docs/05-m2-plan.md`).
+- Next: milestone 3. Phone device keys for approvals are milestone 12.
 - The home laptop's LiteLLM is the box's gateway at `http://homelab:4000`, using the `yeti-dev` key.
 - Development happens on **two machines**, through the same GitHub repo:
   - **Work laptop (where you run):** no Tailscale, no homelab access, and no homelab credential,
