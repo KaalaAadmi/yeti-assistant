@@ -219,6 +219,7 @@ def test_production_startup_logs_one_warning_about_ignored_settings(
     monkeypatch.setattr("yeti.main.PgCacheStore", lambda pool: MemoryCache())
     monkeypatch.setattr("yeti.main.build_registry", lambda s, c: _registry(s, c))
     monkeypatch.setattr("yeti.main.refresh_forever", _never)
+    monkeypatch.setattr("yeti.main.litellm_api_key", lambda s, c: "sk-from-the-vault")
     caplog.set_level(logging.INFO, logger="yeti")
     with TestClient(create_app(settings)):
         pass

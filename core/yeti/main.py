@@ -1,13 +1,27 @@
 import logging
 from contextlib import asynccontextmanager
+from typing import Annotated
+from uuid import UUID
 
 from fastapi import Depends, FastAPI, HTTPException
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
 
-from yeti.auth import require_owner
+from yeti.auth import User, current_user, require_owner
+from yeti.chat import ChatService
+from yeti.connectors import factory
 from yeti.connectors.registry import Registry, build_registry
-from yeti.credentials import REFRESH_SECONDS, Credentials
-from yeti.db import PgCacheStore, PgUserStore, connect, run_migrations
+from yeti.credentials import REFRESH_SECONDS, Credentials, CredentialsUnavailable, litellm_api_key
+from yeti.db import (
+    PgCacheStore,
+    PgChatStore,
+    PgEmailStore,
+    PgUserStore,
+    connect,
+    run_migrations,
+)
 from yeti.dev_seed import seed_dev_users
+from yeti.models import Gateway
 from yeti.settings import Settings, load_settings
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -17,6 +31,14 @@ log = logging.getLogger("yeti")
 async def refresh(app: FastAPI) -> None:
     await app.state.credentials.load()
     app.state.registry = await build_registry(app.state.settings, app.state.credentials)
+    s = app.state.settings
+    try:
+        app.state.chat.models = Gateway(
+            s.litellm_base_url, litellm_api_key(s, app.state.credentials)
+        )
+    except CredentialsUnavailable:
+        app.state.chat.models = None  # chat answers "not set up yet" instead of failing
+        log.warning("No litellm credential: chat is off")
 
 
 async def refresh_forever(app: FastAPI) -> None:
@@ -42,6 +64,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         pool = await connect(s)
         app.state.pool = pool
         app.state.users = PgUserStore(pool)
+        app.state.chat_store = PgChatStore(pool)
+        app.state.chat = ChatService(app.state.chat_store, None)
         await seed_dev_users(s, app.state.users)
         app.state.credentials = Credentials(s, PgCacheStore(pool))
         await refresh(app)
@@ -73,6 +97,46 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             {"id": str(u.id), "display_name": u.display_name, "role": u.role}
             for u in await app.state.users.all()
         ]
+
+    class ChatRequest(BaseModel):
+        message: Annotated[str, Field(min_length=1, max_length=4000)]
+        conversation_id: UUID | None = None
+
+    @app.post("/v1/chat")
+    async def chat(
+        body: ChatRequest, user: Annotated[User, Depends(current_user)]
+    ) -> StreamingResponse:
+        """The reply streams back as server-sent events: `text`, then `done` or `error`."""
+        service: ChatService = app.state.chat
+        try:
+            conversation_id = await service.open_conversation(user, body.conversation_id, "web")
+        except LookupError:
+            raise HTTPException(404, "No such conversation") from None
+        creds, registry, s = app.state.credentials, app.state.registry, app.state.settings
+        events = service.stream(
+            user,
+            conversation_id,
+            "web",
+            body.message,
+            registry=registry,
+            home=factory.home_assistant(registry, creds),
+            email=factory.email(registry, creds, s, PgEmailStore(app.state.pool)),
+        )
+        return StreamingResponse(
+            events, media_type="text/event-stream", headers={"Cache-Control": "no-store"}
+        )
+
+    @app.get("/v1/conversations")
+    async def conversations(user: Annotated[User, Depends(current_user)]) -> list[dict]:
+        return await app.state.chat_store.conversations(user)
+
+    @app.get("/v1/conversations/{conversation_id}")
+    async def conversation(
+        conversation_id: UUID, user: Annotated[User, Depends(current_user)]
+    ) -> list[dict]:
+        if not await app.state.chat_store.conversation_owned_by(conversation_id, user):
+            raise HTTPException(404, "No such conversation")
+        return await app.state.chat_store.history(conversation_id)
 
     @app.get("/v1/health/connectors", dependencies=[Depends(require_owner)])
     async def connectors() -> list[dict[str, str | None]]:

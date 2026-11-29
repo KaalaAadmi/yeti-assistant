@@ -69,8 +69,20 @@ Step 4 (dev login):
 3. `curl -H 'X-Dev-User: owner' localhost:8000/v1/health/connectors` returns 200. With `flatmate` it returns 403.
    With `YETI_DEV_LOGIN=false`, `/v1/dev/users` is 404 and sign-in is 501.
 
+Step 5 (conversations and chat):
+1. `cd core && uv run pytest tests/test_chat.py -q` (9 tests, no network). "turn on the living room lights" reaches the fake
+   house, a lock or email send stops at the "needs your approval" reply and does nothing, a private turn gets
+   "can't do that" with one call to `yeti-private` only, and another person gets 404 on my conversation.
+2. Start core, then (with the gateway running and `GROQ_API_KEY` set) stream a real answer:
+   `curl -N -H 'X-Dev-User: owner' -H 'Content-Type: application/json' -d '{"message":"turn on the living room lights"}' localhost:8000/v1/chat`
+   prints `event: text` chunks, then `event: done` with `turn_id`, `data_class` and `"demo": true`.
+   Not run by me: this laptop session had no `GROQ_API_KEY`. The migration and `PgChatStore` were run by me against Postgres 17.
+3. `curl -H 'X-Dev-User: owner' localhost:8000/v1/conversations` lists it, and `/v1/conversations/<id>` shows the turn.
+4. `psql -h 127.0.0.1 -p 5433 -U yeti_dev yeti_dev -c 'select status, model_role, data_class, used_fake_data from turns'`.
+
 ### Test at home
 Step 1: `cd core && uv run python -m yeti.credentials --check` against the real vault (question 7).
 Step 2: nothing. Postgres and Valkey on the box come with the production compose (not written yet).
 Step 3: with the home `.env`, the same two commands as work step 3, pointing at the local gateway. No new home-only check.
 Step 4: nothing new. The same four users appear on the home laptop's own `yeti_dev` database.
+Step 5: the same `curl -N` chat command against the local gateway. Then ask something the fake house cannot do and see a plain reply.

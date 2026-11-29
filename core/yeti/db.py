@@ -1,14 +1,16 @@
 """Postgres: connection pool, migrations (dbmate), and the stores the credentials and email use."""
 
 import asyncio
+import json
 import os
 import shutil
 from datetime import datetime
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import asyncpg
 
 from yeti.auth import ROLES, User
+from yeti.chat import Outcome, StoredTurn
 from yeti.connectors.email import Person
 from yeti.credentials import CachedRow
 from yeti.settings import REPO_ROOT, Settings
@@ -126,3 +128,86 @@ class PgUserStore:
         rows = await self._pool.fetch("SELECT id, display_name, role FROM users")
         users = [User(r["id"], r["display_name"], r["role"]) for r in rows]
         return sorted(users, key=lambda u: ROLES.index(u.role))
+
+
+class PgChatStore:
+    def __init__(self, pool: asyncpg.Pool):
+        self._pool = pool
+
+    async def conversation_owned_by(self, conversation_id: UUID, user: User) -> bool:
+        # ponytail: own conversations only. The spec's "Arnav sees all" waits for permissions.
+        return bool(
+            await self._pool.fetchval(
+                "SELECT 1 FROM conversations WHERE id = $1 AND user_id = $2",
+                conversation_id,
+                user.id,
+            )
+        )
+
+    async def new_conversation(self, user: User, channel: str) -> UUID:
+        return await self._pool.fetchval(
+            "INSERT INTO conversations (id, user_id, channel) VALUES ($1, $2, $3) RETURNING id",
+            uuid4(),
+            user.id,
+            channel,
+        )
+
+    async def recent_turns(self, conversation_id: UUID, limit: int) -> list[StoredTurn]:
+        rows = await self._pool.fetch(
+            "SELECT input_text, reply_text, used_fake_data, created_at FROM turns"
+            " WHERE conversation_id = $1 ORDER BY created_at DESC LIMIT $2",
+            conversation_id,
+            limit,
+        )
+        return [StoredTurn(*r.values()) for r in reversed(rows)]
+
+    async def begin_turn(
+        self, turn_id: UUID, conversation_id: UUID, user: User, channel: str, text: str
+    ) -> None:
+        async with self._pool.acquire() as conn, conn.transaction():
+            await conn.execute(
+                "INSERT INTO turns (id, conversation_id, user_id, channel, input_text, status)"
+                " VALUES ($1, $2, $3, $4, $5, 'error')",  # stays 'error' unless the turn finishes
+                turn_id,
+                conversation_id,
+                user.id,
+                channel,
+                text,
+            )
+            await conn.execute(
+                "UPDATE conversations SET last_at = now() WHERE id = $1", conversation_id
+            )
+
+    async def finish_turn(self, turn_id: UUID, outcome: Outcome) -> None:
+        await self._pool.execute(
+            "UPDATE turns SET reply_text = $2, model_role = $3, data_class = $4, status = $5,"
+            " used_fake_data = $6, timings_ms = $7::jsonb, tokens_in = $8, tokens_out = $9"
+            " WHERE id = $1",
+            turn_id,
+            outcome.reply,
+            outcome.role,
+            outcome.data_class,
+            outcome.status,
+            outcome.used_fake_data,
+            json.dumps(outcome.timings_ms),
+            outcome.tokens_in,
+            outcome.tokens_out,
+        )
+
+    async def conversations(self, user: User) -> list[dict]:
+        rows = await self._pool.fetch(
+            "SELECT c.id, c.channel, c.last_at,"
+            " (SELECT input_text FROM turns t WHERE t.conversation_id = c.id"
+            "  ORDER BY t.created_at LIMIT 1) AS first_message"
+            " FROM conversations c WHERE c.user_id = $1 ORDER BY c.last_at DESC LIMIT 50",
+            user.id,
+        )
+        return [dict(r) for r in rows]
+
+    async def history(self, conversation_id: UUID) -> list[dict]:
+        rows = await self._pool.fetch(
+            "SELECT id, input_text, reply_text, status, data_class, used_fake_data, created_at"
+            " FROM turns WHERE conversation_id = $1 ORDER BY created_at",
+            conversation_id,
+        )
+        return [dict(r) for r in rows]
