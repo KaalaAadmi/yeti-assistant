@@ -25,3 +25,89 @@
 3. `cd core && uv run uvicorn yeti.main:create_app --factory`.
 4. `curl -H 'X-Dev-User: <owner>' localhost:8000/v1/health/connectors`.
 5. Tests: `cd core && uv run pytest -q`.
+
+## Milestone 0: foundations (branch `m0-foundations`), in progress
+
+Each step adds its "test at work" and "test at home" lines here as it lands.
+
+### Test at work
+Step 1 (two machines):
+1. `cd core && uv run pytest -q` passes with no network and no keys.
+2. Start core with `BW_CLIENTID`, `BW_CLIENTSECRET` and `BW_PASSWORD` empty. One INFO line says
+   "Credentials are off (no BW_* settings): every connector is fake". No warnings.
+3. `brew install mkcert && mkcert -install`, free port 8222, `dev/vaultwarden/run.sh start` (serves
+   `https://localhost:8222`), then follow the README's "The test Vaultwarden" steps. Not run by me
+   against a real account: the accounts and items are yours to create. `--check` should list the four items.
+4. Stop the vault (`dev/vaultwarden/run.sh stop`) and reload credentials: the cache is used and the
+   log says so. Start it again and reload: source goes back to `vaultwarden`.
+5. With `GROQ_API_KEY` exported and `LITELLM_API_KEY` set once in `.env`, start the gateway as in the README (it reads the key from `.env`).
+   `curl localhost:4000/v1/models -H "Authorization: Bearer $(grep '^LITELLM_API_KEY=' .env | cut -d= -f2-)"` lists only
+   yeti-fast and yeti-deep, and a wrong key gets 400.
+6. `pre-commit install`, stage a file with a fake `gsk_...` key, `git commit` is blocked.
+
+Step 2 (local services):
+1. Follow README "Local services". `valkey-cli ping` prints `PONG`.
+2. `psql -h 127.0.0.1 -p 5433 -U yeti_dev yeti_dev -c '\dx'` lists `vector` and `pg_trgm`.
+3. Run the role/database block a second time. It exits 0 and changes nothing.
+4. Start core (`uvicorn`). It applies the migrations, and `curl -H 'X-Dev-User: <owner>' localhost:8000/v1/health/connectors`
+   lists 16 connectors, all `fake`. (Checked by me against Postgres 17.12 and real dbmate.)
+
+Step 3 (model client):
+1. `cd core && uv run pytest tests/test_models.py -q` passes with no network and no keys. It covers role-name-only
+   calls, the private pin, "can't do that" with no retry on another role, the apology on timeout, and the 30 s limit.
+2. With the gateway running (README "The model gateway") and `LITELLM_API_KEY` set in `.env`:
+   `cd core && uv run python -c "import asyncio; from yeti.models import Gateway; from yeti.settings import load_settings as l; s=l(); print(asyncio.run(Gateway(s.litellm_base_url, s.litellm_api_key).ask('Say hi in five words.')))"`
+   prints a short reply and `yeti-fast`.
+3. Same, with `private=True` added to `ask(...)`: prints the "can't do that" line and `yeti-private`
+   (the dev gateway has no such model).
+
+Step 4 (dev login):
+1. `cd core && uv run pytest tests/test_dev_login.py -q`. It proves the seed adds four users in development, is safe
+   to repeat, never runs when `YETI_ENV=production`, and that production has no picker and answers "not set up yet".
+2. Start core with `YETI_DEV_LOGIN=true`. `curl localhost:8000/v1/dev/users` lists Arnav, Priya, Marco and Jess with roles.
+   (Checked by me against Postgres 17: seeded twice, four rows.)
+3. `curl -H 'X-Dev-User: owner' localhost:8000/v1/health/connectors` returns 200. With `flatmate` it returns 403.
+   With `YETI_DEV_LOGIN=false`, `/v1/dev/users` is 404 and sign-in is 501.
+
+Step 5 (conversations and chat):
+1. `cd core && uv run pytest tests/test_chat.py -q` (9 tests, no network). "turn on the living room lights" reaches the fake
+   house, a lock or email send stops at the "needs your approval" reply and does nothing, a private turn gets
+   "can't do that" with one call to `yeti-private` only, and another person gets 404 on my conversation.
+2. Start core, then (with the gateway running and `GROQ_API_KEY` set) stream a real answer:
+   `curl -N -H 'X-Dev-User: owner' -H 'Content-Type: application/json' -d '{"message":"turn on the living room lights"}' localhost:8000/v1/chat`
+   prints `event: text` chunks, then `event: done` with `turn_id`, `data_class` and `"demo": true`.
+   Not run by me: this laptop session had no `GROQ_API_KEY`. The migration and `PgChatStore` were run by me against Postgres 17.
+3. `curl -H 'X-Dev-User: owner' localhost:8000/v1/conversations` lists it, and `/v1/conversations/<id>` shows the turn.
+4. `psql -h 127.0.0.1 -p 5433 -U yeti_dev yeti_dev -c 'select status, model_role, data_class, used_fake_data from turns'`.
+
+Step 6 (web app):
+1. `cd apps/web && npm install && npm test && npm run typecheck && npm run build`. 9 tests: the SSE reader (split chunks,
+   error event, unknown events ignored), the picker, sending a message with "(demo data)", a plain error, the owner-only
+   Connectors page with reload, and "dev login is off".
+2. `npm run dev` with core running. `http://localhost:3000` shows the four fake people. Pick Priya, send "turn on the
+   living room lights" (the gateway must be up with `GROQ_API_KEY`), and the answer streams in with "(demo data)".
+3. Pick Marco: no Connectors tab. Pick Arnav: Connectors lists 16 rows and "Reload credentials" works.
+   (I drove steps 2 and 3 in real Chrome against real core, Postgres 17 and a stand-in gateway. Not against Groq.)
+
+Step 7 (Discord bot):
+1. `cd discord && uv run pytest -q` (33 tests, no network, no Discord). They prove a message outside the allowlist, from a
+   bot, or from a stranger's DM makes no call about its text and logs nothing, another server is left, an always-answer
+   channel skips triage, triage allows 30 an hour then resumes, it speaks once per thread, "Not now, YETI" and the
+   shushing-face reaction mute a channel for an hour, a private answer goes by DM only, a closed DM (50007) is explained in
+   the channel without the answer, and "waiting for approval" is shown but never approved.
+2. `cd core && uv run pytest tests/test_discord_entry.py -q`. The service token plus `X-Discord-User-Id` is the only way in:
+   the owner's id acts as the owner, a linked id as that person, any other id as a guest with no tools.
+3. Start core and the bot (README, "The YETI Dev Discord bot"). In an always-answer channel say "turn on the living room
+   lights" and see a reply with the fake house. In another allowed channel say "anyone know when the next bus is?" and see
+   it stay quiet or answer once. In a channel not on the list, @mention it: nothing happens. Say "Not now, YETI": it
+   confirms and stays quiet for an hour. I did not run this (no bot token on this session).
+
+### Test at home
+Step 1: `cd core && uv run python -m yeti.credentials --check` against the real vault (question 7).
+Step 2: nothing. Postgres and Valkey on the box come with the production compose (not written yet).
+Step 3: with the home `.env`, the same two commands as work step 3, pointing at the local gateway. No new home-only check.
+Step 4: nothing new. The same four users appear on the home laptop's own `yeti_dev` database.
+Step 5: the same `curl -N` chat command against the local gateway. Then ask something the fake house cannot do and see a plain reply.
+Step 6: the same steps with the home `.env`. Also check the browser console shows no CORS error.
+Step 7: the same bot steps with the home `.env` (Base Camp IDs). Also: ask something private and check the answer is a DM,
+then close your DMs from the server and check the channel says why without the answer. Invite the bot to a second server and check it leaves.

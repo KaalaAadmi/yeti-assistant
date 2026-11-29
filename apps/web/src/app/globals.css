@@ -1,0 +1,25 @@
+:root { --fg: #1f2328; --muted: #57606a; --line: #e5e7eb; --accent: #3b82d4; --surface: #f7f8fa; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.6 -apple-system, "Segoe UI", system-ui, sans-serif; color: var(--fg); }
+header { display: flex; gap: 1rem; align-items: center; justify-content: space-between; padding: .5rem 1rem; border-bottom: 1px solid var(--line); }
+button { font: inherit; padding: .3rem .7rem; border: 1px solid var(--line); background: var(--surface); border-radius: 6px; cursor: pointer; }
+button[aria-current="true"], button.active { border-color: var(--accent); }
+button:disabled { opacity: .5; cursor: default; }
+.muted { color: var(--muted); }
+section { max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
+.picker { list-style: none; padding: 0; display: grid; gap: .5rem; }
+.picker button { width: 100%; text-align: left; padding: .7rem 1rem; }
+table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+th, td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid var(--line); }
+.chat { display: grid; grid-template-columns: 240px 1fr; height: calc(100vh - 3rem); }
+.chat aside { border-right: 1px solid var(--line); padding: .75rem; overflow-y: auto; }
+.chat aside ul { list-style: none; padding: 0; display: grid; gap: .3rem; }
+.chat aside li button { width: 100%; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat main { display: flex; flex-direction: column; min-height: 0; }
+.chat ol { list-style: none; margin: 0; padding: 1rem; flex: 1; overflow-y: auto; display: grid; gap: .5rem; align-content: start; }
+.chat li.me { justify-self: end; background: var(--surface); padding: .4rem .8rem; border-radius: 10px; max-width: 80%; }
+.chat li.yeti { justify-self: start; max-width: 80%; white-space: pre-wrap; }
+.chat li.failed { color: #b42318; }
+.demo { color: var(--muted); font-size: 13px; }
+.chat form { display: flex; gap: .5rem; padding: .75rem; border-top: 1px solid var(--line); }
+.chat form input { flex: 1; font: inherit; padding: .4rem .6rem; border: 1px solid var(--line); border-radius: 6px; }

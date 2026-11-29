@@ -1,0 +1,17 @@
+# Work-laptop model gateway. FAKE DATA ONLY: this sends prompts to Groq.
+#   export GROQ_API_KEY=...        (in your shell, never in a file in this repo)
+#   export LITELLM_MASTER_KEY=$(grep '^LITELLM_API_KEY=' .env | cut -d= -f2-)   (one key, kept in .env)
+#   uvx --from 'litellm[proxy]' litellm --config dev/litellm.yaml --host 127.0.0.1 --port 4000
+# Keep it on 127.0.0.1. yeti-private and yeti-embed are deliberately unmapped: a private turn gets YETI's "can't do that" reply.
+model_list:
+  - model_name: yeti-fast
+    litellm_params:
+      model: groq/openai/gpt-oss-20b
+      api_key: os.environ/GROQ_API_KEY
+  - model_name: yeti-deep
+    litellm_params:
+      model: groq/openai/gpt-oss-120b
+      api_key: os.environ/GROQ_API_KEY
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY  # must start with sk-

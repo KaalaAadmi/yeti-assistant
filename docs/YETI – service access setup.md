@@ -30,7 +30,7 @@ YETI gets a Vaultwarden account of its own that can read one shared collection a
 6. **Confirm it.** Back in **Homelab → Members**, confirm the new member.
 7. **Get its API key.** Logged in as YETI: **Settings → Security → Keys → View API key**. Note the `client_id` and `client_secret`.
 8. **Give YETI these four settings** in its `.env`:
-   - `BW_SERVER`: `https://vault.home.arnavbhattacharya.com` while YETI runs on your Mac, `http://host.docker.internal:8222` once it runs on the box
+   - `BW_SERVER=https://vault.home.arnavbhattacharya.com` everywhere it's real: on your Mac over Tailscale, and on the box too, where YETI's compose file adds `extra_hosts: vault.home.arnavbhattacharya.com:host-gateway` so the name reaches Caddy on the box itself. Never a plain `http://` address: the Bitwarden CLI refuses them
    - `BW_CLIENTID` and `BW_CLIENTSECRET`: from step 7
    - `BW_PASSWORD`: YETI's master password from step 5
 
@@ -85,7 +85,7 @@ Put these in each item's URL field. Never use the `https://….home.arnavbhattac
 | Speedtest Tracker | `http://host.docker.internal:8070` | `http://homelab:8070` |
 | Sherpa | `http://host.docker.internal:8320` | `http://homelab:8320` |
 | LiteLLM | `http://litellm:4000` | `http://homelab:4000` |
-| Vaultwarden | `http://host.docker.internal:8222` | `https://vault.home.arnavbhattacharya.com` |
+| Vaultwarden | `https://vault.home.arnavbhattacharya.com`, via `extra_hosts: vault.home.arnavbhattacharya.com:host-gateway` | `https://vault.home.arnavbhattacharya.com` |
 | Neohabit | `http://host.docker.internal:8284` | `http://homelab:8284` |
 | openGym | `http://host.docker.internal:8283` | `http://homelab:8283` |
 | Nextcloud | `http://nextcloud` | `http://homelab:9875` |

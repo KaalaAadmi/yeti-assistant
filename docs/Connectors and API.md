@@ -77,7 +77,7 @@ On the box, YETI's container joins the `homelab` and `db` networks and gets `ext
 | Speedtest Tracker | `http://host.docker.internal:8070` | `http://homelab:8070` |
 | Sherpa | `http://host.docker.internal:8320` | `http://homelab:8320` |
 | LiteLLM | `http://litellm:4000` | `http://homelab:4000` |
-| Vaultwarden (`BW_SERVER`) | `http://host.docker.internal:8222` | `https://vault.home.arnavbhattacharya.com` |
+| Vaultwarden (`BW_SERVER`) | `https://vault.home.arnavbhattacharya.com`, via `extra_hosts: vault.home.arnavbhattacharya.com:host-gateway` (Caddy's real certificate; `bw` refuses plain http) | `https://vault.home.arnavbhattacharya.com` |
 | Neohabit | `http://host.docker.internal:8284` | `http://homelab:8284` |
 | openGym | `http://host.docker.internal:8283` | `http://homelab:8283` |
 | Nextcloud | `http://nextcloud` | `http://homelab:9875` |
@@ -90,6 +90,30 @@ On the box, YETI's container joins the `homelab` and `db` networks and gets `ext
 | SearXNG | `http://searxng:8080` | `http://homelab:8089` |
 
 An app that refuses one of these with "untrusted domain" or "400 Bad Request" needs that host name added to its allowed list: Nextcloud's `trusted_domains`, Paperless's `PAPERLESS_ALLOWED_HOSTS`. Full setup steps, per app: the **YETI – service access setup** doc.
+
+### Settings per machine
+
+The same setting names in `.env` on all three; only the values change. Rows marked ⚠️ also change behaviour.
+
+| Setting | Work laptop | Home laptop | Box (production) |
+| --- | --- | --- | --- |
+| `YETI_ENV` | `development` | `development` | `production` ⚠️ fakes off, read-only rule off, real recipients (with approval) |
+| `DATABASE_URL` | `postgresql+asyncpg://yeti_dev:yeti_dev@localhost:5433/yeti_dev` | same (its own local Postgres 17) | `postgresql+asyncpg://yeti:<password>@postgres:5432/yeti` |
+| `VALKEY_URL` | `redis://localhost:6379/1` | same | `redis://yeti-valkey:6379/0` (YETI's own container) |
+| `BW_SERVER` | `https://localhost:8222` (test vault) | `https://vault.home.arnavbhattacharya.com` | same, via `extra_hosts` |
+| `BW_CLIENTID`, `BW_CLIENTSECRET`, `BW_PASSWORD` | test vault's `yeti` user | real `yeti` user | real `yeti` user |
+| `BW_COLLECTION` | `YETI` | `YETI` | `YETI` |
+| `BW_CA_CERT` | `$(mkcert -CAROOT)/rootCA.pem` | empty | empty |
+| `LITELLM_BASE_URL` | `http://localhost:4000` | `http://homelab:4000` (the box's LiteLLM) | `http://litellm:4000` |
+| `LITELLM_API_KEY` | local gateway key | the box's `yeti-dev` key | empty ⚠️ read from the vault item `litellm` |
+| `DISCORD_*` IDs | YETI Dev bot's server | Base Camp | Base Camp |
+| `SEARXNG_URL` | not reachable: fake | `http://homelab:8089` | `http://searxng:8080` |
+| `OBSIDIAN_VAULT_PATH` | `./dev-data/vault` | `./dev-data/vault` | the real vault, mounted |
+| `CONNECTORS_LIVE` | your choice | your choice | ignored ⚠️ |
+| `DEV_EMAIL_TO` | your address | your address | ignored ⚠️ |
+| `YETI_DEV_LOGIN` | on | on | ignored ⚠️ |
+
+The work laptop has no Tailscale, so the "Dev copy on the Mac" column above applies to the home laptop only; on the work laptop every homelab connector stays fake. The work laptop's own gateway (`dev/litellm.yaml`) leaves `yeti-private` unmapped, so private turns get "can't do that". The home laptop uses the box's gateway with the `yeti-dev` key, where `yeti-private` is the box's own choice and never a cloud model, because real connectors there can return private data.
 
 ## MCP tool servers YETI ships
 

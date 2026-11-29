@@ -3,6 +3,7 @@ from datetime import datetime
 
 import pytest
 
+from yeti.auth import ROLES, User
 from yeti.credentials import CachedRow
 from yeti.settings import Settings
 
@@ -94,3 +95,33 @@ class FakeBw:
 
 
 NOW = datetime(2025, 1, 1)
+
+
+class MemoryUsers:
+    def __init__(self):
+        self.users: dict = {}
+        self.linked: dict = {}  # discord id -> User
+
+    async def add_missing(self, users):
+        for u in users:
+            self.users.setdefault(u.id, u)
+
+    async def by_role(self, role):
+        return next((u for u in self.users.values() if u.role == role), None)
+
+    async def by_discord_id(self, discord_id):
+        return self.linked.get(discord_id)
+
+    async def all(self):
+        return sorted(self.users.values(), key=lambda u: ROLES.index(u.role))
+
+
+def users_in(*roles):
+    """A MemoryUsers already holding one fake user per role named."""
+    from uuid import uuid4
+
+    store = MemoryUsers()
+    for role in roles:
+        user = User(uuid4(), role.title(), role)
+        store.users[user.id] = user
+    return store

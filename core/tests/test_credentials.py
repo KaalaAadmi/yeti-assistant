@@ -172,3 +172,16 @@ async def test_check_reports_an_unreadable_vault_and_exits_nonzero(make_settings
 
     assert await check(make_settings(), run=FakeBw(fail=True)) == 1
     assert "not readable" in capsys.readouterr().out
+
+
+async def test_the_ca_file_reaches_bw_as_node_extra_ca_certs_and_tls_checks_stay_on(make_settings):
+    with_ca = FakeBw(ITEMS)
+    await Credentials(
+        make_settings(bw_ca_cert="/tmp/rootCA.pem"), MemoryCache(), run=with_ca
+    ).load()
+    assert all(env["NODE_EXTRA_CA_CERTS"] == "/tmp/rootCA.pem" for _, env in with_ca.calls)
+    without = FakeBw(ITEMS)
+    await Credentials(make_settings(), MemoryCache(), run=without).load()
+    for _, env in [*with_ca.calls, *without.calls]:
+        assert "NODE_TLS_REJECT_UNAUTHORIZED" not in env
+    assert all("NODE_EXTRA_CA_CERTS" not in env for _, env in without.calls)

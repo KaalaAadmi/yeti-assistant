@@ -1,0 +1,75 @@
+import json
+import logging
+
+import httpx2
+import pytest
+
+from yeti.models import APOLOGY, CANT_DO_THAT, DEEP, FAST, PRIVATE, Gateway, role_for
+
+API_KEY = "sk-gateway-key-0123456789"
+
+
+def chat_reply(text: str) -> dict:
+    return {
+        "id": "c1",
+        "object": "chat.completion",
+        "created": 1,
+        "model": "x",
+        "choices": [
+            {"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": text}}
+        ],
+        "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
+    }
+
+
+class FakeGateway:
+    """Stands in for LiteLLM: records each request, refuses roles it has no model for."""
+
+    def __init__(self, unmapped=(PRIVATE,), fail_with: Exception | None = None):
+        self.unmapped, self.fail_with, self.requests = set(unmapped), fail_with, []
+
+    def __call__(self, request: httpx2.Request) -> httpx2.Response:
+        if self.fail_with:
+            raise self.fail_with
+        body = json.loads(request.content)
+        self.requests.append((request.url.path, request.headers["authorization"], body["model"]))
+        if body["model"] in self.unmapped:
+            return httpx2.Response(400, json={"error": {"message": "unknown model"}})
+        return httpx2.Response(200, json=chat_reply(f"hello from {body['model']}"))
+
+    def gateway(self) -> Gateway:
+        client = httpx2.AsyncClient(transport=httpx2.MockTransport(self))
+        return Gateway("http://gateway.test:4000/", API_KEY, http_client=client)
+
+
+def test_private_pins_the_role_and_nothing_else_does():
+    assert role_for(FAST, private=True) == PRIVATE
+    assert role_for(DEEP, private=True) == PRIVATE
+    assert role_for(DEEP, private=False) == DEEP
+
+
+async def test_asks_by_role_name_with_the_key():
+    fake = FakeGateway()
+    reply, role = await fake.gateway().ask("hi")
+    assert (reply, role) == ("hello from yeti-fast", FAST)
+    assert fake.requests == [("/v1/chat/completions", f"Bearer {API_KEY}", FAST)]
+
+
+async def test_a_private_turn_that_fails_says_cant_do_that_and_never_tries_another_role(caplog):
+    fake = FakeGateway()  # yeti-private is unmapped, as in dev/litellm.yaml
+    with caplog.at_level(logging.WARNING):
+        reply, role = await fake.gateway().ask("my blood test results", wanted=DEEP, private=True)
+    assert (reply, role) == (CANT_DO_THAT, PRIVATE)
+    assert [r[2] for r in fake.requests] == [PRIVATE]  # one attempt, no retry, no other role
+    assert API_KEY not in caplog.text
+
+
+async def test_a_timeout_is_a_short_apology_not_a_trace():
+    fake = FakeGateway(fail_with=httpx2.ReadTimeout("took too long"))
+    reply, role = await fake.gateway().ask("hi")
+    assert (reply, role) == (APOLOGY, FAST)
+    assert "Traceback" not in reply and "Timeout" not in reply
+
+
+async def test_the_timeout_is_thirty_seconds():
+    assert FakeGateway().gateway().model(FAST).client.timeout == pytest.approx(30)

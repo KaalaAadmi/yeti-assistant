@@ -1,0 +1,286 @@
+import json
+from datetime import UTC, datetime
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+from pydantic_ai.messages import ToolReturnPart
+from pydantic_ai.models.function import DeltaToolCall, FunctionModel
+
+from tests.conftest import MemoryCache, MemoryUsers
+from tests.test_models import FakeGateway
+from yeti.auth import User
+from yeti.chat import NEEDS_APPROVAL_REPLY, NOT_SET_UP_REPLY, ChatService
+from yeti.connectors.email import Email, FakeTransport, Person
+from yeti.connectors.home_assistant import HomeAssistant
+from yeti.connectors.registry import build_registry
+from yeti.credentials import Credentials
+from yeti.main import create_app
+from yeti.models import APOLOGY, CANT_DO_THAT, FAST, PRIVATE
+
+OWNER = User(uuid4(), "Arnav", "owner")
+PARTNER = User(uuid4(), "Priya", "partner")
+
+
+class MemoryChat:
+    def __init__(self):
+        self.owners: dict = {}
+        self.turns: dict = {}
+
+    async def conversation_owned_by(self, conversation_id, user):
+        return self.owners.get(conversation_id) == user.id
+
+    async def new_conversation(self, user, channel):
+        cid = uuid4()
+        self.owners[cid] = user.id
+        return cid
+
+    async def recent_turns(self, conversation_id, limit):
+        return []
+
+    async def begin_turn(self, turn_id, conversation_id, user, channel, text):
+        self.turns[turn_id] = dict(
+            conversation_id=conversation_id,
+            input_text=text,
+            status="error",
+            reply_text=None,
+            used_fake_data=False,
+        )
+
+    async def finish_turn(self, turn_id, outcome):
+        self.turns[turn_id].update(
+            reply_text=outcome.reply,
+            status=outcome.status,
+            model_role=outcome.role,
+            data_class=outcome.data_class,
+            used_fake_data=outcome.used_fake_data,
+        )
+
+    async def conversations(self, user):
+        return [
+            dict(id=c, channel="web", last_at=datetime.now(UTC), first_message="hi")
+            for c, u in self.owners.items()
+            if u == user.id
+        ]
+
+    async def history(self, conversation_id):
+        return [
+            {"data_class": None, **t, "id": tid, "created_at": datetime.now(UTC)}
+            for tid, t in self.turns.items()
+            if t["conversation_id"] == conversation_id
+        ]
+
+
+def calls_tool(name: str, args: dict, then: str):
+    """A model that asks for one tool, then says `then` once the tool has answered."""
+
+    async def stream(messages, info):
+        if any(isinstance(p, ToolReturnPart) for p in getattr(messages[-1], "parts", [])):
+            yield then
+        else:
+            yield {0: DeltaToolCall(name=name, json_args=json.dumps(args))}
+
+    return stream
+
+
+class Models:
+    def __init__(self, stream):
+        self.stream, self.roles = stream, []
+
+    def model(self, role):
+        self.roles.append(role)
+        return FunctionModel(stream_function=self.stream)
+
+
+async def _up(url):
+    return True
+
+
+@pytest.fixture
+async def registry(make_settings):
+    settings = make_settings()
+    return await build_registry(settings, Credentials(settings, MemoryCache()), _up)
+
+
+def events(raw: str) -> list[tuple[str, dict]]:
+    out = []
+    for block in raw.strip().split("\n\n"):
+        name, data = block.split("\n")
+        out.append((name.removeprefix("event: "), json.loads(data.removeprefix("data: "))))
+    return out
+
+
+async def run(service, registry, message="hi", user=OWNER, **kw):
+    cid = await service.open_conversation(user, None, "web")
+    chunks = service.stream(
+        user,
+        cid,
+        "web",
+        message,
+        registry=registry,
+        home=kw.pop("home", None),
+        email=kw.pop("email", None),
+        **kw,
+    )
+    return events("".join([c async for c in chunks]))
+
+
+def text_of(evs):
+    return "".join(e["text"] for name, e in evs if name == "text")
+
+
+def only_turn(service):
+    (turn,) = service.store.turns.values()
+    return turn
+
+
+async def test_turn_on_the_living_room_lights_reaches_the_fake_house(registry):
+    house = HomeAssistant.make_fake()
+    models = Models(
+        calls_tool(
+            "home_assistant",
+            {"tool": "HassTurnOn", "arguments": {"name": "living room lights"}},
+            "Done, the living room lights are on.",
+        )
+    )
+    service = ChatService(MemoryChat(), models)
+    evs = await run(service, registry, "turn on the living room lights", home=house)
+    assert text_of(evs) == "Done, the living room lights are on."
+    assert "living room lights: on (100%)" in (await house.call("GetLiveContext")).text
+    assert evs[-1][0] == "done" and evs[-1][1]["demo"] is True
+    turn = only_turn(service)
+    assert (turn["status"], turn["model_role"], turn["data_class"]) == ("ok", FAST, "personal")
+    assert turn["input_text"] == "turn on the living room lights" and turn["used_fake_data"]
+
+
+async def test_a_plain_answer_is_public_and_not_demo(registry):
+    service = ChatService(MemoryChat(), Models(lambda m, i: _say("Hello there")))
+    evs = await run(service, registry)
+    assert text_of(evs) == "Hello there"
+    assert evs[-1][1]["data_class"] == "public" and evs[-1][1]["demo"] is False
+    assert evs[-1][1]["turn_id"] in {str(t) for t in service.store.turns}
+
+
+async def _say(text):
+    yield text
+
+
+async def test_a_sensitive_tool_stops_at_needs_approval_and_does_nothing(registry):
+    sent = FakeTransport()
+
+    class Store:
+        async def find_person(self, name):
+            return Person(uuid4(), "Priya", "priya@example.test")
+
+        async def count_since(self, since):
+            return 0
+
+        async def record(self, *a, **k):
+            raise AssertionError("nothing may be recorded before approval")
+
+    email = Email(sent, Store(), fake=True)
+    models = Models(
+        calls_tool("send_email", {"person": "Priya", "subject": "hi", "body": "hello"}, "Sent!")
+    )
+    service = ChatService(MemoryChat(), models)
+    evs = await run(service, registry, "email Priya hello", email=email)
+    assert text_of(evs) == NEEDS_APPROVAL_REPLY
+    assert evs[-1][0] == "done" and evs[-1][1]["status"] == "awaiting_approval"
+    assert sent.sent == []
+    assert only_turn(service)["status"] == "awaiting_approval"
+
+
+async def test_a_lock_request_is_sensitive_too(registry):
+    house = HomeAssistant.make_fake()
+    models = Models(calls_tool("home_assistant", {"tool": "HassUnlock", "arguments": {}}, "Done"))
+    service = ChatService(MemoryChat(), models)
+    evs = await run(service, registry, "unlock the front door", home=house)
+    assert text_of(evs) == NEEDS_APPROVAL_REPLY
+    assert only_turn(service)["status"] == "awaiting_approval"
+
+
+async def test_a_private_turn_uses_only_yeti_private_and_gets_cant_do_that(registry):
+    fake = FakeGateway()  # yeti-private is unmapped, as in the dev gateway
+    service = ChatService(MemoryChat(), fake.gateway())
+    evs = await run(service, registry, "what did my blood test say", private=True)
+    assert evs == [("error", {"message": CANT_DO_THAT})]
+    assert [r[2] for r in fake.requests] == [PRIVATE]  # one attempt, never another role
+    turn = only_turn(service)
+    assert (turn["status"], turn["model_role"], turn["data_class"]) == (
+        "refused",
+        PRIVATE,
+        "private",
+    )
+
+
+async def test_a_failing_model_gives_a_short_apology_and_the_turn_is_stored(registry):
+    import httpx2
+
+    fake = FakeGateway(fail_with=httpx2.ReadTimeout("slow"))
+    service = ChatService(MemoryChat(), fake.gateway())
+    evs = await run(service, registry)
+    assert evs == [("error", {"message": APOLOGY})]
+    assert only_turn(service)["status"] == "error"
+
+
+async def test_without_a_gateway_key_chat_says_it_is_not_set_up(registry):
+    service = ChatService(MemoryChat(), None)
+    evs = await run(service, registry)
+    assert evs == [("error", {"message": NOT_SET_UP_REPLY})]
+
+
+async def test_someone_else_cannot_open_my_conversation(registry):
+    service = ChatService(MemoryChat(), None)
+    cid = await service.open_conversation(OWNER, None, "web")
+    assert await service.open_conversation(OWNER, cid, "web") == cid
+    with pytest.raises(LookupError):
+        await service.open_conversation(PARTNER, cid, "web")
+
+
+def test_the_chat_route_streams_events_for_a_signed_in_person(make_settings, monkeypatch):
+    settings = make_settings(yeti_dev_login=True)
+    users, chat = MemoryUsers(), MemoryChat()
+
+    async def pool():
+        class Pool:
+            async def close(self):
+                return None
+
+        return Pool()
+
+    async def refresh(app):
+        app.state.registry = await build_registry(
+            settings, Credentials(settings, MemoryCache()), _up
+        )
+        app.state.chat.models = Models(lambda m, i: _say("Hi from YETI"))
+
+    async def migrated():
+        return None
+
+    monkeypatch.setattr("yeti.main.run_migrations", lambda s: migrated())
+    monkeypatch.setattr("yeti.main.connect", lambda s: pool())
+    monkeypatch.setattr("yeti.main.PgUserStore", lambda p: users)
+    monkeypatch.setattr("yeti.main.PgChatStore", lambda p: chat)
+    monkeypatch.setattr("yeti.main.PgCacheStore", lambda p: MemoryCache())
+    monkeypatch.setattr("yeti.main.PgEmailStore", lambda p: None)
+    monkeypatch.setattr("yeti.main.refresh", refresh)
+    with TestClient(create_app(settings)) as client:
+        assert client.post("/v1/chat", json={"message": "hi"}).status_code == 401
+        head = {"X-Dev-User": "partner"}
+        assert client.post("/v1/chat", json={"message": ""}, headers=head).status_code == 422
+        reply = client.post("/v1/chat", json={"message": "hi"}, headers=head)
+        assert reply.headers["content-type"].startswith("text/event-stream")
+        evs = events(reply.text)
+        assert text_of(evs) == "Hi from YETI" and evs[-1][0] == "done"
+        cid = evs[-1][1]["conversation_id"]
+        assert [c["id"] for c in client.get("/v1/conversations", headers=head).json()] == [cid]
+        assert client.get("/v1/conversations", headers={"X-Dev-User": "owner"}).json() == []
+        assert len(client.get(f"/v1/conversations/{cid}", headers=head).json()) == 1
+        other = client.get(f"/v1/conversations/{cid}", headers={"X-Dev-User": "owner"})
+        assert other.status_code == 404
+        stolen = client.post(
+            "/v1/chat",
+            json={"message": "hi", "conversation_id": cid},
+            headers={"X-Dev-User": "owner"},
+        )
+        assert stolen.status_code == 404

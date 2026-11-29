@@ -1,25 +1,189 @@
 # YETI
 
-A self-hosted household assistant. Python core in `core/`, the Discord bot in `discord/`. The web
-app (`apps/web/`) is not in this repo yet. The spec lives in `docs/`; start with `AGENTS.md`.
+A self-hosted household assistant. Python core in `core/`, the Discord bot in `discord/`, the web
+app in `apps/web/`. The spec lives in `docs/`; start with `AGENTS.md`.
 
-## Run it on a Mac
+## Three setups
 
-One-time setup:
+Same setting names in `.env` everywhere, only the values change. Code that works only with the
+homelab is a bug. Rows marked ⚠️ also change behaviour. (The full table is in
+`docs/Connectors and API.md`, "Settings per machine".)
+
+| Setting | Work laptop | Home laptop | Box (production) |
+|---|---|---|---|
+| `YETI_ENV` | `development` | `development` | `production` ⚠️ fakes off, read-only rule off, real recipients (with approval) |
+| `DATABASE_URL` | `postgresql+asyncpg://yeti_dev:yeti_dev@localhost:5433/yeti_dev` | same (its own local Postgres 17) | `postgresql+asyncpg://yeti:<password>@postgres:5432/yeti` |
+| `VALKEY_URL` | `redis://localhost:6379/1` | same | `redis://yeti-valkey:6379/0` (YETI's own container) |
+| `BW_SERVER` | `https://localhost:8222` (test vault) | `https://vault.home.arnavbhattacharya.com` | same, via `extra_hosts` |
+| `BW_CLIENTID`, `BW_CLIENTSECRET`, `BW_PASSWORD` | test vault's `yeti` user | real `yeti` user | real `yeti` user |
+| `BW_COLLECTION` | `YETI` | `YETI` | `YETI` |
+| `BW_CA_CERT` | `$(mkcert -CAROOT)/rootCA.pem` | empty | empty |
+| `LITELLM_BASE_URL` | `http://localhost:4000` | `http://localhost:4000` | `http://litellm:4000` |
+| `LITELLM_API_KEY` | local gateway key | local gateway key | empty ⚠️ read from the vault item `litellm` |
+| `DISCORD_*` IDs | YETI Dev bot's server | Base Camp | Base Camp |
+| `SEARXNG_URL` | empty: fake | `http://homelab:8089` | `http://searxng:8080` |
+| `OBSIDIAN_VAULT_PATH` | `./dev-data/vault` | `./dev-data/vault` | the real vault, mounted |
+| `CONNECTORS_LIVE` | your choice | your choice | ignored ⚠️ |
+| `DEV_EMAIL_TO` | your address | your address | ignored ⚠️ |
+| `YETI_DEV_LOGIN` | on | on | ignored ⚠️ |
+
+In production core ignores the three ignored settings and logs one warning if any is set. The work
+laptop has no Tailscale and no homelab credentials, ever, so every homelab connector stays fake
+there. `yeti-private` has no model in `dev/litellm.yaml` on either laptop: private data is refused,
+never sent to Groq. `.env.example` has the three values above every setting.
+
+Start from `cp .env.example .env`, then fill the lines marked PASTE (`openssl rand -hex 32` for
+`YETI_SECRET_KEY` and `YETI_DISCORD_SERVICE_TOKEN`). With `BW_CLIENTID`, `BW_CLIENTSECRET` and
+`BW_PASSWORD` empty, core starts with every connector fake and one log line saying credentials are
+off. At home, check the real vault first (prints names, masked secrets and hosts, then exits):
 
 ```bash
-brew install bitwarden-cli dbmate        # credentials from Vaultwarden; migrations
-cp .env.example .env                     # then fill in the lines marked PASTE
+cd core && uv run python -m yeti.credentials --check
 ```
 
-Postgres (database `yeti_dev`, user `yeti_dev`) and Valkey must be running on this Mac; see
-`docs/01-dev-setup.md`. Without the four `BW_` lines every connector is fake, which is fine for a first run.
+## One-time setup (work laptop)
+
+```bash
+brew install bitwarden-cli dbmate gitleaks pre-commit mkcert
+pre-commit install                       # gitleaks runs on every commit; fix a hit, never force it
+mkcert -install                          # a local CA your machine trusts, for the test vault
+```
+
+Postgres and Valkey must be running on this Mac (see "Local services"). Then:
 
 ```bash
 cd core && uv sync && uv run pytest                                   # no network, no keys
 uv run uvicorn yeti.main:app --host 127.0.0.1 --port 8000 --reload   # migrates, loads credentials
-cd ../discord && uv sync && uv run python -m yeti_discord             # token from Vaultwarden
+cd ../discord && uv sync && uv run python -m yeti_discord             # token from the test vault
 ```
+
+### The web app
+
+```bash
+cd apps/web && npm install
+npm run dev                  # http://localhost:3000, talks to core on http://127.0.0.1:8000
+npm test && npm run typecheck
+npm run api                  # after changing core's routes: regenerates src/api/schema.d.ts
+```
+
+Needs `YETI_DEV_LOGIN=true` and `YETI_ALLOWED_ORIGINS=http://localhost:3000` in `.env` (both are in
+`.env.example`). Pick one of the four fake people, then chat. Answers from fake data end with
+"(demo data)". Only the owner sees the Connectors page. Change core's address with
+`NEXT_PUBLIC_YETI_CORE_URL`. `typescript` is pinned to 5 because `openapi-typescript` 7 does not
+work with TypeScript 7.
+
+### Local services (work laptop)
+
+Core needs Postgres 17 with `pgvector` and `pg_trgm`, and Valkey. Homebrew's `pgvector` bottle
+supports only Postgres 18 and 19, so build it for 17 (a harmless linker warning is printed).
+
+```bash
+brew install postgresql@17 valkey
+git clone --branch v0.8.1 https://github.com/pgvector/pgvector.git /tmp/pgvector-src
+make -C /tmp/pgvector-src PG_CONFIG=/opt/homebrew/opt/postgresql@17/bin/pg_config
+make -C /tmp/pgvector-src PG_CONFIG=/opt/homebrew/opt/postgresql@17/bin/pg_config install
+
+# Port 5433 keeps any other Postgres on 5432 untouched.
+printf "port = 5433\nlisten_addresses = '127.0.0.1'\n" >> /opt/homebrew/var/postgresql@17/postgresql.conf
+brew services start postgresql@17
+brew services start valkey
+```
+
+Create the role, database and extensions. This is safe to run twice.
+
+```bash
+/opt/homebrew/opt/postgresql@17/bin/psql -h 127.0.0.1 -p 5433 -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'yeti_dev') THEN
+    CREATE ROLE yeti_dev LOGIN PASSWORD 'yeti_dev';
+  END IF;
+END $$;
+SELECT 'CREATE DATABASE yeti_dev OWNER yeti_dev'
+  WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'yeti_dev') \gexec
+\c yeti_dev
+CREATE EXTENSION IF NOT EXISTS vector;
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+SQL
+```
+
+The extensions need the superuser, which is why they are not in a migration. `.env.example` already
+holds `DATABASE_URL` (port 5433) and `VALKEY_URL`. Check: `valkey-cli ping` prints `PONG`.
+Everything in `yeti_dev` is fake data and can be dropped at any time.
+
+### The model gateway
+
+Fake data only: this sends prompts to Groq. `yeti-fast` is `gpt-oss-20b`, `yeti-deep` is
+`gpt-oss-120b`. `yeti-private` and `yeti-embed` are unmapped on purpose, so a private turn gets
+YETI's "can't do that" reply. The gateway listens on 127.0.0.1 only.
+
+`LITELLM_API_KEY` in `.env` is the one copy of the gateway's key. Make it once, paste it into
+`.env`, and never generate another (a new key will not match the old one and every call fails
+with "No connected db"):
+
+```bash
+echo sk-$(openssl rand -hex 16)   # once only: paste the output as LITELLM_API_KEY= in .env
+```
+
+Every time you start the gateway, it reads the key from `.env`:
+
+```bash
+cd yeti-assistant              # the config path is relative to the project root
+export GROQ_API_KEY=...        # in your shell only, never in a file in this repo
+export LITELLM_MASTER_KEY=$(grep '^LITELLM_API_KEY=' .env | cut -d= -f2-)
+uvx --from 'litellm[proxy]' litellm --config dev/litellm.yaml --host 127.0.0.1 --port 4000
+```
+
+### The test Vaultwarden
+
+A throwaway vault on this laptop, `https://localhost:8222`, on 127.0.0.1 only, data and its
+certificate in `dev/vaultwarden/data/` (git-ignored). It holds test items only, never anything real.
+It must be HTTPS even on localhost: the web vault and `bw` refuse plain http. Needs Podman
+(`brew install podman && podman machine init && podman machine start`) or Colima
+(`brew install colima docker && colima start`), plus mkcert from the setup above. No Docker Desktop.
+
+```bash
+dev/vaultwarden/run.sh start      # also: stop, status. Port 8222 must be free.
+```
+
+Put `BW_SERVER=https://localhost:8222` and `BW_CA_CERT=` the output of
+`echo "$(mkcert -CAROOT)/rootCA.pem"` in `.env`. YETI passes that file to `bw` as
+`NODE_EXTRA_CA_CERTS`; certificate checking is never turned off.
+
+Then, once, in the browser at https://localhost:8222:
+
+1. Create two accounts: yours (any email like `me@example.test`) and the bot's (`yeti@example.test`).
+2. As yours: New organization "YETI Test" (free), and in it a collection named exactly `YETI`.
+3. Invite `yeti@example.test` to the organization with access to the `YETI` collection and the
+   permission **Can view** (not "Can view, except passwords": YETI must read the passwords). Log in as
+   that account, accept the invitation, then confirm it as yourself under the organization's Members.
+4. As `yeti@example.test`: Settings, Security, Keys, View API key. Those are `BW_CLIENTID` and
+   `BW_CLIENTSECRET`; its master password is `BW_PASSWORD`. Put the three in `.env`.
+5. As yours, add Login items to the `YETI` collection, owned by the organization:
+   - `discord`: password = the YETI Dev bot's token (see below).
+   - `miniflux`, `sherpa`, `tfi`: any username, password `fake-test-token-1234567890`, URI
+     `https://localhost:9`. These stay fake because `CONNECTORS_LIVE` is empty.
+6. `cd core && uv run python -m yeti.credentials --check` should list the four items.
+
+### The YETI Dev Discord bot
+
+1. https://discord.com/developers/applications, New Application, "YETI Dev".
+2. Bot, Reset Token, copy it into the `discord` item above. Turn on **Message Content Intent**.
+3. OAuth2, URL Generator: scope `bot`; permissions View Channels, Send Messages, Read Message
+   History, Add Reactions. Open the URL and add it to your test server (only you in it).
+4. In Discord, Settings, Advanced, Developer Mode. Right-click the server, yourself and each channel
+   to copy IDs into `DISCORD_GUILD_ID`, `DISCORD_OWNER_ID`, `DISCORD_ALLOWED_CHANNEL_IDS` and
+   `DISCORD_ALWAYS_ANSWER_CHANNEL_IDS` in `.env`.
+5. Set `YETI_DISCORD_SERVICE_TOKEN` in `.env` (`openssl rand -hex 32`). Core and the bot read the same value.
+6. Start core, then the bot, each in its own terminal:
+
+```bash
+cd core && uv run uvicorn yeti.main:app --host 127.0.0.1 --port 8000
+cd discord && uv run python -m yeti_discord
+```
+
+The bot answers every message in the always-answer channels, and anywhere else on the list when
+mentioned or replied to. It ignores every other channel and leaves any other server. Private answers
+come by DM. Tests (no network, no Discord): `cd discord && uv run pytest`.
 
 At start-up core logs one table with each connector's state: `live`, `live (read-only)`, `fake`,
 `off (no credential)` or `off (unreachable)`. The owner sees the same at `GET /v1/health/connectors`.
