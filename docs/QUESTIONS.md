@@ -14,7 +14,7 @@ Open questions for Arnav. Newest last.
 
 ## Prompt 3 (foundations, Part B)
 
-8. **Discord bot on the work laptop.** ANSWERED: it runs for real as a separate "YETI Dev" bot in Arnav's test server. Its token is the `discord` item in a local test Vaultwarden (`dev/vaultwarden/`, `localhost:8222` only, data git-ignored, Podman or Colima). No token in `.env`. The real YETI bot and Base Camp are home-only. `bw` may use plain http only for localhost.
+8. **Discord bot on the work laptop.** ANSWERED: it runs for real as a separate "YETI Dev" bot in Arnav's test server. Its token is the `discord` item in a local test Vaultwarden (`dev/vaultwarden/`, `localhost:8222` only, data git-ignored, Podman or Colima). No token in `.env`. The real YETI bot and Base Camp are home-only.
 9. **Gateway models.** ANSWERED: `yeti-fast` is `groq/openai/gpt-oss-20b` and `yeti-deep` is `groq/openai/gpt-oss-120b`. No preview models. This affects only the work laptop's gateway.
 10. **Chat reply shape.** ANSWERED: follow the spec. `POST /v1/chat` streams server-sent events: text chunks, a final event with the turn id and data class, and an error event. Milestone 3 adds step-by-step status events. The web app and the bot consume the stream from the start.
 11. **Postgres.** ANSWERED: install `postgresql@17` on port 5433 and leave Postgres 18 untouched.

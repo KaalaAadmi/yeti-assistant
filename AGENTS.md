@@ -37,10 +37,10 @@ the old ones: always read the current files.
 ## 2. Where things stand
 
 Read the last entry of `docs/PROGRESS.md` for the details. In short:
-- Done: prompt 2's credentials, connector modes, Home Assistant client and email connector, on a
-  minimal skeleton (the repo was restarted from scratch, so prompt 1's work doesn't exist).
-- Next: milestone 0, **foundations** (`docs/03-foundations.md`): finish prompt 2's loose ends,
-  then the parts of prompt 1 still missing, including the web app.
+- Done: milestone 0, foundations (prompt 2's credentials, connector modes, Home Assistant client and
+  email connector, the dev login picker, the chat API, the web app, the Discord bot).
+- Next: milestone 2, permissions, approvals and the command log (`docs/04-close-m0-start-m2.md`).
+- The home laptop's LiteLLM is the box's gateway at `http://homelab:4000`, using the `yeti-dev` key.
 - Development happens on **two machines**, through the same GitHub repo:
   - **Work laptop (where you run):** no Tailscale, no homelab access, and no homelab credential,
     ever. `BW_*` point at a **local test Vaultwarden** on this laptop (`dev/vaultwarden/`) holding
@@ -70,6 +70,8 @@ the product spec; the line under each milestone is how you know it's finished.
    Discord, as any of the four fake users, and every test passes.
 1. **Prompt 2**, checked against a real Vaultwarden.
    Done when: the start-up table shows each connector's real state with Arnav's real collection.
+   A check Arnav runs at home. It does not block milestone 2. Record his result in PROGRESS.md
+   when he reports it.
 2. **Permissions, approvals and the command log.** Roles (owner, partner, flatmate, guest) and what
    each may do; every tool call checked against its risk level (`read`, `write`, `sensitive`,
    `forbidden`); sensitive calls create an approval on the data owner's own device (in development,

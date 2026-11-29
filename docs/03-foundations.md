@@ -1,3 +1,5 @@
+Done (milestone 0). Where this file and QUESTIONS.md disagree, QUESTIONS.md wins (Q10: chat streams SSE; Q13: the dev seed is code, not a migration).
+
 # Prompt 3: foundations (milestone 0)
 
 The repo was restarted from scratch, so prompt 2 was built on a minimal skeleton and prompt 1's
