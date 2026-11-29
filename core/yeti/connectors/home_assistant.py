@@ -79,9 +79,12 @@ class HomeAssistant:
         ) as err:  # boundary: network, protocol and server errors all mean "can't reach it"
             raise self._unreachable(err) from None
 
-    async def call(self, tool: str, arguments: dict | None = None) -> ToolResult:
+    async def call(
+        self, tool: str, arguments: dict | None = None, *, approved: bool = False
+    ) -> ToolResult:
+        """`approved` is set only by the approval service, for an action a person has approved."""
         arguments = arguments or {}
-        if mentions_sensitive_target(tool, arguments):
+        if not approved and mentions_sensitive_target(tool, arguments):
             raise NeedsApproval(
                 f"Home Assistant: {tool} {json.dumps(arguments)}",
                 {"server": "home-assistant", "tool": tool, "input": arguments},

@@ -76,9 +76,9 @@ def decide(user: User, call: Call, risk: Risk) -> Decision:
     return Decision("allow")
 
 
-def approver_id(asker: User, owner: User, category: str):
+def approver_of(asker: User, owner: User, category: str) -> User:
     """The person whose device must approve. Your own things: you. Everything else: Arnav."""
-    return asker.id if category == "own" else owner.id
+    return asker if category == "own" else owner
 
 
 def can_decide(

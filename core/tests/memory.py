@@ -1,0 +1,302 @@
+"""In-memory stand-ins for the Postgres stores, and a software passkey, for tests with no network.
+
+`MemoryAccess` has the same methods as `yeti.access.PgAccess`. `claim` has no `await` inside, so it
+is atomic on the event loop, as the SQL UPDATE is in Postgres.
+"""
+
+import base64
+import hashlib
+import json
+import os
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
+
+import cbor2
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec
+from fastapi.testclient import TestClient
+
+from tests.conftest import MemoryCache, MemoryUsers
+from yeti.approvals import Approval
+from yeti.auth import User
+from yeti.connectors.registry import build_registry
+from yeti.credentials import Credentials
+from yeti.main import create_app
+from yeti.passkeys import Passkey
+
+
+def b64(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+
+class MemoryAccess:
+    def __init__(self, users: MemoryUsers | None = None):
+        self.users = users
+        self.approvals: dict[UUID, Approval] = {}
+        self.calls: list[dict] = []
+        self.grants: dict[UUID, set[str]] = {}
+        self.keys: dict[UUID, list[Passkey]] = {}
+        self.owner_of_key: dict[UUID, UUID] = {}
+        self.settings: dict[str, object] = {}
+        self.idem: dict[tuple, tuple] = {}
+        self.emails: dict[UUID, str | None] = {}
+        self.turns: dict[UUID, dict] = {}  # filled by MemoryChat in the route tests
+
+    # approvals
+    async def create_approval(self, a):
+        self.approvals[a.id] = a
+
+    async def get_approval(self, approval_id):
+        return self.approvals.get(approval_id)
+
+    async def claim(self, approval_id, status, decided_by, device_id, now):
+        a = self.approvals.get(approval_id)
+        if a is None or a.status != "pending" or a.expires_at <= now:
+            return None
+        self.approvals[approval_id] = won = replace(
+            a, status=status, decided_by=decided_by, decided_at=now
+        )
+        return won
+
+    async def expire(self, approval_id):
+        a = self.approvals[approval_id]
+        if a.status == "pending":
+            self.approvals[approval_id] = replace(a, status="expired")
+
+    async def set_outcome(self, approval_id, outcome):
+        self.approvals[approval_id] = replace(self.approvals[approval_id], outcome=outcome)
+
+    async def waiting_for(self, user, grants, now):
+        return [
+            a
+            for a in self.approvals.values()
+            if a.status == "pending"
+            and a.expires_at > now
+            and (a.approver_id == user.id or a.category in grants)
+        ]
+
+    async def grants_of(self, user_id):
+        return set(self.grants.get(user_id, set()))
+
+    # command log
+    async def log_call(self, turn_id, call, risk, result, output_summary, duration_ms, approval_id):
+        self.calls.append(
+            dict(
+                turn_id=turn_id,
+                server=call.server,
+                tool=call.tool,
+                input=call.input,
+                risk=str(risk),
+                result=result,
+                output_summary=output_summary,
+                duration_ms=duration_ms,
+                approval_id=approval_id,
+                approval_status=self.approvals[approval_id].status if approval_id else None,
+                created_at=datetime.now(UTC),
+            )
+        )
+
+    async def history(self, viewer, *, user_id, status, limit):
+        rows = []
+        for tid, t in self.turns.items():
+            if user_id is not None and t["user_id"] != user_id:
+                continue
+            if status is not None and t["status"] != status:
+                continue
+            calls = [
+                {k: v for k, v in c.items() if k != "turn_id"}
+                for c in self.calls
+                if c["turn_id"] == tid
+            ]
+            for c in calls:
+                if c["approval_id"]:
+                    c["approval_status"] = self.approvals[c["approval_id"]].status
+            name = self.users.users[t["user_id"]].display_name if t["user_id"] else None
+            rows.append({**t, "id": tid, "user_name": name, "tool_calls": calls})
+        return rows[:limit]
+
+    # passkeys
+    async def passkeys_of(self, user_id):
+        return list(self.keys.get(user_id, []))
+
+    async def add_passkey(self, user_id, stored):
+        device = uuid4()
+        self.keys.setdefault(user_id, []).append(Passkey.parse(device, stored))
+        return device
+
+    async def set_sign_count(self, device_id, count):
+        for keys in self.keys.values():
+            for i, k in enumerate(keys):
+                if k.device_id == device_id:
+                    keys[i] = replace(k, sign_count=count)
+
+    # people and settings
+    async def people(self):
+        return [
+            {
+                "id": u.id,
+                "display_name": u.display_name,
+                "role": u.role,
+                "email": self.emails.get(u.id),
+                "grants": sorted(self.grants.get(u.id, set())),
+            }
+            for u in await self.users.all()
+        ]
+
+    async def person(self, person_id):
+        return next((p for p in await self.people() if p["id"] == person_id), None)
+
+    async def add_person(self, user, email):
+        self.users.users[user.id] = user
+        self.emails[user.id] = email
+
+    async def update_person(self, person_id, fields, grants, by):
+        u = self.users.users[person_id]
+        if "role" in fields:
+            self.users.users[person_id] = User(u.id, u.display_name, fields["role"])
+        if "email" in fields:
+            self.emails[person_id] = fields["email"]
+        if grants is not None:
+            self.grants[person_id] = set(grants)
+
+    async def remove_person(self, person_id):
+        self.users.users.pop(person_id, None)
+        self.grants.pop(person_id, None)
+        self.keys.pop(person_id, None)
+
+    async def setting(self, key, default):
+        return self.settings.get(key, default)
+
+    async def remembered(self, user_id, key):
+        return self.idem.get((user_id, key))
+
+    async def remember(self, user_id, key, status, body):
+        self.idem.setdefault((user_id, key), (status, body))
+
+
+class SoftwarePasskey:
+    """A WebAuthn authenticator in software: ES256, user verification on, no attestation."""
+
+    def __init__(self, rp_id="localhost", origin="http://localhost:3000"):
+        self.rp_id, self.origin = rp_id, origin
+        self.key = ec.generate_private_key(ec.SECP256R1())
+        self.id = os.urandom(16)
+        self.count = 0
+
+    def _cose_public_key(self) -> bytes:
+        n = self.key.public_key().public_numbers()
+        return cbor2.dumps(
+            {1: 2, 3: -7, -1: 1, -2: n.x.to_bytes(32, "big"), -3: n.y.to_bytes(32, "big")}
+        )
+
+    def _client_data(self, kind: str, challenge: str) -> bytes:
+        return json.dumps(
+            {"type": kind, "challenge": challenge, "origin": self.origin, "crossOrigin": False}
+        ).encode()
+
+    def register(self, options: dict) -> dict:
+        client = self._client_data("webauthn.create", options["challenge"])
+        attested = bytes(16) + len(self.id).to_bytes(2, "big") + self.id + self._cose_public_key()
+        auth_data = hashlib.sha256(self.rp_id.encode()).digest() + bytes([0x45]) + bytes(4)
+        auth_data += attested
+        attestation = cbor2.dumps({"fmt": "none", "attStmt": {}, "authData": auth_data})
+        return {
+            "id": b64(self.id),
+            "rawId": b64(self.id),
+            "type": "public-key",
+            "response": {
+                "clientDataJSON": b64(client),
+                "attestationObject": b64(attestation),
+            },
+        }
+
+    def assert_(self, options: dict, *, user_verified=True, challenge=None) -> dict:
+        self.count += 1
+        client = self._client_data("webauthn.get", challenge or options["challenge"])
+        flags = 0x05 if user_verified else 0x01
+        auth_data = (
+            hashlib.sha256(self.rp_id.encode()).digest()
+            + bytes([flags])
+            + self.count.to_bytes(4, "big")
+        )
+        signature = self.key.sign(
+            auth_data + hashlib.sha256(client).digest(), ec.ECDSA(hashes.SHA256())
+        )
+        return {
+            "id": b64(self.id),
+            "rawId": b64(self.id),
+            "type": "public-key",
+            "response": {
+                "clientDataJSON": b64(client),
+                "authenticatorData": b64(auth_data),
+                "signature": b64(signature),
+            },
+        }
+
+
+class Clock:
+    def __init__(self):
+        self.now = datetime(2025, 1, 1, 12, 0, tzinfo=UTC)
+
+    def __call__(self):
+        return self.now
+
+    def advance(self, **kw):
+        self.now += timedelta(**kw)
+
+
+def boot(make_settings, monkeypatch, chat=None, models=None, **overrides):
+    """The real app and routes with in-memory stores. Returns (client, users, access)."""
+    from tests.test_chat import MemoryChat, Models, _say, _up  # late: test_chat imports this module
+
+    settings = make_settings(yeti_dev_login=True, **overrides)
+    users = MemoryUsers()
+    chat = chat or MemoryChat()
+    access = MemoryAccess(users)
+    chat_turns = chat.turns
+    access.turns = chat_turns
+
+    async def pool():
+        class Pool:
+            async def close(self):
+                return None
+
+        return Pool()
+
+    async def refresh(app):
+        app.state.registry = await build_registry(
+            settings, Credentials(settings, MemoryCache()), _up
+        )
+        app.state.chat.models = models or Models(lambda m, i: _say("ok"))
+
+    async def migrated():
+        return None
+
+    monkeypatch.setattr("yeti.main.run_migrations", lambda s: migrated())
+    monkeypatch.setattr("yeti.main.connect", lambda s: pool())
+    monkeypatch.setattr("yeti.main.PgUserStore", lambda p: users)
+    monkeypatch.setattr("yeti.main.PgChatStore", lambda p: chat)
+    monkeypatch.setattr("yeti.main.PgCacheStore", lambda p: MemoryCache())
+    monkeypatch.setattr("yeti.main.PgEmailStore", lambda p: MemoryEmail())
+    monkeypatch.setattr("yeti.main.PgAccess", lambda p: access)
+    monkeypatch.setattr("yeti.main.refresh", refresh)
+    return TestClient(create_app(settings)), users, access
+
+
+class MemoryEmail:
+    """People who can be emailed: everyone with a name, at example.test."""
+
+    def __init__(self):
+        self.log: list[dict] = []
+
+    async def find_person(self, name):
+        from yeti.connectors.email import Person
+
+        return Person(uuid4(), name.title(), f"{name.lower()}@example.test")
+
+    async def count_since(self, since):
+        return len(self.log)
+
+    async def record(self, to_user, subject, turn_id, approval_id, dev_redirected):
+        self.log.append(dict(subject=subject, approval_id=approval_id))

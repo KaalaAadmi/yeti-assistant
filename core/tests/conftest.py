@@ -112,6 +112,9 @@ class MemoryUsers:
     async def by_discord_id(self, discord_id):
         return self.linked.get(discord_id)
 
+    async def by_id(self, user_id):
+        return self.users.get(user_id)
+
     async def all(self):
         return sorted(self.users.values(), key=lambda u: ROLES.index(u.role))
 

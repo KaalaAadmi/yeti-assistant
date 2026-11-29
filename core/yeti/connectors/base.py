@@ -21,8 +21,8 @@ class Refused(ConnectorError):
 
 
 class NeedsApproval(Exception):
-    """A sensitive call. The policy layer (milestone 2) turns this into an approval on the right
-    person's device, then calls again with the approval id."""
+    """A sensitive call. The gate turns this into an approval on the right person's device. The
+    stored action runs after approval, with `approved` or the approval id."""
 
     def __init__(self, summary: str, action: dict):
         super().__init__(summary)

@@ -1,0 +1,261 @@
+"""Postgres for milestone 2: approvals, the tool-call log, passkeys, people, history and settings.
+
+The one subtle statement is `claim`. It is a single UPDATE that only matches a pending, unexpired
+approval, so exactly one of any number of concurrent decisions gets the row back.
+"""
+
+import json
+from datetime import datetime
+from uuid import UUID, uuid4
+
+import asyncpg
+
+from yeti.approvals import Approval
+from yeti.auth import User
+from yeti.passkeys import Passkey
+from yeti.policy import Call
+
+APPROVAL_COLUMNS = (
+    "id, turn_id, requested_by, approver_id, category, summary, action, status, expires_at,"
+    " decided_by, decided_at, outcome"
+)
+
+
+def _approval(row: asyncpg.Record) -> Approval:
+    return Approval(**{**dict(row), "action": json.loads(row["action"])})
+
+
+class PgAccess:
+    def __init__(self, pool: asyncpg.Pool):
+        self._pool = pool
+
+    # approvals -----------------------------------------------------------------------------
+    async def create_approval(self, a: Approval) -> None:
+        await self._pool.execute(
+            "INSERT INTO approvals (id, turn_id, requested_by, approver_id, category, summary,"
+            " action, status, expires_at) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9)",
+            a.id,
+            a.turn_id,
+            a.requested_by,
+            a.approver_id,
+            a.category,
+            a.summary,
+            json.dumps(a.action),
+            a.status,
+            a.expires_at,
+        )
+
+    async def get_approval(self, approval_id: UUID) -> Approval | None:
+        row = await self._pool.fetchrow(
+            f"SELECT {APPROVAL_COLUMNS} FROM approvals WHERE id = $1", approval_id
+        )
+        return _approval(row) if row else None
+
+    async def claim(
+        self,
+        approval_id: UUID,
+        status: str,
+        decided_by: UUID | None,
+        device_id: UUID | None,
+        now: datetime,
+    ) -> Approval | None:
+        row = await self._pool.fetchrow(
+            "UPDATE approvals SET status = $2, decided_by = $3, decided_device = $4,"
+            " decided_at = $5 WHERE id = $1 AND status = 'pending' AND expires_at > $5"
+            f" RETURNING {APPROVAL_COLUMNS}",
+            approval_id,
+            status,
+            decided_by,
+            device_id,
+            now,
+        )
+        return _approval(row) if row else None
+
+    async def expire(self, approval_id: UUID) -> None:
+        await self._pool.execute(
+            "UPDATE approvals SET status = 'expired' WHERE id = $1 AND status = 'pending'",
+            approval_id,
+        )
+
+    async def set_outcome(self, approval_id: UUID, outcome: str) -> None:
+        await self._pool.execute(
+            "UPDATE approvals SET outcome = $2 WHERE id = $1", approval_id, outcome
+        )
+
+    async def waiting_for(self, user: User, grants: set[str], now: datetime) -> list[Approval]:
+        rows = await self._pool.fetch(
+            f"SELECT {APPROVAL_COLUMNS} FROM approvals WHERE status = 'pending' AND expires_at > $1"
+            " AND (approver_id = $2 OR category = ANY($3::text[])) ORDER BY expires_at",
+            now,
+            user.id,
+            list(grants),
+        )
+        return [_approval(r) for r in rows]
+
+    async def grants_of(self, user_id: UUID) -> set[str]:
+        rows = await self._pool.fetch(
+            "SELECT category FROM approval_grants WHERE user_id = $1", user_id
+        )
+        return {r["category"] for r in rows}
+
+    # the command log -----------------------------------------------------------------------
+    async def log_call(
+        self, turn_id, call: Call, risk, result, output_summary, duration_ms, approval_id
+    ):
+        await self._pool.execute(
+            "INSERT INTO tool_calls (id, turn_id, server, tool, risk, input, result,"
+            " output_summary, duration_ms, approval_id)"
+            " VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $10)",
+            uuid4(),
+            turn_id,
+            call.server,
+            call.tool,
+            str(risk),
+            json.dumps(call.input),
+            result,
+            output_summary,
+            duration_ms,
+            approval_id,
+        )
+
+    async def history(
+        self, viewer: User, *, user_id: UUID | None, status: str | None, limit: int
+    ) -> list[dict]:
+        """Turns with their tool calls, newest first. The caller decides whose are visible."""
+        rows = await self._pool.fetch(
+            "SELECT t.id, t.user_id, u.display_name AS user_name, t.channel, t.input_text,"
+            " t.reply_text, t.status, t.data_class, t.used_fake_data, t.created_at"
+            " FROM turns t LEFT JOIN users u ON u.id = t.user_id"
+            " WHERE ($1::uuid IS NULL OR t.user_id = $1) AND ($2::text IS NULL OR t.status = $2)"
+            " ORDER BY t.created_at DESC LIMIT $3",
+            user_id,
+            status,
+            limit,
+        )
+        turns = [dict(r) | {"tool_calls": []} for r in rows]
+        by_id = {t["id"]: t for t in turns}
+        calls = await self._pool.fetch(
+            "SELECT c.turn_id, c.server, c.tool, c.risk, c.result, c.output_summary, c.duration_ms,"
+            " c.approval_id, c.created_at,"
+            " CASE WHEN a.status = 'pending' AND a.expires_at <= now() THEN 'expired'"
+            "      ELSE a.status END AS approval_status"
+            " FROM tool_calls c LEFT JOIN approvals a ON a.id = c.approval_id"
+            " WHERE c.turn_id = ANY($1::uuid[]) ORDER BY c.created_at",
+            list(by_id),
+        )
+        for c in calls:
+            by_id[c["turn_id"]]["tool_calls"].append(
+                {k: v for k, v in dict(c).items() if k != "turn_id"}
+            )
+        return turns
+
+    # passkeys ------------------------------------------------------------------------------
+    async def passkeys_of(self, user_id: UUID) -> list[Passkey]:
+        rows = await self._pool.fetch(
+            "SELECT id, approval_pubkey FROM devices"
+            " WHERE user_id = $1 AND platform = 'web' AND approval_pubkey IS NOT NULL",
+            user_id,
+        )
+        return [Passkey.parse(r["id"], r["approval_pubkey"]) for r in rows]
+
+    async def add_passkey(self, user_id: UUID, stored: str) -> UUID:
+        return await self._pool.fetchval(
+            "INSERT INTO devices (id, user_id, platform, approval_pubkey, last_seen)"
+            " VALUES ($1, $2, 'web', $3, now()) RETURNING id",
+            uuid4(),
+            user_id,
+            stored,
+        )
+
+    async def set_sign_count(self, device_id: UUID, count: int) -> None:
+        await self._pool.execute(
+            "UPDATE devices SET last_seen = now(),"
+            " approval_pubkey ="
+            " (approval_pubkey::jsonb || jsonb_build_object('sign_count', $2::int))::text"
+            " WHERE id = $1",
+            device_id,
+            count,
+        )
+
+    # people --------------------------------------------------------------------------------
+    async def people(self) -> list[dict]:
+        rows = await self._pool.fetch(
+            "SELECT u.id, u.display_name, u.role, u.email,"
+            " COALESCE(array_agg(g.category ORDER BY g.category)"
+            "          FILTER (WHERE g.category IS NOT NULL), '{}') AS grants"
+            " FROM users u LEFT JOIN approval_grants g ON g.user_id = u.id"
+            " WHERE u.removed_at IS NULL GROUP BY u.id ORDER BY u.created_at"
+        )
+        return [dict(r) for r in rows]
+
+    async def person(self, person_id: UUID) -> dict | None:
+        return next((p for p in await self.people() if p["id"] == person_id), None)
+
+    async def add_person(self, user: User, email: str | None) -> None:
+        await self._pool.execute(
+            "INSERT INTO users (id, display_name, role, email) VALUES ($1, $2, $3, $4)",
+            user.id,
+            user.display_name,
+            user.role,
+            email,
+        )
+
+    async def update_person(
+        self, person_id: UUID, fields: dict, grants: list[str] | None, by: UUID
+    ):
+        async with self._pool.acquire() as conn, conn.transaction():
+            if "role" in fields:
+                await conn.execute(
+                    "UPDATE users SET role = $2 WHERE id = $1", person_id, fields["role"]
+                )
+            if "email" in fields:
+                await conn.execute(
+                    "UPDATE users SET email = $2 WHERE id = $1", person_id, fields["email"]
+                )
+            if grants is not None:
+                await conn.execute("DELETE FROM approval_grants WHERE user_id = $1", person_id)
+                await conn.executemany(
+                    "INSERT INTO approval_grants (user_id, category, granted_by)"
+                    " VALUES ($1, $2, $3)",
+                    [(person_id, c, by) for c in grants],
+                )
+
+    async def remove_person(self, person_id: UUID) -> None:
+        """Moving out: sign-in stops at once, devices, grants and the Discord link go, the name
+        is anonymised. ponytail: the Authentik disable and the 7-day memory deletion come with
+        Authentik and memory."""
+        async with self._pool.acquire() as conn, conn.transaction():
+            await conn.execute("DELETE FROM devices WHERE user_id = $1", person_id)
+            await conn.execute("DELETE FROM approval_grants WHERE user_id = $1", person_id)
+            await conn.execute(
+                "UPDATE users SET removed_at = now(), display_name = 'Former member', email = NULL,"
+                " discord_id = NULL, authentik_sub = NULL WHERE id = $1",
+                person_id,
+            )
+
+    # settings and idempotency --------------------------------------------------------------
+    async def setting(self, key: str, default):
+        row = await self._pool.fetchval("SELECT value FROM house_settings WHERE key = $1", key)
+        return default if row is None else json.loads(row)
+
+    async def remembered(self, user_id: UUID, key: str) -> tuple[int, dict] | None:
+        row = await self._pool.fetchrow(
+            "SELECT status, body FROM idempotency_keys"
+            " WHERE user_id = $1 AND key = $2 AND created_at > now() - interval '24 hours'",
+            user_id,
+            key,
+        )
+        return (row["status"], json.loads(row["body"])) if row else None
+
+    async def remember(self, user_id: UUID, key: str, status: int, body: dict) -> None:
+        await self._pool.execute(
+            "DELETE FROM idempotency_keys WHERE created_at < now() - interval '24 hours'"
+        )
+        await self._pool.execute(
+            "INSERT INTO idempotency_keys (key, user_id, status, body)"
+            " VALUES ($1, $2, $3, $4::jsonb) ON CONFLICT DO NOTHING",
+            key,
+            user_id,
+            status,
+            json.dumps(body),
+        )

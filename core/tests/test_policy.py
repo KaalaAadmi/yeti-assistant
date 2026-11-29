@@ -56,8 +56,8 @@ def test_reads_and_writes_are_told_apart_by_name_only():
 
 
 def test_the_approver_is_the_data_owner_not_the_asker():
-    assert policy.approver_id(FLATMATE, OWNER, "shared_house") == OWNER.id
-    assert policy.approver_id(FLATMATE, OWNER, "own") == FLATMATE.id
+    assert policy.approver_of(FLATMATE, OWNER, "shared_house") == OWNER
+    assert policy.approver_of(FLATMATE, OWNER, "own") == FLATMATE
 
 
 def rules(user, **kw):

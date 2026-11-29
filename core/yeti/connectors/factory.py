@@ -19,15 +19,20 @@ def home_assistant(registry: Registry, creds: Credentials) -> HomeAssistant | No
 
 
 def email(
-    registry: Registry, creds: Credentials, settings: Settings, store: EmailStore
+    registry: Registry,
+    creds: Credentials,
+    settings: Settings,
+    store: EmailStore,
+    require_approval: bool = True,
 ) -> Email | None:
     match registry.mode("email"):
         case Mode.FAKE:
-            return Email(FakeTransport(), store, fake=True)
+            return Email(FakeTransport(), store, require_approval=require_approval, fake=True)
         case Mode.LIVE | Mode.LIVE_READ_ONLY:
             return Email(
                 SmtpTransport(creds.get("email")),  # type: ignore[arg-type]
                 store,
+                require_approval=require_approval,
                 dev_redirect_to=settings.dev_email_to if settings.is_dev else None,
             )
         case _:
