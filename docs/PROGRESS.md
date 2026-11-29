@@ -52,6 +52,16 @@ Step 2 (local services):
 4. Start core (`uvicorn`). It applies the migrations, and `curl -H 'X-Dev-User: <owner>' localhost:8000/v1/health/connectors`
    lists 16 connectors, all `fake`. (Checked by me against Postgres 17.12 and real dbmate.)
 
+Step 3 (model client):
+1. `cd core && uv run pytest tests/test_models.py -q` passes with no network and no keys. It covers role-name-only
+   calls, the private pin, "can't do that" with no retry on another role, the apology on timeout, and the 30 s limit.
+2. With the gateway running (README "The model gateway") and `LITELLM_API_KEY` set in `.env`:
+   `cd core && uv run python -c "import asyncio; from yeti.models import Gateway; from yeti.settings import load_settings as l; s=l(); print(asyncio.run(Gateway(s.litellm_base_url, s.litellm_api_key).ask('Say hi in five words.')))"`
+   prints a short reply and `yeti-fast`.
+3. Same, with `private=True` added to `ask(...)`: prints the "can't do that" line and `yeti-private`
+   (the dev gateway has no such model).
+
 ### Test at home
 Step 1: `cd core && uv run python -m yeti.credentials --check` against the real vault (question 7).
 Step 2: nothing. Postgres and Valkey on the box come with the production compose (not written yet).
+Step 3: with the home `.env`, the same two commands as work step 3, pointing at the local gateway. No new home-only check.

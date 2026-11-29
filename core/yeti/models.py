@@ -1,0 +1,64 @@
+"""Models, only ever through the LiteLLM gateway and only by role name.
+
+Core never names a provider or a model. Switching Groq for a local model is a gateway config change.
+"""
+
+import logging
+
+import httpx2
+from openai import AsyncOpenAI
+from pydantic_ai import Agent
+from pydantic_ai.models.openai import OpenAIChatModel
+from pydantic_ai.providers.openai import OpenAIProvider
+
+log = logging.getLogger(__name__)
+
+FAST, DEEP, PRIVATE = "yeti-fast", "yeti-deep", "yeti-private"
+TIMEOUT_SECONDS = 30
+
+APOLOGY = "Sorry, I couldn't get an answer just now. Please try again in a moment."
+CANT_DO_THAT = (
+    "I can't do that one right now. It involves private details "
+    "and I'm not set up to handle those here."
+)
+
+
+def role_for(wanted: str, *, private: bool) -> str:
+    """Once private data is in a turn, the rest of the turn is `yeti-private`. No exceptions."""
+    return PRIVATE if private else wanted
+
+
+def failure_reply(role: str, exc: Exception) -> str:
+    """What the person sees. The cause goes to the log, never to chat. A private turn that fails
+    is not retried on another role: it gets "can't do that" and stops."""
+    log.warning("Model call failed on %s: %s", role, type(exc).__name__, exc_info=exc)
+    return CANT_DO_THAT if role == PRIVATE else APOLOGY
+
+
+class Gateway:
+    def __init__(
+        self, base_url: str, api_key: str, *, http_client: httpx2.AsyncClient | None = None
+    ):
+        # max_retries=0: one 30 s attempt. A retry elsewhere would break the private rule.
+        client = AsyncOpenAI(
+            base_url=f"{base_url.rstrip('/')}/v1",
+            api_key=api_key,
+            timeout=TIMEOUT_SECONDS,
+            max_retries=0,
+            http_client=http_client,
+        )
+        self._provider = OpenAIProvider(openai_client=client)
+
+    def model(self, role: str) -> OpenAIChatModel:
+        return OpenAIChatModel(role, provider=self._provider)
+
+    async def ask(
+        self, prompt: str, *, wanted: str = FAST, private: bool = False
+    ) -> tuple[str, str]:
+        """One plain question. Returns (reply, role used). Never raises for a model failure."""
+        role = role_for(wanted, private=private)
+        try:
+            result = await Agent(self.model(role)).run(prompt)
+        except Exception as exc:  # boundary: any model failure becomes a short reply, not a trace
+            return failure_reply(role, exc), role
+        return result.output, role
