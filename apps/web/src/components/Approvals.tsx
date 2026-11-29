@@ -1,0 +1,89 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+
+import { api } from "@/api/client";
+import { createPasskey, passkeysSupported, signWithPasskey } from "@/passkey";
+import type { Me } from "@/session";
+
+type Approval = { id: string; category: string; summary: string; status: string; outcome: string | null; expires_at: string };
+
+export function Approvals({ me }: { me: Me }) {
+  const [rows, setRows] = useState<Approval[] | null>(null);
+  const [keys, setKeys] = useState<number | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const a = await api(me.role).GET("/v1/approvals");
+    if (a.data) setRows(a.data);
+    else setNote("Something went wrong on the server. Please try again.");
+    const k = await api(me.role).GET("/v1/passkeys");
+    if (k.data) setKeys(k.data.count);
+  }, [me.role]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function register() {
+    try {
+      const opts = await api(me.role).POST("/v1/passkeys/options");
+      if (!opts.data) throw new Error();
+      const credential = await createPasskey(opts.data);
+      const done = await api(me.role).POST("/v1/passkeys", { body: { credential } });
+      setNote(done.data ? "This browser is registered." : "That didn't work. Please try again.");
+    } catch {
+      setNote("That didn't work. Please try again.");
+    }
+    await load();
+  }
+
+  async function decide(id: string, decision: "approve" | "reject") {
+    try {
+      const ch = await api(me.role).GET("/v1/approvals/{approval_id}/challenge", {
+        params: { path: { approval_id: id }, query: { decision } },
+      });
+      if (!ch.data) throw new Error();
+      const credential = await signWithPasskey(ch.data);
+      const res = await api(me.role).POST("/v1/approvals/{approval_id}/decision", {
+        params: { path: { approval_id: id } },
+        body: { decision, proof: { kind: "passkey", credential } },
+      });
+      if (!res.data) throw new Error();
+      setNote(res.data.approval.outcome ?? `Marked ${res.data.approval.status}.`);
+    } catch {
+      setNote("That didn't work. Please try again.");
+    }
+    await load();
+  }
+
+  if (me.role === "guest") return <p role="alert">Guests don't have approvals.</p>;
+  return (
+    <section>
+      <h1>Approvals</h1>
+      {keys === 0 && (
+        <p>
+          You need to register this browser before you can approve.{" "}
+          <button onClick={() => void register()} disabled={!passkeysSupported()}>Register this browser</button>
+        </p>
+      )}
+      {note && <p role="status">{note}</p>}
+      {rows?.length === 0 && <p className="muted">Nothing is waiting for you.</p>}
+      <ul>
+        {(rows ?? []).map((r) => (
+          <li key={r.id}>
+            <strong>{r.summary}</strong> <span className="muted">({r.category}, {r.status})</span>
+            {r.status === "pending" && (
+              <>
+                {" "}
+                <button onClick={() => void decide(r.id, "approve")}>Approve</button>{" "}
+                <button onClick={() => void decide(r.id, "reject")}>Reject</button>
+              </>
+            )}
+            {r.outcome && <div className="muted">{r.outcome}</div>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
