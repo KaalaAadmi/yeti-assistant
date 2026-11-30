@@ -2378,6 +2378,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "discord-py" },
+    { name = "websockets" },
     { name = "yeti-core" },
 ]
 
@@ -2391,6 +2392,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "discord-py", specifier = ">=2.7.1" },
+    { name = "websockets", specifier = ">=17.4" },
     { name = "yeti-core", editable = "../core" },
 ]
 

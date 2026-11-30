@@ -1,10 +1,14 @@
 """The bot's only way to core: its service token, plus the Discord user it speaks for."""
 
 import json
+import logging
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 
 import httpx2
+import websockets
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -16,6 +20,7 @@ class Event:
 class CoreClient:
     def __init__(self, base_url: str, service_token: str, http: httpx2.AsyncClient | None = None):
         self._http = http or httpx2.AsyncClient(base_url=base_url, timeout=60)
+        self._ws_base = base_url.replace("http", "ws", 1).rstrip("/")
         self._auth = {"Authorization": f"Bearer {service_token}"}
 
     def _headers(self, discord_user_id: str) -> dict[str, str]:
@@ -33,10 +38,29 @@ class CoreClient:
         reply.raise_for_status()
         return reply.json()["reply"]
 
+    async def watch(self, discord_user_id: str) -> AsyncIterator[dict]:
+        """This person's live events, starting with `{"type": "ready"}`. Yields nothing if core has no
+        live stream (Valkey down, old core): the bot then answers without a status message."""
+        try:
+            reply = await self._http.post(
+                "/v1/events/ticket", headers=self._headers(discord_user_id)
+            )
+            reply.raise_for_status()
+            url = f"{self._ws_base}/v1/events?ticket={reply.json()['ticket']}"
+            async with websockets.connect(url) as socket:
+                async for raw in socket:
+                    yield json.loads(raw)
+        except (httpx2.HTTPError, OSError, websockets.WebSocketException):
+            log.warning("live status stream unavailable")  # cosmetic: the answer still arrives
+
     async def chat(
-        self, discord_user_id: str, message: str, conversation_id: str | None = None
+        self,
+        discord_user_id: str,
+        message: str,
+        conversation_id: str | None = None,
+        request_id: str | None = None,
     ) -> AsyncIterator[Event]:
-        body = {"message": message, "conversation_id": conversation_id}
+        body = {"message": message, "conversation_id": conversation_id, "request_id": request_id}
         async with self._http.stream(
             "POST", "/v1/chat", json=body, headers=self._headers(discord_user_id)
         ) as reply:

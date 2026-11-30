@@ -23,6 +23,17 @@ def intents() -> discord.Intents:
     return i
 
 
+class PostedMessage:
+    def __init__(self, message: discord.Message):
+        self.message = message
+
+    async def edit(self, text: str) -> None:
+        await self.message.edit(content=text, allowed_mentions=discord.AllowedMentions.none())
+
+    async def delete(self) -> None:
+        await self.message.delete()
+
+
 class MessageSender:
     def __init__(self, message: discord.Message, bot: discord.Client):
         self.message, self.bot = message, bot
@@ -30,6 +41,12 @@ class MessageSender:
     async def reply(self, text: str) -> None:
         # Mentions off: an echoed "@everyone" in a model's answer must not ping anyone.
         await self.message.channel.send(text, allowed_mentions=discord.AllowedMentions.none())
+
+    async def post(self, text: str) -> PostedMessage:
+        sent = await self.message.channel.send(
+            text, allowed_mentions=discord.AllowedMentions.none()
+        )
+        return PostedMessage(sent)
 
     async def dm(self, text: str) -> None:
         try:
