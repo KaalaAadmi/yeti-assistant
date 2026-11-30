@@ -16,8 +16,8 @@ from yeti.passkeys import Passkey
 from yeti.policy import Call
 
 APPROVAL_COLUMNS = (
-    "id, turn_id, requested_by, approver_id, category, summary, action, status, expires_at,"
-    " decided_by, decided_at, outcome"
+    "id, turn_id, requested_by, approver_id, category, area, summary, action, status, expires_at,"
+    " decided_by, decided_at, outcome, result, told_at"
 )
 
 
@@ -32,13 +32,15 @@ class PgAccess:
     # approvals -----------------------------------------------------------------------------
     async def create_approval(self, a: Approval) -> None:
         await self._pool.execute(
-            "INSERT INTO approvals (id, turn_id, requested_by, approver_id, category, summary,"
-            " action, status, expires_at) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9)",
+            "INSERT INTO approvals (id, turn_id, requested_by, approver_id, category, area,"
+            " summary, action, status, expires_at)"
+            " VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10)",
             a.id,
             a.turn_id,
             a.requested_by,
             a.approver_id,
             a.category,
+            a.area,
             a.summary,
             json.dumps(a.action),
             a.status,
@@ -77,15 +79,40 @@ class PgAccess:
             approval_id,
         )
 
-    async def set_outcome(self, approval_id: UUID, outcome: str) -> None:
+    async def set_outcome(self, approval_id: UUID, outcome: str, result: str) -> None:
         await self._pool.execute(
-            "UPDATE approvals SET outcome = $2 WHERE id = $1", approval_id, outcome
+            "UPDATE approvals SET outcome = $2, result = $3 WHERE id = $1",
+            approval_id,
+            outcome,
+            result,
         )
+
+    async def interrupt_unfinished(self) -> int:
+        """Approved, claimed, but no outcome: the process died between the claim and the end."""
+        done = await self._pool.execute(
+            "UPDATE approvals SET outcome = 'interrupted'"
+            " WHERE status = 'approved' AND outcome IS NULL"
+        )
+        return int(done.split()[-1])
+
+    async def announce(self, asker_id: UUID, now: datetime) -> list[Approval]:
+        rows = await self._pool.fetch(
+            "UPDATE approvals SET told_at = $2,"
+            " status = CASE WHEN status = 'pending' THEN 'expired' ELSE status END"
+            " WHERE requested_by = $1 AND told_at IS NULL"
+            " AND (outcome = 'interrupted' OR status = 'expired'"
+            "      OR (status = 'pending' AND expires_at <= $2))"
+            f" RETURNING {APPROVAL_COLUMNS}",
+            asker_id,
+            now,
+        )
+        return [_approval(r) for r in rows]
 
     async def waiting_for(self, user: User, grants: set[str], now: datetime) -> list[Approval]:
         rows = await self._pool.fetch(
             f"SELECT {APPROVAL_COLUMNS} FROM approvals WHERE status = 'pending' AND expires_at > $1"
-            " AND (approver_id = $2 OR category = ANY($3::text[])) ORDER BY expires_at",
+            " AND (approver_id = $2 OR (category = 'shared_house' AND area = ANY($3::text[])))"
+            " ORDER BY expires_at",
             now,
             user.id,
             list(grants),

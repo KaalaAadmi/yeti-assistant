@@ -64,8 +64,30 @@ class MemoryAccess:
         if a.status == "pending":
             self.approvals[approval_id] = replace(a, status="expired")
 
-    async def set_outcome(self, approval_id, outcome):
-        self.approvals[approval_id] = replace(self.approvals[approval_id], outcome=outcome)
+    async def set_outcome(self, approval_id, outcome, result):
+        self.approvals[approval_id] = replace(
+            self.approvals[approval_id], outcome=outcome, result=result
+        )
+
+    async def interrupt_unfinished(self):
+        stuck = [a for a in self.approvals.values() if a.status == "approved" and not a.outcome]
+        for a in stuck:
+            self.approvals[a.id] = replace(a, outcome="interrupted")
+        return len(stuck)
+
+    async def announce(self, asker_id, now):
+        told = []
+        for a in list(self.approvals.values()):
+            lapsed = a.status == "expired" or (a.status == "pending" and a.expires_at <= now)
+            if (
+                a.requested_by == asker_id
+                and a.told_at is None
+                and (a.outcome == "interrupted" or lapsed)
+            ):
+                status = "expired" if a.status == "pending" else a.status
+                self.approvals[a.id] = replace(a, status=status, told_at=now)
+                told.append(self.approvals[a.id])
+        return told
 
     async def waiting_for(self, user, grants, now):
         return [
@@ -73,7 +95,7 @@ class MemoryAccess:
             for a in self.approvals.values()
             if a.status == "pending"
             and a.expires_at > now
-            and (a.approver_id == user.id or a.category in grants)
+            and (a.approver_id == user.id or (a.category == "shared_house" and a.area in grants))
         ]
 
     async def grants_of(self, user_id):

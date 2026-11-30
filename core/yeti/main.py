@@ -96,6 +96,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             make_executor(app, PgEmailStore(pool)),
             {"passkey": app.state.passkeys},  # milestone 12 adds "device_key" here
         )
+        await app.state.approvals.sweep()
         gate = Gate(app.state.approvals, app.state.users)
         app.state.chat = ChatService(app.state.chat_store, None, gate)
         await seed_dev_users(s, app.state.users)

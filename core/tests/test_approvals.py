@@ -160,7 +160,7 @@ async def test_an_action_that_became_forbidden_or_not_allowed_is_not_run_after_a
     stored = NeedsApproval("x", {"server": "tesla", "tool": "unlock", "input": {}})
     approval = await svc.request(OWNER, OWNER, "own", uuid4(), stored)
     done = await svc.decide(OWNER, approval.id, "approve", PROOF)
-    assert ran == [] and "never" in done.approval.outcome
+    assert ran == [] and done.approval.outcome == "failed" and "never" in done.approval.result
     # and a person who has since lost access can't have an old approval run on their behalf
     flat = await svc.request(
         MARCO,
@@ -170,5 +170,42 @@ async def test_an_action_that_became_forbidden_or_not_allowed_is_not_run_after_a
         NeedsApproval("y", {"server": "homelab-ops", "tool": "restart", "input": {}}),
     )
     again = await svc.decide(OWNER, flat.id, "approve", PROOF)
-    assert ran == [] and again.approval.outcome == "You don't have access to that."
+    assert ran == [] and again.approval.result == "You don't have access to that."
     assert [c["result"] for c in access.calls] == ["denied", "denied"]
+
+
+async def test_a_grant_covers_its_own_area_and_nothing_else():
+    svc, access, _ = service()
+    priya = User(uuid4(), "Priya", "partner")
+    access.users.users[priya.id] = priya
+    approval = await svc.request(MARCO, OWNER, "shared_house", uuid4(), NEED, area="house_devices")
+    assert approval.area == "house_devices"
+    for area, sees in (("house_devices", True), ("shared_calendar", False), ("homelab", False)):
+        access.grants[priya.id] = {area}
+        assert (await svc.waiting(priya) != []) is sees
+
+
+async def test_a_start_up_sweep_interrupts_an_unfinished_action_and_never_reruns_it():
+    svc, access, ran = service()
+    approval = await asked(svc)
+    await access.claim(approval.id, "approved", OWNER.id, None, svc.now())  # died before it ran
+    assert await svc.sweep() == 1
+    assert access.approvals[approval.id].outcome == "interrupted"
+    assert await svc.sweep() == 0 and ran == []
+    again = await svc.decide(OWNER, approval.id, "approve", PROOF)
+    assert again.ran is False and ran == []
+
+
+async def test_the_asker_is_told_once_about_what_did_not_run_or_expired():
+    clock = Clock()
+    svc, access, _ = service(clock)
+    stuck = await asked(svc)
+    await access.claim(stuck.id, "approved", OWNER.id, None, clock())
+    await svc.sweep()
+    lapsed = await asked(svc)
+    clock.advance(minutes=APPROVAL_MINUTES, seconds=1)
+    told = await svc.notices(MARCO)
+    assert "That didn't run; ask again if you still want it." in told
+    assert f"The approval for “{lapsed.summary}” expired" in told
+    assert await svc.notices(MARCO) == ""  # said once
+    assert await svc.notices(OWNER) == ""  # and only to the asker

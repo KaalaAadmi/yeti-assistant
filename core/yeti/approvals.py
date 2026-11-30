@@ -37,9 +37,12 @@ class Approval:
     action: dict  # exactly {server, tool, input}
     status: str  # pending | approved | rejected | expired
     expires_at: datetime
+    area: str | None = None  # the shared-house area, when category is shared_house
     decided_by: UUID | None = None
     decided_at: datetime | None = None
-    outcome: str | None = None
+    outcome: str | None = None  # ran | failed | interrupted, once an approved action has finished
+    result: str | None = None  # what the action answered, in words
+    told_at: datetime | None = None  # when its asker was told it expired or didn't run
 
 
 class ApprovalStore(Protocol):
@@ -57,7 +60,16 @@ class ApprovalStore(Protocol):
         ...
 
     async def expire(self, approval_id: UUID) -> None: ...
-    async def set_outcome(self, approval_id: UUID, outcome: str) -> None: ...
+    async def set_outcome(self, approval_id: UUID, outcome: str, result: str) -> None: ...
+    async def interrupt_unfinished(self) -> int:
+        """Approved but never finished, so never to run again. Returns how many."""
+        ...
+
+    async def announce(self, asker_id: UUID, now: datetime) -> list[Approval]:
+        """This person's approvals that expired or were interrupted and that they haven't been told
+        about. Marks them told, once, and settles any lapsed pending one as expired."""
+        ...
+
     async def waiting_for(self, user: User, grants: set[str], now: datetime) -> list[Approval]: ...
     async def grants_of(self, user_id: UUID) -> set[str]: ...
     async def log_call(
@@ -114,7 +126,13 @@ class ApprovalService:
         self.verifiers, self.now = verifiers, now
 
     async def request(
-        self, asker: User, approver: User, category: str, turn_id: UUID, need
+        self,
+        asker: User,
+        approver: User,
+        category: str,
+        turn_id: UUID,
+        need,
+        area: str | None = None,
     ) -> Approval:
         approval = Approval(
             id=uuid4(),
@@ -122,6 +140,7 @@ class ApprovalService:
             requested_by=asker.id,
             approver_id=approver.id,
             category=category,
+            area=area,
             summary=need.summary,
             action=need.action,
             status="pending",
@@ -130,34 +149,50 @@ class ApprovalService:
         await self.store.create_approval(approval)
         return approval
 
+    async def sweep(self) -> int:
+        """At start-up: an approved action that never finished is marked interrupted, and no one
+        runs it again."""
+        count = await self.store.interrupt_unfinished()
+        if count:
+            log.warning("%d approved action(s) were interrupted and will not run", count)
+        return count
+
+    async def notices(self, asker: User) -> str:
+        """What this person is owed the next time they talk to YETI: their approvals that expired
+        or never ran. Said once."""
+        if asker.id is None:
+            return ""
+        lines = []
+        for a in await self.store.announce(asker.id, self.now()):
+            if a.outcome == "interrupted":
+                lines.append(f"That didn't run; ask again if you still want it. ({a.summary})")
+            else:
+                lines.append(f"The approval for “{a.summary}” expired, so I didn't do it.")
+        return "\n".join(lines)
+
     async def waiting(self, user: User) -> list[Approval]:
         if user.id is None:
             return []
         grants = await self.store.grants_of(user.id)
         rows = await self.store.waiting_for(user, grants, self.now())
-        return [
-            a
-            for a in rows
-            if policy.can_decide(
-                user,
-                approver=a.approver_id,
-                requested_by=a.requested_by,
-                category=a.category,
-                grants=grants,
-            )
-        ]
+        return [a for a in rows if self._may_decide(user, a, grants)]
+
+    @staticmethod
+    def _may_decide(user: User, a: Approval, grants: set[str]) -> bool:
+        return policy.can_decide(
+            user,
+            approver=a.approver_id,
+            requested_by=a.requested_by,
+            category=a.category,
+            area=a.area,
+            grants=grants,
+        )
 
     async def yours(self, decider: User, approval_id: UUID) -> Approval:
         """The approval, if this person may decide it (pending or not). Else a 403."""
         approval = await self.store.get_approval(approval_id)
         grants = await self.store.grants_of(decider.id) if decider.id else set()
-        if approval is None or not policy.can_decide(
-            decider,
-            approver=approval.approver_id,
-            requested_by=approval.requested_by,
-            category=approval.category,
-            grants=grants,
-        ):
+        if approval is None or not self._may_decide(decider, approval, grants):
             raise ApprovalError(403, "That isn't yours to approve.")
         return approval
 
@@ -185,12 +220,13 @@ class ApprovalService:
             return Decided(await self.store.get_approval(approval.id) or approval, ran=False)
         if status == "rejected":
             return Decided(won, ran=False)
-        outcome = await self._run(won)
-        await self.store.set_outcome(won.id, outcome)
-        return Decided(replace(won, outcome=outcome), ran=True)
+        outcome, text = await self._run(won)
+        await self.store.set_outcome(won.id, outcome, text)
+        return Decided(replace(won, outcome=outcome, result=text), ran=True)
 
-    async def _run(self, approval: Approval) -> str:
-        """Run the stored action as stored, after the same policy check every call gets."""
+    async def _run(self, approval: Approval) -> tuple[str, str]:
+        """Run the stored action as stored, after the same policy check every call gets. Returns
+        the outcome (`ran` or `failed`) and what to tell people."""
         call = Call(approval.action["server"], approval.action["tool"], approval.action["input"])
         requester = await self.users.by_id(approval.requested_by) if approval.requested_by else None
         verdict = (
@@ -219,4 +255,4 @@ class ApprovalService:
             int((time.monotonic() - started) * 1000),
             approval.id,
         )
-        return text
+        return ("ran" if result == "ok" else "failed"), text

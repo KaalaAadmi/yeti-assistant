@@ -172,7 +172,7 @@ class ChatService:
                 description="Email a person in the house. Takes a person's name, never an address.",
             )
             async def send_email(person: str, subject: str, body: str) -> str:
-                ctx = TurnContext(turn_id, touched_private=out.data_class == "private")
+                ctx = TurnContext(turn_id, out.data_class == "private", user.id)
                 call = Call("email", "send_email", dict(person=person, subject=subject, body=body))
                 return await through(call, lambda: email.send(ctx, person, subject, body))
 
@@ -199,6 +199,9 @@ class ChatService:
         started = time.monotonic()
         failed = False
         try:
+            if notice := await self.gate.approvals.notices(user):  # expired or didn't run
+                out.reply = notice
+                yield sse("text", {"text": notice})
             if self.models is None:
                 out.reply, out.status, failed = NOT_SET_UP_REPLY, "error", True
             else:

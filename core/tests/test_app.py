@@ -113,6 +113,9 @@ async def _pool():
         async def close(self):
             return None
 
+        async def execute(self, *args):  # the start-up sweep
+            return "UPDATE 0"
+
     return Pool()
 
 

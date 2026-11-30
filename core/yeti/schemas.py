@@ -69,15 +69,20 @@ class HistoryEntry(BaseModel):
     tool_calls: list[ToolCallRecord]
 
 
+Area = Literal["shared_calendar", "shared_lists", "shared_notes", "house_routines", "house_devices"]
+
+
 class ApprovalOut(BaseModel):
     id: UUID
     summary: str
     category: str
+    area: str | None
     status: str
     expires_at: datetime
     requested_by: UUID | None
     approver_id: UUID | None
-    outcome: str | None
+    outcome: str | None  # ran | failed | interrupted, once an approved action has finished
+    result: str | None  # what the action answered, in words
 
 
 class DecisionIn(BaseModel):
@@ -106,10 +111,10 @@ class PersonIn(BaseModel):
     display_name: Annotated[str, Field(min_length=1, max_length=80)]
     role: Literal["partner", "flatmate", "guest"]
     email: str | None = None
-    grants: list[Literal["shared_house", "homelab"]] = []
+    grants: list[Area] = []
 
 
 class PersonPatch(BaseModel):
     role: Literal["partner", "flatmate", "guest"] | None = None
     email: str | None = None
-    grants: list[Literal["shared_house", "homelab"]] | None = None
+    grants: list[Area] | None = None

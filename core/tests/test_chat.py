@@ -13,6 +13,7 @@ from tests.test_models import FakeGateway
 from yeti.approvals import ApprovalService
 from yeti.auth import User
 from yeti.chat import NOT_SET_UP_REPLY, ChatService
+from yeti.connectors.base import NeedsApproval
 from yeti.connectors.email import Email, FakeTransport, Person
 from yeti.connectors.home_assistant import HomeAssistant
 from yeti.connectors.registry import build_registry
@@ -25,6 +26,12 @@ OWNER = User(uuid4(), "Arnav", "owner")
 PARTNER = User(uuid4(), "Priya", "partner")
 FLATMATE = User(uuid4(), "Marco", "flatmate")
 GUEST = User(uuid4(), "Jess", "guest")
+
+
+NEED_LOCK = NeedsApproval(
+    "Home Assistant: HassTurnOn front door",
+    {"server": "home-assistant", "tool": "HassTurnOn", "input": {"name": "front door"}},
+)
 
 
 def house():
@@ -173,7 +180,10 @@ async def test_turn_on_the_living_room_lights_reaches_the_fake_house(registry):
     service = chat_service(models)
     evs = await run(service, registry, "turn on the living room lights", home=house)
     assert text_of(evs) == "Done, the living room lights are on."
-    assert "living room lights: on (100%)" in (await house.call("GetLiveContext")).text
+    assert (
+        "names: living room lights\n  domain: light\n  state: on"
+        in (await house.call("GetLiveContext")).text
+    )
     assert evs[-1][0] == "done" and evs[-1][1]["demo"] is True
     turn = only_turn(service)
     assert (turn["status"], turn["model_role"], turn["data_class"]) == ("ok", FAST, "personal")
@@ -224,15 +234,66 @@ async def test_a_sensitive_tool_stops_at_needs_approval_and_does_nothing(registr
     assert waiting.action["tool"] == "send_email" and waiting.action["input"]["body"] == "hello"
 
 
-async def test_a_lock_request_is_sensitive_too(registry):
+async def test_emailing_yourself_is_yours_to_approve_and_anyone_else_is_arnavs(registry):
+    class Store:
+        def __init__(self, person):
+            self.person = person
+
+        async def find_person(self, name):
+            return self.person
+
+        async def count_since(self, since):
+            return 0
+
+    ask = calls_tool("send_email", {"person": "x", "subject": "hi", "body": "hello"}, "Sent!")
+    for person, expected in ((FLATMATE.id, ("own", FLATMATE.id)), (uuid4(), ("homelab", OWNER.id))):
+        email = Email(FakeTransport(), Store(Person(person, "X", "x@example.test")), fake=True)
+        service = chat_service(Models(ask))
+        await run(service, registry, "email", user=FLATMATE, email=email)
+        (waiting,) = service.access.approvals.values()
+        assert (waiting.category, waiting.approver_id) == expected
+
+
+async def test_a_lapsed_or_interrupted_approval_is_told_at_the_next_turn(registry):
+    service = chat_service(Models(lambda m, i: _say("Hello")))
+    approvals = service.gate.approvals
+    stuck = await approvals.request(OWNER, OWNER, "own", uuid4(), NEED_LOCK)
+    await service.access.claim(stuck.id, "approved", OWNER.id, None, approvals.now())
+    await approvals.sweep()
+    first = await run(service, registry, "hi")
+    assert "That didn't run; ask again if you still want it." in text_of(first)
+    assert "Hello" in text_of(first)
+    assert "didn't run" not in text_of(await run(service, registry, "hi again"))
+
+
+async def test_locking_the_door_is_sensitive_and_unlocking_it_is_refused(registry):
     house = HomeAssistant.make_fake()
-    models = Models(calls_tool("home_assistant", {"tool": "HassUnlock", "arguments": {}}, "Done"))
-    service = chat_service(models)
-    evs = await run(service, registry, "unlock the front door", home=house)
+    lock = Models(
+        calls_tool(
+            "home_assistant", {"tool": "HassTurnOn", "arguments": {"name": "front door"}}, "Done"
+        )
+    )
+    service = chat_service(lock)
+    evs = await run(service, registry, "lock the front door", home=house)
     assert "approval" in text_of(evs)
     assert only_turn(service)["status"] == "awaiting_approval"
     (waiting,) = service.access.approvals.values()
-    assert waiting.action == {"server": "home-assistant", "tool": "HassUnlock", "input": {}}
+    assert waiting.action == {
+        "server": "home-assistant",
+        "tool": "HassTurnOn",
+        "input": {"name": "front door"},
+    }
+    assert (waiting.category, waiting.area) == ("shared_house", "house_devices")
+
+    unlock = Models(
+        calls_tool(
+            "home_assistant", {"tool": "HassTurnOff", "arguments": {"name": "front door"}}, "Done"
+        )
+    )
+    service = chat_service(unlock)
+    await run(service, registry, "unlock the front door", home=house)
+    assert service.access.approvals == {}  # nothing to approve: YETI never does it
+    assert [c["result"] for c in service.access.calls] == ["denied"]
 
 
 async def test_a_private_turn_uses_only_yeti_private_and_gets_cant_do_that(registry):

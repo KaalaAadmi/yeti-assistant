@@ -17,7 +17,7 @@ ARNAV = {"X-Dev-User": "owner"}
 JESS = {"X-Dev-User": "guest"}
 
 UNLOCK = calls_tool(
-    "home_assistant", {"tool": "HassTurnOn", "arguments": {"name": "garage lights"}}, "Done"
+    "home_assistant", {"tool": "HassTurnOn", "arguments": {"name": "front door"}}, "Done"
 )
 EMAIL = calls_tool("send_email", {"person": "Priya", "subject": "hi", "body": "dinner"}, "Sent!")
 
@@ -120,7 +120,7 @@ def test_a_sensitive_action_waits_for_the_right_person_then_runs_once(make_setti
         assert pending(client, PRIYA) == []
         (waiting,) = pending(client, ARNAV)
         assert waiting["category"] == "shared_house" and waiting["status"] == "pending"
-        assert "garage lights" in waiting["summary"]
+        assert "front door" in waiting["summary"]
 
         first = decide(client, ARNAV, waiting["id"], arnav_key)
         assert first.status_code == 200 and first.json()["ran"] is True
@@ -215,7 +215,7 @@ def test_a_forbidden_action_never_runs_even_if_an_approval_is_stored(make_settin
             **{**stored.__dict__, "action": {"server": "tesla", "tool": "unlock", "input": {}}}
         )
         done = decide(client, ARNAV, waiting["id"], key)
-        assert done.json()["approval"]["outcome"] == "YETI never does that, even with an approval."
+        assert done.json()["approval"]["result"] == "YETI never does that, even with an approval."
         assert [c["result"] for c in access.calls if c["server"] == "tesla"] == ["denied"]
 
 
@@ -313,9 +313,9 @@ def test_someone_arnav_granted_the_category_can_approve_it_and_only_it(make_sett
         (waiting,) = access.approvals.values()
         assert pending(client, PRIYA) == []
         granted = client.patch(
-            f"/v1/people/{priya.id}", json={"grants": ["shared_house"]}, headers=ARNAV
+            f"/v1/people/{priya.id}", json={"grants": ["house_devices"]}, headers=ARNAV
         )
-        assert granted.json()["grants"] == ["shared_house"]
+        assert granted.json()["grants"] == ["house_devices"]
         assert [a["id"] for a in pending(client, PRIYA)] == [str(waiting.id)]
         assert decide(client, PRIYA, str(waiting.id), priya_key).json()["ran"] is True
         withdrawn = client.patch(f"/v1/people/{priya.id}", json={"grants": []}, headers=ARNAV)
@@ -413,16 +413,16 @@ def test_arnav_adds_changes_and_removes_people_and_a_removed_person_is_out(
     client, users, *_ = world(make_settings, monkeypatch)
     with client:
         key = {"Idempotency-Key": "add-sam-1", **ARNAV}
-        body = {"display_name": "Sam", "role": "flatmate", "grants": ["shared_house"]}
+        body = {"display_name": "Sam", "role": "flatmate", "grants": ["house_devices"]}
         sam = client.post("/v1/people", json=body, headers=key).json()
         repeat = client.post("/v1/people", json=body, headers=key).json()
         assert repeat["id"] == sam["id"]  # a retry adds no second person
         assert [p["display_name"] for p in client.get("/v1/people", headers=ARNAV).json()].count(
             "Sam"
         ) == 1
-        assert (sam["role"], sam["grants"]) == ("flatmate", ["shared_house"])
+        assert (sam["role"], sam["grants"]) == ("flatmate", ["house_devices"])
         changed = client.patch(f"/v1/people/{sam['id']}", json={"role": "partner"}, headers=ARNAV)
-        assert changed.json()["role"] == "partner" and changed.json()["grants"] == ["shared_house"]
+        assert changed.json()["role"] == "partner" and changed.json()["grants"] == ["house_devices"]
         assert client.delete(f"/v1/people/{sam['id']}", headers=ARNAV).json() == {"removed": True}
         assert sam["id"] not in [p["id"] for p in client.get("/v1/people", headers=ARNAV).json()]
         assert client.delete(f"/v1/people/{sam['id']}", headers=ARNAV).status_code == 404
