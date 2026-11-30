@@ -40,7 +40,9 @@ Read the last entry of `docs/PROGRESS.md` for the details. In short:
 - Done: milestone 0, foundations (prompt 2's credentials, connector modes, Home Assistant client and
   email connector, the dev login picker, the chat API, the web app, the Discord bot), and milestone 2,
   permissions, approvals and the command log (branch `m2-permissions`, plan in `docs/05-m2-plan.md`).
-- Next: milestone 3 (live request status). Phone device keys for approvals are milestone 12.
+  Milestone 3, live request status, is built on branch `m3-live-status` (plan in `docs/07-m3-plan.md`)
+  and waits for Arnav's home check before it merges.
+- Next: milestone 4 (system prompts). Phone device keys for approvals are milestone 12.
 - The home laptop's LiteLLM is the box's gateway at `http://homelab:4000`, using the `yeti-dev` key.
 - Development happens on **two machines**, through the same GitHub repo:
   - **Work laptop (where you run):** no Tailscale, no homelab access, and no homelab credential,

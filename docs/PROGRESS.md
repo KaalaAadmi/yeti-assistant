@@ -160,3 +160,38 @@ Steps 1, 2 and 3 of "Test at work": **Pass**. No fixes were needed.
 - **Tests.** Core 193, discord 33, web 14, ruff and typecheck clean.
 - **Spec changes to make.** `idempotency_keys` has `status` and `body`, not `response`. `approvals.result` and `approvals.told_at` are new columns.
 - **Milestone 2 is ticked.** Merged `m2-permissions` into `main`.
+
+## Milestone 3: live request status (branch `m3-live-status`)
+
+**Done**
+- `WS /v1/events`: one stream per signed-in person, only their own events. Owner-only events (`presence.changed`, `budget.changed`, `alert.received`) are filtered at the socket too. Signed in by a one-use ticket (Q21).
+- A request goes `queued`, `thinking`, `searching` or `using_tools`, `waiting_approval`, `writing`, then `done` or `failed`. Each change is written to `turns.live_status`, kept in Valkey as `request:<turn_id>` for 24 hours and sent as `request.status`. A turn that ends `ok` or `awaiting_approval` is `done`; `refused` or `error` is `failed`.
+- The main agent is a row in `agent_runs` and is sent as `agent.status` with the model that answered. Sub-agents use the same shape; none exist yet.
+- `approval.created` goes to the approver and anyone granted the area. `approval.decided` goes to the asker, the approver and the decider.
+- Reconnect sends `ready`, then the current state of what is still running (last 15 minutes). It is not a replay. A start-up sweep marks turns a crash left unfinished as `failed`.
+- `GET /v1/requests/{id}`: your own, Arnav sees all. `POST /v1/chat` takes an optional `request_id`. Chat SSE is otherwise unchanged.
+- The passkey registration challenge moved to Valkey (`passkey:register:<user_id>`, 5 minutes). Idempotency keys stay in Postgres (Q20).
+- Web: one orb per running request and one row per sub-agent, updating live, using `thinking-orbs` (MIT). A finished request stays 2 seconds. A turn waiting for approval says so.
+- Discord: one status message per request, edited at most once a second (the newest status is never lost), then replaced by the answer. The message holds status words only. A private answer goes by DM and the channel says "I've sent that to you by DM."
+- `FAKE_TOOL_DELAY_MS`: slows fake connectors only, development only, ignored in production with the start-up warning.
+- Migration `20250101000006_live_status.sql` (checked down then up in a rolled-back transaction on `yeti_dev`, 18 existing turns backfilled).
+- New dependencies: `valkey` (core: events and live state), `thinking-orbs` (web: the orbs the plan names), `websockets` (discord: the client for core's stream; it was already installed through core's uvicorn).
+- Tests: core 218 plus 1 Valkey contract test (runs only when `VALKEY_TEST_URL` is set; passed against a scratch Valkey), discord 42, web 18. Ruff and typecheck clean.
+
+**Left**
+- Real sub-agents (milestone 5 onward). The Approvals screen does not refresh on `approval.created` yet. Phone push is milestone 12. Authentik replaces the ticket's sign-in only.
+- Not run end to end here: core against the real model gateway, and the real Discord bot. Both are in "Test at home".
+
+### Test at work
+1. `valkey-cli ping` prints `PONG`. Then `cd core && uv run pytest -q && uv run ruff check yeti tests`. `cd discord && uv run pytest -q`. `cd apps/web && npm test && npm run typecheck`.
+2. Optional, with a scratch Valkey: `VALKEY_TEST_URL=redis://localhost:6379/1 uv run pytest tests/test_valkey_bus.py`.
+3. Start core (it applies migration 06) and the web app. Sign in as Arnav, ask "turn on the living room lights". An orb with "Thinking" appears above the chat and goes away about 2 seconds after the answer.
+
+### Test at home
+1. Pull the branch. Set `FAKE_TOOL_DELAY_MS=5000` in `.env`. Start Valkey, core, the web app and the Discord bot.
+2. **Watch one slow request in the web app and in Base Camp at once.** Open the web app, signed in as Arnav, and Base Camp in Discord. Ask in Base Camp: "turn on the living room lights". Within about a second both show a status. The web orb goes thinking, then using tools for about 5 seconds, then writing, then goes. The Discord message is edited about once a second at most, then becomes the answer.
+3. Ask something private (a question that touches `private` data) in the Base Camp channel. The channel message must never show the answer or a tool name. It ends "I've sent that to you by DM." and the answer arrives by DM.
+4. Ask as Marco for "lock the front door". The orb ends "Waiting for your approval". Approve it as Arnav in Approvals.
+5. Reload the web page in the middle of a slow request. The orb comes back at once with the current state, not from the start.
+6. Stop Valkey and ask a question. The answer still arrives; only the orb and the Discord status message are missing. Start Valkey and the orb works again after the next reconnect.
+7. Open two browsers as two different people. Each sees only their own orbs.

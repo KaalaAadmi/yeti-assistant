@@ -92,6 +92,25 @@ Screens: **Approvals** (everyone except guests), **History** (your own requests,
 Routes: `GET /v1/history`, `GET /v1/approvals`, `GET /v1/approvals/{id}/challenge`,
 `POST /v1/approvals/{id}/decision`, `/v1/passkeys`, `/v1/people`.
 
+#### Live request status (milestone 3)
+
+Core needs Valkey running now: it carries the events, each request's live state (24 hours) and the
+one-use tickets that open a socket. If Valkey is down a chat still works; only the live view is lost.
+
+Each signed-in person has one stream, `WS /v1/events`, with only their own events: `request.status`
+(`queued`, `thinking`, `searching`, `using_tools`, `waiting_approval`, `writing`, `done`, `failed`),
+`agent.status`, `approval.created` and `approval.decided`. A socket cannot send our sign-in header, so
+the app first calls `POST /v1/events/ticket` and opens the socket with the ticket (30 seconds, once).
+On reconnect the first frames are `ready`, then the state of what is still running. `GET /v1/requests/{id}`
+returns one request (your own; Arnav sees all). The web app shows one orb per running request and a row
+per sub-agent above the chat. In Discord the bot posts one status message per request and edits it at
+most once a second, then replaces it with the answer. A private answer goes by DM and the channel only
+says so.
+
+To watch a request take its time, set `FAKE_TOOL_DELAY_MS=5000` in `.env` and ask for something that
+uses a fake tool, for example "turn on the living room lights". It is development only and core
+ignores it in production with a start-up warning.
+
 ### Local services (work laptop)
 
 Core needs Postgres 17 with `pgvector` and `pg_trgm`, and Valkey. Homebrew's `pgvector` bottle
