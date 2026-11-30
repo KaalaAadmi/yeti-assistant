@@ -293,9 +293,9 @@ Request status, sub-agents, household notes, budget changes and wardrobe, on top
 ```sql
 -- Request status and parallel sub-agents
 ALTER TABLE turns
-  ADD COLUMN status text NOT NULL DEFAULT 'queued'
-    CHECK (status IN ('queued','thinking','searching','using_tools',
-                      'waiting_approval','writing','done','failed'));
+  ADD COLUMN live_status text NOT NULL DEFAULT 'queued'   -- turns.status stays the outcome
+    CHECK (live_status IN ('queued','thinking','searching','using_tools',
+                           'waiting_approval','writing','done','failed'));
 
 CREATE TABLE agent_runs (
   id              uuid PRIMARY KEY,
@@ -396,10 +396,13 @@ CREATE INDEX ON outfit_log (owner_id, worn_on DESC);
 ALTER TABLE approvals ADD COLUMN approver_id uuid REFERENCES users;     -- whose device must approve
 ALTER TABLE approvals ADD COLUMN category text NOT NULL DEFAULT 'own';  -- own, arnav, shared_house, homelab, people
 ALTER TABLE approvals ADD COLUMN decided_device uuid REFERENCES devices;
+ALTER TABLE approvals ADD COLUMN area text;            -- the shared-house area, when category = shared_house
+ALTER TABLE approvals ADD COLUMN outcome text CHECK (outcome IN ('ran','failed','interrupted'));  -- after approval; interrupted = never ran
 ALTER TABLE devices ADD COLUMN approval_pubkey text;   -- Secure Enclave / StrongBox key, or passkey credential
 CREATE TABLE approval_grants (                        -- Arnav lets someone approve a category
   user_id    uuid NOT NULL REFERENCES users ON DELETE CASCADE,
-  category   text NOT NULL,                           -- e.g. shared_calendar, shared_notes
+  category   text NOT NULL CHECK (category IN ('shared_calendar','shared_lists','shared_notes','house_routines','house_devices')),
+                                                      -- areas of the shared house; arnav, homelab and people are never granted
   granted_by uuid NOT NULL REFERENCES users,
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (user_id, category)
@@ -485,7 +488,23 @@ CREATE TABLE alerts (
   received_at timestamptz NOT NULL DEFAULT now(),
   notified    boolean NOT NULL DEFAULT false
 );
--- Idempotency keys live in Valkey (idem:<key>, 24 hours).
+-- Idempotency keys: in Postgres, written in the same transaction as the action, kept 24 hours
+CREATE TABLE idempotency_keys (
+  user_id    uuid NOT NULL REFERENCES users ON DELETE CASCADE,
+  key        text NOT NULL,
+  route      text NOT NULL,
+  response   jsonb NOT NULL,                  -- the first result, returned again on a repeat
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, key)
+);
+
+-- House-wide settings, owner-only; changing one is a homelab approval
+CREATE TABLE house_settings (
+  key        text PRIMARY KEY,                -- e.g. email.require_approval
+  value      jsonb NOT NULL,
+  updated_by uuid REFERENCES users,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
 ```
 
 **Credentials and email.** Service credentials are read from the Vaultwarden `YETI` collection and cached here encrypted, so YETI starts even when Vaultwarden is down. `connector_configs.source` becomes `vaultwarden` or `app`; `.env` no longer holds service secrets.

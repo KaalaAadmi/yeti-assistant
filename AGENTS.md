@@ -40,7 +40,7 @@ Read the last entry of `docs/PROGRESS.md` for the details. In short:
 - Done: milestone 0, foundations (prompt 2's credentials, connector modes, Home Assistant client and
   email connector, the dev login picker, the chat API, the web app, the Discord bot), and milestone 2,
   permissions, approvals and the command log (branch `m2-permissions`, plan in `docs/05-m2-plan.md`).
-- Next: milestone 3. Phone device keys for approvals are milestone 12.
+- Next: milestone 3 (live request status). Phone device keys for approvals are milestone 12.
 - The home laptop's LiteLLM is the box's gateway at `http://homelab:4000`, using the `yeti-dev` key.
 - Development happens on **two machines**, through the same GitHub repo:
   - **Work laptop (where you run):** no Tailscale, no homelab access, and no homelab credential,
@@ -182,7 +182,10 @@ tickets and the rest) wait for Gate 0, even when they look quick.
   Authentik admin, Cloudflare, Deluge, Prowlarr or the *arr apps directly (media goes through
   Sherpa, which can't delete), AdGuard admin, Postgres as superuser.
 - Home Assistant only through its Device control URL (`/api/mcp/assist`), never its REST or
-  WebSocket API. Locks, alarms, doors and garages are refused without an approval.
+  WebSocket API. Locks, alarms and garages split by entity domain and service. Forbidden, with no approval able to
+  change it: `lock.unlock`, `cover.open_cover` on a garage, `alarm_control_panel.alarm_disarm` and the
+  car unlock. Sensitive (an approval): `lock.lock`, `cover.close_cover` on a garage and
+  `alarm_control_panel.alarm_arm_*`.
 - Tesla: unlock, frunk, trunk, Sentry, Valet, speed limit and navigation are forbidden tools.
 - Never the `https://….home.arnavbhattacharya.com` names for API calls: use the addresses in the
   connectors spec.

@@ -123,7 +123,7 @@ Merged `m0-foundations` to `main` (`6e7f3b0`). Work laptop result from Arnav: al
 - A sensitive call stops and creates an approval. The right person approves it with a passkey in the web app. It runs exactly once, through an atomic claim (`PgAccess.claim`). Reject and expiry never run it.
 - Discord, chat and voice never approve. Discord shows "waiting for approval".
 - Every step is in `tool_calls` and `approvals`. `GET /v1/history`: your own entries, Arnav sees everyone's.
-- People screen and routes (Arnav only): add, change role, grant `shared_house` and `homelab`, remove. `POST /v1/people` takes an `Idempotency-Key`.
+- People screen and routes (Arnav only): add, change role, grant the five areas (`shared_calendar`, `shared_lists`, `shared_notes`, `house_routines`, `house_devices`), remove. `POST /v1/people` takes an `Idempotency-Key`.
 - `house_settings` (`email.require_approval`) and `email_log.approval_id` foreign key. The two ponytail rules (guest gets no tools, own conversations only) are now real permissions.
 - The phone device key is a seam only (`devices.approval_pubkey`, the proof `kind`). Milestone 12 fills it in.
 - New dependency: `webauthn`, to verify passkey registrations and assertions.
@@ -132,19 +132,31 @@ Merged `m0-foundations` to `main` (`6e7f3b0`). Work laptop result from Arnav: al
 **Left**
 - Authentik invite and disable when adding or removing a person. The 7-day memory deletion on removal.
 - A write route for `house_settings` (it must itself need approval, Q19).
-- A startup sweep for approvals stuck between claim and finish. A crash there runs the action zero times, never twice.
 - Push notifications and phone approval (milestone 12). Approvals show in the web screen only.
-- Open questions: Q18 (locks and alarms), Q19 (server to approval category), Q20 (idempotency keys in Postgres, not Valkey).
+- Q18, Q19 and Q20 are answered (see `docs/QUESTIONS.md`) and built, below.
 
 ### Test at work
 1. `cd core && uv run pytest -q && uv run ruff check yeti tests`. `cd discord && uv run pytest -q`. `cd apps/web && npm test && npm run typecheck`.
-2. Start core and the web app (README). Sign in as Marco and ask "turn on the garage lights". The reply says it is waiting for approval.
-3. Switch to Arnav, open Approvals, Register this browser, Approve. The garage lights turn on once. Press nothing twice: History shows one run.
+2. Start core and the web app (README). Sign in as Marco and ask "lock the front door". The reply says it is waiting for approval.
+3. Switch to Arnav, open Approvals, Register this browser, Approve. The door locks once. Press nothing twice: History shows one run.
 
 ### Test at home
 1. Pull the branch. Start core and the web app on the personal laptop.
 2. Approve from the web app on the personal laptop: register its passkey (Touch ID), then approve a flatmate's sensitive request.
-3. Grant Marco `shared_house` on People. Marco can then approve a shared-house request, but not a `homelab` one.
+3. Grant Marco `house_devices` on People. Marco can then approve another person's house-device request, but not a `homelab` one.
 4. Reject one, and let one expire (10 minutes). Neither runs. History shows both.
 5. In the Discord server, ask for a sensitive action. It says waiting for approval and nothing runs until the web approval.
 6. Check the browser console has no CORS error on PATCH and DELETE from People.
+
+### Work laptop result (Arnav)
+Steps 1, 2 and 3 of "Test at work": **Pass**. No fixes were needed.
+
+### Closing milestone 2 (Q18, Q19, Q20)
+- **Locks and alarms (Q18).** `policy.HOME_RULES` keys on (entity domain, service). Forbidden: `lock.unlock`, garage `cover.open_cover`, `alarm_control_panel.alarm_disarm`, the car unlock. Sensitive: `lock.lock`, garage `cover.close_cover`, `alarm_control_panel.alarm_arm_*`. Both directions of each pair are tested. The connector learns an entity's domain from `GetLiveContext`.
+- **Areas (Q19).** `approvals.area`, and a grant covers one area. Five grantable areas. Email you send to yourself is yours to approve; to anyone else it is Arnav's. The People screen offers the five areas, and the API rejects any other.
+- **Outcome.** `approvals.outcome` is `ran`, `failed` or `interrupted`; `approvals.result` holds the text. Migration `20250101000005_approval_areas.sql`.
+- **Start-up sweep.** An approved action with no outcome is marked `interrupted` and never runs again. The asker hears "That didn't run; ask again if you still want it." on their next turn.
+- **Expiry notice.** This did not exist. An expired approval is now announced once on the asker's next turn.
+- **Tests.** Core 193, discord 33, web 14, ruff and typecheck clean.
+- **Spec changes to make.** `idempotency_keys` has `status` and `body`, not `response`. `approvals.result` and `approvals.told_at` are new columns.
+- **Milestone 2 is ticked.** Merged `m2-permissions` into `main`.

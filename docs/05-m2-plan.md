@@ -1,3 +1,5 @@
+> Superseded in part by Q18 to Q20 (see `docs/QUESTIONS.md` and `docs/06-close-m2-start-m3.md`): grants are five areas, locks and alarms split by service, and approvals have `area`, `outcome` and `result`.
+
 # Milestone 2 plan: permissions, approvals and the command log
 
 Branch `m2-permissions`. Spec wins. Where it is silent I chose the smallest thing and put the question in `QUESTIONS.md` (Q18, Q19).
