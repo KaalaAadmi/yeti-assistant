@@ -22,6 +22,7 @@ from yeti.approvals import Approval
 from yeti.auth import User
 from yeti.connectors.registry import build_registry
 from yeti.credentials import Credentials
+from yeti.live import MemoryBus
 from yeti.main import create_app
 from yeti.passkeys import Passkey
 
@@ -97,6 +98,9 @@ class MemoryAccess:
             and a.expires_at > now
             and (a.approver_id == user.id or (a.category == "shared_house" and a.area in grants))
         ]
+
+    async def grantees_of(self, area):
+        return [u for u, areas in self.grants.items() if area in areas]
 
     async def grants_of(self, user_id):
         return set(self.grants.get(user_id, set()))
@@ -302,6 +306,7 @@ def boot(make_settings, monkeypatch, chat=None, models=None, **overrides):
     monkeypatch.setattr("yeti.main.PgCacheStore", lambda p: MemoryCache())
     monkeypatch.setattr("yeti.main.PgEmailStore", lambda p: MemoryEmail())
     monkeypatch.setattr("yeti.main.PgAccess", lambda p: access)
+    monkeypatch.setattr("yeti.main.ValkeyBus", lambda url: MemoryBus())
     monkeypatch.setattr("yeti.main.refresh", refresh)
     return TestClient(create_app(settings)), users, access
 

@@ -1,9 +1,11 @@
+import asyncio
+import json
 import logging
 from contextlib import asynccontextmanager
 from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -27,6 +29,7 @@ from yeti.db import (
 from yeti.dev_seed import seed_dev_users
 from yeti.executor import build_email, make_executor
 from yeti.gate import Gate
+from yeti.live import Live, ValkeyBus, current, running, visible_to
 from yeti.models import Gateway
 from yeti.passkeys import Passkeys
 from yeti.schemas import (
@@ -42,6 +45,8 @@ from yeti.schemas import (
     PersonOut,
     PersonPatch,
     Reloaded,
+    RequestOut,
+    Ticket,
     TurnRecord,
 )
 from yeti.settings import Settings, load_settings
@@ -89,16 +94,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.users = PgUserStore(pool)
         app.state.chat_store = PgChatStore(pool)
         app.state.access = access = PgAccess(pool)
-        app.state.passkeys = Passkeys(s, access)
+        app.state.bus = bus = ValkeyBus(s.valkey_url)
+        app.state.live = live = Live(bus)
+        app.state.passkeys = Passkeys(s, access, bus)
         app.state.approvals = ApprovalService(
             access,
             app.state.users,
             make_executor(app, PgEmailStore(pool)),
             {"passkey": app.state.passkeys},  # milestone 12 adds "device_key" here
+            live=live,
         )
         await app.state.approvals.sweep()
+        if await app.state.chat_store.fail_unfinished():
+            log.warning("Requests a crash left running were marked failed")
         gate = Gate(app.state.approvals, app.state.users)
-        app.state.chat = ChatService(app.state.chat_store, None, gate)
+        app.state.chat = ChatService(app.state.chat_store, None, gate, live)
         await seed_dev_users(s, app.state.users)
         app.state.credentials = Credentials(s, PgCacheStore(pool))
         await refresh(app)
@@ -111,6 +121,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         yield
         if task:
             task.cancel()
+        await bus.close()
         await pool.close()
 
     app = FastAPI(title="YETI core", lifespan=lifespan)
@@ -140,6 +151,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     class ChatRequest(BaseModel):
         message: Annotated[str, Field(min_length=1, max_length=4000)]
         conversation_id: UUID | None = None
+        request_id: UUID | None = None  # the client's id for this request, to follow it live
 
     @app.post("/v1/chat")
     async def chat(
@@ -156,7 +168,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         creds, registry = app.state.credentials, app.state.registry
         role = caller.user.role  # offer only what this role may use; the gate checks again
         home = (
-            factory.home_assistant(registry, creds)
+            factory.home_assistant(registry, creds, app.state.settings.fake_tool_delay_ms)
             if policy.may_use(role, "home-assistant")
             else None
         )
@@ -173,10 +185,64 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             registry=registry,
             home=home,
             email=email,
+            request_id=body.request_id,
         )
         return StreamingResponse(
             events, media_type="text/event-stream", headers={"Cache-Control": "no-store"}
         )
+
+    # --- live status ---
+    @app.post("/v1/events/ticket")
+    async def events_ticket(caller: Annotated[Caller, Depends(chat_caller)]) -> Ticket:
+        """A one-use ticket (30 s) to open `WS /v1/events`. A socket can't send our sign-in header,
+        so the sign-in happens here. The bot asks with its service token, for the person it speaks
+        for."""
+        if caller.user.id is None:
+            raise HTTPException(403, "Guests have no live stream")
+        try:
+            return Ticket(ticket=await app.state.live.issue_ticket(caller.user.id))
+        except Exception:  # boundary: Valkey down
+            raise HTTPException(503, "Live updates are off right now") from None
+
+    @app.websocket("/v1/events")
+    async def events(ws: WebSocket, ticket: str = "") -> None:
+        """One stream per signed-in person: only their own events. First `ready`, then what is
+        still running, then live."""
+        live: Live = app.state.live
+        user_id = await live.redeem(ticket)
+        user = await app.state.users.by_id(user_id) if user_id else None
+        if user is None:
+            await ws.close(code=4401)
+            return
+        await ws.accept()
+        async with live.listen(user.id) as messages:
+            await ws.send_json({"type": "ready"})  # subscribed: nothing after this is missed
+            for event in await running(app.state.chat_store, live, user.id):
+                await ws.send_json(event)
+
+            async def forward() -> None:
+                async for raw in messages:
+                    if visible_to(user, json.loads(raw)):
+                        await ws.send_text(raw)
+
+            sender = asyncio.create_task(forward())
+            try:
+                while True:
+                    await ws.receive_text()  # we expect nothing; this notices a closed socket
+            except WebSocketDisconnect:
+                pass
+            finally:
+                sender.cancel()
+
+    @app.get("/v1/requests/{request_id}")
+    async def request_status(
+        request_id: UUID, user: Annotated[User, Depends(current_user)]
+    ) -> RequestOut:
+        """A request's status and its sub-agents. Your own; Arnav sees all."""
+        state = await current(app.state.chat_store, app.state.live, request_id)
+        if state is None or (user.role != "owner" and state["user_id"] != str(user.id)):
+            raise HTTPException(404, "No such request")
+        return RequestOut(**state)
 
     class TriageRequest(BaseModel):
         message: Annotated[str, Field(min_length=1, max_length=4000)]

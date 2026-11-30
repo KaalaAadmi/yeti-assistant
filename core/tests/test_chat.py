@@ -56,6 +56,8 @@ class MemoryChat:
     def __init__(self):
         self.owners: dict = {}
         self.turns: dict = {}
+        self.statuses: dict = {}  # turn id -> every live_status written, in order
+        self.runs: dict = {}
 
     async def conversation_owned_by(self, conversation_id, user):
         return self.owners.get(conversation_id) == user.id
@@ -89,6 +91,38 @@ class MemoryChat:
             data_class=outcome.data_class,
             used_fake_data=outcome.used_fake_data,
         )
+
+    # live status
+    async def set_live_status(self, turn_id, status):
+        self.turns[turn_id]["live_status"] = status
+        self.statuses.setdefault(turn_id, []).append(status)
+
+    async def save_agent_run(self, turn_id, run):
+        self.runs.setdefault(turn_id, {})[run["run_id"]] = dict(run)
+
+    async def running_for(self, user_id, since):
+        return [
+            t
+            for t, v in self.turns.items()
+            if v["user_id"] == user_id and v.get("live_status") not in ("done", "failed")
+        ]
+
+    async def request_of(self, turn_id):
+        t = self.turns.get(turn_id)
+        if t is None:
+            return None
+        return {
+            "turn_id": str(turn_id),
+            "user_id": str(t["user_id"]),
+            "conversation_id": str(t["conversation_id"]),
+            "channel": t["channel"],
+            "status": t.get("live_status", "queued"),
+            "outcome": None,
+            "agents": list(self.runs.get(turn_id, {}).values()),
+        }
+
+    async def fail_unfinished(self):
+        return 0
 
     async def conversations(self, user):
         return [

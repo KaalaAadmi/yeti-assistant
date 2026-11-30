@@ -125,6 +125,12 @@ class PgAccess:
         )
         return {r["category"] for r in rows}
 
+    async def grantees_of(self, area: str) -> list[UUID]:
+        rows = await self._pool.fetch(
+            "SELECT user_id FROM approval_grants WHERE category = $1", area
+        )
+        return [r["user_id"] for r in rows]
+
     # the command log -----------------------------------------------------------------------
     async def log_call(
         self, turn_id, call: Call, risk, result, output_summary, duration_ms, approval_id

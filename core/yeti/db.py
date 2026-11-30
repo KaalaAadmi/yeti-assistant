@@ -213,6 +213,81 @@ class PgChatStore:
             outcome.tokens_out,
         )
 
+    # --- live status (yeti.live.StatusStore and RunningStore) ---
+    async def set_live_status(self, turn_id: UUID, status: str) -> None:
+        await self._pool.execute("UPDATE turns SET live_status = $2 WHERE id = $1", turn_id, status)
+
+    async def save_agent_run(self, turn_id: UUID, run: dict) -> None:
+        await self._pool.execute(
+            "INSERT INTO agent_runs (id, turn_id, parent_run_id, task, role, model, data_class,"
+            " status, tokens_in, tokens_out, started_at, finished_at)"
+            " VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now(),"
+            "  CASE WHEN $8 IN ('done','failed') THEN now() END)"
+            " ON CONFLICT (id) DO UPDATE SET model = EXCLUDED.model, status = EXCLUDED.status,"
+            " data_class = EXCLUDED.data_class, tokens_in = EXCLUDED.tokens_in,"
+            " tokens_out = EXCLUDED.tokens_out, finished_at = EXCLUDED.finished_at",
+            UUID(run["run_id"]),
+            turn_id,
+            UUID(run["parent_run_id"]) if run["parent_run_id"] else None,
+            run["task"],
+            run["role"],
+            run["model"],
+            run["data_class"],
+            run["status"],
+            run["tokens_in"],
+            run["tokens_out"],
+        )
+
+    async def running_for(self, user_id: UUID, since: datetime) -> list[UUID]:
+        rows = await self._pool.fetch(
+            "SELECT id FROM turns WHERE user_id = $1 AND created_at >= $2"
+            " AND live_status NOT IN ('done','failed') ORDER BY created_at",
+            user_id,
+            since,
+        )
+        return [r["id"] for r in rows]
+
+    async def request_of(self, turn_id: UUID) -> dict | None:
+        """A request as `live.RequestStatus.state` has it, rebuilt from Postgres."""
+        turn = await self._pool.fetchrow(
+            "SELECT id, user_id, conversation_id, channel, live_status, status FROM turns"
+            " WHERE id = $1",
+            turn_id,
+        )
+        if turn is None:
+            return None
+        runs = await self._pool.fetch(
+            "SELECT * FROM agent_runs WHERE turn_id = $1 ORDER BY started_at, id", turn_id
+        )
+        finished = turn["live_status"] in ("done", "failed")
+        return {
+            "turn_id": str(turn["id"]),
+            "user_id": str(turn["user_id"]),
+            "conversation_id": str(turn["conversation_id"]),
+            "channel": turn["channel"],
+            "status": turn["live_status"],
+            "outcome": turn["status"] if finished else None,
+            "agents": [
+                {
+                    "run_id": str(r["id"]),
+                    "parent_run_id": str(r["parent_run_id"]) if r["parent_run_id"] else None,
+                    "task": r["task"],
+                    "role": r["role"],
+                    "model": r["model"],
+                    "data_class": r["data_class"],
+                    "status": r["status"],
+                }
+                for r in runs
+            ],
+        }
+
+    async def fail_unfinished(self) -> int:
+        """At start-up: a request a crash left running is over. It never finished."""
+        done = await self._pool.execute(
+            "UPDATE turns SET live_status = 'failed' WHERE live_status NOT IN ('done','failed')"
+        )
+        return int(done.rsplit(" ", 1)[-1])
+
     async def conversations(self, user: User) -> list[dict]:
         rows = await self._pool.fetch(
             "SELECT c.id, c.channel, c.last_at,"

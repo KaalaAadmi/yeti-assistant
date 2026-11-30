@@ -25,12 +25,14 @@ from pydantic_ai.messages import (
     UserPromptPart,
 )
 
+from yeti import policy
 from yeti.auth import User
 from yeti.connectors.base import ConnectorError, Risk, ToolResult, TurnContext
 from yeti.connectors.email import Email
 from yeti.connectors.home_assistant import HomeAssistant
 from yeti.connectors.registry import Registry
 from yeti.gate import Gate, Pending
+from yeti.live import Live, MemoryBus, RequestStatus, StatusStore
 from yeti.models import FAST, PRIVATE, failure_reply, role_for
 from yeti.policy import Call
 
@@ -53,7 +55,7 @@ class StoredTurn:
     created_at: datetime
 
 
-class ChatStore(Protocol):
+class ChatStore(StatusStore, Protocol):
     async def conversation_owned_by(self, conversation_id: UUID, user: User) -> bool: ...
     async def new_conversation(self, user: User, channel: str) -> UUID: ...
     async def recent_turns(self, conversation_id: UUID, limit: int) -> list[StoredTurn]: ...
@@ -107,8 +109,11 @@ def _history(turns: list[StoredTurn]) -> list[ModelMessage]:
 
 
 class ChatService:
-    def __init__(self, store: ChatStore, models: ModelSource | None, gate: Gate):
+    def __init__(
+        self, store: ChatStore, models: ModelSource | None, gate: Gate, live: Live | None = None
+    ):
         self.store, self.models, self.gate = store, models, gate
+        self.live = live or Live(MemoryBus())  # tests and tools that don't watch
 
     async def open_conversation(
         self, user: User, conversation_id: UUID | None, channel: str
@@ -126,6 +131,7 @@ class ChatService:
         role: str,
         out: Outcome,
         turn_id: UUID,
+        status: RequestStatus,
         registry: Registry,
         home: HomeAssistant | None,
         email: Email | None,
@@ -135,15 +141,19 @@ class ChatService:
 
         async def through(call: Call, connector_call: Callable[[], Awaitable[ToolResult]]) -> str:
             started = time.monotonic()
+            read = policy.risk_of(call) == Risk.READ
+            await status.tool_started(read)
             try:
                 result = await self.gate.run(user, turn_id, call, connector_call)
             except Pending as wait:
                 log.info("Turn %s stopped for approval", turn_id)  # the summary names people
                 out.status = "awaiting_approval"
+                await status.set("waiting_approval")
                 raise ApprovalStop(wait.reply) from None
             except ConnectorError as err:  # messages on these are safe to show
                 return str(err)
             finally:
+                await status.tool_finished(read)
                 out.timings_ms["tools"] = out.timings_ms.get("tools", 0) + int(
                     (time.monotonic() - started) * 1000
                 )
@@ -189,13 +199,25 @@ class ChatService:
         home: HomeAssistant | None,
         email: Email | None,
         private: bool = False,
+        request_id: UUID | None = None,
     ) -> AsyncIterator[str]:
         """Server-sent events: `text` chunks, then `done` or `error`. The turn is always stored."""
-        turn_id = uuid4()
+        turn_id = request_id or uuid4()
         out = Outcome(role=role_for(FAST, private=private))
         if private:
             out.touch("private")
         await self.store.begin_turn(turn_id, conversation_id, user, channel, message)
+        status = RequestStatus(
+            self.live,
+            self.store,
+            turn_id=turn_id,
+            user_id=user.id,
+            conversation_id=conversation_id,
+            channel=channel,
+        )
+        await status.begin(out.role, out.data_class)
+        await status.set("thinking")
+        model_name = None
         started = time.monotonic()
         failed = False
         try:
@@ -212,7 +234,9 @@ class ChatService:
                         home_tools = await home.signatures()
                     except ConnectorError:
                         home = None  # unreachable: do not offer it this turn
-                agent = self._agent(user, out.role, out, turn_id, registry, home, email, home_tools)
+                agent = self._agent(
+                    user, out.role, out, turn_id, status, registry, home, email, home_tools
+                )
                 async with agent.run_stream_events(message, message_history=history) as events:
                     async for event in events:
                         chunk = ""
@@ -225,13 +249,16 @@ class ChatService:
                         elif isinstance(event, AgentRunResultEvent):
                             out.tokens_in = event.result.usage.input_tokens
                             out.tokens_out = event.result.usage.output_tokens
+                            model_name = event.result.response.model_name
                         if chunk:
+                            await status.set("writing")
                             out.reply += chunk
                             yield sse("text", {"text": chunk})
                 out.status = "ok"
         except ApprovalStop as stop:
             chunk = ("\n\n" if out.reply else "") + stop.reply
             out.reply, out.status = out.reply + chunk, "awaiting_approval"
+            await status.set("writing")
             yield sse("text", {"text": chunk})
         except Exception as exc:  # boundary: any model failure becomes a short reply, not a trace
             out.reply = failure_reply(out.role, exc)
@@ -239,6 +266,13 @@ class ChatService:
             failed = True
         out.timings_ms["agent"] = int((time.monotonic() - started) * 1000)
         await self.store.finish_turn(turn_id, out)
+        await status.finish(
+            out.status,
+            model=model_name,
+            data_class=out.data_class,
+            tokens_in=out.tokens_in,
+            tokens_out=out.tokens_out,
+        )
         if failed:
             yield sse("error", {"message": out.reply})
         else:
