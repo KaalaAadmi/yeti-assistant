@@ -22,12 +22,14 @@ class Refused(ConnectorError):
 
 class NeedsApproval(Exception):
     """A sensitive call. The gate turns this into an approval on the right person's device. The
-    stored action runs after approval, with `approved` or the approval id."""
+    stored action runs after approval, with `approved` or the approval id. `own` says the call
+    touches only the asker's own things, so the asker approves it (Q19, email to yourself)."""
 
-    def __init__(self, summary: str, action: dict):
+    def __init__(self, summary: str, action: dict, own: bool = False):
         super().__init__(summary)
         self.summary = summary
         self.action = action
+        self.own = own
 
 
 @dataclass(frozen=True)
@@ -45,3 +47,4 @@ class TurnContext:
 
     turn_id: UUID | None
     touched_private: bool  # private data has entered this turn (health, money, private notes)
+    user_id: UUID | None = None  # who is asking

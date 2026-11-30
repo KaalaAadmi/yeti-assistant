@@ -41,7 +41,7 @@ def test_forbidden_is_denied_to_everyone_including_the_owner(user):
 
 def test_a_sensitive_call_asks_the_owner_of_that_data():
     ask = policy.decide(FLATMATE, LIGHTS, Risk.SENSITIVE)
-    assert ask == Decision("ask", category="shared_house")
+    assert ask == Decision("ask", category="shared_house", area="house_devices")
     assert policy.decide(OWNER, Call("email", "send_email"), Risk.SENSITIVE).category == "homelab"
     assert policy.category_of("something-new") == "homelab"
 
@@ -61,7 +61,13 @@ def test_the_approver_is_the_data_owner_not_the_asker():
 
 
 def rules(user, **kw):
-    base = dict(approver=OWNER.id, requested_by=FLATMATE.id, category="shared_house", grants=set())
+    base = dict(
+        approver=OWNER.id,
+        requested_by=FLATMATE.id,
+        category="shared_house",
+        area="house_devices",
+        grants=set(),
+    )
     return policy.can_decide(user, **{**base, **kw})
 
 
@@ -69,9 +75,13 @@ def test_who_may_decide():
     assert rules(OWNER)
     assert not rules(FLATMATE)  # the asker never approves what is not theirs
     assert not rules(PARTNER)
-    assert rules(PARTNER, grants={"shared_house"})
-    assert not rules(PARTNER, grants={"homelab"})  # a grant is for one category
-    assert not rules(PARTNER, grants={"shared_house"}, requested_by=PARTNER.id)  # not their own ask
+    assert rules(PARTNER, grants={"house_devices"})
+    assert not rules(PARTNER, grants={"shared_calendar"})  # a grant covers one area only
+    assert not rules(PARTNER, grants={"homelab"})
+    assert not rules(PARTNER, grants={"shared_house"})  # a category is not an area
+    own_ask = rules(PARTNER, grants={"house_devices"}, requested_by=PARTNER.id)
+    assert not own_ask
     assert not rules(GUEST, approver=None)
-    assert not rules(PARTNER, category="arnav", grants={"arnav"})  # not grantable
+    assert not rules(PARTNER, category="arnav", area="arnav", grants={"arnav"})  # not grantable
+    assert not rules(PARTNER, category="homelab", area="homelab", grants={"homelab"})
     assert rules(FLATMATE, approver=FLATMATE.id, category="own")

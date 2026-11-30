@@ -70,14 +70,16 @@ class Gate:
 
     async def _ask(self, user: User, turn_id: UUID, call: Call, need: NeedsApproval, ms: int):
         store = self.approvals.store
-        ask = policy.decide(user, call, Risk.SENSITIVE)
+        ask = policy.decide(user, call, Risk.SENSITIVE, own=need.own)
         owner = await self.users.by_role("owner")
         if ask.verdict != "ask" or owner is None:
             reason = ask.reason or "There is nobody who can approve that."
             await store.log_call(turn_id, call, Risk.SENSITIVE, "denied", reason, ms, None)
             raise Denied(reason)
         approver = policy.approver_of(user, owner, ask.category)
-        approval = await self.approvals.request(user, approver, ask.category, turn_id, need)
+        approval = await self.approvals.request(
+            user, approver, ask.category, turn_id, need, area=ask.area
+        )
         await store.log_call(
             turn_id, call, Risk.SENSITIVE, "pending_approval", need.summary[:500], ms, approval.id
         )
