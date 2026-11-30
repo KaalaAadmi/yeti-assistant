@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tests.conftest import MemoryCache, MemoryUsers
+from tests.memory import MemoryAccess
 from tests.test_chat import MemoryChat, Models, _say, events, text_of
 from yeti.auth import User
 from yeti.connectors.registry import build_registry
@@ -50,6 +51,7 @@ def world(make_settings, monkeypatch):
     monkeypatch.setattr("yeti.main.PgChatStore", lambda p: chat)
     monkeypatch.setattr("yeti.main.PgCacheStore", lambda p: MemoryCache())
     monkeypatch.setattr("yeti.main.PgEmailStore", lambda p: None)
+    monkeypatch.setattr("yeti.main.PgAccess", lambda p: MemoryAccess(users))
     monkeypatch.setattr("yeti.main.refresh", refresh)
     with TestClient(create_app(settings)) as client:
         yield client, chat

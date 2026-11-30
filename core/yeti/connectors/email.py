@@ -130,6 +130,7 @@ class Email:
                     "tool": "send_email",
                     "input": {"person": recipient.display_name, "subject": subject, "body": body},
                 },
+                own=recipient.id == ctx.user_id,  # only yourself: you approve; anyone else: Arnav
             )
 
         message = EmailMessage()

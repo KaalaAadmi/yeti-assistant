@@ -3,9 +3,10 @@ from core's OpenAPI instead of written by hand. The chat stream is not here: Ope
 server-sent events, so `apps/web/src/api/stream.ts` documents `text`, `done` and `error`."""
 
 from datetime import datetime
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class DevUser(BaseModel):
@@ -40,3 +41,80 @@ class ConnectorState(BaseModel):
 class Reloaded(BaseModel):
     source: str
     items: list[str]
+
+
+class ToolCallRecord(BaseModel):
+    server: str
+    tool: str
+    risk: str
+    result: str
+    output_summary: str | None
+    duration_ms: int | None
+    approval_id: UUID | None
+    approval_status: str | None
+    created_at: datetime
+
+
+class HistoryEntry(BaseModel):
+    id: UUID
+    user_id: UUID | None
+    user_name: str | None
+    channel: str
+    input_text: str
+    reply_text: str | None
+    status: str
+    data_class: str | None
+    used_fake_data: bool
+    created_at: datetime
+    tool_calls: list[ToolCallRecord]
+
+
+Area = Literal["shared_calendar", "shared_lists", "shared_notes", "house_routines", "house_devices"]
+
+
+class ApprovalOut(BaseModel):
+    id: UUID
+    summary: str
+    category: str
+    area: str | None
+    status: str
+    expires_at: datetime
+    requested_by: UUID | None
+    approver_id: UUID | None
+    outcome: str | None  # ran | failed | interrupted, once an approved action has finished
+    result: str | None  # what the action answered, in words
+
+
+class DecisionIn(BaseModel):
+    decision: Literal["approve", "reject"]
+    proof: dict  # {"kind": "passkey", "credential": {...}}; phones will send "device_key"
+
+
+class DecisionOut(BaseModel):
+    approval: ApprovalOut
+    ran: bool  # true only on the one call that ran the action
+
+
+class PasskeyCount(BaseModel):
+    count: int
+
+
+class PersonOut(BaseModel):
+    id: UUID
+    display_name: str
+    role: str
+    email: str | None
+    grants: list[str]
+
+
+class PersonIn(BaseModel):
+    display_name: Annotated[str, Field(min_length=1, max_length=80)]
+    role: Literal["partner", "flatmate", "guest"]
+    email: str | None = None
+    grants: list[Area] = []
+
+
+class PersonPatch(BaseModel):
+    role: Literal["partner", "flatmate", "guest"] | None = None
+    email: str | None = None
+    grants: list[Area] | None = None

@@ -1,7 +1,7 @@
 """One chat turn: the person's message in, the reply streamed out, the turn stored.
 
-The model gets only the tools the registry offers, every call goes through its connector (so its
-risk rules apply), and a `sensitive` call ends the turn at NeedsApproval until milestone 2.
+The model gets only the tools the registry offers, and every call goes through the gate (policy
+check, approval, command log) before its connector.
 """
 
 import json
@@ -26,18 +26,16 @@ from pydantic_ai.messages import (
 )
 
 from yeti.auth import User
-from yeti.connectors.base import ConnectorError, NeedsApproval, Risk, ToolResult, TurnContext
+from yeti.connectors.base import ConnectorError, Risk, ToolResult, TurnContext
 from yeti.connectors.email import Email
 from yeti.connectors.home_assistant import HomeAssistant
 from yeti.connectors.registry import Registry
+from yeti.gate import Gate, Pending
 from yeti.models import FAST, PRIVATE, failure_reply, role_for
+from yeti.policy import Call
 
 log = logging.getLogger(__name__)
 
-NEEDS_APPROVAL_REPLY = (
-    "That needs your approval first, and approvals are coming in a later version. "
-    "I haven't done it."
-)
 NOT_SET_UP_REPLY = "Chat isn't set up on this server yet."
 HISTORY_TURNS = 10
 SYSTEM_PROMPT = (
@@ -88,7 +86,11 @@ class Outcome:
 
 
 class ApprovalStop(Exception):
-    """A tool needs an approval. Ends the turn; the service answers with a fixed reply."""
+    """A tool is waiting for an approval. Ends the turn; `reply` says who approves."""
+
+    def __init__(self, reply: str):
+        super().__init__(reply)
+        self.reply = reply
 
 
 def sse(event: str, data: dict) -> str:
@@ -105,8 +107,8 @@ def _history(turns: list[StoredTurn]) -> list[ModelMessage]:
 
 
 class ChatService:
-    def __init__(self, store: ChatStore, models: ModelSource | None):
-        self.store, self.models = store, models
+    def __init__(self, store: ChatStore, models: ModelSource | None, gate: Gate):
+        self.store, self.models, self.gate = store, models, gate
 
     async def open_conversation(
         self, user: User, conversation_id: UUID | None, channel: str
@@ -120,6 +122,7 @@ class ChatService:
 
     def _agent(
         self,
+        user: User,
         role: str,
         out: Outcome,
         turn_id: UUID,
@@ -130,16 +133,14 @@ class ChatService:
     ) -> Agent:
         agent = Agent(self.models.model(role), instructions=SYSTEM_PROMPT)  # type: ignore[union-attr]
 
-        async def through(connector_call: Callable[[], Awaitable[ToolResult]]) -> str:
+        async def through(call: Call, connector_call: Callable[[], Awaitable[ToolResult]]) -> str:
             started = time.monotonic()
             try:
-                result = await connector_call()
-            except NeedsApproval:
-                log.info(
-                    "Turn %s stopped for approval", turn_id
-                )  # the summary names people: not logged
+                result = await self.gate.run(user, turn_id, call, connector_call)
+            except Pending as wait:
+                log.info("Turn %s stopped for approval", turn_id)  # the summary names people
                 out.status = "awaiting_approval"
-                raise ApprovalStop from None
+                raise ApprovalStop(wait.reply) from None
             except ConnectorError as err:  # messages on these are safe to show
                 return str(err)
             finally:
@@ -155,12 +156,14 @@ class ChatService:
             @agent.tool_plain(
                 name="home_assistant",
                 description=(
-                    "Control or read the home. `tool` is one of: "
-                    f"{', '.join(home_tools)}. `arguments` are that tool's arguments."
+                    "Control or read the home. `tool` is one of these, with its arguments: "
+                    f"{'; '.join(home_tools)}. Pass `arguments` as an object with exactly those "
+                    'names. A device is named in words, for example {"name": "garage lights"}.'
                 ),
             )
             async def home_assistant(tool: str, arguments: dict | None = None) -> str:
-                return await through(lambda: home.call(tool, arguments))
+                call = Call("home-assistant", tool, arguments or {})
+                return await through(call, lambda: home.call(tool, arguments))
 
         if email and registry.offers("email", Risk.SENSITIVE):
 
@@ -169,8 +172,9 @@ class ChatService:
                 description="Email a person in the house. Takes a person's name, never an address.",
             )
             async def send_email(person: str, subject: str, body: str) -> str:
-                ctx = TurnContext(turn_id, touched_private=out.data_class == "private")
-                return await through(lambda: email.send(ctx, person, subject, body))
+                ctx = TurnContext(turn_id, out.data_class == "private", user.id)
+                call = Call("email", "send_email", dict(person=person, subject=subject, body=body))
+                return await through(call, lambda: email.send(ctx, person, subject, body))
 
         return agent
 
@@ -195,6 +199,9 @@ class ChatService:
         started = time.monotonic()
         failed = False
         try:
+            if notice := await self.gate.approvals.notices(user):  # expired or didn't run
+                out.reply = notice
+                yield sse("text", {"text": notice})
             if self.models is None:
                 out.reply, out.status, failed = NOT_SET_UP_REPLY, "error", True
             else:
@@ -202,10 +209,10 @@ class ChatService:
                 home_tools = []
                 if home and registry.offers("home-assistant", Risk.WRITE):
                     try:
-                        home_tools = await home.tools()
+                        home_tools = await home.signatures()
                     except ConnectorError:
                         home = None  # unreachable: do not offer it this turn
-                agent = self._agent(out.role, out, turn_id, registry, home, email, home_tools)
+                agent = self._agent(user, out.role, out, turn_id, registry, home, email, home_tools)
                 async with agent.run_stream_events(message, message_history=history) as events:
                     async for event in events:
                         chunk = ""
@@ -222,8 +229,8 @@ class ChatService:
                             out.reply += chunk
                             yield sse("text", {"text": chunk})
                 out.status = "ok"
-        except ApprovalStop:
-            chunk = ("\n\n" if out.reply else "") + NEEDS_APPROVAL_REPLY
+        except ApprovalStop as stop:
+            chunk = ("\n\n" if out.reply else "") + stop.reply
             out.reply, out.status = out.reply + chunk, "awaiting_approval"
             yield sse("text", {"text": chunk})
         except Exception as exc:  # boundary: any model failure becomes a short reply, not a trace

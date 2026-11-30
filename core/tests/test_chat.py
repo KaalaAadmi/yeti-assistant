@@ -8,18 +8,48 @@ from pydantic_ai.messages import ToolReturnPart
 from pydantic_ai.models.function import DeltaToolCall, FunctionModel
 
 from tests.conftest import MemoryCache, MemoryUsers
+from tests.memory import MemoryAccess
 from tests.test_models import FakeGateway
+from yeti.approvals import ApprovalService
 from yeti.auth import User
-from yeti.chat import NEEDS_APPROVAL_REPLY, NOT_SET_UP_REPLY, ChatService
+from yeti.chat import NOT_SET_UP_REPLY, ChatService
+from yeti.connectors.base import NeedsApproval
 from yeti.connectors.email import Email, FakeTransport, Person
 from yeti.connectors.home_assistant import HomeAssistant
 from yeti.connectors.registry import build_registry
 from yeti.credentials import Credentials
+from yeti.gate import Gate
 from yeti.main import create_app
 from yeti.models import APOLOGY, CANT_DO_THAT, FAST, PRIVATE
 
 OWNER = User(uuid4(), "Arnav", "owner")
 PARTNER = User(uuid4(), "Priya", "partner")
+FLATMATE = User(uuid4(), "Marco", "flatmate")
+GUEST = User(uuid4(), "Jess", "guest")
+
+
+NEED_LOCK = NeedsApproval(
+    "Home Assistant: HassTurnOn front door",
+    {"server": "home-assistant", "tool": "HassTurnOn", "input": {"name": "front door"}},
+)
+
+
+def house():
+    """The four people, in memory, with the approvals and the command log behind one gate."""
+    users = MemoryUsers()
+    users.users = {u.id: u for u in (OWNER, PARTNER, FLATMATE, GUEST)}
+    access = MemoryAccess(users)
+    approvals = ApprovalService(access, users, lambda *a: None, {})
+    return users, access, Gate(approvals, users)
+
+
+def chat_service(models, chat=None):
+    users, access, gate = house()
+    chat = chat or MemoryChat()
+    access.turns = chat.turns
+    service = ChatService(chat, models, gate)
+    service.access = access
+    return service
 
 
 class MemoryChat:
@@ -42,9 +72,13 @@ class MemoryChat:
         self.turns[turn_id] = dict(
             conversation_id=conversation_id,
             input_text=text,
+            user_id=user.id,
+            channel=channel,
             status="error",
             reply_text=None,
+            data_class=None,
             used_fake_data=False,
+            created_at=datetime.now(UTC),
         )
 
     async def finish_turn(self, turn_id, outcome):
@@ -65,7 +99,7 @@ class MemoryChat:
 
     async def history(self, conversation_id):
         return [
-            {"data_class": None, **t, "id": tid, "created_at": datetime.now(UTC)}
+            {**t, "id": tid}
             for tid, t in self.turns.items()
             if t["conversation_id"] == conversation_id
         ]
@@ -143,10 +177,13 @@ async def test_turn_on_the_living_room_lights_reaches_the_fake_house(registry):
             "Done, the living room lights are on.",
         )
     )
-    service = ChatService(MemoryChat(), models)
+    service = chat_service(models)
     evs = await run(service, registry, "turn on the living room lights", home=house)
     assert text_of(evs) == "Done, the living room lights are on."
-    assert "living room lights: on (100%)" in (await house.call("GetLiveContext")).text
+    assert (
+        "names: living room lights\n  domain: light\n  state: on"
+        in (await house.call("GetLiveContext")).text
+    )
     assert evs[-1][0] == "done" and evs[-1][1]["demo"] is True
     turn = only_turn(service)
     assert (turn["status"], turn["model_role"], turn["data_class"]) == ("ok", FAST, "personal")
@@ -154,7 +191,7 @@ async def test_turn_on_the_living_room_lights_reaches_the_fake_house(registry):
 
 
 async def test_a_plain_answer_is_public_and_not_demo(registry):
-    service = ChatService(MemoryChat(), Models(lambda m, i: _say("Hello there")))
+    service = chat_service(Models(lambda m, i: _say("Hello there")))
     evs = await run(service, registry)
     assert text_of(evs) == "Hello there"
     assert evs[-1][1]["data_class"] == "public" and evs[-1][1]["demo"] is False
@@ -182,26 +219,86 @@ async def test_a_sensitive_tool_stops_at_needs_approval_and_does_nothing(registr
     models = Models(
         calls_tool("send_email", {"person": "Priya", "subject": "hi", "body": "hello"}, "Sent!")
     )
-    service = ChatService(MemoryChat(), models)
+    service = chat_service(models)
     evs = await run(service, registry, "email Priya hello", email=email)
-    assert text_of(evs) == NEEDS_APPROVAL_REPLY
+    assert text_of(evs) == "That needs your approval. Open Approvals in the app. I haven't done it."
     assert evs[-1][0] == "done" and evs[-1][1]["status"] == "awaiting_approval"
     assert sent.sent == []
     assert only_turn(service)["status"] == "awaiting_approval"
+    (waiting,) = service.access.approvals.values()
+    assert (waiting.approver_id, waiting.category, waiting.status) == (
+        OWNER.id,
+        "homelab",
+        "pending",
+    )
+    assert waiting.action["tool"] == "send_email" and waiting.action["input"]["body"] == "hello"
 
 
-async def test_a_lock_request_is_sensitive_too(registry):
+async def test_emailing_yourself_is_yours_to_approve_and_anyone_else_is_arnavs(registry):
+    class Store:
+        def __init__(self, person):
+            self.person = person
+
+        async def find_person(self, name):
+            return self.person
+
+        async def count_since(self, since):
+            return 0
+
+    ask = calls_tool("send_email", {"person": "x", "subject": "hi", "body": "hello"}, "Sent!")
+    for person, expected in ((FLATMATE.id, ("own", FLATMATE.id)), (uuid4(), ("homelab", OWNER.id))):
+        email = Email(FakeTransport(), Store(Person(person, "X", "x@example.test")), fake=True)
+        service = chat_service(Models(ask))
+        await run(service, registry, "email", user=FLATMATE, email=email)
+        (waiting,) = service.access.approvals.values()
+        assert (waiting.category, waiting.approver_id) == expected
+
+
+async def test_a_lapsed_or_interrupted_approval_is_told_at_the_next_turn(registry):
+    service = chat_service(Models(lambda m, i: _say("Hello")))
+    approvals = service.gate.approvals
+    stuck = await approvals.request(OWNER, OWNER, "own", uuid4(), NEED_LOCK)
+    await service.access.claim(stuck.id, "approved", OWNER.id, None, approvals.now())
+    await approvals.sweep()
+    first = await run(service, registry, "hi")
+    assert "That didn't run; ask again if you still want it." in text_of(first)
+    assert "Hello" in text_of(first)
+    assert "didn't run" not in text_of(await run(service, registry, "hi again"))
+
+
+async def test_locking_the_door_is_sensitive_and_unlocking_it_is_refused(registry):
     house = HomeAssistant.make_fake()
-    models = Models(calls_tool("home_assistant", {"tool": "HassUnlock", "arguments": {}}, "Done"))
-    service = ChatService(MemoryChat(), models)
-    evs = await run(service, registry, "unlock the front door", home=house)
-    assert text_of(evs) == NEEDS_APPROVAL_REPLY
+    lock = Models(
+        calls_tool(
+            "home_assistant", {"tool": "HassTurnOn", "arguments": {"name": "front door"}}, "Done"
+        )
+    )
+    service = chat_service(lock)
+    evs = await run(service, registry, "lock the front door", home=house)
+    assert "approval" in text_of(evs)
     assert only_turn(service)["status"] == "awaiting_approval"
+    (waiting,) = service.access.approvals.values()
+    assert waiting.action == {
+        "server": "home-assistant",
+        "tool": "HassTurnOn",
+        "input": {"name": "front door"},
+    }
+    assert (waiting.category, waiting.area) == ("shared_house", "house_devices")
+
+    unlock = Models(
+        calls_tool(
+            "home_assistant", {"tool": "HassTurnOff", "arguments": {"name": "front door"}}, "Done"
+        )
+    )
+    service = chat_service(unlock)
+    await run(service, registry, "unlock the front door", home=house)
+    assert service.access.approvals == {}  # nothing to approve: YETI never does it
+    assert [c["result"] for c in service.access.calls] == ["denied"]
 
 
 async def test_a_private_turn_uses_only_yeti_private_and_gets_cant_do_that(registry):
     fake = FakeGateway()  # yeti-private is unmapped, as in the dev gateway
-    service = ChatService(MemoryChat(), fake.gateway())
+    service = chat_service(fake.gateway())
     evs = await run(service, registry, "what did my blood test say", private=True)
     assert evs == [("error", {"message": CANT_DO_THAT})]
     assert [r[2] for r in fake.requests] == [PRIVATE]  # one attempt, never another role
@@ -217,20 +314,20 @@ async def test_a_failing_model_gives_a_short_apology_and_the_turn_is_stored(regi
     import httpx2
 
     fake = FakeGateway(fail_with=httpx2.ReadTimeout("slow"))
-    service = ChatService(MemoryChat(), fake.gateway())
+    service = chat_service(fake.gateway())
     evs = await run(service, registry)
     assert evs == [("error", {"message": APOLOGY})]
     assert only_turn(service)["status"] == "error"
 
 
 async def test_without_a_gateway_key_chat_says_it_is_not_set_up(registry):
-    service = ChatService(MemoryChat(), None)
+    service = chat_service(None)
     evs = await run(service, registry)
     assert evs == [("error", {"message": NOT_SET_UP_REPLY})]
 
 
 async def test_someone_else_cannot_open_my_conversation(registry):
-    service = ChatService(MemoryChat(), None)
+    service = chat_service(None)
     cid = await service.open_conversation(OWNER, None, "web")
     assert await service.open_conversation(OWNER, cid, "web") == cid
     with pytest.raises(LookupError):
@@ -263,6 +360,7 @@ def test_the_chat_route_streams_events_for_a_signed_in_person(make_settings, mon
     monkeypatch.setattr("yeti.main.PgChatStore", lambda p: chat)
     monkeypatch.setattr("yeti.main.PgCacheStore", lambda p: MemoryCache())
     monkeypatch.setattr("yeti.main.PgEmailStore", lambda p: None)
+    monkeypatch.setattr("yeti.main.PgAccess", lambda p: MemoryAccess(users))
     monkeypatch.setattr("yeti.main.refresh", refresh)
     with TestClient(create_app(settings)) as client:
         assert client.post("/v1/chat", json={"message": "hi"}).status_code == 401
@@ -276,8 +374,10 @@ def test_the_chat_route_streams_events_for_a_signed_in_person(make_settings, mon
         assert [c["id"] for c in client.get("/v1/conversations", headers=head).json()] == [cid]
         assert client.get("/v1/conversations", headers={"X-Dev-User": "owner"}).json() == []
         assert len(client.get(f"/v1/conversations/{cid}", headers=head).json()) == 1
-        other = client.get(f"/v1/conversations/{cid}", headers={"X-Dev-User": "owner"})
+        other = client.get(f"/v1/conversations/{cid}", headers={"X-Dev-User": "flatmate"})
         assert other.status_code == 404
+        arnav = client.get(f"/v1/conversations/{cid}", headers={"X-Dev-User": "owner"})
+        assert arnav.status_code == 200  # the spec: own, and Arnav reads all
         stolen = client.post(
             "/v1/chat",
             json={"message": "hi", "conversation_id": cid},

@@ -42,12 +42,12 @@ Everyone in the flat can use YETI by voice and through the apps. Each person sig
 | --- | --- | --- |
 | Your own things | Delete your notes, reminders or memories; change or delete your calendar events; share your location or notes with someone; link your Discord account | You, in your app |
 | Arnav's things | His calendar, vault, money, health; anything sent or posted in his name; changes to his notes | Arnav only |
-| The shared house | Deleting shared notes or lists, shared-calendar events with guests, routines that affect everyone | Arnav, or someone he has granted it |
+| The shared house | Deleting shared notes or lists, shared-calendar events with guests, routines that affect everyone, locking doors, closing the garage, arming the alarm | Arnav, or someone he has granted it |
 | The homelab and YETI | Restarting services, coding jobs, browser submissions, new skills, budgets, model settings, connecting services | Arnav only |
 | People and access | Adding or removing people, roles, approval grants | Arnav only, from his app over Tailscale |
-| Never | Paying, unlocking doors or the car, disarming alarms, Docker or admin access, deleting media | Nobody: YETI refuses |
+| Never | Paying, unlocking doors or the car, opening the garage, disarming alarms, Docker or admin access, deleting media | Nobody: YETI refuses |
 
-Arnav can grant a person the right to approve one category (for example, his girlfriend approves shared-calendar changes) and withdraw it from the People screen. Media requests need no approval. Approvals never happen by voice, in Discord or in chat.
+Arnav can grant a person the right to approve one area of the shared house: the shared calendar, shared lists, shared notes, house routines or house devices (for example, his girlfriend approves shared-calendar changes). His own things, the homelab and people are never granted. He grants and withdraws areas from the People screen. Media requests need no approval. Approvals never happen by voice, in Discord or in chat.
 
 **Notes for everyone.** Anyone can add notes by voice ("Hey Yeti, note that...") or in the app. Personal notes can be read only by the person who wrote them, Arnav included. Shared house notes (bin day, the boiler manual) can be read by everyone. These notes live apart from Arnav's Obsidian vault.
 

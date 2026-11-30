@@ -1,0 +1,113 @@
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach } from "vitest";
+
+import { Shell } from "./Shell";
+
+vi.mock("@/passkey", () => ({
+  passkeysSupported: () => true,
+  createPasskey: async () => ({ id: "new-key" }),
+  signWithPasskey: async () => ({ id: "signed" }),
+}));
+
+const USERS = [
+  { id: "1", display_name: "Arnav", role: "owner" },
+  { id: "3", display_name: "Marco", role: "flatmate" },
+  { id: "4", display_name: "Jess", role: "guest" },
+];
+const APPROVAL = { id: "a1", category: "shared_house", area: "house_devices", result: null, summary: "Turn on garage lights", status: "pending", outcome: null, expires_at: "2030-01-01T00:00:00Z" };
+const PERSON = { id: "p1", display_name: "Marco", email: null, role: "flatmate", grants: [] as string[] };
+
+type Call = { url: string; method: string; headers: Record<string, string>; body: unknown };
+let calls: Call[];
+let passkeys = 1;
+
+async function respond(request: Request): Promise<Response> {
+  const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
+  const { pathname } = new URL(request.url);
+  const m = request.method;
+  if (pathname === "/v1/dev/users") return json(USERS);
+  if (pathname === "/v1/approvals") return json([APPROVAL]);
+  if (pathname === "/v1/passkeys" && m === "GET") return json({ count: passkeys });
+  if (pathname === "/v1/passkeys/options") return json({ challenge: "c" });
+  if (pathname === "/v1/passkeys") return json({ count: 1 });
+  if (pathname === "/v1/approvals/a1/challenge") return json({ challenge: "c" });
+  if (pathname === "/v1/approvals/a1/decision")
+    return json({ approval: { ...APPROVAL, status: "approved", outcome: "ran", result: "Garage lights are on." }, ran: true });
+  if (pathname === "/v1/history")
+    return json([{ id: "h1", channel: "web", created_at: "2030-01-01T00:00:00Z", data_class: null, input_text: "garage lights", reply_text: null, status: "awaiting_approval", used_fake_data: true, user_id: "3", user_name: "Marco", tool_calls: [{ server: "home-assistant", tool: "HassTurnOn", risk: "sensitive", result: "awaiting_approval", approval_id: "a1", approval_status: "pending", created_at: "2030-01-01T00:00:00Z", duration_ms: 1, output_summary: null }] }]);
+  if (pathname === "/v1/people") return json(m === "POST" ? { ...PERSON, display_name: "Sam" } : [PERSON]);
+  if (pathname === "/v1/people/p1") return json(PERSON);
+  return new Response("{}", { status: 404 });
+}
+
+beforeEach(() => {
+  calls = [];
+  passkeys = 1;
+  window.sessionStorage.clear();
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = input instanceof Request ? input : new Request(input, init);
+    const text = await request.clone().text();
+    calls.push({ url: new URL(request.url).pathname, method: request.method, headers: Object.fromEntries(request.headers), body: text ? JSON.parse(text) : undefined });
+    return respond(request);
+  });
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+async function signInAs(name: RegExp) {
+  render(<Shell />);
+  await userEvent.click(await screen.findByRole("button", { name }));
+}
+
+test("approving asks for a challenge, signs it, then sends the decision", async () => {
+  await signInAs(/Marco/);
+  await userEvent.click(await screen.findByRole("button", { name: "Approvals" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Approve" }));
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Garage lights are on."));
+  const paths = calls.map((c) => `${c.method} ${c.url}`);
+  expect(paths.indexOf("GET /v1/approvals/a1/challenge")).toBeLessThan(paths.indexOf("POST /v1/approvals/a1/decision"));
+  expect(calls.find((c) => c.url.endsWith("/decision"))!.body).toEqual({ decision: "approve", proof: { kind: "passkey", credential: { id: "signed" } } });
+});
+
+test("a browser with no passkey is asked to register one", async () => {
+  passkeys = 0;
+  await signInAs(/Marco/);
+  await userEvent.click(await screen.findByRole("button", { name: "Approvals" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Register this browser" }));
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("This browser is registered."));
+});
+
+test("guests have no Approvals page", async () => {
+  await signInAs(/Jess/);
+  await screen.findByLabelText("Message");
+  expect(screen.queryByRole("button", { name: "Approvals" })).not.toBeInTheDocument();
+});
+
+test("history shows a request with its tool call", async () => {
+  await signInAs(/Marco/);
+  await userEvent.click(await screen.findByRole("button", { name: "History" }));
+  expect(await screen.findByText(/home-assistant\.HassTurnOn \(sensitive\)/)).toBeInTheDocument();
+});
+
+test("only the owner has People; adding sends an Idempotency-Key and a grant is a PATCH", async () => {
+  await signInAs(/Marco/);
+  await screen.findByLabelText("Message");
+  expect(screen.queryByRole("button", { name: "People" })).not.toBeInTheDocument();
+  cleanup();
+  window.sessionStorage.clear();
+
+  await signInAs(/Arnav/);
+  await userEvent.click(await screen.findByRole("button", { name: "People" }));
+  await userEvent.type(await screen.findByLabelText("Name"), "Sam");
+  await userEvent.click(screen.getByRole("button", { name: "Add person" }));
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Added Sam."));
+  const add = calls.find((c) => c.method === "POST" && c.url === "/v1/people")!;
+  expect(add.headers["idempotency-key"]).toBeTruthy();
+
+  await userEvent.click(await screen.findByRole("checkbox", { name: /house_devices/ }));
+  await waitFor(() => expect(calls.some((c) => c.method === "PATCH")).toBe(true));
+  expect(calls.find((c) => c.method === "PATCH")!.body).toEqual({ grants: ["house_devices"] });
+});

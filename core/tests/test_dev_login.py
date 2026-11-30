@@ -56,6 +56,9 @@ def booted(make_settings, monkeypatch, **overrides):
             async def close(self):
                 return None
 
+            async def execute(self, *args):  # the start-up sweep
+                return "UPDATE 0"
+
         return Pool()
 
     async def refresh(app):

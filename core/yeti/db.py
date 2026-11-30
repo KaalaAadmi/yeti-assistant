@@ -119,19 +119,29 @@ class PgUserStore:
 
     async def by_role(self, role: str) -> User | None:
         row = await self._pool.fetchrow(
-            "SELECT id, display_name, role FROM users WHERE role = $1 ORDER BY created_at LIMIT 1",
+            "SELECT id, display_name, role FROM users"
+            " WHERE role = $1 AND removed_at IS NULL ORDER BY created_at LIMIT 1",
             role,
         )
         return User(row["id"], row["display_name"], row["role"]) if row else None
 
     async def by_discord_id(self, discord_id: str) -> User | None:
         row = await self._pool.fetchrow(
-            "SELECT id, display_name, role FROM users WHERE discord_id = $1", discord_id
+            "SELECT id, display_name, role FROM users WHERE discord_id = $1 AND removed_at IS NULL",
+            discord_id,
+        )
+        return User(row["id"], row["display_name"], row["role"]) if row else None
+
+    async def by_id(self, user_id: UUID) -> User | None:
+        row = await self._pool.fetchrow(
+            "SELECT id, display_name, role FROM users WHERE id = $1 AND removed_at IS NULL", user_id
         )
         return User(row["id"], row["display_name"], row["role"]) if row else None
 
     async def all(self) -> list[User]:
-        rows = await self._pool.fetch("SELECT id, display_name, role FROM users")
+        rows = await self._pool.fetch(
+            "SELECT id, display_name, role FROM users WHERE removed_at IS NULL"
+        )
         users = [User(r["id"], r["display_name"], r["role"]) for r in rows]
         return sorted(users, key=lambda u: ROLES.index(u.role))
 
@@ -143,7 +153,8 @@ class PgChatStore:
     async def conversation_owned_by(self, conversation_id: UUID, user: User) -> bool:
         if user.id is None:
             return False  # a guest from Discord has no conversations to resume
-        # ponytail: own conversations only. The spec's "Arnav sees all" waits for permissions.
+        # own only, even for Arnav: you can't talk in someone else's conversation. Arnav reads
+        # other people's in the route (GET /v1/conversations/{id}), not here.
         return bool(
             await self._pool.fetchval(
                 "SELECT 1 FROM conversations WHERE id = $1 AND user_id = $2",

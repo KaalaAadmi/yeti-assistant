@@ -72,6 +72,26 @@ Needs `YETI_DEV_LOGIN=true` and `YETI_ALLOWED_ORIGINS=http://localhost:3000` in 
 `NEXT_PUBLIC_YETI_CORE_URL`. `typescript` is pinned to 5 because `openapi-typescript` 7 does not
 work with TypeScript 7.
 
+#### Permissions and approvals (milestone 2)
+
+Every tool call goes through one policy check and is written to the log. A guest gets no tools. A
+flatmate or partner can ask for a sensitive action (for example "lock the front door"), and it
+waits for approval. It runs once, after the right person approves it. A forbidden action never runs.
+Discord and chat never approve. Discord only says "waiting for approval".
+
+Approving happens in the web app with a passkey:
+
+1. Open `http://localhost:3000` (the WebAuthn settings in `.env.example` assume this address and `localhost`).
+2. Pick a person who can approve (Arnav, or someone Arnav has granted that area, for example `house_devices`), open
+   **Approvals**, and press **Register this browser**. The browser asks for Touch ID or a security key.
+3. Ask for the sensitive action as another person. It shows up under **Approvals**. Press **Approve**, confirm with the passkey,
+   and the action runs once.
+
+Screens: **Approvals** (everyone except guests), **History** (your own requests, or everyone's for Arnav),
+**People** (Arnav only: add, change role, grant or withdraw one of five areas: `shared_calendar`, `shared_lists`, `shared_notes`, `house_routines`, `house_devices`, remove).
+Routes: `GET /v1/history`, `GET /v1/approvals`, `GET /v1/approvals/{id}/challenge`,
+`POST /v1/approvals/{id}/decision`, `/v1/passkeys`, `/v1/people`.
+
 ### Local services (work laptop)
 
 Core needs Postgres 17 with `pgvector` and `pg_trgm`, and Valkey. Homebrew's `pgvector` bottle

@@ -1,13 +1,16 @@
 import logging
 from contextlib import asynccontextmanager
 from typing import Annotated
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from yeti import policy
+from yeti.access import PgAccess
+from yeti.approvals import ApprovalError, ApprovalService
 from yeti.auth import GUEST, Caller, User, chat_caller, current_user, discord_caller, require_owner
 from yeti.chat import ChatService
 from yeti.connectors import factory
@@ -22,8 +25,25 @@ from yeti.db import (
     run_migrations,
 )
 from yeti.dev_seed import seed_dev_users
+from yeti.executor import build_email, make_executor
+from yeti.gate import Gate
 from yeti.models import Gateway
-from yeti.schemas import ConnectorState, ConversationSummary, DevUser, Reloaded, TurnRecord
+from yeti.passkeys import Passkeys
+from yeti.schemas import (
+    ApprovalOut,
+    ConnectorState,
+    ConversationSummary,
+    DecisionIn,
+    DecisionOut,
+    DevUser,
+    HistoryEntry,
+    PasskeyCount,
+    PersonIn,
+    PersonOut,
+    PersonPatch,
+    Reloaded,
+    TurnRecord,
+)
 from yeti.settings import Settings, load_settings
 from yeti.triage import should_reply
 
@@ -68,7 +88,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.pool = pool
         app.state.users = PgUserStore(pool)
         app.state.chat_store = PgChatStore(pool)
-        app.state.chat = ChatService(app.state.chat_store, None)
+        app.state.access = access = PgAccess(pool)
+        app.state.passkeys = Passkeys(s, access)
+        app.state.approvals = ApprovalService(
+            access,
+            app.state.users,
+            make_executor(app, PgEmailStore(pool)),
+            {"passkey": app.state.passkeys},  # milestone 12 adds "device_key" here
+        )
+        await app.state.approvals.sweep()
+        gate = Gate(app.state.approvals, app.state.users)
+        app.state.chat = ChatService(app.state.chat_store, None, gate)
         await seed_dev_users(s, app.state.users)
         app.state.credentials = Credentials(s, PgCacheStore(pool))
         await refresh(app)
@@ -89,8 +119,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(  # the web app calls core from its own origin
         CORSMiddleware,
         allow_origins=app.state.settings.yeti_allowed_origins,
-        allow_headers=["Content-Type", "X-Dev-User"],
-        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type", "X-Dev-User", "Idempotency-Key"],
+        allow_methods=["GET", "POST", "PATCH", "DELETE"],
     )
 
     @app.get("/healthz")
@@ -123,19 +153,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
         except LookupError:
             raise HTTPException(404, "No such conversation") from None
-        creds, registry, s = app.state.credentials, app.state.registry, app.state.settings
-        # ponytail: until the permissions milestone, a guest gets conversation and nothing else
-        tools = caller.user.role != "guest"
+        creds, registry = app.state.credentials, app.state.registry
+        role = caller.user.role  # offer only what this role may use; the gate checks again
+        home = (
+            factory.home_assistant(registry, creds)
+            if policy.may_use(role, "home-assistant")
+            else None
+        )
+        email = (
+            await build_email(app, PgEmailStore(app.state.pool))
+            if policy.may_use(role, "email")
+            else None
+        )
         events = service.stream(
             caller.user,
             conversation_id,
             caller.channel,
             body.message,
             registry=registry,
-            home=factory.home_assistant(registry, creds) if tools else None,
-            email=(
-                factory.email(registry, creds, s, PgEmailStore(app.state.pool)) if tools else None
-            ),
+            home=home,
+            email=email,
         )
         return StreamingResponse(
             events, media_type="text/event-stream", headers={"Cache-Control": "no-store"}
@@ -170,9 +207,137 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def conversation(
         conversation_id: UUID, user: Annotated[User, Depends(current_user)]
     ) -> list[TurnRecord]:
-        if not await app.state.chat_store.conversation_owned_by(conversation_id, user):
+        store = app.state.chat_store
+        owned = await store.conversation_owned_by(conversation_id, user)
+        turns = await store.history(conversation_id) if owned or user.role == "owner" else []
+        if not owned and not turns:  # Arnav reads everyone's, as the spec says; others only theirs
             raise HTTPException(404, "No such conversation")
-        return await app.state.chat_store.history(conversation_id)
+        return turns
+
+    # --- the command log ---
+    @app.get("/v1/history")
+    async def history(
+        user: Annotated[User, Depends(current_user)],
+        person: UUID | None = None,
+        status: str | None = None,
+        limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    ) -> list[HistoryEntry]:
+        """Your own turns and tool calls. Arnav sees everyone's, and may pick one person."""
+        if user.role != "owner":
+            if person not in (None, user.id):
+                raise HTTPException(403, "You can only see your own history")
+            person = user.id
+        return await app.state.access.history(user, user_id=person, status=status, limit=limit)
+
+    # --- approvals ---
+    def approval_out(a) -> ApprovalOut:
+        return ApprovalOut(**{k: getattr(a, k) for k in ApprovalOut.model_fields})
+
+    def refuse(err: ApprovalError) -> HTTPException:
+        return HTTPException(err.status, err.message)
+
+    @app.get("/v1/approvals")
+    async def approvals(user: Annotated[User, Depends(current_user)]) -> list[ApprovalOut]:
+        """What is waiting for you to decide. A mere asker sees nothing of other people's."""
+        service: ApprovalService = app.state.approvals
+        return [approval_out(a) for a in await service.waiting(user)]
+
+    @app.get("/v1/approvals/{approval_id}/challenge")
+    async def approval_challenge(
+        approval_id: UUID,
+        decision: Annotated[str, Query(pattern="^(approve|reject)$")],
+        user: Annotated[User, Depends(current_user)],
+    ) -> dict:
+        """The passkey request options for this one approval and decision."""
+        try:
+            await app.state.approvals.yours(user, approval_id)
+        except ApprovalError as err:
+            raise refuse(err) from None
+        return await app.state.passkeys.decision_options(user, approval_id, decision)
+
+    @app.post("/v1/approvals/{approval_id}/decision")
+    async def approval_decision(
+        approval_id: UUID, body: DecisionIn, user: Annotated[User, Depends(current_user)]
+    ) -> DecisionOut:
+        """Approve or reject. Needs a signature from the approver's own device. Discord, chat and
+        voice have no way here. A repeat returns the first result and runs nothing twice."""
+        service: ApprovalService = app.state.approvals
+        try:
+            decided = await service.decide(user, approval_id, body.decision, body.proof)
+        except ApprovalError as err:
+            raise refuse(err) from None
+        return DecisionOut(approval=approval_out(decided.approval), ran=decided.ran)
+
+    @app.get("/v1/passkeys")
+    async def passkey_count(user: Annotated[User, Depends(current_user)]) -> PasskeyCount:
+        return PasskeyCount(count=len(await app.state.access.passkeys_of(user.id)))
+
+    @app.post("/v1/passkeys/options")
+    async def passkey_options(user: Annotated[User, Depends(current_user)]) -> dict:
+        return await app.state.passkeys.registration_options(user)
+
+    class PasskeyIn(BaseModel):
+        credential: dict
+
+    @app.post("/v1/passkeys")
+    async def passkey_register(
+        body: PasskeyIn, user: Annotated[User, Depends(current_user)]
+    ) -> PasskeyCount:
+        from yeti.approvals import BadProof
+
+        try:
+            await app.state.passkeys.register(user, body.credential)
+        except BadProof:
+            raise HTTPException(400, "That passkey didn't check out. Try again.") from None
+        return PasskeyCount(count=len(await app.state.access.passkeys_of(user.id)))
+
+    # --- people (Arnav only) ---
+    @app.get("/v1/people", dependencies=[Depends(require_owner)])
+    async def people() -> list[PersonOut]:
+        return [PersonOut(**p) for p in await app.state.access.people()]
+
+    @app.post("/v1/people", dependencies=[Depends(require_owner)])
+    async def add_person(
+        body: PersonIn,
+        owner: Annotated[User, Depends(current_user)],
+        idempotency_key: Annotated[str | None, Header()] = None,
+    ) -> PersonOut:
+        access: PgAccess = app.state.access
+        if idempotency_key and (seen := await access.remembered(owner.id, idempotency_key)):
+            return PersonOut(**seen[1])  # the first answer, not a second person
+        person = User(uuid4(), body.display_name, body.role)
+        await access.add_person(person, body.email)
+        if body.grants:
+            await access.update_person(person.id, {}, list(body.grants), owner.id)
+        out = PersonOut(**(await access.person(person.id)))
+        if idempotency_key:
+            await access.remember(owner.id, idempotency_key, 200, out.model_dump(mode="json"))
+        return out
+
+    async def existing_person(person_id: UUID) -> dict:
+        found = await app.state.access.person(person_id)
+        if found is None:
+            raise HTTPException(404, "No such person")
+        if found["role"] == "owner":
+            raise HTTPException(400, "The owner can't be changed or removed here")
+        return found
+
+    @app.patch("/v1/people/{person_id}", dependencies=[Depends(require_owner)])
+    async def change_person(
+        person_id: UUID, body: PersonPatch, owner: Annotated[User, Depends(current_user)]
+    ) -> PersonOut:
+        await existing_person(person_id)
+        fields = body.model_dump(exclude_unset=True, exclude={"grants"})
+        await app.state.access.update_person(
+            person_id, fields, list(body.grants) if body.grants is not None else None, owner.id
+        )
+        return PersonOut(**(await app.state.access.person(person_id)))
+
+    @app.delete("/v1/people/{person_id}", dependencies=[Depends(require_owner)])
+    async def remove_person(person_id: UUID) -> dict[str, bool]:
+        await existing_person(person_id)
+        await app.state.access.remove_person(person_id)
+        return {"removed": True}
 
     @app.get("/v1/health/connectors", dependencies=[Depends(require_owner)])
     async def connectors() -> list[ConnectorState]:
