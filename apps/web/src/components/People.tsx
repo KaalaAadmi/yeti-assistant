@@ -8,7 +8,7 @@ import type { Me } from "@/session";
 
 type Person = components["schemas"]["PersonOut"];
 type Role = "partner" | "flatmate" | "guest";
-const GRANTS = ["shared_house", "homelab"] as const;
+const GRANTS = ["shared_calendar", "shared_lists", "shared_notes", "house_routines", "house_devices"] as const;
 
 export function People({ me }: { me: Me }) {
   const [rows, setRows] = useState<Person[] | null>(null);

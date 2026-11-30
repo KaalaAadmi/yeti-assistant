@@ -15,7 +15,7 @@ const USERS = [
   { id: "3", display_name: "Marco", role: "flatmate" },
   { id: "4", display_name: "Jess", role: "guest" },
 ];
-const APPROVAL = { id: "a1", category: "shared_house", summary: "Turn on garage lights", status: "pending", outcome: null, expires_at: "2030-01-01T00:00:00Z" };
+const APPROVAL = { id: "a1", category: "shared_house", area: "house_devices", result: null, summary: "Turn on garage lights", status: "pending", outcome: null, expires_at: "2030-01-01T00:00:00Z" };
 const PERSON = { id: "p1", display_name: "Marco", email: null, role: "flatmate", grants: [] as string[] };
 
 type Call = { url: string; method: string; headers: Record<string, string>; body: unknown };
@@ -33,7 +33,7 @@ async function respond(request: Request): Promise<Response> {
   if (pathname === "/v1/passkeys") return json({ count: 1 });
   if (pathname === "/v1/approvals/a1/challenge") return json({ challenge: "c" });
   if (pathname === "/v1/approvals/a1/decision")
-    return json({ approval: { ...APPROVAL, status: "approved", outcome: "Garage lights are on." }, ran: true });
+    return json({ approval: { ...APPROVAL, status: "approved", outcome: "ran", result: "Garage lights are on." }, ran: true });
   if (pathname === "/v1/history")
     return json([{ id: "h1", channel: "web", created_at: "2030-01-01T00:00:00Z", data_class: null, input_text: "garage lights", reply_text: null, status: "awaiting_approval", used_fake_data: true, user_id: "3", user_name: "Marco", tool_calls: [{ server: "home-assistant", tool: "HassTurnOn", risk: "sensitive", result: "awaiting_approval", approval_id: "a1", approval_status: "pending", created_at: "2030-01-01T00:00:00Z", duration_ms: 1, output_summary: null }] }]);
   if (pathname === "/v1/people") return json(m === "POST" ? { ...PERSON, display_name: "Sam" } : [PERSON]);
@@ -107,7 +107,7 @@ test("only the owner has People; adding sends an Idempotency-Key and a grant is 
   const add = calls.find((c) => c.method === "POST" && c.url === "/v1/people")!;
   expect(add.headers["idempotency-key"]).toBeTruthy();
 
-  await userEvent.click(await screen.findByRole("checkbox", { name: /shared_house/ }));
+  await userEvent.click(await screen.findByRole("checkbox", { name: /house_devices/ }));
   await waitFor(() => expect(calls.some((c) => c.method === "PATCH")).toBe(true));
-  expect(calls.find((c) => c.method === "PATCH")!.body).toEqual({ grants: ["shared_house"] });
+  expect(calls.find((c) => c.method === "PATCH")!.body).toEqual({ grants: ["house_devices"] });
 });

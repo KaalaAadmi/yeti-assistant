@@ -15,6 +15,17 @@
             ],
             "title": "Approver Id"
           },
+          "area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area"
+          },
           "category": {
             "title": "Category",
             "type": "string"
@@ -52,6 +63,17 @@
             ],
             "title": "Requested By"
           },
+          "result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -65,11 +87,13 @@
           "id",
           "summary",
           "category",
+          "area",
           "status",
           "expires_at",
           "requested_by",
           "approver_id",
-          "outcome"
+          "outcome",
+          "result"
         ],
         "title": "ApprovalOut",
         "type": "object"
@@ -405,8 +429,11 @@
             "default": [],
             "items": {
               "enum": [
-                "shared_house",
-                "homelab"
+                "shared_calendar",
+                "shared_lists",
+                "shared_notes",
+                "house_routines",
+                "house_devices"
               ],
               "type": "string"
             },
@@ -492,8 +519,11 @@
               {
                 "items": {
                   "enum": [
-                    "shared_house",
-                    "homelab"
+                    "shared_calendar",
+                    "shared_lists",
+                    "shared_notes",
+                    "house_routines",
+                    "house_devices"
                   ],
                   "type": "string"
                 },

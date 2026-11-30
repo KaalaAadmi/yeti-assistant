@@ -6,7 +6,7 @@ import { api } from "@/api/client";
 import { createPasskey, passkeysSupported, signWithPasskey } from "@/passkey";
 import type { Me } from "@/session";
 
-type Approval = { id: string; category: string; summary: string; status: string; outcome: string | null; expires_at: string };
+type Approval = { id: string; category: string; summary: string; status: string; area?: string | null; outcome: string | null; result?: string | null; expires_at: string };
 
 export function Approvals({ me }: { me: Me }) {
   const [rows, setRows] = useState<Approval[] | null>(null);
@@ -50,7 +50,7 @@ export function Approvals({ me }: { me: Me }) {
         body: { decision, proof: { kind: "passkey", credential } },
       });
       if (!res.data) throw new Error();
-      setNote(res.data.approval.outcome ?? `Marked ${res.data.approval.status}.`);
+      setNote(res.data.approval.result ?? `Marked ${res.data.approval.status}.`);
     } catch {
       setNote("That didn't work. Please try again.");
     }
@@ -80,7 +80,7 @@ export function Approvals({ me }: { me: Me }) {
                 <button onClick={() => void decide(r.id, "reject")}>Reject</button>
               </>
             )}
-            {r.outcome && <div className="muted">{r.outcome}</div>}
+            {r.result && <div className="muted">{r.result}</div>}
           </li>
         ))}
       </ul>

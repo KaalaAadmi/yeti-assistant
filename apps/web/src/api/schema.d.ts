@@ -329,6 +329,8 @@ export interface components {
         ApprovalOut: {
             /** Approver Id */
             approver_id: string | null;
+            /** Area */
+            area: string | null;
             /** Category */
             category: string;
             /**
@@ -345,6 +347,8 @@ export interface components {
             outcome: string | null;
             /** Requested By */
             requested_by: string | null;
+            /** Result */
+            result: string | null;
             /** Status */
             status: string;
             /** Summary */
@@ -476,7 +480,7 @@ export interface components {
              * Grants
              * @default []
              */
-            grants: ("shared_house" | "homelab")[];
+            grants: ("shared_calendar" | "shared_lists" | "shared_notes" | "house_routines" | "house_devices")[];
             /**
              * Role
              * @enum {string}
@@ -504,7 +508,7 @@ export interface components {
             /** Email */
             email?: string | null;
             /** Grants */
-            grants?: ("shared_house" | "homelab")[] | null;
+            grants?: ("shared_calendar" | "shared_lists" | "shared_notes" | "house_routines" | "house_devices")[] | null;
             /** Role */
             role?: ("partner" | "flatmate" | "guest") | null;
         };
