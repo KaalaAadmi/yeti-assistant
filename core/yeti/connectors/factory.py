@@ -7,11 +7,13 @@ from yeti.credentials import Credentials
 from yeti.settings import Settings
 
 
-def home_assistant(registry: Registry, creds: Credentials) -> HomeAssistant | None:
+def home_assistant(
+    registry: Registry, creds: Credentials, delay_ms: int = 0
+) -> HomeAssistant | None:
     """None when the connector is off: its tools are not offered at all."""
     match registry.mode("home-assistant"):
         case Mode.FAKE:
-            return HomeAssistant.make_fake()
+            return HomeAssistant.make_fake(delay_ms)
         case Mode.LIVE | Mode.LIVE_READ_ONLY:
             return HomeAssistant.live(creds.get("home-assistant"))  # type: ignore[arg-type]
         case _:
@@ -27,7 +29,13 @@ def email(
 ) -> Email | None:
     match registry.mode("email"):
         case Mode.FAKE:
-            return Email(FakeTransport(), store, require_approval=require_approval, fake=True)
+            return Email(
+                FakeTransport(),
+                store,
+                require_approval=require_approval,
+                fake=True,
+                delay_ms=settings.fake_tool_delay_ms,
+            )
         case Mode.LIVE | Mode.LIVE_READ_ONLY:
             return Email(
                 SmtpTransport(creds.get("email")),  # type: ignore[arg-type]
