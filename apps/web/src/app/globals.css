@@ -23,3 +23,6 @@ th, td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid var(-
 .demo { color: var(--muted); font-size: 13px; }
 .chat form { display: flex; gap: .5rem; padding: .75rem; border-top: 1px solid var(--line); }
 .chat form input { flex: 1; font: inherit; padding: .4rem .6rem; border: 1px solid var(--line); border-radius: 6px; }
+.requests { list-style: none; margin: 0; padding: .5rem 1rem; border-bottom: 1px solid var(--line); display: grid; gap: .4rem; }
+.requests > li { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .5rem; }
+.requests ul { grid-column: 2; list-style: none; margin: 0; padding: 0; font-size: 13px; color: var(--muted); }
