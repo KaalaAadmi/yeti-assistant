@@ -79,6 +79,20 @@ class HomeAssistant:
         ) as err:  # boundary: network, protocol and server errors all mean "can't reach it"
             raise self._unreachable(err) from None
 
+    async def signatures(self) -> list[str]:
+        """Each tool with its arguments, like `HassTurnOn(name: string)`."""
+        try:
+            async with self._open() as client:
+                tools = (await client.list_tools()).tools
+        except Exception as err:  # boundary, as in `tools`
+            raise self._unreachable(err) from None
+        out = []
+        for t in tools:
+            props = t.input_schema.get("properties", {})
+            args = ", ".join(f"{k}: {v.get('type', 'any')}" for k, v in props.items())
+            out.append(f"{t.name}({args})")
+        return out
+
     async def call(
         self, tool: str, arguments: dict | None = None, *, approved: bool = False
     ) -> ToolResult:

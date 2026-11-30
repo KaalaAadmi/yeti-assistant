@@ -156,8 +156,9 @@ class ChatService:
             @agent.tool_plain(
                 name="home_assistant",
                 description=(
-                    "Control or read the home. `tool` is one of: "
-                    f"{', '.join(home_tools)}. `arguments` are that tool's arguments."
+                    "Control or read the home. `tool` is one of these, with its arguments: "
+                    f"{'; '.join(home_tools)}. Pass `arguments` as an object with exactly those "
+                    'names. A device is named in words, for example {"name": "garage lights"}.'
                 ),
             )
             async def home_assistant(tool: str, arguments: dict | None = None) -> str:
@@ -205,7 +206,7 @@ class ChatService:
                 home_tools = []
                 if home and registry.offers("home-assistant", Risk.WRITE):
                     try:
-                        home_tools = await home.tools()
+                        home_tools = await home.signatures()
                     except ConnectorError:
                         home = None  # unreachable: do not offer it this turn
                 agent = self._agent(user, out.role, out, turn_id, registry, home, email, home_tools)

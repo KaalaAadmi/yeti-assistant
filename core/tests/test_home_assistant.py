@@ -137,3 +137,10 @@ async def test_unreachable_home_assistant_gives_a_plain_error_without_the_token(
     assert HA_TOKEN not in str(err.value) and all(
         HA_TOKEN not in r.getMessage() for r in caplog.records
     )
+
+
+async def test_signatures_name_each_tools_arguments():
+    sigs = await HomeAssistant.make_fake().signatures()
+    assert "HassTurnOn(name: string)" in sigs
+    assert "HassLightSet(name: string, brightness: integer)" in sigs
+    assert "GetLiveContext()" in sigs
