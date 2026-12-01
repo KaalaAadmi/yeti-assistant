@@ -1,3 +1,4 @@
+import json
 from uuid import uuid4
 
 import pytest
@@ -10,7 +11,7 @@ from yeti.auth import User
 from yeti.connectors.registry import build_registry
 from yeti.credentials import Credentials
 from yeti.main import create_app
-from yeti.triage import looks_answerable, should_reply
+from yeti.triage import should_reply, verdict
 
 TOKEN = "discord-service-token-0123456789"
 OWNER = User(uuid4(), "Arnav", "owner")
@@ -136,21 +137,6 @@ def test_triage_answers_for_the_bot_only(world):
     ).json() == {"reply": False}
 
 
-@pytest.mark.parametrize(
-    "message,expected",
-    [
-        ("lol", False),
-        ("what a day", False),
-        ("anyone know when the next bus to town is?", True),
-        ("can someone turn off the kitchen lights", True),
-        ("I love this song so much, great pick", False),  # on topic, but not a question
-        ("how was your weekend, was it good?", False),  # a question, but not for YETI
-    ],
-)
-def test_the_cheap_rules_drop_chatter(message, expected):
-    assert looks_answerable(message) is expected
-
-
 class Answers:
     def __init__(self, text):
         self.text, self.asked = text, []
@@ -160,17 +146,49 @@ class Answers:
         return self.text, wanted
 
 
-async def test_a_model_yes_means_reply_and_anything_else_means_stay_quiet():
-    question = "anyone know when the next bus to town is?"
-    assert await should_reply(question, Answers("YES")) is True
-    assert await should_reply(question, Answers("NO")) is False
+QUESTION = "anyone know when the next bus to town is?"
+
+
+def reply(flag=True, confidence=0.9):
+    return json.dumps({"reply": flag, "reason": "r", "confidence": confidence})
+
+
+@pytest.mark.parametrize(
+    "answer,expected",
+    [
+        (reply(True, 0.9), True),
+        (reply(True, 0.8), True),  # the threshold is inclusive
+        (reply(True, 0.79), False),
+        (reply(False, 0.99), False),
+        (f"Here you go:\n```json\n{reply(True, 0.95)}\n```", True),  # models add a fence
+        ('{"reply": "true", "confidence": 0.99}', False),  # a string is not true
+        ('{"reply": true, "confidence": "0.99"}', False),
+        ('{"reply": true, "confidence": true}', False),  # True is not 1.0 here
+        ('{"reply": true}', False),
+        ("YES", False),  # the old one-word answer no longer counts
+        ("Sorry, I couldn't get an answer just now.", False),
+        ("", False),
+    ],
+)
+def test_only_a_confident_reply_true_means_speak(answer, expected):
+    assert verdict(answer) is expected
+
+
+async def test_the_model_decides_and_gets_the_triage_prompt():
+    model = Answers(reply(True, 0.9))
+    assert await should_reply(QUESTION, model, author="Sam") is True
+    (prompt,) = model.asked
+    assert QUESTION in prompt and "Sam" in prompt and "{{" not in prompt
+    assert prompt.index("Reply only when") < prompt.index(QUESTION)  # rules first, context last
+    assert await should_reply(QUESTION, Answers(reply(False)), author="Sam") is False
     assert (
-        await should_reply(question, Answers("Sorry, I couldn't get an answer just now.")) is False
+        await should_reply(QUESTION, Answers("Sorry, I couldn't get an answer"), author="S")
+        is False
     )
-    assert await should_reply(question, None) is False
+    assert await should_reply(QUESTION, None) is False
 
 
-async def test_chatter_never_reaches_the_model():
-    model = Answers("YES")
-    assert await should_reply("lol that was funny", model) is False
+async def test_a_short_message_never_reaches_the_model():
+    model = Answers(reply(True, 0.99))
+    assert await should_reply("lol that was", model) is False
     assert model.asked == []

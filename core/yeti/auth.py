@@ -11,13 +11,14 @@ only. A Discord account that is not linked to a person is a guest, who has no `u
 """
 
 import hmac
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Annotated, Protocol
 from uuid import UUID
 
 from fastapi import Depends, Header, HTTPException, Request
 
 ROLES = ("owner", "partner", "flatmate", "guest")
+PERSONALITIES = ("composed", "tired")
 
 
 @dataclass(frozen=True)
@@ -25,6 +26,12 @@ class User:
     id: UUID | None  # None: a guest from Discord, not in the users table
     display_name: str
     role: str
+    personality: str = "composed"
+    address: str | None = None  # how they want to be addressed; None means their first name
+
+    @property
+    def called(self) -> str:
+        return self.address or self.display_name.split()[0]
 
 
 class UserStore(Protocol):
@@ -81,7 +88,8 @@ async def discord_caller(
         user = await users.by_role("owner")  # the owner's Discord id is a setting, not a column
     else:
         user = await users.by_discord_id(x_discord_user_id)
-    return Caller(user or GUEST, "discord")
+    # a guest has no row, so no choice of their own: they get the house style
+    return Caller(user or replace(GUEST, personality=s.yeti_personality_default), "discord")
 
 
 async def chat_caller(

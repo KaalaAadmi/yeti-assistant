@@ -90,6 +90,7 @@ class MemoryChat:
             model_role=outcome.role,
             data_class=outcome.data_class,
             used_fake_data=outcome.used_fake_data,
+            prompt_versions=outcome.prompt_versions,
         )
 
     # live status

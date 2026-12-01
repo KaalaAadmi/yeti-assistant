@@ -1,4 +1,5 @@
 import os
+from dataclasses import replace
 from datetime import datetime
 
 import pytest
@@ -114,6 +115,9 @@ class MemoryUsers:
 
     async def by_id(self, user_id):
         return self.users.get(user_id)
+
+    async def set_settings(self, user_id, personality, address):
+        self.users[user_id] = replace(self.users[user_id], personality=personality, address=address)
 
     async def all(self):
         return sorted(self.users.values(), key=lambda u: ROLES.index(u.role))

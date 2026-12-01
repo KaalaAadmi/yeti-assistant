@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 from contextlib import asynccontextmanager
+from dataclasses import asdict, replace
 from typing import Annotated
 from uuid import UUID, uuid4
 
@@ -13,7 +14,7 @@ from pydantic import BaseModel, Field
 from yeti import policy
 from yeti.access import PgAccess
 from yeti.approvals import ApprovalError, ApprovalService
-from yeti.auth import GUEST, Caller, User, chat_caller, current_user, discord_caller, require_owner
+from yeti.auth import Caller, User, chat_caller, current_user, discord_caller, require_owner
 from yeti.chat import ChatService
 from yeti.connectors import factory
 from yeti.connectors.registry import Registry, build_registry
@@ -33,6 +34,7 @@ from yeti.live import Live, ValkeyBus, current, running, visible_to
 from yeti.logs import redact_tickets
 from yeti.models import Gateway
 from yeti.passkeys import Passkeys
+from yeti.prompts import default_prompts
 from yeti.schemas import (
     ApprovalOut,
     ConnectorState,
@@ -41,6 +43,8 @@ from yeti.schemas import (
     DecisionOut,
     DevUser,
     HistoryEntry,
+    MeOut,
+    MeSettings,
     PasskeyCount,
     PersonIn,
     PersonOut,
@@ -87,6 +91,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI):
         import asyncio
 
+        default_prompts()  # a missing or malformed prompt file stops core here
         s = app.state.settings
         if s.ignored_in_production:
             log.warning("Ignored in production: %s", ", ".join(s.ignored_in_production))
@@ -193,6 +198,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             events, media_type="text/event-stream", headers={"Cache-Control": "no-store"}
         )
 
+    @app.get("/v1/me")
+    async def me(user: Annotated[User, Depends(current_user)]) -> MeOut:
+        return MeOut(**asdict(user))
+
+    @app.patch("/v1/me/settings")
+    async def change_my_settings(
+        body: MeSettings, user: Annotated[User, Depends(current_user)]
+    ) -> MeOut:
+        """Your own style and form of address, never anyone else's."""
+        address = (body.address or "").strip() or None
+        await app.state.users.set_settings(user.id, body.personality, address)
+        return MeOut(**asdict(replace(user, personality=body.personality, address=address)))
+
     # --- live status ---
     @app.post("/v1/events/ticket")
     async def events_ticket(caller: Annotated[Caller, Depends(chat_caller)]) -> Ticket:
@@ -253,9 +271,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         reply: bool
 
     @app.post("/v1/discord/triage")
-    async def triage(body: TriageRequest, _: Annotated[Caller, Depends(discord_caller)]) -> Triage:
+    async def triage(
+        body: TriageRequest, caller: Annotated[Caller, Depends(discord_caller)]
+    ) -> Triage:
         """Should the bot join in? For the Discord bot only (its service token)."""
-        return Triage(reply=await should_reply(body.message, app.state.chat.models))
+        return Triage(
+            reply=await should_reply(
+                body.message, app.state.chat.models, author=caller.user.display_name
+            )
+        )
 
     class Linked(BaseModel):
         linked: bool
@@ -263,7 +287,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/v1/discord/linked")
     async def linked(caller: Annotated[Caller, Depends(discord_caller)]) -> Linked:
         """Is the Discord user in the header the owner or a linked account? For the bot only."""
-        return Linked(linked=caller.user is not GUEST)
+        return Linked(linked=caller.user.id is not None)  # a guest has no row
 
     @app.get("/v1/conversations")
     async def conversations(
@@ -373,7 +397,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         access: PgAccess = app.state.access
         if idempotency_key and (seen := await access.remembered(owner.id, idempotency_key)):
             return PersonOut(**seen[1])  # the first answer, not a second person
-        person = User(uuid4(), body.display_name, body.role)
+        person = User(
+            uuid4(),
+            body.display_name,
+            body.role,
+            app.state.settings.yeti_personality_default,
+        )
         await access.add_person(person, body.email)
         if body.grants:
             await access.update_person(person.id, {}, list(body.grants), owner.id)

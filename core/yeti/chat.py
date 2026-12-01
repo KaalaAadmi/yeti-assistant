@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Protocol
 from uuid import UUID, uuid4  # ponytail: uuid4, not the spec's UUIDv7 (3.13 has none)
+from zoneinfo import ZoneInfo
 
 from pydantic_ai import Agent, AgentRunResultEvent
 from pydantic_ai.messages import (
@@ -35,15 +36,13 @@ from yeti.gate import Gate, Pending
 from yeti.live import Live, MemoryBus, RequestStatus, StatusStore
 from yeti.models import FAST, PRIVATE, failure_reply, role_for
 from yeti.policy import Call
+from yeti.prompts import Prompts, allowed, default_prompts
 
 log = logging.getLogger(__name__)
 
 NOT_SET_UP_REPLY = "Chat isn't set up on this server yet."
 HISTORY_TURNS = 10
-SYSTEM_PROMPT = (
-    "You are YETI, the household assistant for a flat in Dublin. Be brief and friendly. "
-    "Use the tools for the home and for email. Only say something was done if a tool confirmed it."
-)
+HOUSE_TIMEZONE = ZoneInfo("Europe/Dublin")
 DATA_CLASSES = ("public", "personal", "private")
 
 
@@ -81,6 +80,8 @@ class Outcome:
     timings_ms: dict[str, int] = field(default_factory=dict)
     tokens_in: int | None = None
     tokens_out: int | None = None
+    prompt_versions: dict[str, str] = field(default_factory=dict)  # prompt file -> short hash
+    error: Exception | None = None  # why a turn failed, for the eval runner; never stored or shown
 
     def touch(self, data_class: str) -> None:
         if DATA_CLASSES.index(data_class) > DATA_CLASSES.index(self.data_class):
@@ -99,6 +100,11 @@ def sse(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"
 
 
+def now_text(moment: datetime) -> str:
+    """`Friday 20 November 2026, 18:42 (Europe/Dublin)`, as the prompts README shows it."""
+    return f"{moment:%A} {moment.day} {moment:%B %Y, %H:%M} (Europe/Dublin)"
+
+
 def _history(turns: list[StoredTurn]) -> list[ModelMessage]:
     messages: list[ModelMessage] = []
     for t in turns:
@@ -113,6 +119,8 @@ class ChatService:
         self, store: ChatStore, models: ModelSource | None, gate: Gate, live: Live | None = None
     ):
         self.store, self.models, self.gate = store, models, gate
+        self.prompts: Prompts = default_prompts()
+        self.clock: Callable[[], datetime] = lambda: datetime.now(HOUSE_TIMEZONE)
         self.live = live or Live(MemoryBus())  # tests and tools that don't watch
 
     async def open_conversation(
@@ -136,8 +144,9 @@ class ChatService:
         home: HomeAssistant | None,
         email: Email | None,
         home_tools: list[str],
+        instructions: str,
     ) -> Agent:
-        agent = Agent(self.models.model(role), instructions=SYSTEM_PROMPT)  # type: ignore[union-attr]
+        agent = Agent(self.models.model(role), instructions=instructions)  # type: ignore[union-attr]
 
         async def through(call: Call, connector_call: Callable[[], Awaitable[ToolResult]]) -> str:
             started = time.monotonic()
@@ -159,7 +168,7 @@ class ChatService:
                 )
             out.touch("personal")  # both connectors hold personal data
             out.used_fake_data |= result.fake
-            return result.text
+            return result.render()  # the model sees "(demo data)" and the prompt says what to do
 
         if home and registry.offers("home-assistant", Risk.WRITE):
 
@@ -200,6 +209,9 @@ class ChatService:
         email: Email | None,
         private: bool = False,
         request_id: UUID | None = None,
+        room: str = "unknown",
+        alone: str = "unknown",
+        memories: str = "none",
     ) -> AsyncIterator[str]:
         """Server-sent events: `text` chunks, then `done` or `error`. The turn is always stored."""
         turn_id = request_id or uuid4()
@@ -234,8 +246,44 @@ class ChatService:
                         home_tools = await home.signatures()
                     except ConnectorError:
                         home = None  # unreachable: do not offer it this turn
+                offered = [
+                    server
+                    for server, there, risk in (
+                        ("home-assistant", home, Risk.WRITE),
+                        ("email", email, Risk.SENSITIVE),
+                    )
+                    if there and registry.offers(server, risk)
+                ]
+                assembled = self.prompts.chat(
+                    personality=user.personality,
+                    private=out.role == PRIVATE,
+                    address=user.called,
+                    values={
+                        "person.name": user.display_name,
+                        "person.role": user.role,
+                        "person.allowed": allowed(user.role, offered),
+                        "channel": channel,
+                        "room": room,
+                        "alone": alone,  # ponytail: no room presence yet, so callers say unknown
+                        "mode": "normal",
+                        "now": now_text(self.clock()),
+                        "data_class": out.data_class,
+                        "memories": memories,  # ponytail: no memory yet, so callers say none
+                        "skills": "none",
+                    },
+                )
+                out.prompt_versions = assembled.versions
                 agent = self._agent(
-                    user, out.role, out, turn_id, status, registry, home, email, home_tools
+                    user,
+                    out.role,
+                    out,
+                    turn_id,
+                    status,
+                    registry,
+                    home,
+                    email,
+                    home_tools,
+                    assembled.text,
                 )
                 async with agent.run_stream_events(message, message_history=history) as events:
                     async for event in events:
@@ -261,6 +309,7 @@ class ChatService:
             await status.set("writing")
             yield sse("text", {"text": chunk})
         except Exception as exc:  # boundary: any model failure becomes a short reply, not a trace
+            out.error = exc
             out.reply = failure_reply(out.role, exc)
             out.status = "refused" if out.role == PRIVATE else "error"
             failed = True
