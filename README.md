@@ -172,6 +172,26 @@ export LITELLM_MASTER_KEY=$(grep '^LITELLM_API_KEY=' .env | cut -d= -f2-)
 uvx --from 'litellm[proxy]' litellm --config dev/litellm.yaml --host 127.0.0.1 --port 4000
 ```
 
+### Prompts and evals
+
+The system prompts are Markdown files in `prompts/` (see `prompts/README.md`). Core reads them at
+start-up and refuses to start if one is broken. Each person picks a personality and how YETI
+addresses them in the web app's Settings.
+
+`evals/*.yaml` hold the example requests, with the person, the room and what must happen. Run them
+(they call the model, so fake data only; free tiers need the delay):
+
+```bash
+cd core
+uv run python -m yeti.evals --delay 3            # every case, one at a time
+uv run python -m yeti.evals --only main-agent    # one group or one case id
+uv run python -m yeti.evals --compare            # exit 1 if a prompt's score fell since the last run
+```
+
+A case whose model role the gateway doesn't serve is skipped, and left out of the score. Each run
+writes one row to `eval_runs`. `--compare` only compares runs that used the same models. Run the
+evals before and after any edit to `prompts/`.
+
 ### The test Vaultwarden
 
 A throwaway vault on this laptop, `https://localhost:8222`, on 127.0.0.1 only, data and its
