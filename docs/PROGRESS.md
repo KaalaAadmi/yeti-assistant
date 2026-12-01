@@ -316,3 +316,5 @@ New cases `location-not-shared-is-refused`, `location-shared-is-answered`, `voic
 - `eval_runs` has an index on `created_at`. `pyyaml` is a direct dependency.
 - `location_events` is never written yet (the Home Assistant webhook comes later) and the 90-day deletion job does not exist.
 - The approval summary gets the "after reading a tool result" suffix. The stored action does not.
+
+**Milestone 4 is ticked.** `m4-prompts` is merged into `main`.
