@@ -2,6 +2,7 @@
 migration run in production can never create them. Fixed ids make seeding safe to repeat."""
 
 import logging
+from dataclasses import replace
 from uuid import NAMESPACE_DNS, uuid5
 
 from yeti.auth import User, UserStore
@@ -24,5 +25,7 @@ async def seed_dev_users(settings: Settings, store: UserStore) -> bool:
     """Add the fake users that are missing. Does nothing at all outside development."""
     if not settings.is_dev:
         return False
-    await store.add_missing(DEV_USERS)
+    await store.add_missing(
+        [replace(u, personality=settings.yeti_personality_default) for u in DEV_USERS]
+    )
     return True

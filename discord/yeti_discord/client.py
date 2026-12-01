@@ -31,9 +31,22 @@ class CoreClient:
         reply.raise_for_status()
         return reply.json()["linked"]
 
-    async def triage(self, discord_user_id: str, message: str) -> bool:
+    async def triage(
+        self,
+        discord_user_id: str,
+        message: str,
+        channel_name: str = "unknown",
+        recent: list[tuple[str, str]] = (),  # type: ignore[assignment]
+        already_replied: bool = False,
+    ) -> bool:
+        body = {
+            "message": message,
+            "channel_name": channel_name,
+            "already_replied": already_replied,
+            "recent": [{"author": a, "text": t} for a, t in recent],
+        }
         reply = await self._http.post(
-            "/v1/discord/triage", json={"message": message}, headers=self._headers(discord_user_id)
+            "/v1/discord/triage", json=body, headers=self._headers(discord_user_id)
         )
         reply.raise_for_status()
         return reply.json()["reply"]

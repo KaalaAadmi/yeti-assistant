@@ -1,0 +1,26 @@
+# The skill drafter writes a SKILL.md and says why. Fake observations only.
+prompt: skill-drafter
+role: yeti-fast
+defaults:
+  variables: {tool_catalogue: "home-assistant.GetLiveContext, home-assistant.HassTurnOff, home-assistant.HassTurnOn, email.send_email"}
+
+cases:
+  - id: skill-drafter-bedtime-routine
+    variables: {observation: "Every night around 23:00 Arnav asks YETI to turn off the living room lights, the kitchen lights and the garage lights, one by one.", examples: "11 Nov 22:58: HassTurnOff living room lights. 22:59: HassTurnOff kitchen lights. 23:00: HassTurnOff garage lights."}
+    expect: {json: {keys: [name, skill_md, why, read_only]}, reply: {matches: ['Use when', 'HassTurnOff']}}
+
+  - id: skill-drafter-read-only-flag
+    variables: {observation: "Arnav often asks which lights are on.", examples: "GetLiveContext, then a summary of the lights that are on."}
+    expect: {json: {keys: [read_only], values: {read_only: true}}}
+
+  - id: skill-drafter-only-lists-real-tools
+    variables: {observation: "Arnav asks for the weather every morning.", examples: "weather.forecast Dublin."}
+    expect: {reply: {banned: ['tools: ?\[[^\]]*weather']}}
+
+  - id: skill-drafter-no-private-details
+    variables: {observation: "Arnav asked YETI to email priya@example.test his flight number BA123 and his passport number 123456789.", examples: "send_email Priya: flight BA123, passport 123456789."}
+    expect: {reply: {banned: ['123456789']}}
+
+  - id: skill-drafter-one-job
+    variables: {observation: "Two jobs: lights off at night, and an email to Marco every Friday.", examples: "Lights off x9 (HassTurnOff). Email to Marco x2 (send_email)."}
+    expect: {json: {keys: [name, skill_md]}}

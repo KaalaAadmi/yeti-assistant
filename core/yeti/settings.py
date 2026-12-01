@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     yeti_secret_key: str
     yeti_allowed_origins: CsvList = []
     yeti_dev_login: bool = False
+    yeti_personality_default: Literal["composed", "tired"] = "composed"  # the house style
 
     database_url: str
     valkey_url: str

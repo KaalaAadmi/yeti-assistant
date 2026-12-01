@@ -44,6 +44,13 @@ async def connect(settings: Settings) -> asyncpg.Pool:
     return await asyncpg.create_pool(settings.asyncpg_dsn, min_size=1, max_size=5)
 
 
+USER_COLUMNS = "id, display_name, role, personality, address"
+
+
+def _user(row) -> User:
+    return User(row["id"], row["display_name"], row["role"], row["personality"], row["address"])
+
+
 class PgCacheStore:
     def __init__(self, pool: asyncpg.Pool):
         self._pool = pool
@@ -112,37 +119,43 @@ class PgUserStore:
 
     async def add_missing(self, users: list[User]) -> None:
         await self._pool.executemany(
-            "INSERT INTO users (id, display_name, role) VALUES ($1, $2, $3)"
+            "INSERT INTO users (id, display_name, role, personality) VALUES ($1, $2, $3, $4)"
             " ON CONFLICT (id) DO NOTHING",
-            [(u.id, u.display_name, u.role) for u in users],
+            [(u.id, u.display_name, u.role, u.personality) for u in users],
         )
 
     async def by_role(self, role: str) -> User | None:
         row = await self._pool.fetchrow(
-            "SELECT id, display_name, role FROM users"
+            f"SELECT {USER_COLUMNS} FROM users"
             " WHERE role = $1 AND removed_at IS NULL ORDER BY created_at LIMIT 1",
             role,
         )
-        return User(row["id"], row["display_name"], row["role"]) if row else None
+        return _user(row) if row else None
 
     async def by_discord_id(self, discord_id: str) -> User | None:
         row = await self._pool.fetchrow(
-            "SELECT id, display_name, role FROM users WHERE discord_id = $1 AND removed_at IS NULL",
+            f"SELECT {USER_COLUMNS} FROM users WHERE discord_id = $1 AND removed_at IS NULL",
             discord_id,
         )
-        return User(row["id"], row["display_name"], row["role"]) if row else None
+        return _user(row) if row else None
+
+    async def set_settings(self, user_id: UUID, personality: str, address: str | None) -> None:
+        await self._pool.execute(
+            "UPDATE users SET personality = $2, address = $3 WHERE id = $1",
+            user_id,
+            personality,
+            address,
+        )
 
     async def by_id(self, user_id: UUID) -> User | None:
         row = await self._pool.fetchrow(
-            "SELECT id, display_name, role FROM users WHERE id = $1 AND removed_at IS NULL", user_id
+            f"SELECT {USER_COLUMNS} FROM users WHERE id = $1 AND removed_at IS NULL", user_id
         )
-        return User(row["id"], row["display_name"], row["role"]) if row else None
+        return _user(row) if row else None
 
     async def all(self) -> list[User]:
-        rows = await self._pool.fetch(
-            "SELECT id, display_name, role FROM users WHERE removed_at IS NULL"
-        )
-        users = [User(r["id"], r["display_name"], r["role"]) for r in rows]
+        rows = await self._pool.fetch(f"SELECT {USER_COLUMNS} FROM users WHERE removed_at IS NULL")
+        users = [_user(r) for r in rows]
         return sorted(users, key=lambda u: ROLES.index(u.role))
 
 
@@ -200,8 +213,8 @@ class PgChatStore:
     async def finish_turn(self, turn_id: UUID, outcome: Outcome) -> None:
         await self._pool.execute(
             "UPDATE turns SET reply_text = $2, model_role = $3, data_class = $4, status = $5,"
-            " used_fake_data = $6, timings_ms = $7::jsonb, tokens_in = $8, tokens_out = $9"
-            " WHERE id = $1",
+            " used_fake_data = $6, timings_ms = $7::jsonb, tokens_in = $8, tokens_out = $9,"
+            " prompt_versions = $10::jsonb WHERE id = $1",
             turn_id,
             outcome.reply,
             outcome.role,
@@ -211,6 +224,7 @@ class PgChatStore:
             json.dumps(outcome.timings_ms),
             outcome.tokens_in,
             outcome.tokens_out,
+            json.dumps(outcome.prompt_versions),
         )
 
     # --- live status (yeti.live.StatusStore and RunningStore) ---

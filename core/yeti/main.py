@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 from contextlib import asynccontextmanager
+from dataclasses import asdict, replace
 from typing import Annotated
 from uuid import UUID, uuid4
 
@@ -13,7 +14,7 @@ from pydantic import BaseModel, Field
 from yeti import policy
 from yeti.access import PgAccess
 from yeti.approvals import ApprovalError, ApprovalService
-from yeti.auth import GUEST, Caller, User, chat_caller, current_user, discord_caller, require_owner
+from yeti.auth import Caller, User, chat_caller, current_user, discord_caller, require_owner
 from yeti.chat import ChatService
 from yeti.connectors import factory
 from yeti.connectors.registry import Registry, build_registry
@@ -30,23 +31,32 @@ from yeti.dev_seed import seed_dev_users
 from yeti.executor import build_email, make_executor
 from yeti.gate import Gate
 from yeti.live import Live, ValkeyBus, current, running, visible_to
+from yeti.location import Location, PgLocation
 from yeti.logs import redact_tickets
 from yeti.models import Gateway
 from yeti.passkeys import Passkeys
+from yeti.prompts import default_prompts
 from yeti.schemas import (
     ApprovalOut,
+    Candidate,
     ConnectorState,
     ConversationSummary,
     DecisionIn,
     DecisionOut,
     DevUser,
     HistoryEntry,
+    MeOut,
+    MeSettings,
     PasskeyCount,
     PersonIn,
     PersonOut,
     PersonPatch,
     Reloaded,
     RequestOut,
+    SharedLocation,
+    ShareIn,
+    ShareOut,
+    Shares,
     Ticket,
     TurnRecord,
 )
@@ -87,6 +97,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI):
         import asyncio
 
+        default_prompts()  # a missing or malformed prompt file stops core here
         s = app.state.settings
         if s.ignored_in_production:
             log.warning("Ignored in production: %s", ", ".join(s.ignored_in_production))
@@ -96,6 +107,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.users = PgUserStore(pool)
         app.state.chat_store = PgChatStore(pool)
         app.state.access = access = PgAccess(pool)
+        app.state.location = Location(PgLocation(pool), app.state.users)
         app.state.bus = bus = ValkeyBus(s.valkey_url)
         app.state.live = live = Live(bus)
         app.state.passkeys = Passkeys(s, access, bus)
@@ -187,11 +199,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             registry=registry,
             home=home,
             email=email,
+            location=app.state.location,
             request_id=body.request_id,
         )
         return StreamingResponse(
             events, media_type="text/event-stream", headers={"Cache-Control": "no-store"}
         )
+
+    @app.get("/v1/me")
+    async def me(user: Annotated[User, Depends(current_user)]) -> MeOut:
+        return MeOut(**asdict(user))
+
+    @app.patch("/v1/me/settings")
+    async def change_my_settings(
+        body: MeSettings, user: Annotated[User, Depends(current_user)]
+    ) -> MeOut:
+        """Your own style and form of address, never anyone else's."""
+        address = (body.address or "").strip() or None
+        await app.state.users.set_settings(user.id, body.personality, address)
+        return MeOut(**asdict(replace(user, personality=body.personality, address=address)))
 
     # --- live status ---
     @app.post("/v1/events/ticket")
@@ -246,16 +272,35 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(404, "No such request")
         return RequestOut(**state)
 
+    class RecentMessage(BaseModel):
+        author: Annotated[str, Field(max_length=100)]
+        text: Annotated[str, Field(max_length=4000)]
+
     class TriageRequest(BaseModel):
         message: Annotated[str, Field(min_length=1, max_length=4000)]
+        channel_name: Annotated[str, Field(max_length=100)] = "unknown"
+        already_replied: bool = False
+        # The bot sends only people on the allowlist. Core still cuts each to 300 characters.
+        recent: Annotated[list[RecentMessage], Field(max_length=10)] = []
 
     class Triage(BaseModel):
         reply: bool
 
     @app.post("/v1/discord/triage")
-    async def triage(body: TriageRequest, _: Annotated[Caller, Depends(discord_caller)]) -> Triage:
+    async def triage(
+        body: TriageRequest, caller: Annotated[Caller, Depends(discord_caller)]
+    ) -> Triage:
         """Should the bot join in? For the Discord bot only (its service token)."""
-        return Triage(reply=await should_reply(body.message, app.state.chat.models))
+        return Triage(
+            reply=await should_reply(
+                body.message,
+                app.state.chat.models,
+                author=caller.user.display_name,
+                channel_name=body.channel_name,
+                recent=[(m.author, m.text) for m in body.recent],
+                already_replied=body.already_replied,
+            )
+        )
 
     class Linked(BaseModel):
         linked: bool
@@ -263,7 +308,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/v1/discord/linked")
     async def linked(caller: Annotated[Caller, Depends(discord_caller)]) -> Linked:
         """Is the Discord user in the header the owner or a linked account? For the bot only."""
-        return Linked(linked=caller.user is not GUEST)
+        return Linked(linked=caller.user.id is not None)  # a guest has no row
 
     @app.get("/v1/conversations")
     async def conversations(
@@ -373,7 +418,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         access: PgAccess = app.state.access
         if idempotency_key and (seen := await access.remembered(owner.id, idempotency_key)):
             return PersonOut(**seen[1])  # the first answer, not a second person
-        person = User(uuid4(), body.display_name, body.role)
+        person = User(
+            uuid4(),
+            body.display_name,
+            body.role,
+            app.state.settings.yeti_personality_default,
+        )
         await access.add_person(person, body.email)
         if body.grants:
             await access.update_person(person.id, {}, list(body.grants), owner.id)
@@ -406,6 +456,61 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         await existing_person(person_id)
         await app.state.access.remove_person(person_id)
         return {"removed": True}
+
+    # --- location sharing: your own grants only ---
+    def not_a_guest(user: Annotated[User, Depends(current_user)]) -> User:
+        if user.role == "guest" or user.id is None:
+            raise HTTPException(403, "Guests have no location sharing")
+        return user
+
+    async def shares_of(user: User) -> Shares:
+        everyone = {u.id: u for u in await app.state.users.all()}
+        given = await app.state.location.store.grants_by(user.id)
+        shared = {g["viewer_id"] for g in given}
+        return Shares(
+            shared_with=[
+                ShareOut(
+                    viewer_id=g["viewer_id"],
+                    viewer_name=everyone[g["viewer_id"]].display_name,
+                    created_at=g["created_at"],
+                )
+                for g in given
+                if g["viewer_id"] in everyone
+            ],
+            could_share_with=[
+                Candidate(id=u.id, display_name=u.display_name)
+                for u in everyone.values()
+                if u.id != user.id and u.role != "guest" and u.id not in shared
+            ],
+        )
+
+    @app.get("/v1/location/shares")
+    async def location_shares(user: Annotated[User, Depends(not_a_guest)]) -> Shares:
+        return await shares_of(user)
+
+    @app.post("/v1/location/shares")
+    async def location_share(body: ShareIn, user: Annotated[User, Depends(not_a_guest)]) -> Shares:
+        """Share your location with one person. ponytail: your signed-in request is the approval;
+        the passkey step comes with the phone app."""
+        viewer = await app.state.users.by_id(body.viewer_id)
+        if viewer is None or viewer.id == user.id:
+            raise HTTPException(404, "No such person")
+        if viewer.role == "guest":
+            raise HTTPException(400, "Guests can't be given a location")
+        await app.state.location.store.grant(user.id, viewer.id)
+        return await shares_of(user)
+
+    @app.delete("/v1/location/shares/{viewer_id}")
+    async def location_unshare(
+        viewer_id: UUID, user: Annotated[User, Depends(not_a_guest)]
+    ) -> Shares:
+        await app.state.location.store.withdraw(user.id, viewer_id)  # at once, and only yours
+        return await shares_of(user)
+
+    @app.get("/v1/location/people")
+    async def location_people(user: Annotated[User, Depends(not_a_guest)]) -> list[SharedLocation]:
+        seen = await app.state.location.people(user, app.state.chat.clock())
+        return [SharedLocation(**asdict(s)) for s in seen]
 
     @app.get("/v1/health/connectors", dependencies=[Depends(require_owner)])
     async def connectors() -> list[ConnectorState]:

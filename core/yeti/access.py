@@ -226,11 +226,13 @@ class PgAccess:
 
     async def add_person(self, user: User, email: str | None) -> None:
         await self._pool.execute(
-            "INSERT INTO users (id, display_name, role, email) VALUES ($1, $2, $3, $4)",
+            "INSERT INTO users (id, display_name, role, email, personality)"
+            " VALUES ($1, $2, $3, $4, $5)",
             user.id,
             user.display_name,
             user.role,
             email,
+            user.personality,
         )
 
     async def update_person(

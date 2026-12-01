@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 
 class DevUser(BaseModel):
@@ -122,6 +122,28 @@ class PasskeyCount(BaseModel):
     count: int
 
 
+class MeOut(BaseModel):
+    id: UUID
+    display_name: str
+    role: str
+    personality: Literal["composed", "tired"]
+    address: str | None  # null: YETI uses their first name
+
+
+class MeSettings(BaseModel):
+    personality: Literal["composed", "tired"]
+    # This goes into a system prompt, so it is a short plain name or title and nothing else.
+    address: (
+        Annotated[
+            str,
+            StringConstraints(
+                strip_whitespace=True, max_length=30, pattern=r"^([A-Za-z][A-Za-z .'-]*)?$"
+            ),
+        ]
+        | None
+    ) = None
+
+
 class PersonOut(BaseModel):
     id: UUID
     display_name: str
@@ -141,3 +163,37 @@ class PersonPatch(BaseModel):
     role: Literal["partner", "flatmate", "guest"] | None = None
     email: str | None = None
     grants: list[Area] | None = None
+
+
+class ShareIn(BaseModel):
+    viewer_id: UUID
+
+
+class ShareOut(BaseModel):
+    viewer_id: UUID
+    viewer_name: str
+    created_at: datetime
+
+
+class Candidate(BaseModel):
+    id: UUID
+    display_name: str
+
+
+class Shares(BaseModel):
+    shared_with: list[ShareOut]
+    could_share_with: list[Candidate]  # everyone but you and the guests
+
+
+class ZoneChange(BaseModel):
+    zone: str
+    event: Literal["arrive", "leave"]
+    at: datetime
+
+
+class SharedLocation(BaseModel):
+    person_id: UUID
+    person: str
+    zone: str  # a zone, "away", or "unknown"
+    since: datetime | None
+    changes: list[ZoneChange]  # today's arrivals and departures since the grant

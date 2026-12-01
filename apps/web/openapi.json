@@ -157,6 +157,25 @@
         "title": "ApprovalOut",
         "type": "object"
       },
+      "Candidate": {
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "display_name"
+        ],
+        "title": "Candidate",
+        "type": "object"
+      },
       "ChatRequest": {
         "properties": {
           "conversation_id": {
@@ -450,6 +469,81 @@
         "title": "Linked",
         "type": "object"
       },
+      "MeOut": {
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "personality": {
+            "enum": [
+              "composed",
+              "tired"
+            ],
+            "title": "Personality",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "display_name",
+          "role",
+          "personality",
+          "address"
+        ],
+        "title": "MeOut",
+        "type": "object"
+      },
+      "MeSettings": {
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "pattern": "^([A-Za-z][A-Za-z .'-]*)?$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "personality": {
+            "enum": [
+              "composed",
+              "tired"
+            ],
+            "title": "Personality",
+            "type": "string"
+          }
+        },
+        "required": [
+          "personality"
+        ],
+        "title": "MeSettings",
+        "type": "object"
+      },
       "PasskeyCount": {
         "properties": {
           "count": {
@@ -626,6 +720,26 @@
         "title": "PersonPatch",
         "type": "object"
       },
+      "RecentMessage": {
+        "properties": {
+          "author": {
+            "maxLength": 100,
+            "title": "Author",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 4000,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "author",
+          "text"
+        ],
+        "title": "RecentMessage",
+        "type": "object"
+      },
       "Reloaded": {
         "properties": {
           "items": {
@@ -695,6 +809,114 @@
           "agents"
         ],
         "title": "RequestOut",
+        "type": "object"
+      },
+      "ShareIn": {
+        "properties": {
+          "viewer_id": {
+            "format": "uuid",
+            "title": "Viewer Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "viewer_id"
+        ],
+        "title": "ShareIn",
+        "type": "object"
+      },
+      "ShareOut": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "viewer_id": {
+            "format": "uuid",
+            "title": "Viewer Id",
+            "type": "string"
+          },
+          "viewer_name": {
+            "title": "Viewer Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "viewer_id",
+          "viewer_name",
+          "created_at"
+        ],
+        "title": "ShareOut",
+        "type": "object"
+      },
+      "SharedLocation": {
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ZoneChange"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "person": {
+            "title": "Person",
+            "type": "string"
+          },
+          "person_id": {
+            "format": "uuid",
+            "title": "Person Id",
+            "type": "string"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          },
+          "zone": {
+            "title": "Zone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "person_id",
+          "person",
+          "zone",
+          "since",
+          "changes"
+        ],
+        "title": "SharedLocation",
+        "type": "object"
+      },
+      "Shares": {
+        "properties": {
+          "could_share_with": {
+            "items": {
+              "$ref": "#/components/schemas/Candidate"
+            },
+            "title": "Could Share With",
+            "type": "array"
+          },
+          "shared_with": {
+            "items": {
+              "$ref": "#/components/schemas/ShareOut"
+            },
+            "title": "Shared With",
+            "type": "array"
+          }
+        },
+        "required": [
+          "shared_with",
+          "could_share_with"
+        ],
+        "title": "Shares",
         "type": "object"
       },
       "Ticket": {
@@ -808,11 +1030,31 @@
       },
       "TriageRequest": {
         "properties": {
+          "already_replied": {
+            "default": false,
+            "title": "Already Replied",
+            "type": "boolean"
+          },
+          "channel_name": {
+            "default": "unknown",
+            "maxLength": 100,
+            "title": "Channel Name",
+            "type": "string"
+          },
           "message": {
             "maxLength": 4000,
             "minLength": 1,
             "title": "Message",
             "type": "string"
+          },
+          "recent": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/RecentMessage"
+            },
+            "maxItems": 10,
+            "title": "Recent",
+            "type": "array"
           }
         },
         "required": [
@@ -918,6 +1160,34 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "ZoneChange": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "event": {
+            "enum": [
+              "arrive",
+              "leave"
+            ],
+            "title": "Event",
+            "type": "string"
+          },
+          "zone": {
+            "title": "Zone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "zone",
+          "event",
+          "at"
+        ],
+        "title": "ZoneChange",
         "type": "object"
       }
     }
@@ -1762,6 +2032,316 @@
           }
         },
         "summary": "History"
+      }
+    },
+    "/v1/location/people": {
+      "get": {
+        "operationId": "location_people_v1_location_people_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SharedLocation"
+                  },
+                  "title": "Response Location People V1 Location People Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Location People"
+      }
+    },
+    "/v1/location/shares": {
+      "get": {
+        "operationId": "location_shares_v1_location_shares_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Shares"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Location Shares"
+      },
+      "post": {
+        "description": "Share your location with one person. ponytail: your signed-in request is the approval;\nthe passkey step comes with the phone app.",
+        "operationId": "location_share_v1_location_shares_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Shares"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Location Share"
+      }
+    },
+    "/v1/location/shares/{viewer_id}": {
+      "delete": {
+        "operationId": "location_unshare_v1_location_shares__viewer_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "viewer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Viewer Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Shares"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Location Unshare"
+      }
+    },
+    "/v1/me": {
+      "get": {
+        "operationId": "me_v1_me_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Me"
+      }
+    },
+    "/v1/me/settings": {
+      "patch": {
+        "description": "Your own style and form of address, never anyone else's.",
+        "operationId": "change_my_settings_v1_me_settings_patch",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change My Settings"
       }
     },
     "/v1/passkeys": {

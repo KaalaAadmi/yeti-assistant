@@ -89,6 +89,7 @@ CREATE TABLE turns (
   tokens_in       int,
   tokens_out      int,
   cost_eur        numeric(10,5) DEFAULT 0,
+  prompt_versions jsonb,                       -- 8-character hash of each prompt file the turn used
   created_at      timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX turns_user_time ON turns (user_id, created_at DESC);
@@ -278,7 +279,7 @@ CREATE TABLE connector_accounts (
 
 CREATE TABLE eval_runs (
   id         uuid PRIMARY KEY,
-  roles      jsonb NOT NULL,                  -- which model each role pointed at
+  roles      jsonb NOT NULL,                  -- which model each role pointed at (groups run are in details)
   passed     int NOT NULL,
   total      int NOT NULL,
   details    jsonb,
@@ -451,7 +452,17 @@ CREATE TABLE location_events (
 );
 CREATE INDEX ON location_events (user_id, at DESC);
 
--- Conversations close and are summarised; memory for everyone except Arnav (his is the vault)
+-- Location sharing: each person chooses, in their own app, who may see their location
+CREATE TABLE location_shares (
+  owner_id   uuid NOT NULL REFERENCES users ON DELETE CASCADE,   -- whose location
+  viewer_id  uuid NOT NULL REFERENCES users ON DELETE CASCADE,   -- who may see it
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (owner_id, viewer_id),
+  CHECK (owner_id <> viewer_id)
+);                                    -- one direction per row; deleting the row stops sharing at once
+
+-- Conversations close and are summarised. Memories now live in Hindsight (one bank per person plus 'house',
+-- in its own 'hindsight' database); user_memories below is superseded and is not created.
 ALTER TABLE conversations ADD COLUMN closed_at timestamptz;
 ALTER TABLE conversations ADD COLUMN rolling_summary text;
 CREATE TABLE user_memories (
@@ -492,11 +503,10 @@ CREATE TABLE alerts (
 );
 -- Idempotency keys: in Postgres, written in the same transaction as the action, kept 24 hours
 CREATE TABLE idempotency_keys (
-  user_id    uuid NOT NULL REFERENCES users ON DELETE CASCADE,
+  user_id    uuid NOT NULL,                   -- no foreign key: a key outlives nothing important
   key        text NOT NULL,
-  route      text NOT NULL,
-  status     text NOT NULL,                   -- in progress or finished (exact values: core/migrations)
-  body       jsonb,                           -- the first result, returned again on a repeat
+  status     int NOT NULL,                    -- HTTP status of the first answer
+  body       jsonb NOT NULL,                  -- the first answer, returned again on a repeat
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (user_id, key)
 );

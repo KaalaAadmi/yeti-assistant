@@ -137,7 +137,9 @@ class ApprovalService:
         turn_id: UUID,
         need,
         area: str | None = None,
+        summary: str | None = None,
     ) -> Approval:
+        summary = summary or need.summary
         approval = Approval(
             id=uuid4(),
             turn_id=turn_id,
@@ -145,7 +147,7 @@ class ApprovalService:
             approver_id=approver.id,
             category=category,
             area=area,
-            summary=need.summary,
+            summary=summary,
             action=need.action,
             status="pending",
             expires_at=self.now() + timedelta(minutes=APPROVAL_MINUTES),
@@ -160,7 +162,7 @@ class ApprovalService:
                 "turn_id": str(turn_id),
                 "category": category,
                 "area": area,
-                "summary": need.summary,
+                "summary": summary,
                 "expires_at": approval.expires_at.isoformat(),
             },
         )

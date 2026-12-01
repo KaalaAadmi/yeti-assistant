@@ -21,6 +21,7 @@ const PERSON = { id: "p1", display_name: "Marco", email: null, role: "flatmate",
 type Call = { url: string; method: string; headers: Record<string, string>; body: unknown };
 let calls: Call[];
 let passkeys = 1;
+let sharing = false;
 
 async function respond(request: Request): Promise<Response> {
   const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
@@ -36,6 +37,15 @@ async function respond(request: Request): Promise<Response> {
     return json({ approval: { ...APPROVAL, status: "approved", outcome: "ran", result: "Garage lights are on." }, ran: true });
   if (pathname === "/v1/history")
     return json([{ id: "h1", channel: "web", created_at: "2030-01-01T00:00:00Z", data_class: null, input_text: "garage lights", reply_text: null, status: "awaiting_approval", used_fake_data: true, user_id: "3", user_name: "Marco", tool_calls: [{ server: "home-assistant", tool: "HassTurnOn", risk: "sensitive", result: "awaiting_approval", approval_id: "a1", approval_status: "pending", created_at: "2030-01-01T00:00:00Z", duration_ms: 1, output_summary: null }] }]);
+  if (pathname === "/v1/me") return json({ id: "3", display_name: "Marco", role: "flatmate", personality: "composed", address: null });
+  if (pathname === "/v1/me/settings") return json({ id: "3", display_name: "Marco", role: "flatmate", personality: "tired", address: "Mr Marco" });
+  if (pathname === "/v1/location/shares" || pathname === "/v1/location/shares/p2") {
+    if (m === "POST") sharing = true;
+    if (m === "DELETE") sharing = false;
+    const priya = { viewer_id: "p2", viewer_name: "Priya", created_at: "2030-01-01T00:00:00Z" };
+    return json(sharing ? { shared_with: [priya], could_share_with: [] } : { shared_with: [], could_share_with: [{ id: "p2", display_name: "Priya" }] });
+  }
+  if (pathname === "/v1/location/people") return json([{ person_id: "p3", person: "Arnav", zone: "Office", since: null, changes: [{ zone: "Office", event: "arrive", at: "2030-01-01T09:52:00Z" }] }]);
   if (pathname === "/v1/people") return json(m === "POST" ? { ...PERSON, display_name: "Sam" } : [PERSON]);
   if (pathname === "/v1/people/p1") return json(PERSON);
   return new Response("{}", { status: 404 });
@@ -44,6 +54,7 @@ async function respond(request: Request): Promise<Response> {
 beforeEach(() => {
   calls = [];
   passkeys = 1;
+  sharing = false;
   window.sessionStorage.clear();
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = input instanceof Request ? input : new Request(input, init);
@@ -110,4 +121,30 @@ test("only the owner has People; adding sends an Idempotency-Key and a grant is 
   await userEvent.click(await screen.findByRole("checkbox", { name: /house_devices/ }));
   await waitFor(() => expect(calls.some((c) => c.method === "PATCH")).toBe(true));
   expect(calls.find((c) => c.method === "PATCH")!.body).toEqual({ grants: ["house_devices"] });
+});
+
+test("settings loads your own style and saves a change with a PATCH; a guest has no Settings", async () => {
+  await signInAs(/Marco/);
+  await userEvent.click(await screen.findByRole("button", { name: "Settings" }));
+  await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Style" }), "tired");
+  await userEvent.type(screen.getByLabelText("Call me"), "Mr Marco");
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Saved."));
+  expect(calls.find((c) => c.method === "PATCH")!.body).toEqual({ personality: "tired", address: "Mr Marco" });
+  cleanup();
+  window.sessionStorage.clear();
+
+  await signInAs(/Jess/);
+  await screen.findByLabelText("Message");
+  expect(screen.queryByRole("button", { name: "Settings" })).not.toBeInTheDocument();
+});
+
+test("location: you see who shares with you, share with one person and stop with one tap", async () => {
+  await signInAs(/Marco/);
+  await userEvent.click(await screen.findByRole("button", { name: "Settings" }));
+  expect(await screen.findByText(/Arnav: Office/)).toBeInTheDocument();
+  await userEvent.click(await screen.findByRole("button", { name: "Share with Priya" }));
+  await waitFor(() => expect(calls.find((c) => c.method === "POST" && c.url === "/v1/location/shares")!.body).toEqual({ viewer_id: "p2" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Stop sharing with Priya" }));
+  await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.url === "/v1/location/shares/p2")).toBe(true));
 });

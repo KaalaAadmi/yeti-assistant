@@ -24,6 +24,7 @@ from yeti_discord.rules import Incoming, Rules, Verdict
 log = logging.getLogger(__name__)
 
 LIMIT = 2000  # Discord's message length
+RECENT = 10  # channel messages sent to triage
 MUTED_REPLY = "Okay, I'll stay quiet here for an hour. Mention me if you need me."
 CORE_DOWN = "I can't reach YETI's core right now. Try again in a minute."
 DM_FAILED = (
@@ -173,12 +174,30 @@ class Handler:
         else:
             await self._answer(m, send, triaged=verdict is Verdict.TRIAGE)
 
+    async def _channel_context(self, m: Incoming) -> tuple[list[tuple[str, str]], bool]:
+        """The last messages in the channel for triage, and whether YETI already spoke among them.
+        Only the owner and linked people are passed on: what anyone else wrote never leaves the bot."""
+        seen = await m.history() if m.history else []
+        allowed: dict[str, bool] = {}
+        recent = []
+        for s in seen[-RECENT:]:
+            if s.mine:
+                continue
+            if s.author_id not in allowed:
+                allowed[s.author_id] = s.author_id == self.rules.config.owner_id or bool(
+                    await self.rules.is_linked(s.author_id)
+                )
+            if allowed[s.author_id]:
+                recent.append((s.name, s.text))
+        return recent, any(s.mine for s in seen)
+
     async def _answer(self, m: Incoming, send: Sender, triaged: bool) -> None:
         status = StatusMessage(send)
         request_id = str(uuid4())
         try:
             if triaged:
-                if not await self.core.triage(m.author_id, m.text):
+                recent, already = await self._channel_context(m)
+                if not await self.core.triage(m.author_id, m.text, m.channel_name, recent, already):
                     return
                 self.rules.spoke(m.thread_id)
             async with self._following(m.author_id, request_id, status), send.typing():

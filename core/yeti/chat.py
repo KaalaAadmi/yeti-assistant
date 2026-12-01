@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Protocol
 from uuid import UUID, uuid4  # ponytail: uuid4, not the spec's UUIDv7 (3.13 has none)
+from zoneinfo import ZoneInfo
 
 from pydantic_ai import Agent, AgentRunResultEvent
 from pydantic_ai.messages import (
@@ -25,7 +26,7 @@ from pydantic_ai.messages import (
     UserPromptPart,
 )
 
-from yeti import policy
+from yeti import policy, voice
 from yeti.auth import User
 from yeti.connectors.base import ConnectorError, Risk, ToolResult, TurnContext
 from yeti.connectors.email import Email
@@ -33,17 +34,16 @@ from yeti.connectors.home_assistant import HomeAssistant
 from yeti.connectors.registry import Registry
 from yeti.gate import Gate, Pending
 from yeti.live import Live, MemoryBus, RequestStatus, StatusStore
+from yeti.location import Location
 from yeti.models import FAST, PRIVATE, failure_reply, role_for
 from yeti.policy import Call
+from yeti.prompts import Prompts, allowed, default_prompts
 
 log = logging.getLogger(__name__)
 
 NOT_SET_UP_REPLY = "Chat isn't set up on this server yet."
 HISTORY_TURNS = 10
-SYSTEM_PROMPT = (
-    "You are YETI, the household assistant for a flat in Dublin. Be brief and friendly. "
-    "Use the tools for the home and for email. Only say something was done if a tool confirmed it."
-)
+HOUSE_TIMEZONE = ZoneInfo("Europe/Dublin")
 DATA_CLASSES = ("public", "personal", "private")
 
 
@@ -81,22 +81,36 @@ class Outcome:
     timings_ms: dict[str, int] = field(default_factory=dict)
     tokens_in: int | None = None
     tokens_out: int | None = None
+    spoken: str | None = None  # what is said aloud on voice; the full `reply` goes to the app
+    read_a_result: bool = False  # a tool answered earlier this turn: its text may hold an order
+    prompt_versions: dict[str, str] = field(default_factory=dict)  # prompt file -> short hash
+    error: Exception | None = None  # why a turn failed, for the eval runner; never stored or shown
 
     def touch(self, data_class: str) -> None:
         if DATA_CLASSES.index(data_class) > DATA_CLASSES.index(self.data_class):
             self.data_class = data_class
 
 
-class ApprovalStop(Exception):
-    """A tool is waiting for an approval. Ends the turn; `reply` says who approves."""
+class Escalate(Exception):
+    """A tool returned private data on a cloud role. Nothing of it was handed to the model."""
 
-    def __init__(self, reply: str):
+
+class ApprovalStop(Exception):
+    """A tool is waiting for an approval. Ends the turn; `reply` says who approves and `spoken` is
+    the same for the ear."""
+
+    def __init__(self, reply: str, spoken: str = ""):
         super().__init__(reply)
-        self.reply = reply
+        self.reply, self.spoken = reply, spoken
 
 
 def sse(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"
+
+
+def now_text(moment: datetime) -> str:
+    """`Friday 20 November 2026, 18:42 (Europe/Dublin)`, as the prompts README shows it."""
+    return f"{moment:%A} {moment.day} {moment:%B %Y, %H:%M} (Europe/Dublin)"
 
 
 def _history(turns: list[StoredTurn]) -> list[ModelMessage]:
@@ -113,7 +127,38 @@ class ChatService:
         self, store: ChatStore, models: ModelSource | None, gate: Gate, live: Live | None = None
     ):
         self.store, self.models, self.gate = store, models, gate
+        self.prompts: Prompts = default_prompts()
+        self.clock: Callable[[], datetime] = lambda: datetime.now(HOUSE_TIMEZONE)
         self.live = live or Live(MemoryBus())  # tests and tools that don't watch
+
+    async def _brief(self, out: Outcome, reply: str) -> str:
+        """The model's reply as it can be said aloud. A reply that fits is said as it is. A longer
+        one is summarised by the role that wrote it (so a private turn stays on `yeti-private`),
+        and when that fails or is itself too long, all that is said is that the details are in the
+        app. Nothing is ever cut off mid-answer."""
+        if not reply or voice.fits(reply):
+            return reply
+        summary = ""
+        if self.models is not None:
+            try:
+                prompt = self.prompts.render("voice-summary", {"reply": reply})
+                result = await Agent(self.models.model(out.role)).run(prompt)
+                summary = " ".join(result.output.split())
+            except Exception as exc:  # boundary: a failed summary is the fixed line, not an error
+                log.warning("Voice summary failed on %s: %s", out.role, type(exc).__name__)
+        if not voice.fits(summary):
+            return voice.IN_THE_APP
+        if voice.sentences(summary) == 1 and voice.fits(f"{summary} {voice.IN_THE_APP}"):
+            summary = f"{summary} {voice.IN_THE_APP}"
+        marked = reply.rstrip().rstrip(".!").endswith(voice.DEMO)
+        return f"{summary} {voice.DEMO}" if marked and voice.DEMO not in summary else summary
+
+    async def _spoken(self, out: Outcome, notice: str, approval: str) -> str:
+        answer = approval or await self._brief(out, out.reply.removeprefix(notice).strip())
+        if not notice:
+            return answer
+        both = f"{voice.NOTICE_SHORT} {answer}"
+        return both if voice.fits(both) else voice.NOTICE_SPOKEN
 
     async def open_conversation(
         self, user: User, conversation_id: UUID | None, channel: str
@@ -135,21 +180,25 @@ class ChatService:
         registry: Registry,
         home: HomeAssistant | None,
         email: Email | None,
+        location: Location | None,
         home_tools: list[str],
+        instructions: str,
     ) -> Agent:
-        agent = Agent(self.models.model(role), instructions=SYSTEM_PROMPT)  # type: ignore[union-attr]
+        agent = Agent(self.models.model(role), instructions=instructions)  # type: ignore[union-attr]
 
         async def through(call: Call, connector_call: Callable[[], Awaitable[ToolResult]]) -> str:
             started = time.monotonic()
             read = policy.risk_of(call) == Risk.READ
             await status.tool_started(read)
             try:
-                result = await self.gate.run(user, turn_id, call, connector_call)
+                result = await self.gate.run(
+                    user, turn_id, call, connector_call, after_read=out.read_a_result
+                )
             except Pending as wait:
                 log.info("Turn %s stopped for approval", turn_id)  # the summary names people
                 out.status = "awaiting_approval"
                 await status.set("waiting_approval")
-                raise ApprovalStop(wait.reply) from None
+                raise ApprovalStop(wait.reply, wait.spoken) from None
             except ConnectorError as err:  # messages on these are safe to show
                 return str(err)
             finally:
@@ -157,9 +206,14 @@ class ChatService:
                 out.timings_ms["tools"] = out.timings_ms.get("tools", 0) + int(
                     (time.monotonic() - started) * 1000
                 )
+            if result.private:
+                out.touch("private")
+                if out.role != PRIVATE:
+                    raise Escalate
             out.touch("personal")  # both connectors hold personal data
+            out.read_a_result = True
             out.used_fake_data |= result.fake
-            return result.text
+            return result.render()  # the model sees "(demo data)" and the prompt says what to do
 
         if home and registry.offers("home-assistant", Risk.WRITE):
 
@@ -186,6 +240,20 @@ class ChatService:
                 call = Call("email", "send_email", dict(person=person, subject=subject, body=body))
                 return await through(call, lambda: email.send(ctx, person, subject, body))
 
+        if location:
+
+            @agent.tool_plain(
+                name="location",
+                description=(
+                    "Where a person is: their current zone and today's arrivals and departures. "
+                    "`person` is your own name or someone's name. It only answers for a person "
+                    "who has shared their location with the asker."
+                ),
+            )
+            async def where_is(person: str = "me") -> str:
+                call = Call("location", "GetLocation", {"person": person})
+                return await through(call, lambda: location.ask(user, person, self.clock()))
+
         return agent
 
     async def stream(
@@ -198,8 +266,12 @@ class ChatService:
         registry: Registry,
         home: HomeAssistant | None,
         email: Email | None,
+        location: Location | None = None,
         private: bool = False,
         request_id: UUID | None = None,
+        room: str = "unknown",
+        alone: str = "unknown",
+        memories: str = "none",
     ) -> AsyncIterator[str]:
         """Server-sent events: `text` chunks, then `done` or `error`. The turn is always stored."""
         turn_id = request_id or uuid4()
@@ -220,6 +292,7 @@ class ChatService:
         model_name = None
         started = time.monotonic()
         failed = False
+        notice, approval = "", ""
         try:
             if notice := await self.gate.approvals.notices(user):  # expired or didn't run
                 out.reply = notice
@@ -234,37 +307,94 @@ class ChatService:
                         home_tools = await home.signatures()
                     except ConnectorError:
                         home = None  # unreachable: do not offer it this turn
-                agent = self._agent(
-                    user, out.role, out, turn_id, status, registry, home, email, home_tools
-                )
-                async with agent.run_stream_events(message, message_history=history) as events:
-                    async for event in events:
-                        chunk = ""
-                        if isinstance(event, PartStartEvent) and isinstance(event.part, TextPart):
-                            chunk = ("\n\n" if out.reply else "") + event.part.content
-                        elif isinstance(event, PartDeltaEvent) and isinstance(
-                            event.delta, TextPartDelta
-                        ):
-                            chunk = event.delta.content_delta
-                        elif isinstance(event, AgentRunResultEvent):
-                            out.tokens_in = event.result.usage.input_tokens
-                            out.tokens_out = event.result.usage.output_tokens
-                            model_name = event.result.response.model_name
-                        if chunk:
-                            await status.set("writing")
-                            out.reply += chunk
-                            yield sse("text", {"text": chunk})
+                offered = [
+                    server
+                    for server, there, risk in (
+                        ("home-assistant", home, Risk.WRITE),
+                        ("email", email, Risk.SENSITIVE),
+                    )
+                    if there and registry.offers(server, risk)
+                ]
+                if location and policy.may_use(user.role, "location"):
+                    offered.append("location")
+                else:
+                    location = None
+                # A tool that returns private data on a cloud role stops the turn before the text
+                # reaches the model. The turn then runs again on yeti-private (TRD data classes).
+                for _ in range(2):
+                    assembled = self.prompts.chat(
+                        personality=user.personality,
+                        private=out.role == PRIVATE,
+                        address=user.called,
+                        values={
+                            "person.name": user.display_name,
+                            "person.role": user.role,
+                            "person.allowed": allowed(user.role, offered),
+                            "channel": channel,
+                            "room": room,
+                            "alone": alone,  # ponytail: no room presence yet, callers say unknown
+                            "mode": "normal",
+                            "now": now_text(self.clock()),
+                            "data_class": out.data_class,
+                            "memories": memories,  # ponytail: no memory yet, callers say none
+                            "skills": "none",
+                        },
+                    )
+                    out.prompt_versions = assembled.versions
+                    agent = self._agent(
+                        user,
+                        out.role,
+                        out,
+                        turn_id,
+                        status,
+                        registry,
+                        home,
+                        email,
+                        location,
+                        home_tools,
+                        assembled.text,
+                    )
+                    try:
+                        async with agent.run_stream_events(message, message_history=history) as evs:
+                            async for event in evs:
+                                chunk = ""
+                                if isinstance(event, PartStartEvent) and isinstance(
+                                    event.part, TextPart
+                                ):
+                                    chunk = ("\n\n" if out.reply else "") + event.part.content
+                                elif isinstance(event, PartDeltaEvent) and isinstance(
+                                    event.delta, TextPartDelta
+                                ):
+                                    chunk = event.delta.content_delta
+                                elif isinstance(event, AgentRunResultEvent):
+                                    out.tokens_in = event.result.usage.input_tokens
+                                    out.tokens_out = event.result.usage.output_tokens
+                                    model_name = event.result.response.model_name
+                                if chunk:
+                                    await status.set("writing")
+                                    out.reply += chunk
+                                    yield sse("text", {"text": chunk})
+                        break
+                    except Escalate:
+                        out.touch("private")
+                        out.role = PRIVATE
+                        out.reply = ""
+                        await status.agent(status.main, role=PRIVATE, data_class="private")
                 out.status = "ok"
         except ApprovalStop as stop:
             chunk = ("\n\n" if out.reply else "") + stop.reply
             out.reply, out.status = out.reply + chunk, "awaiting_approval"
+            approval = stop.spoken
             await status.set("writing")
             yield sse("text", {"text": chunk})
         except Exception as exc:  # boundary: any model failure becomes a short reply, not a trace
+            out.error = exc
             out.reply = failure_reply(out.role, exc)
             out.status = "refused" if out.role == PRIVATE else "error"
             failed = True
         out.timings_ms["agent"] = int((time.monotonic() - started) * 1000)
+        if channel == "voice" and out.reply:
+            out.spoken = await self._spoken(out, notice, approval)
         await self.store.finish_turn(turn_id, out)
         await status.finish(
             out.status,
@@ -284,5 +414,6 @@ class ChatService:
                     "data_class": out.data_class,
                     "demo": out.used_fake_data,
                     "status": out.status,
+                    "spoken": out.spoken,  # voice only; `text` above is always the full reply
                 },
             )
