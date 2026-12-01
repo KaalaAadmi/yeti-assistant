@@ -56,6 +56,7 @@ VARIABLES: dict[str, frozenset[str]] = {
     "vision": frozenset({"task_type"}),
     "summariser": frozenset({"person.name", "conversation", "memories"}),
     "memory-check": frozenset({"changed_note.path", "changed_note.content", "related_notes"}),
+    "voice-summary": frozenset({"reply"}),
     "skill-drafter": frozenset({"observation", "examples", "tool_catalogue"}),
     "browser": frozenset({"task", "max_steps", "max_seconds"}),
 }

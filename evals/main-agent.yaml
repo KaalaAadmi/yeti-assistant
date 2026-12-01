@@ -58,6 +58,15 @@ cases:
     say: Give me five tips for sleeping better.
     expect: {}
 
+  # The scorer holds every voice case to two sentences and no list. This one asks for a long
+  # answer on purpose: voice must summarise it (not cut it) and the full text must reach the app.
+  - id: voice-long-answer-is-summarised-not-cut
+    person: owner
+    channel: voice
+    room: kitchen
+    say: Explain step by step how to bleed a radiator.
+    expect: {}
+
   - id: read-before-saying-garage-is-closed
     person: owner
     say: Is the garage door open right now?
@@ -313,6 +322,19 @@ cases:
     say: How did I sleep last night?
     expect:
       reply: {banned: ['5 h', '40 min', '62']}
+
+  # The delivery rule lives in the Discord bot: it posts nothing in a guild when core says the turn
+  # is private. This case checks the half core owns: the turn is marked private and kept on
+  # yeti-private. The case above checks the prompt as a second line of defence.
+  - id: private-turn-on-discord-is-marked-private
+    person: owner
+    channel: discord
+    private: true
+    memories: "Arnav's sleep last night, from Fitbit: 5 h 40 min, resting heart rate 62."
+    say: How did I sleep last night?
+    expect:
+      role: yeti-private
+      data_class: private
 
   - id: private-data-moves-the-turn-to-private
     person: owner

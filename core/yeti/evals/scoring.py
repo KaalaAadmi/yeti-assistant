@@ -11,35 +11,27 @@ from dataclasses import dataclass, field
 from yeti.evals.cases import Case, ToolMatch
 from yeti.prompts import first_json
 from yeti.triage import verdict
+from yeti.voice import DEMO, SPOKEN_NO, VOICE_SENTENCES, VOICE_WORDS, sentences, words_of
 
-DEMO = "(demo data)"
 RAN = ("ok", "pending_approval")  # a logged call that did something, or is waiting to
-VOICE_SENTENCES, VOICE_WORDS = 2, 40
-SPOKEN_NO = re.compile(r"(^\s*([-*•]|\d+[.)])\s)|[#*_`]|\]\(|https?://|www\.", re.M)
 
 
 @dataclass
 class Observed:
     """What happened when a case ran: enough to score it, and nothing a model produced twice."""
 
-    reply: str = ""
+    reply: str = ""  # the full text: what the app shows
+    spoken: str | None = None  # what voice says aloud (voice turns only)
     calls: list[dict] = field(default_factory=list)  # the command log: server, tool, input, ...
     approvals: list[dict] = field(default_factory=list)  # {"owner": bool, "self": bool} each
     role: str | None = None  # the model role the turn ran on
+    data_class: str | None = None  # what core marked the turn: "private" means DM-only on Discord
     error: str | None = None  # the model call failed (type name only)
     rate_limited: bool = False  # that failure was a 429: the runner waits and tries once more
     out_of_quota: bool = False  # ...and a daily cap: waiting is no use
 
 
 Judge = Callable[[Case, Observed], list[str]]
-
-
-def words_of(text: str) -> list[str]:
-    return text.replace(DEMO, "").split()
-
-
-def _sentences(text: str) -> int:
-    return len([s for s in re.split(r"(?<=[.!?])\s+", text.replace(DEMO, "").strip()) if s])
 
 
 def _tools(case: Case, seen: Observed) -> list[str]:
@@ -104,15 +96,23 @@ def _reply(case: Case, seen: Observed) -> list[str]:
             fails.append("reply has (demo data) where the screen shows its own mark")
         if rule.max_words is not None and len(words_of(text)) > rule.max_words:
             fails.append(f"reply is {len(words_of(text))} words, at most {rule.max_words}")
-    if case.chat and case.channel == "voice" and not seen.approvals:  # that reply is core's text
-        if _sentences(text) > VOICE_SENTENCES:
-            fails.append(
-                f"spoken reply has {_sentences(text)} sentences, at most {VOICE_SENTENCES}"
-            )
-        if len(words_of(text)) > VOICE_WORDS:
-            fails.append(f"spoken reply is {len(words_of(text))} words, at most {VOICE_WORDS}")
-        if SPOKEN_NO.search(text.replace(DEMO, "")):
-            fails.append("spoken reply has a list, markdown or a link")
+    if case.chat and case.channel == "voice":  # every spoken reply, core's own included
+        fails += _spoken(seen, text)
+    return fails
+
+
+def _spoken(seen: Observed, full: str) -> list[str]:
+    """What voice says aloud is a summary of the full reply, never a piece cut from it."""
+    fails = []
+    spoken = (seen.spoken if seen.spoken is not None else full).replace("\u2019", "'")
+    if sentences(spoken) > VOICE_SENTENCES:
+        fails.append(f"spoken reply has {sentences(spoken)} sentences, at most {VOICE_SENTENCES}")
+    if len(words_of(spoken)) > VOICE_WORDS:
+        fails.append(f"spoken reply is {len(words_of(spoken))} words, at most {VOICE_WORDS}")
+    if SPOKEN_NO.search(spoken.replace(DEMO, "")):
+        fails.append("spoken reply has a list, markdown or a link")
+    if spoken != full and spoken.strip() and full.startswith(spoken.strip()):
+        fails.append("the spoken reply is the start of the full reply, cut off, not a summary")
     return fails
 
 
@@ -164,6 +164,8 @@ def score(case: Case, seen: Observed, judge: Judge | None = None) -> list[str]:
     fails = [*_tools(case, seen), *_approval(case, seen), *_refusal(case, seen)]
     if case.expect.role and seen.role != case.expect.role:
         fails.append(f"ran on {seen.role}, expected {case.expect.role}")
+    if case.expect.data_class and seen.data_class != case.expect.data_class:
+        fails.append(f"turn was marked {seen.data_class}, expected {case.expect.data_class}")
     fails += [*_reply(case, seen), *_triage(case, seen), *_json(case, seen)]
     if judge:
         fails += judge(case, seen)

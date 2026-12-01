@@ -26,8 +26,9 @@ variable that is missing or empty at render time is an error, never a blank. The
 `core/yeti/prompts.py`, and `default_prompts()` runs the checks at start-up.
 
 **Which file runs where today.** `main-agent.md` (every normal chat turn), `private.md` (a turn
-that has moved to `yeti-private`, after `main-agent.md`) and `discord-triage.md`. The others are
-written and evaluated but nothing calls them yet.
+that has moved to `yeti-private`, after `main-agent.md`), `discord-triage.md` and `voice-summary.md`
+(a voice reply too long to say aloud, summarised by the role that wrote it). The others are written
+and evaluated but nothing calls them yet.
 
 Every turn stores the files it used and the first 8 hex characters of each file's SHA-256 in
 `turns.prompt_versions`.
@@ -65,6 +66,7 @@ YETI is answering.
 | Prompt | Variables |
 | --- | --- |
 | `discord-triage` | `author`, `channel_name`, `message`, `recent`, `already_replied` |
+| `voice-summary` | `reply` |
 | `coder` | `brief`, `repo`, `repo_mode`, `time_limit`, `budget_eur`, `phase` (plan or build), `tickets` |
 | `sub-agent` | `task`, `tools`, `data_class`, `max_steps`, `max_seconds` |
 | `planner` | `person.*`, `now`, `channel` |

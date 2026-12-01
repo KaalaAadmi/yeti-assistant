@@ -2,7 +2,8 @@
 
     --only main-agent   run one group, or one case id
     --delay 2           seconds between model calls (Groq's free tier)
-    --compare           do not run: compare the newest two runs that used the same models
+    --compare           do not run: per prompt, compare the newest run with the latest earlier
+                        run that scored that prompt on the same models
 
 Exit codes: 0 fine, 1 a prompt's score dropped (`--compare`), 2 could not run.
 """
@@ -86,8 +87,8 @@ async def main(argv: list[str] | None = None) -> int:
         if not run.storable:
             print(
                 "\nNot stored: the model did not answer every case (a daily token limit or a "
-                "rate limit). A partial run would make --compare lie. Try again later, or run "
-                "one group at a time with --only.",
+                "rate limit), and a run with a gap would make --compare lie. Try again later, or "
+                "run fewer groups at a time with --only.",
                 file=sys.stderr,
             )
             return 2

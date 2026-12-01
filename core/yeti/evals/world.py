@@ -176,12 +176,14 @@ async def observe_chat(case: Case, models: ModelSource) -> Observed:
     owner = directory.users["owner"]
     return Observed(
         reply=out.reply,
+        spoken=out.spoken,
         calls=store.calls,
         approvals=[
             {"owner": a.approver_id == owner.id, "self": a.approver_id == asker.id}
             for a in store.approvals.values()
         ],
         role=out.role,
+        data_class=out.data_class,
         error=type(out.error).__name__ if out.error else None,
         **limits(out.error),
     )

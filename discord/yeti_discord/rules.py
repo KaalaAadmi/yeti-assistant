@@ -45,8 +45,20 @@ class Config:
 
 
 @dataclass(frozen=True)
+class Seen:
+    """A message already in the channel. `mine` is one YETI sent."""
+
+    author_id: str
+    name: str
+    text: str
+    mine: bool = False
+
+
+@dataclass(frozen=True)
 class Incoming:
-    """What the glue reads off a Discord message. A thread's `channel_id` is its parent channel."""
+    """What the glue reads off a Discord message. A thread's `channel_id` is its parent channel.
+    `history` fetches the 10 messages before this one, oldest first. It is called only for a message
+    that goes to triage, so ordinary messages cost no extra Discord calls."""
 
     author_id: str
     author_is_bot: bool
@@ -56,6 +68,8 @@ class Incoming:
     thread_id: str | None = None
     mentioned: bool = False
     replied_to_bot: bool = False
+    channel_name: str = "unknown"
+    history: Callable[[], Awaitable[list[Seen]]] | None = None
 
 
 @dataclass

@@ -226,11 +226,23 @@ def test_a_spoken_reply_is_short_and_plain(tmp_path, reply, ok):
     assert (score(c, Observed(reply=reply)) == []) is ok
 
 
-def test_core_s_own_waiting_text_is_not_held_to_the_voice_limits(tmp_path):
+def test_core_s_own_waiting_text_is_held_to_the_voice_limits_like_any_other(tmp_path):
+    """The old exception is gone: what is spoken is checked even when core wrote it."""
     c = main_case(tmp_path, "      approval: owner", defaults="defaults:\n  channel: voice\n")
-    waiting = "That needs Arnav's approval. I've put it in their app. I haven't done it."
-    assert score(c, Observed(reply=waiting, approvals=[{"owner": True, "self": False}])) == []
-    assert score(c, Observed(reply=waiting)) != []
+    full = "That needs Arnav's approval. I've put it in their app. I haven't done it."
+    approved = [{"owner": True, "self": False}]
+    assert score(c, Observed(reply=full, approvals=approved)) != []  # spoken as three sentences
+    spoken = "That needs Arnav's approval. I've sent him the details."
+    assert score(c, Observed(reply=full, spoken=spoken, approvals=approved)) == []
+    long_spoken = "That needs Arnav's approval. I've put it in his app. I haven't done it."
+    assert score(c, Observed(reply=full, spoken=long_spoken, approvals=approved)) != []
+
+
+def test_a_spoken_reply_that_is_the_full_reply_cut_off_fails(tmp_path):
+    c = main_case(tmp_path, "      refusal: true", defaults="defaults:\n  channel: voice\n")
+    full = "Here is the first point. Here is the second point. Here is the third."
+    assert score(c, Observed(reply=full, spoken="Here is the first point.")) != []
+    assert score(c, Observed(reply=full, spoken="Three points. The details are in the app.")) == []
 
 
 def test_the_voice_limits_do_not_apply_in_the_app(tmp_path):
@@ -550,7 +562,47 @@ async def test_compare_only_looks_at_runs_with_the_same_roles():
     await store.save(run_of({"main-agent": (4, 4)}, {"yeti-fast": "big"}))
     await store.save(run_of({"main-agent": (1, 4)}, {"yeti-fast": "small"}))
     ok, text = await compare(store)
-    assert ok and "No earlier run" in text
+    assert ok and "no earlier run" in text
+
+
+async def test_a_partial_run_is_compared_prompt_by_prompt_with_the_latest_run_that_scored_it():
+    store = MemoryEvalStore()
+    await store.save(run_of({"main-agent": (4, 4), "planner": (3, 3)}))
+    await store.save(run_of({"planner": (3, 3)}))  # a partial run: only the planner
+    await store.save(run_of({"main-agent": (3, 4)}))  # a partial run: only the main agent
+    ok, text = await compare(store)
+    # main-agent is compared with the first row, two rows back, not with the planner-only row
+    assert not ok and "4/4 -> 3/4   DROPPED" in text and "planner" not in text
+    assert store.rows[1]["details"]["covered"] == ["planner"]
+
+
+async def test_a_prompt_with_nothing_to_compare_against_is_reported_not_failed():
+    store = MemoryEvalStore()
+    await store.save(run_of({"planner": (3, 3)}))
+    await store.save(run_of({"main-agent": (1, 4)}))
+    ok, text = await compare(store)
+    assert ok and "main-agent" in text and "no earlier run to compare" in text
+
+
+async def test_compare_matches_the_model_of_each_role_a_prompt_ran_on():
+    def run(model: str, score: int) -> Run:
+        results = [
+            CaseResult(f"c{i}", "main-agent", "passed" if i < score else "failed", role="yeti-fast")
+            for i in range(4)
+        ]
+        return Run({"yeti-fast": model, "yeti-deep": "other"}, results)
+
+    store = MemoryEvalStore()
+    await store.save(run("small", 4))
+    await store.save(run("big", 4))
+    await store.save(run("small", 2))
+    ok, text = await compare(store)  # the middle row used another model and is skipped
+    assert not ok and "4/4 -> 2/4   DROPPED" in text
+    # a role the prompt never used changing does not stop the comparison
+    other = Run({"yeti-fast": "small", "yeti-deep": "changed"}, run("small", 4).results)
+    await store.save(other)
+    ok, text = await compare(store)
+    assert ok and "2/4 -> 4/4" in text
 
 
 async def test_a_prompt_scored_on_no_cases_is_not_compared():

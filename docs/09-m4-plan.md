@@ -80,7 +80,7 @@ The judge seam is `score(case, result, judge=None)`. A later model judge returns
 
 **Runner.** `uv run python -m yeti.evals` runs every case once, in file order, with a delay between model calls (`--delay`, default 2 s). A 429 is retried once after a longer wait. A case whose role is not in the gateway's model list is `skipped: role not mapped`. It is not a failure and it is not in `total`. The run writes one `eval_runs` row: `roles` (role to model), `passed`, `total`, and `details` (per-prompt scores, per-case results, prompt hashes).
 
-**Compare.** `uv run python -m yeti.evals --compare` reads the two newest `eval_runs` rows with the same `roles`. It exits 1 if any prompt's score dropped. With no earlier run it prints that and exits 0.
+**Compare.** `uv run python -m yeti.evals --compare` works per prompt. For each prompt in the newest `eval_runs` row, it finds the latest earlier row that scored the same prompt with the same model for each role that prompt's cases ran on (`details.group_roles`). It exits 1 if any prompt's score dropped. A prompt with nothing to compare against is printed as `no earlier run to compare` and does not fail. A run of some groups (`--only`) stores a row, and `details.covered` lists the groups it ran, so a partial run never hides or invents a drop in another prompt. A run with any `unavailable` case stores nothing.
 
 **Tests never call a model.** The runner is tested with a fake model.
 

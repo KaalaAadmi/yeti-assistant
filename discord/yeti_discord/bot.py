@@ -10,7 +10,7 @@ from contextlib import AbstractAsyncContextManager
 import discord
 
 from yeti_discord.handler import DmClosed, Handler
-from yeti_discord.rules import MUTE_REACTION, Incoming, Rules
+from yeti_discord.rules import MUTE_REACTION, Incoming, Rules, Seen
 
 log = logging.getLogger(__name__)
 DM_CLOSED_CODE = 50007
@@ -72,6 +72,18 @@ def incoming(message: discord.Message, bot_user: discord.abc.User) -> Incoming:
     else:
         channel_id = str(channel.id)
     ref = message.reference.resolved if message.reference else None
+
+    async def history() -> list[Seen]:
+        try:
+            newest_first = [m async for m in channel.history(limit=10, before=message)]
+        except discord.HTTPException:  # no history is a worse triage, not a failure
+            return []
+        return [
+            Seen(str(m.author.id), m.author.display_name, m.content, mine=m.author == bot_user)
+            for m in reversed(newest_first)
+            if m.content
+        ]
+
     return Incoming(
         author_id=str(message.author.id),
         author_is_bot=message.author.bot,
@@ -81,6 +93,8 @@ def incoming(message: discord.Message, bot_user: discord.abc.User) -> Incoming:
         thread_id=thread_id,
         mentioned=bot_user in message.mentions,
         replied_to_bot=isinstance(ref, discord.Message) and ref.author == bot_user,
+        channel_name=getattr(channel, "name", None) or "unknown",
+        history=history if message.guild else None,
     )
 
 

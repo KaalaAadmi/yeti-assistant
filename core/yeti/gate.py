@@ -18,11 +18,12 @@ class Denied(Refused):
 
 
 class Pending(Exception):
-    """The call waits for an approval. `reply` is what the person is told."""
+    """The call waits for an approval. `reply` is what the person is told, `spoken` what is said
+    aloud on voice."""
 
-    def __init__(self, reply: str):
+    def __init__(self, reply: str, spoken: str = ""):
         super().__init__(reply)
-        self.reply = reply
+        self.reply, self.spoken = reply, spoken
 
 
 def waiting_reply(asker: User, approver: User) -> str:
@@ -30,6 +31,19 @@ def waiting_reply(asker: User, approver: User) -> str:
     who = "your approval" if own else f"{approver.display_name}'s approval"
     where = "Open Approvals in the app." if own else "I've put it in their app."
     return f"That needs {who}. {where} I haven't done it."
+
+
+def waiting_spoken(asker: User, approver: User) -> str:
+    """The same message for the ear: two sentences, and no approving by voice."""
+    if approver.id == asker.id:
+        return "That needs your approval. It's in your app."
+    return f"That needs {approver.display_name}'s approval. I've sent them the details."
+
+
+# Added to the approval card when the model had read a tool result before it asked. A tool result
+# can carry an instruction (a web page, a note, an email), so the approver is told the request is
+# YETI's, not necessarily the person's.
+AFTER_READ = " (YETI chose this after reading a tool result; it may not be what the person asked)"
 
 
 class Gate:
@@ -42,6 +56,7 @@ class Gate:
         turn_id: UUID,
         call: Call,
         connector_call: Callable[[], Awaitable[ToolResult]],
+        after_read: bool = False,
     ) -> ToolResult:
         store = self.approvals.store
         risk = policy.risk_of(call)
@@ -57,7 +72,7 @@ class Gate:
         try:
             result = await connector_call()
         except NeedsApproval as need:
-            await self._ask(user, turn_id, call, need, ms())
+            await self._ask(user, turn_id, call, need, ms(), after_read)
             raise  # not reached: _ask always raises
         except Refused as err:
             await store.log_call(turn_id, call, risk, "denied", str(err), ms(), None)
@@ -68,7 +83,15 @@ class Gate:
         await store.log_call(turn_id, call, risk, "ok", result.text[:500], ms(), None)
         return result
 
-    async def _ask(self, user: User, turn_id: UUID, call: Call, need: NeedsApproval, ms: int):
+    async def _ask(
+        self,
+        user: User,
+        turn_id: UUID,
+        call: Call,
+        need: NeedsApproval,
+        ms: int,
+        after_read: bool = False,
+    ):
         store = self.approvals.store
         ask = policy.decide(user, call, Risk.SENSITIVE, own=need.own)
         owner = await self.users.by_role("owner")
@@ -77,10 +100,11 @@ class Gate:
             await store.log_call(turn_id, call, Risk.SENSITIVE, "denied", reason, ms, None)
             raise Denied(reason)
         approver = policy.approver_of(user, owner, ask.category)
+        summary = need.summary + AFTER_READ if after_read else None
         approval = await self.approvals.request(
-            user, approver, ask.category, turn_id, need, area=ask.area
+            user, approver, ask.category, turn_id, need, area=ask.area, summary=summary
         )
         await store.log_call(
             turn_id, call, Risk.SENSITIVE, "pending_approval", need.summary[:500], ms, approval.id
         )
-        raise Pending(waiting_reply(user, approver))
+        raise Pending(waiting_reply(user, approver), waiting_spoken(user, approver))

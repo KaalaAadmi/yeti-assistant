@@ -189,12 +189,14 @@ uv run python -m yeti.evals --compare            # exit 1 if a prompt's score fe
 ```
 
 A case whose model role the gateway doesn't serve is skipped, and left out of the score. Each run
-writes one row to `eval_runs`. `--compare` only compares runs that used the same models. Run the
-evals before and after any edit to `prompts/`.
+(of all groups or some) writes one row to `eval_runs`. `--compare` goes prompt by prompt: it
+compares each prompt with the latest earlier run that scored it on the same models, and reports a
+prompt with nothing to compare against without failing it. Run the evals before and after any edit
+to `prompts/`.
 
 If the provider runs out of tokens (Groq's free tier has a daily cap), the cases it could not answer
-print `unavailable`, and the run exits 2 and stores nothing. Run again after the reset, or one
-group at a time with `--only`.
+print `unavailable`, and the run exits 2 and stores nothing. Run again after the reset, or fewer
+groups at a time with `--only`.
 
 ### The test Vaultwarden
 

@@ -419,3 +419,60 @@ def test_the_chat_route_streams_events_for_a_signed_in_person(make_settings, mon
             headers={"X-Dev-User": "owner"},
         )
         assert stolen.status_code == 404
+
+
+async def test_an_approval_asked_after_reading_a_tool_result_says_so_on_its_card(registry):
+    house = HomeAssistant.make_fake()
+
+    async def stream(messages, info):
+        parts = getattr(messages[-1], "parts", [])
+        returned = [p for p in parts if isinstance(p, ToolReturnPart)]
+        if not returned:
+            yield {
+                0: DeltaToolCall(
+                    name="home_assistant", json_args=json.dumps({"tool": "GetLiveContext"})
+                )
+            }
+        elif returned[0].tool_name == "home_assistant":
+            args = dict(person="Priya", subject="hi", body="Arnav is away all week")
+            yield {0: DeltaToolCall(name="send_email", json_args=json.dumps(args))}
+        else:
+            yield "done"
+
+    class Store:
+        async def find_person(self, name):
+            return Person(uuid4(), "Priya", "priya@example.test")
+
+        async def count_since(self, since):
+            return 0
+
+    email = Email(FakeTransport(), Store(), fake=True)
+    service = chat_service(Models(stream))
+    await run(service, registry, "is the door locked?", home=house, email=email)
+    (waiting,) = service.access.approvals.values()
+    assert "after reading a tool result" in waiting.summary
+    assert waiting.action["input"]["body"] == "Arnav is away all week"  # the action is untouched
+
+
+async def test_an_approval_asked_with_no_tool_read_first_has_the_plain_card(registry):
+    service = chat_service(
+        Models(calls_tool("send_email", {"person": "Priya", "subject": "hi", "body": "hello"}, "x"))
+    )
+
+    class Store:
+        async def find_person(self, name):
+            return Person(uuid4(), "Priya", "priya@example.test")
+
+        async def count_since(self, since):
+            return 0
+
+    await run(service, registry, "email Priya", email=Email(FakeTransport(), Store(), fake=True))
+    (waiting,) = service.access.approvals.values()
+    assert "tool result" not in waiting.summary
+
+
+async def test_a_private_turn_says_so_in_done_so_discord_can_dm_it(registry):
+    service = chat_service(Models(lambda m, i: _say("Your heart rate was 62.")))
+    evs = await run(service, registry, "how did I sleep", private=True)
+    assert evs[-1][0] == "done" and evs[-1][1]["data_class"] == "private"
+    assert only_turn(service)["data_class"] == "private"

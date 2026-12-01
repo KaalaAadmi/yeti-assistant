@@ -39,6 +39,7 @@ class CaseResult:
     status: str  # passed | failed | skipped | unavailable
     failures: list[str] = field(default_factory=list)
     reply: str = ""
+    role: str = ""  # the model role the case ran on
 
     def as_dict(self) -> dict:
         return {
@@ -47,6 +48,7 @@ class CaseResult:
             "status": self.status,
             "failures": self.failures,
             "reply": self.reply[:REPLY_KEPT],
+            "role": self.role,
         }
 
 
@@ -87,9 +89,21 @@ class Run:
         """A run the model cut short would store a false low score, and `--compare` would cry."""
         return bool(self.total) and not self.unavailable
 
+    @property
+    def group_roles(self) -> dict[str, list[str]]:
+        """The model roles each group's cases ran on. A score is only fair to compare with an
+        earlier one if those roles pointed at the same models."""
+        found: dict[str, set[str]] = defaultdict(set)
+        for r in self.results:
+            if r.role:
+                found[r.group].add(r.role)
+        return {g: sorted(roles) for g, roles in found.items()}
+
     def details(self) -> dict:
         return {
             "groups": self.groups,
+            "covered": sorted(self.groups),  # a partial run covers only the groups it ran
+            "group_roles": self.group_roles,
             "cases": [r.as_dict() for r in self.results],
             "prompts": {n: p.hash for n, p in default_prompts().files.items()},
         }
@@ -114,9 +128,10 @@ async def run_case(
         seen = await observer(case, models)
     if seen.rate_limited:
         why = UNAVAILABLE_DAILY if seen.out_of_quota else "unavailable: still rate limited"
-        return CaseResult(case.id, case.group, "unavailable", [why])
+        return CaseResult(case.id, case.group, "unavailable", [why], role=case.role)
     failures = score(case, seen, judge)
-    return CaseResult(case.id, case.group, "failed" if failures else "passed", failures, seen.reply)
+    status = "failed" if failures else "passed"
+    return CaseResult(case.id, case.group, status, failures, seen.reply, case.role)
 
 
 async def run_cases(
@@ -135,9 +150,13 @@ async def run_cases(
     spent: set[str] = set()  # roles out of daily tokens
     for case in cases:
         if case.role not in roles:
-            result = CaseResult(case.id, case.group, "skipped", ["skipped: role not mapped"])
+            result = CaseResult(
+                case.id, case.group, "skipped", ["skipped: role not mapped"], role=case.role
+            )
         elif case.role in spent:
-            result = CaseResult(case.id, case.group, "unavailable", [UNAVAILABLE_DAILY])
+            result = CaseResult(
+                case.id, case.group, "unavailable", [UNAVAILABLE_DAILY], role=case.role
+            )
         else:
             if ran_one:
                 await sleep(delay)

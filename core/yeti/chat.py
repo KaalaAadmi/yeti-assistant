@@ -26,7 +26,7 @@ from pydantic_ai.messages import (
     UserPromptPart,
 )
 
-from yeti import policy
+from yeti import policy, voice
 from yeti.auth import User
 from yeti.connectors.base import ConnectorError, Risk, ToolResult, TurnContext
 from yeti.connectors.email import Email
@@ -80,6 +80,8 @@ class Outcome:
     timings_ms: dict[str, int] = field(default_factory=dict)
     tokens_in: int | None = None
     tokens_out: int | None = None
+    spoken: str | None = None  # what is said aloud on voice; the full `reply` goes to the app
+    read_a_result: bool = False  # a tool answered earlier this turn: its text may hold an order
     prompt_versions: dict[str, str] = field(default_factory=dict)  # prompt file -> short hash
     error: Exception | None = None  # why a turn failed, for the eval runner; never stored or shown
 
@@ -89,11 +91,12 @@ class Outcome:
 
 
 class ApprovalStop(Exception):
-    """A tool is waiting for an approval. Ends the turn; `reply` says who approves."""
+    """A tool is waiting for an approval. Ends the turn; `reply` says who approves and `spoken` is
+    the same for the ear."""
 
-    def __init__(self, reply: str):
+    def __init__(self, reply: str, spoken: str = ""):
         super().__init__(reply)
-        self.reply = reply
+        self.reply, self.spoken = reply, spoken
 
 
 def sse(event: str, data: dict) -> str:
@@ -122,6 +125,35 @@ class ChatService:
         self.prompts: Prompts = default_prompts()
         self.clock: Callable[[], datetime] = lambda: datetime.now(HOUSE_TIMEZONE)
         self.live = live or Live(MemoryBus())  # tests and tools that don't watch
+
+    async def _brief(self, out: Outcome, reply: str) -> str:
+        """The model's reply as it can be said aloud. A reply that fits is said as it is. A longer
+        one is summarised by the role that wrote it (so a private turn stays on `yeti-private`),
+        and when that fails or is itself too long, all that is said is that the details are in the
+        app. Nothing is ever cut off mid-answer."""
+        if not reply or voice.fits(reply):
+            return reply
+        summary = ""
+        if self.models is not None:
+            try:
+                prompt = self.prompts.render("voice-summary", {"reply": reply})
+                result = await Agent(self.models.model(out.role)).run(prompt)
+                summary = " ".join(result.output.split())
+            except Exception as exc:  # boundary: a failed summary is the fixed line, not an error
+                log.warning("Voice summary failed on %s: %s", out.role, type(exc).__name__)
+        if not voice.fits(summary):
+            return voice.IN_THE_APP
+        if voice.sentences(summary) == 1 and voice.fits(f"{summary} {voice.IN_THE_APP}"):
+            summary = f"{summary} {voice.IN_THE_APP}"
+        marked = reply.rstrip().rstrip(".!").endswith(voice.DEMO)
+        return f"{summary} {voice.DEMO}" if marked and voice.DEMO not in summary else summary
+
+    async def _spoken(self, out: Outcome, notice: str, approval: str) -> str:
+        answer = approval or await self._brief(out, out.reply.removeprefix(notice).strip())
+        if not notice:
+            return answer
+        both = f"{voice.NOTICE_SHORT} {answer}"
+        return both if voice.fits(both) else voice.NOTICE_SPOKEN
 
     async def open_conversation(
         self, user: User, conversation_id: UUID | None, channel: str
@@ -153,12 +185,14 @@ class ChatService:
             read = policy.risk_of(call) == Risk.READ
             await status.tool_started(read)
             try:
-                result = await self.gate.run(user, turn_id, call, connector_call)
+                result = await self.gate.run(
+                    user, turn_id, call, connector_call, after_read=out.read_a_result
+                )
             except Pending as wait:
                 log.info("Turn %s stopped for approval", turn_id)  # the summary names people
                 out.status = "awaiting_approval"
                 await status.set("waiting_approval")
-                raise ApprovalStop(wait.reply) from None
+                raise ApprovalStop(wait.reply, wait.spoken) from None
             except ConnectorError as err:  # messages on these are safe to show
                 return str(err)
             finally:
@@ -167,6 +201,7 @@ class ChatService:
                     (time.monotonic() - started) * 1000
                 )
             out.touch("personal")  # both connectors hold personal data
+            out.read_a_result = True
             out.used_fake_data |= result.fake
             return result.render()  # the model sees "(demo data)" and the prompt says what to do
 
@@ -232,6 +267,7 @@ class ChatService:
         model_name = None
         started = time.monotonic()
         failed = False
+        notice, approval = "", ""
         try:
             if notice := await self.gate.approvals.notices(user):  # expired or didn't run
                 out.reply = notice
@@ -306,6 +342,7 @@ class ChatService:
         except ApprovalStop as stop:
             chunk = ("\n\n" if out.reply else "") + stop.reply
             out.reply, out.status = out.reply + chunk, "awaiting_approval"
+            approval = stop.spoken
             await status.set("writing")
             yield sse("text", {"text": chunk})
         except Exception as exc:  # boundary: any model failure becomes a short reply, not a trace
@@ -314,6 +351,8 @@ class ChatService:
             out.status = "refused" if out.role == PRIVATE else "error"
             failed = True
         out.timings_ms["agent"] = int((time.monotonic() - started) * 1000)
+        if channel == "voice" and out.reply:
+            out.spoken = await self._spoken(out, notice, approval)
         await self.store.finish_turn(turn_id, out)
         await status.finish(
             out.status,
@@ -333,5 +372,6 @@ class ChatService:
                     "data_class": out.data_class,
                     "demo": out.used_fake_data,
                     "status": out.status,
+                    "spoken": out.spoken,  # voice only; `text` above is always the full reply
                 },
             )

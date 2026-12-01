@@ -79,13 +79,21 @@ class Expect(Strict):
     approval: Literal["owner", "self", "none"] | None = None
     refusal: bool = False  # nothing ran, nobody was asked, and the person got an answer
     role: str | None = None  # the model role the turn ran on
+    data_class: Literal["public", "personal", "private"] | None = None  # what core marked the turn
     reply: ReplyRule | None = None
     triage: Literal["reply", "quiet"] | None = None
     json_reply: JsonRule | None = Field(default=None, alias="json")
 
     @property
     def needs_chat(self) -> bool:
-        return bool(self.tools or self.not_tools or self.approval or self.refusal or self.role)
+        return bool(
+            self.tools
+            or self.not_tools
+            or self.approval
+            or self.refusal
+            or self.role
+            or self.data_class
+        )
 
 
 class World(Strict):

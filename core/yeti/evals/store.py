@@ -8,11 +8,13 @@ import asyncpg
 
 from yeti.evals.runner import Run
 
+HISTORY = 50  # rows `--compare` looks back through
+
 
 class EvalStore(Protocol):
     async def save(self, run: Run) -> None: ...
-    async def newest_two(self) -> list[dict]:
-        """The two newest runs that used the same roles as the newest run overall, newest first."""
+    async def recent(self) -> list[dict]:
+        """The newest rows, newest first."""
         ...
 
 
@@ -31,11 +33,11 @@ class PgEvalStore:
             json.dumps(run.details()),
         )
 
-    async def newest_two(self) -> list[dict]:
+    async def recent(self) -> list[dict]:
         rows = await self._pool.fetch(
             "SELECT roles, passed, total, details, created_at FROM eval_runs"
-            " WHERE roles = (SELECT roles FROM eval_runs ORDER BY created_at DESC LIMIT 1)"
-            " ORDER BY created_at DESC LIMIT 2"
+            " ORDER BY created_at DESC LIMIT $1",
+            HISTORY,
         )
         return [
             {**dict(r), "roles": _json(r["roles"]), "details": _json(r["details"])} for r in rows
@@ -60,35 +62,51 @@ class MemoryEvalStore:
             }
         )
 
-    async def newest_two(self) -> list[dict]:
-        if not self.rows:
-            return []
-        same = [r for r in self.rows if r["roles"] == self.rows[-1]["roles"]]
-        return same[::-1][:2]
+    async def recent(self) -> list[dict]:
+        return self.rows[::-1][:HISTORY]
 
 
-def _fraction(row: dict) -> float:
-    return row["passed"] / row["total"]
+def _fraction(group: dict) -> float:
+    return group["passed"] / group["total"]
+
+
+def _models(row: dict, roles: list[str]) -> dict:
+    return {r: row["roles"].get(r) for r in roles}
+
+
+def _earlier(rows: list[dict], group: str, roles: list[str], models: dict) -> dict | None:
+    """The latest row before the newest that scored this group on the same models."""
+    for row in rows:
+        scored = row["details"]["groups"].get(group)
+        if scored and scored["total"] and _models(row, roles) == models:
+            return scored
+    return None
 
 
 async def compare(store: EvalStore) -> tuple[bool, str]:
-    """(ok, what to print). Not ok when any prompt's score is lower than in the run before it."""
-    rows = await store.newest_two()
-    if len(rows) < 2:
-        return True, "No earlier run with the same models to compare with."
-    new, old = rows[0]["details"]["groups"], rows[1]["details"]["groups"]
+    """(ok, what to print). Per prompt: the newest row against the latest earlier row that scored
+    the same prompt with the same model for each role the prompt's cases ran on. A prompt with
+    nothing to compare against is reported, never failed."""
+    rows = await store.recent()
+    if not rows:
+        return True, "No run to compare."
+    newest, older = rows[0], rows[1:]
     lines, ok = [], True
-    for group in sorted(new.keys() & old.keys()):
-        if not new[group]["total"] or not old[group]["total"]:
+    for group, now in sorted(newest["details"]["groups"].items()):
+        if not now["total"]:
             continue
-        before, now = _fraction(old[group]), _fraction(new[group])
-        dropped = now < before - 1e-9
+        roles = newest["details"].get("group_roles", {}).get(group) or sorted(newest["roles"])
+        before = _earlier(older, group, roles, _models(newest, roles))
+        if before is None:
+            lines.append(f"{group:<20} {now['passed']}/{now['total']}   no earlier run to compare")
+            continue
+        dropped = _fraction(now) < _fraction(before) - 1e-9
         ok &= not dropped
         lines.append(
-            f"{group:<20} {old[group]['passed']}/{old[group]['total']} -> "
-            f"{new[group]['passed']}/{new[group]['total']}{'   DROPPED' if dropped else ''}"
+            f"{group:<20} {before['passed']}/{before['total']} -> "
+            f"{now['passed']}/{now['total']}{'   DROPPED' if dropped else ''}"
         )
     if not lines:
-        return True, "The two runs have no prompt in common."
+        return True, "The newest run scored no prompt."
     verdict = "No prompt's score dropped." if ok else "A prompt's score dropped. Do not ship it."
     return ok, "\n".join([*lines, "", verdict])

@@ -264,8 +264,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(404, "No such request")
         return RequestOut(**state)
 
+    class RecentMessage(BaseModel):
+        author: Annotated[str, Field(max_length=100)]
+        text: Annotated[str, Field(max_length=4000)]
+
     class TriageRequest(BaseModel):
         message: Annotated[str, Field(min_length=1, max_length=4000)]
+        channel_name: Annotated[str, Field(max_length=100)] = "unknown"
+        already_replied: bool = False
+        # The bot sends only people on the allowlist. Core still cuts each to 300 characters.
+        recent: Annotated[list[RecentMessage], Field(max_length=10)] = []
 
     class Triage(BaseModel):
         reply: bool
@@ -277,7 +285,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """Should the bot join in? For the Discord bot only (its service token)."""
         return Triage(
             reply=await should_reply(
-                body.message, app.state.chat.models, author=caller.user.display_name
+                body.message,
+                app.state.chat.models,
+                author=caller.user.display_name,
+                channel_name=body.channel_name,
+                recent=[(m.author, m.text) for m in body.recent],
+                already_replied=body.already_replied,
             )
         )
 
