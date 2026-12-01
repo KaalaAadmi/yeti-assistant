@@ -10,8 +10,9 @@ import { Connectors } from "./Connectors";
 import { History } from "./History";
 import { LoginPicker } from "./LoginPicker";
 import { People } from "./People";
+import { Settings } from "./Settings";
 
-type Page = "chat" | "approvals" | "history" | "people" | "connectors";
+type Page = "chat" | "approvals" | "history" | "people" | "connectors" | "settings";
 
 export function Shell() {
   const [me, setMeState] = useState<Me | null>(null);
@@ -35,6 +36,9 @@ export function Shell() {
             <button onClick={() => setPage("approvals")} aria-current={page === "approvals"}>Approvals</button>
           )}
           <button onClick={() => setPage("history")} aria-current={page === "history"}>History</button>
+          {me.role !== "guest" && (
+            <button onClick={() => setPage("settings")} aria-current={page === "settings"}>Settings</button>
+          )}
           {me.role === "owner" && (
             <>
               <button onClick={() => setPage("people")} aria-current={page === "people"}>People</button>
@@ -50,6 +54,7 @@ export function Shell() {
       {page === "chat" && <Chat me={me} />}
       {page === "approvals" && <Approvals me={me} />}
       {page === "history" && <History me={me} />}
+      {page === "settings" && <Settings me={me} />}
       {page === "people" && <People me={me} />}
       {page === "connectors" && <Connectors me={me} />}
     </>
