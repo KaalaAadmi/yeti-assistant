@@ -398,6 +398,8 @@ ALTER TABLE approvals ADD COLUMN category text NOT NULL DEFAULT 'own';  -- own, 
 ALTER TABLE approvals ADD COLUMN decided_device uuid REFERENCES devices;
 ALTER TABLE approvals ADD COLUMN area text;            -- the shared-house area, when category = shared_house
 ALTER TABLE approvals ADD COLUMN outcome text CHECK (outcome IN ('ran','failed','interrupted'));  -- after approval; interrupted = never ran
+ALTER TABLE approvals ADD COLUMN result text;          -- what the approved action returned
+ALTER TABLE approvals ADD COLUMN told_at timestamptz;  -- when the asker was told it expired or was interrupted
 ALTER TABLE devices ADD COLUMN approval_pubkey text;   -- Secure Enclave / StrongBox key, or passkey credential
 CREATE TABLE approval_grants (                        -- Arnav lets someone approve a category
   user_id    uuid NOT NULL REFERENCES users ON DELETE CASCADE,
@@ -493,7 +495,8 @@ CREATE TABLE idempotency_keys (
   user_id    uuid NOT NULL REFERENCES users ON DELETE CASCADE,
   key        text NOT NULL,
   route      text NOT NULL,
-  response   jsonb NOT NULL,                  -- the first result, returned again on a repeat
+  status     text NOT NULL,                   -- in progress or finished (exact values: core/migrations)
+  body       jsonb,                           -- the first result, returned again on a repeat
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (user_id, key)
 );
@@ -562,3 +565,5 @@ Media requests are not in YETI's database. Sherpa keeps them in its own `sherpa`
 | `ratelimit:<provider>` | Free-tier request counts, so YETI switches before hitting a limit | Until the provider's reset |
 | `request:<turn_id>` | Live status of a request and its sub-agents, for apps that reconnect | 24 h |
 | `sem:agents` | Count of running sub-agents, capped at 4 | Each slot released when its sub-agent ends, or after 10 min |
+| `ticket:<token>` | One-use sign-in for WS /v1/events, spent with GETDEL | 30 s |
+| `passkey:register:<user_id>` | The challenge for registering a passkey in the web app | 5 min |

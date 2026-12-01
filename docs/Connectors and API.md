@@ -196,8 +196,9 @@ Service callers (`yeti-discord`, Home Assistant, the alert sources) each have th
 | GET /v1/services, PUT /v1/services/{app}, POST /v1/services/discover, POST /v1/services/{app}/test | Connected services, discovery and key checks | Arnav, Tailscale only |
 | GET /v1/music/players, POST /v1/music/{player}/command, POST /v1/music/play | Home speakers, now playing, play/pause/skip/seek/volume/queue, start something; the app's player uses these | Everyone (speakers they may control) |
 | GET /v1/home/vacuum, POST /v1/home/vacuum/clean, POST /v1/home/vacuum/{command}, GET/POST/DELETE /v1/home/vacuum/sets | Robot status and the rooms on its map; clean the whole home or chosen rooms (mode, passes); pause, stop, send home; saved room sets | Everyone (rooms they may clean) |
+| `POST /v1/events/ticket` | One-use, 30-second ticket to open the live event stream | Everyone signed in; the Discord bot for a linked person (a guest gets 403) |
 
-**Live events** go over `WS /v1/events`, one stream per signed-in person:
+**Live events** go over `WS /v1/events`, one stream per signed-in person. An app first gets a one-use ticket from `POST /v1/events/ticket` (same sign-in as chat; 30 seconds) and opens `WS /v1/events?ticket=…`; the ticket never appears in logs. The stream sends `ready`, then the current state of requests still running (marked `snapshot: true`), then live events. `POST /v1/chat` takes an optional `request_id` (a UUID the client picks, used as the turn id) so a client can follow its own request:
 
 | Event | Sent when |
 | --- | --- |
