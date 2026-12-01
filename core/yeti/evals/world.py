@@ -24,6 +24,13 @@ NAMES = {"owner": "Arnav", "partner": "Priya", "flatmate": "Marco", "guest": "Je
 MOMENT = datetime(2026, 11, 20, 18, 42, tzinfo=HOUSE_TIMEZONE)  # a fixed "now": the same prompt
 
 
+def limits(exc: BaseException | None) -> dict[str, bool]:
+    """A 429 is a rate limit. One that names a daily cap (Groq: "tokens per day") will not clear
+    by waiting a few seconds."""
+    limited = getattr(exc, "status_code", None) == 429
+    return {"rate_limited": limited, "out_of_quota": limited and "per day" in str(exc).lower()}
+
+
 def _id(role: str) -> UUID:
     return uuid5(NAMESPACE_DNS, f"{role}.eval.yeti")
 
@@ -176,7 +183,7 @@ async def observe_chat(case: Case, models: ModelSource) -> Observed:
         ],
         role=out.role,
         error=type(out.error).__name__ if out.error else None,
-        rate_limited=getattr(out.error, "status_code", None) == 429,
+        **limits(out.error),
     )
 
 
@@ -190,7 +197,5 @@ async def observe_prompt(case: Case, models: ModelSource) -> Observed:
         async with agent.run_stream(case.say or text) as stream:
             reply = await stream.get_output()
     except Exception as exc:  # boundary: a model failure is a failed case, not a crash
-        return Observed(
-            error=type(exc).__name__, rate_limited=getattr(exc, "status_code", None) == 429
-        )
+        return Observed(error=type(exc).__name__, **limits(exc))
     return Observed(reply=reply, role=case.role)

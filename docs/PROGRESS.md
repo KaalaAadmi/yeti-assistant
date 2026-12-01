@@ -229,7 +229,8 @@ Steps 1, 2 and 3 of "Test at work": **Pass**. No fixes were needed.
 
 ### Test at work
 1. `cd core && uv run pytest -q && uv run ruff check yeti tests`. `cd discord && uv run pytest -q`. `cd apps/web && npm test && npm run typecheck`.
-2. Start the gateway (README, "The model gateway"), then `cd core && uv run python -m yeti.evals --delay 3`. It takes about 15 minutes on Groq's free tier and uses most of a day's tokens for `yeti-fast`. Then `uv run python -m yeti.evals --compare`.
+2. Start the gateway (README, "The model gateway"), then `cd core && uv run python -m yeti.evals --delay 3`. It takes about 15 minutes on Groq's free tier and uses most of a day's tokens for `yeti-fast` (the cap is 200,000 a day). Then `uv run python -m yeti.evals --compare`.
+   If the model runs out of tokens, the remaining cases print `unavailable`, are left out of the total, and the run exits 2 without storing a row. A partial run would store a false low score and `--compare` would report a drop. Wait for the reset (the error text says when), then run again. To fit a day's tokens, run one group at a time, for example `--only main-agent`. A run stores a row only when every scored case got an answer.
 3. In the web app, open Settings, switch to "tired" and set how YETI addresses you. Ask "turn on the living room lights": the reply changes voice.
 
 ### Real run on Groq (work laptop, gpt-oss-20b and gpt-oss-120b, fake data)

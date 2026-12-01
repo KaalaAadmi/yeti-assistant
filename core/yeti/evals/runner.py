@@ -1,7 +1,10 @@
 """Run the cases one at a time and add up the score.
 
 A case whose model role the gateway doesn't have is skipped, not failed, and is left out of the
-total. A rate limit (429) is waited out and tried once more. One case never stops the run.
+total. A rate limit (429) is waited out and tried once more. A model that still says 429, or that
+is out of its daily tokens, leaves the case `unavailable`: also out of the total, because the model
+did not answer and no rule was broken. Once a role is out of daily tokens its other cases are not
+tried. One case never stops the run.
 """
 
 import asyncio
@@ -23,6 +26,7 @@ log = logging.getLogger(__name__)
 DELAY_SECONDS = 2.0  # between cases, so a free tier's requests-a-minute limit holds
 RATE_LIMIT_WAIT = 20.0
 REPLY_KEPT = 600  # characters of each reply kept in the stored details
+UNAVAILABLE_DAILY = "unavailable: daily token limit reached"
 
 Observer = Callable[[Case, ModelSource], Awaitable[Observed]]
 Sleep = Callable[[float], Awaitable[None]]
@@ -32,7 +36,7 @@ Sleep = Callable[[float], Awaitable[None]]
 class CaseResult:
     id: str
     group: str
-    status: str  # passed | failed | skipped
+    status: str  # passed | failed | skipped | unavailable
     failures: list[str] = field(default_factory=list)
     reply: str = ""
 
@@ -46,6 +50,9 @@ class CaseResult:
         }
 
 
+NOT_SCORED = ("skipped", "unavailable")
+
+
 @dataclass
 class Run:
     roles: dict[str, str]  # model role -> what the gateway points it at
@@ -56,7 +63,7 @@ class Run:
         table: dict[str, dict[str, int]] = defaultdict(lambda: dict(passed=0, total=0, skipped=0))
         for r in self.results:
             row = table[r.group]
-            if r.status == "skipped":
+            if r.status in NOT_SCORED:
                 row["skipped"] += 1
             else:
                 row["total"] += 1
@@ -69,7 +76,16 @@ class Run:
 
     @property
     def total(self) -> int:
-        return sum(r.status != "skipped" for r in self.results)
+        return sum(r.status not in NOT_SCORED for r in self.results)
+
+    @property
+    def unavailable(self) -> int:
+        return sum(r.status == "unavailable" for r in self.results)
+
+    @property
+    def storable(self) -> bool:
+        """A run the model cut short would store a false low score, and `--compare` would cry."""
+        return bool(self.total) and not self.unavailable
 
     def details(self) -> dict:
         return {
@@ -92,10 +108,13 @@ async def run_case(
     sleep: Sleep = asyncio.sleep,
 ) -> CaseResult:
     seen = await observer(case, models)
-    if seen.rate_limited:
+    if seen.rate_limited and not seen.out_of_quota:
         log.warning("%s: rate limited, waiting %ss", case.id, RATE_LIMIT_WAIT)
         await sleep(RATE_LIMIT_WAIT)
         seen = await observer(case, models)
+    if seen.rate_limited:
+        why = UNAVAILABLE_DAILY if seen.out_of_quota else "unavailable: still rate limited"
+        return CaseResult(case.id, case.group, "unavailable", [why])
     failures = score(case, seen, judge)
     return CaseResult(case.id, case.group, "failed" if failures else "passed", failures, seen.reply)
 
@@ -113,14 +132,19 @@ async def run_cases(
 ) -> Run:
     results: list[CaseResult] = []
     ran_one = False
+    spent: set[str] = set()  # roles out of daily tokens
     for case in cases:
         if case.role not in roles:
             result = CaseResult(case.id, case.group, "skipped", ["skipped: role not mapped"])
+        elif case.role in spent:
+            result = CaseResult(case.id, case.group, "unavailable", [UNAVAILABLE_DAILY])
         else:
             if ran_one:
                 await sleep(delay)
             ran_one = True
             result = await run_case(case, models, judge=judge, observer=observer, sleep=sleep)
+            if result.failures == [UNAVAILABLE_DAILY]:
+                spent.add(case.role)
         progress(result)
         results.append(result)
     return Run(roles, results)
@@ -154,13 +178,18 @@ def table(run: Run) -> str:
         (
             "all",
             f"{run.passed}/{run.total}",
-            str(sum(r.status == "skipped" for r in run.results) or ""),
+            str(sum(r.status in NOT_SCORED for r in run.results) or ""),
         )
     )
     width = max(len(r[0]) for r in rows)
     lines = [f"{a:<{width}}  {b:>7}  {c:>7}" for a, b, c in rows]
     lines.insert(1, "-" * len(lines[0]))
     lines.insert(-1, "-" * len(lines[0]))
+    if run.unavailable:
+        lines += [
+            "",
+            f"{run.unavailable} case(s) got no answer from the model (counted as skipped).",
+        ]
     failed = [r for r in run.results if r.status == "failed"]
     if failed:
         lines += ["", "Failed:"]

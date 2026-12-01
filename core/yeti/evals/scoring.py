@@ -28,6 +28,7 @@ class Observed:
     role: str | None = None  # the model role the turn ran on
     error: str | None = None  # the model call failed (type name only)
     rate_limited: bool = False  # that failure was a 429: the runner waits and tries once more
+    out_of_quota: bool = False  # ...and a daily cap: waiting is no use
 
 
 Judge = Callable[[Case, Observed], list[str]]

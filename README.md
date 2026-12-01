@@ -192,6 +192,10 @@ A case whose model role the gateway doesn't serve is skipped, and left out of th
 writes one row to `eval_runs`. `--compare` only compares runs that used the same models. Run the
 evals before and after any edit to `prompts/`.
 
+If the provider runs out of tokens (Groq's free tier has a daily cap), the cases it could not answer
+print `unavailable`, and the run exits 2 and stores nothing. Run again after the reset, or one
+group at a time with `--only`.
+
 ### The test Vaultwarden
 
 A throwaway vault on this laptop, `https://localhost:8222`, on 127.0.0.1 only, data and its

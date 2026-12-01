@@ -83,6 +83,14 @@ async def main(argv: list[str] | None = None) -> int:
         )
         print()
         print(table(run))
+        if not run.storable:
+            print(
+                "\nNot stored: the model did not answer every case (a daily token limit or a "
+                "rate limit). A partial run would make --compare lie. Try again later, or run "
+                "one group at a time with --only.",
+                file=sys.stderr,
+            )
+            return 2
         if store:
             await store.save(run)
             print("\nStored one row in eval_runs.")
@@ -94,4 +102,5 @@ async def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.WARNING)
+    logging.getLogger("yeti.models").setLevel(logging.ERROR)  # a failed case is in the table
     raise SystemExit(asyncio.run(main()))

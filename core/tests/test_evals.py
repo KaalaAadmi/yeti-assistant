@@ -14,6 +14,7 @@ from yeti.evals.cases import CaseError, load_cases, load_file
 from yeti.evals.runner import CaseResult, Run, run_case, run_cases, table
 from yeti.evals.scoring import Observed, score
 from yeti.evals.store import MemoryEvalStore, PgEvalStore, compare
+from yeti.evals.world import limits
 
 ROLES = {"yeti-fast": "fast", "yeti-deep": "deep"}
 
@@ -367,7 +368,48 @@ async def test_one_rate_limit_is_waited_out_and_retried_once(tmp_path):
         return next(twice)
 
     result = await run_case(c, Models(None), observer=always, sleep=no_sleep)
-    assert result.status == "failed" and next(twice) is not None  # only two were used
+    assert result.status == "unavailable" and next(twice) is not None  # only two were used
+
+
+async def test_a_daily_cap_is_not_waited_out_and_stops_that_role(tmp_path):
+    cases = runner_cases(tmp_path)[:2]
+    waits, asked = [], []
+
+    async def sleep(seconds):
+        waits.append(seconds)
+
+    async def observer(case, models):
+        asked.append(case.id)
+        return Observed(error="RateLimit", rate_limited=True, out_of_quota=True)
+
+    run = await run_cases(cases, Models(None), ROLES, observer=observer, sleep=sleep, delay=0)
+    assert asked == ["fast"] and runner.RATE_LIMIT_WAIT not in waits
+    assert [r.status for r in run.results] == ["unavailable", "unavailable"]
+    assert (run.passed, run.total, run.unavailable) == (0, 0, 2)
+    assert "no answer from the model" in table(run)
+    assert not run.storable
+
+
+def test_a_run_is_stored_only_when_every_scored_case_was_answered():
+    assert run_of({"main-agent": (3, 4)}).storable
+    cut = Run(
+        ROLES,
+        [CaseResult("a", "main-agent", "passed"), CaseResult("b", "main-agent", "unavailable")],
+    )
+    assert (cut.passed, cut.total) == (1, 1) and not cut.storable
+    assert not Run(ROLES, [CaseResult("c", "coder-plan", "skipped")]).storable
+
+
+def test_a_daily_cap_in_the_error_text_is_told_from_a_per_minute_one():
+    class Groq(Exception):
+        status_code = 429
+
+    daily = Groq("Rate limit reached ... on tokens per day (TPD): Limit 200000")
+    minute = Groq("Rate limit reached ... on tokens per minute (TPM): Limit 8000")
+    assert limits(daily) == {"rate_limited": True, "out_of_quota": True}
+    assert limits(minute) == {"rate_limited": True, "out_of_quota": False}
+    assert limits(ValueError("per day")) == {"rate_limited": False, "out_of_quota": False}
+    assert limits(None) == {"rate_limited": False, "out_of_quota": False}
 
 
 async def test_a_429_from_the_model_is_seen_as_rate_limited(tmp_path):
