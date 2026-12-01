@@ -1,0 +1,73 @@
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach } from "vitest";
+
+import { Approvals } from "./Approvals";
+
+vi.mock("@/passkey", () => ({
+  passkeysSupported: () => true,
+  createPasskey: async () => ({}),
+  signWithPasskey: async () => ({}),
+}));
+
+const row = (id: string, summary: string, status = "pending") => ({ id, category: "shared_house", area: "house_devices", result: null as string | null, summary, status, outcome: null, expires_at: "2030-01-01T00:00:00Z" });
+
+class FakeSocket {
+  static all: FakeSocket[] = [];
+  onmessage: ((m: { data: string }) => void) | null = null;
+  onclose: (() => void) | null = null;
+  constructor(public url: string) {
+    FakeSocket.all.push(this);
+  }
+  send(event: object) {
+    this.onmessage?.({ data: JSON.stringify(event) });
+  }
+  close() {}
+}
+
+let waiting: ReturnType<typeof row>[];
+let listCalls: number;
+
+beforeEach(() => {
+  FakeSocket.all = [];
+  listCalls = 0;
+  waiting = [];
+  vi.stubGlobal("WebSocket", FakeSocket);
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const { pathname } = new URL((input instanceof Request ? input : new Request(input, init)).url);
+    const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
+    if (pathname === "/v1/events/ticket") return json({ ticket: "tk" });
+    if (pathname === "/v1/approvals") return listCalls++, json(waiting);
+    if (pathname === "/v1/passkeys") return json({ count: 1 });
+    return new Response("{}", { status: 404 });
+  });
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+async function open() {
+  render(<Approvals me={{ id: "1", name: "Arnav", role: "owner" } as never} />);
+  await waitFor(() => expect(FakeSocket.all).toHaveLength(1));
+  act(() => FakeSocket.all[0].send({ type: "ready" }));
+  await screen.findByText("Nothing is waiting for you.");
+}
+
+test("a new approval appears when approval.created arrives, with no reload", async () => {
+  await open();
+  waiting = [row("a1", "Lock the front door")];
+  act(() => FakeSocket.all[0].send({ type: "approval.created", approval_id: "a1", turn_id: "t1" }));
+  expect(await screen.findByText("Lock the front door")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument();
+});
+
+test("a decided approval loses its buttons when approval.decided arrives", async () => {
+  waiting = [row("a1", "Lock the front door")];
+  render(<Approvals me={{ id: "1", name: "Arnav", role: "owner" } as never} />);
+  await screen.findByRole("button", { name: "Approve" });
+  await waitFor(() => expect(FakeSocket.all).toHaveLength(1));
+  waiting = [{ ...row("a1", "Lock the front door", "approved"), result: "Door locked." }];
+  act(() => FakeSocket.all[0].send({ type: "approval.decided", approval_id: "a1", turn_id: "t1", status: "approved", outcome: "ran" }));
+  expect(await screen.findByText("Door locked.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+});

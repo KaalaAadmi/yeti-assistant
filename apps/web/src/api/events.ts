@@ -2,7 +2,8 @@
 //   {"type": "ready"}            subscribed; the running requests follow as snapshots
 //   {"type": "request.status", turn_id, conversation_id, channel, status, outcome, snapshot?}
 //   {"type": "agent.status", turn_id, run_id, parent_run_id, task, role, model, data_class, status}
-// Other event types (approvals, owner-only ones) are ignored here. POST /v1/chat is unchanged.
+//   {"type": "approval.created" | "approval.decided", approval_id, turn_id, ...}
+// Other event types (owner-only ones) are ignored here. POST /v1/chat is unchanged.
 // A socket can't send our sign-in header, so a one-use ticket from an authenticated POST opens it.
 import { CORE_URL } from "./client";
 
@@ -37,7 +38,9 @@ export type Requests = Record<string, Request>;
 export type LiveEvent =
   | { type: "ready" }
   | { type: "request.status"; turn_id: string; status: Status; outcome: string | null }
-  | ({ type: "agent.status"; turn_id: string } & Agent);
+  | ({ type: "agent.status"; turn_id: string } & Agent)
+  | { type: "approval.created"; approval_id: string }
+  | { type: "approval.decided"; approval_id: string };
 
 const blank = (turn_id: string): Request => ({ turn_id, status: "queued", outcome: null, agents: [] });
 
@@ -46,6 +49,7 @@ export function applyEvent(state: Requests, event: LiveEvent): Requests {
   if (event.type === "ready") {
     return Object.fromEntries(Object.entries(state).filter(([, r]) => isOver(r.status)));
   }
+  if (event.type === "approval.created" || event.type === "approval.decided") return state;
   const old = state[event.turn_id] ?? blank(event.turn_id);
   if (event.type === "request.status") {
     return { ...state, [event.turn_id]: { ...old, status: event.status, outcome: event.outcome } };
@@ -98,7 +102,7 @@ export function watchEvents(devUser: string, onEvent: (e: LiveEvent) => void, de
     socket.onmessage = (m) => {
       const event = JSON.parse(m.data) as LiveEvent;
       if (event.type === "ready") attempt = 0;
-      if (["ready", "request.status", "agent.status"].includes(event.type)) onEvent(event);
+      if (["ready", "request.status", "agent.status", "approval.created", "approval.decided"].includes(event.type)) onEvent(event);
     };
     socket.onclose = retry;
   }

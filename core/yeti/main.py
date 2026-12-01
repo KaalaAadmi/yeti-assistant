@@ -30,6 +30,7 @@ from yeti.dev_seed import seed_dev_users
 from yeti.executor import build_email, make_executor
 from yeti.gate import Gate
 from yeti.live import Live, ValkeyBus, current, running, visible_to
+from yeti.logs import redact_tickets
 from yeti.models import Gateway
 from yeti.passkeys import Passkeys
 from yeti.schemas import (
@@ -54,6 +55,7 @@ from yeti.triage import should_reply
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("yeti")
+redact_tickets()  # before any request: uvicorn logs `WS /v1/events?ticket=...`
 
 
 async def refresh(app: FastAPI) -> None:

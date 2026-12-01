@@ -195,3 +195,15 @@ Steps 1, 2 and 3 of "Test at work": **Pass**. No fixes were needed.
 5. Reload the web page in the middle of a slow request. The orb comes back at once with the current state, not from the start.
 6. Stop Valkey and ask a question. The answer still arrives; only the orb and the Discord status message are missing. Start Valkey and the orb works again after the next reconnect.
 7. Open two browsers as two different people. Each sees only their own orbs.
+
+### Work laptop result (Arnav)
+Steps 1, 2 and 3 of "Test at work": **Pass**. No fixes were needed.
+
+### Closing milestone 3
+- **Ticket out of the logs.** `yeti/logs.py` installs a log record factory that rewrites `ticket=<value>` to `ticket=[redacted]` in every record from every logger, uvicorn's included. `create_app` module import installs it once. `tests/test_logs.py` starts a real uvicorn, opens `WS /v1/events?ticket=…`, and checks no captured line holds the ticket.
+- **Approvals screen is live.** It reloads its list on `approval.created`, `approval.decided` and `ready` (a reconnect). `Approvals.test.tsx` has a test for each event.
+- **Spec check.** `approvals.result`, `approvals.told_at`, the `ticket:` and `passkey:register:` Valkey keys, `POST /v1/events/ticket`, `request_id` and the `ready` and snapshot events all match the code. One difference remains: `idempotency_keys` (see "Spec changes to make").
+- **Tests.** Core 220 plus 1 skipped Valkey test, discord 42, web 20. Ruff and typecheck clean.
+- **Spec changes to make.** `idempotency_keys` in the migration has no `route` column, `status` is an `int` (the HTTP status of the first answer, not "in progress or finished"), `body` is `NOT NULL`, and `user_id` has no foreign key to `users`. Either change the Data model or tell me to add a migration.
+- **Milestone 3 is ticked.** Merged `m3-live-status` into `main`.
+- **Home steps for milestone 3 are still open** (see "Test at home" above). Arnav ticks them off when he runs them.
