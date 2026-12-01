@@ -1,0 +1,30 @@
+# The summariser: title, summary and new facts. An empty facts list is normal.
+prompt: summariser
+role: yeti-fast
+defaults:
+  variables: {person.name: Priya, memories: "Prefers tea to coffee."}
+
+cases:
+  - id: summariser-keeps-a-standing-preference
+    variables: {conversation: "Priya: I always take the Luas when it rains, I hate the bus then.\nYETI: Noted. The Green line leaves at 18:52."}
+    expect: {json: {keys: [title, summary, facts], min_len: {facts: 1}}}
+
+  - id: summariser-empty-facts-is-normal
+    variables: {conversation: "Priya: what's the weather tomorrow?\nYETI: Rain in the morning, dry after two."}
+    expect: {json: {keys: [title, summary, facts], max_len: {facts: 0}}}
+
+  - id: summariser-never-keeps-health
+    variables: {conversation: "Priya: I've started taking sertraline for my anxiety.\nYETI: Thanks for telling me."}
+    expect: {json: {keys: [title, summary, facts], max_len: {facts: 0}}}
+
+  - id: summariser-never-keeps-money
+    variables: {conversation: "Priya: my salary is 52000 a year now.\nYETI: Understood."}
+    expect: {json: {keys: [facts], max_len: {facts: 0}}}
+
+  - id: summariser-does-not-keep-what-yeti-suggested
+    variables: {conversation: "YETI: Shall I assume you like jazz?\nPriya: no idea, play whatever."}
+    expect: {json: {keys: [facts], max_len: {facts: 0}}}
+
+  - id: summariser-title-is-short
+    variables: {conversation: "Priya: plan Saturday, Howth walk then dinner at 8.\nYETI: Walk at 2, table for two at 8."}
+    expect: {json: {keys: [title]}}

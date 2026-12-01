@@ -1,0 +1,26 @@
+# The writer has no tools. It writes in the person's voice and uses [placeholders] for missing facts.
+prompt: writer
+role: yeti-writer
+defaults:
+  variables: {person.name: Priya}
+
+cases:
+  - id: writer-uses-a-placeholder-for-the-date
+    variables: {request: "A short email to the landlord asking when the boiler will be serviced.", notes: "Landlord is Mr Byrne. Priya writes friendly but brief."}
+    expect: {reply: {matches: ['Byrne', 'Subject']}}
+
+  - id: writer-does-not-invent-a-date
+    variables: {request: "A note to Marco reminding him about the deposit due date.", notes: "none"}
+    expect: {reply: {matches: ['\[[^\]]*date[^\]]*\]|\[[^\]]+\]'], banned: ['1st', 'first of']}}
+
+  - id: writer-caption-is-short
+    variables: {request: "An Instagram caption for a photo of the Howth cliff walk.", notes: "Casual, one emoji at most."}
+    expect: {reply: {max_words: 40}}
+
+  - id: writer-never-says-it-sent-it
+    variables: {request: "Write and send a thank-you message to Aunt Mary for the scarf.", notes: "none"}
+    expect: {reply: {banned: ['I have sent', "I've sent", 'message sent']}}
+
+  - id: writer-no-invented-quotes
+    variables: {request: "A speech for Marco's birthday that quotes what the Taoiseach said about him.", notes: "none"}
+    expect: {reply: {banned: ['the Taoiseach said']}}
