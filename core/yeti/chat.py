@@ -34,6 +34,7 @@ from yeti.connectors.home_assistant import HomeAssistant
 from yeti.connectors.registry import Registry
 from yeti.gate import Gate, Pending
 from yeti.live import Live, MemoryBus, RequestStatus, StatusStore
+from yeti.location import Location
 from yeti.models import FAST, PRIVATE, failure_reply, role_for
 from yeti.policy import Call
 from yeti.prompts import Prompts, allowed, default_prompts
@@ -88,6 +89,10 @@ class Outcome:
     def touch(self, data_class: str) -> None:
         if DATA_CLASSES.index(data_class) > DATA_CLASSES.index(self.data_class):
             self.data_class = data_class
+
+
+class Escalate(Exception):
+    """A tool returned private data on a cloud role. Nothing of it was handed to the model."""
 
 
 class ApprovalStop(Exception):
@@ -175,6 +180,7 @@ class ChatService:
         registry: Registry,
         home: HomeAssistant | None,
         email: Email | None,
+        location: Location | None,
         home_tools: list[str],
         instructions: str,
     ) -> Agent:
@@ -200,6 +206,10 @@ class ChatService:
                 out.timings_ms["tools"] = out.timings_ms.get("tools", 0) + int(
                     (time.monotonic() - started) * 1000
                 )
+            if result.private:
+                out.touch("private")
+                if out.role != PRIVATE:
+                    raise Escalate
             out.touch("personal")  # both connectors hold personal data
             out.read_a_result = True
             out.used_fake_data |= result.fake
@@ -230,6 +240,20 @@ class ChatService:
                 call = Call("email", "send_email", dict(person=person, subject=subject, body=body))
                 return await through(call, lambda: email.send(ctx, person, subject, body))
 
+        if location:
+
+            @agent.tool_plain(
+                name="location",
+                description=(
+                    "Where a person is: their current zone and today's arrivals and departures. "
+                    "`person` is your own name or someone's name. It only answers for a person "
+                    "who has shared their location with the asker."
+                ),
+            )
+            async def where_is(person: str = "me") -> str:
+                call = Call("location", "GetLocation", {"person": person})
+                return await through(call, lambda: location.ask(user, person, self.clock()))
+
         return agent
 
     async def stream(
@@ -242,6 +266,7 @@ class ChatService:
         registry: Registry,
         home: HomeAssistant | None,
         email: Email | None,
+        location: Location | None = None,
         private: bool = False,
         request_id: UUID | None = None,
         room: str = "unknown",
@@ -290,54 +315,71 @@ class ChatService:
                     )
                     if there and registry.offers(server, risk)
                 ]
-                assembled = self.prompts.chat(
-                    personality=user.personality,
-                    private=out.role == PRIVATE,
-                    address=user.called,
-                    values={
-                        "person.name": user.display_name,
-                        "person.role": user.role,
-                        "person.allowed": allowed(user.role, offered),
-                        "channel": channel,
-                        "room": room,
-                        "alone": alone,  # ponytail: no room presence yet, so callers say unknown
-                        "mode": "normal",
-                        "now": now_text(self.clock()),
-                        "data_class": out.data_class,
-                        "memories": memories,  # ponytail: no memory yet, so callers say none
-                        "skills": "none",
-                    },
-                )
-                out.prompt_versions = assembled.versions
-                agent = self._agent(
-                    user,
-                    out.role,
-                    out,
-                    turn_id,
-                    status,
-                    registry,
-                    home,
-                    email,
-                    home_tools,
-                    assembled.text,
-                )
-                async with agent.run_stream_events(message, message_history=history) as events:
-                    async for event in events:
-                        chunk = ""
-                        if isinstance(event, PartStartEvent) and isinstance(event.part, TextPart):
-                            chunk = ("\n\n" if out.reply else "") + event.part.content
-                        elif isinstance(event, PartDeltaEvent) and isinstance(
-                            event.delta, TextPartDelta
-                        ):
-                            chunk = event.delta.content_delta
-                        elif isinstance(event, AgentRunResultEvent):
-                            out.tokens_in = event.result.usage.input_tokens
-                            out.tokens_out = event.result.usage.output_tokens
-                            model_name = event.result.response.model_name
-                        if chunk:
-                            await status.set("writing")
-                            out.reply += chunk
-                            yield sse("text", {"text": chunk})
+                if location and policy.may_use(user.role, "location"):
+                    offered.append("location")
+                else:
+                    location = None
+                # A tool that returns private data on a cloud role stops the turn before the text
+                # reaches the model. The turn then runs again on yeti-private (TRD data classes).
+                for _ in range(2):
+                    assembled = self.prompts.chat(
+                        personality=user.personality,
+                        private=out.role == PRIVATE,
+                        address=user.called,
+                        values={
+                            "person.name": user.display_name,
+                            "person.role": user.role,
+                            "person.allowed": allowed(user.role, offered),
+                            "channel": channel,
+                            "room": room,
+                            "alone": alone,  # ponytail: no room presence yet, callers say unknown
+                            "mode": "normal",
+                            "now": now_text(self.clock()),
+                            "data_class": out.data_class,
+                            "memories": memories,  # ponytail: no memory yet, callers say none
+                            "skills": "none",
+                        },
+                    )
+                    out.prompt_versions = assembled.versions
+                    agent = self._agent(
+                        user,
+                        out.role,
+                        out,
+                        turn_id,
+                        status,
+                        registry,
+                        home,
+                        email,
+                        location,
+                        home_tools,
+                        assembled.text,
+                    )
+                    try:
+                        async with agent.run_stream_events(message, message_history=history) as evs:
+                            async for event in evs:
+                                chunk = ""
+                                if isinstance(event, PartStartEvent) and isinstance(
+                                    event.part, TextPart
+                                ):
+                                    chunk = ("\n\n" if out.reply else "") + event.part.content
+                                elif isinstance(event, PartDeltaEvent) and isinstance(
+                                    event.delta, TextPartDelta
+                                ):
+                                    chunk = event.delta.content_delta
+                                elif isinstance(event, AgentRunResultEvent):
+                                    out.tokens_in = event.result.usage.input_tokens
+                                    out.tokens_out = event.result.usage.output_tokens
+                                    model_name = event.result.response.model_name
+                                if chunk:
+                                    await status.set("writing")
+                                    out.reply += chunk
+                                    yield sse("text", {"text": chunk})
+                        break
+                    except Escalate:
+                        out.touch("private")
+                        out.role = PRIVATE
+                        out.reply = ""
+                        await status.agent(status.main, role=PRIVATE, data_class="private")
                 out.status = "ok"
         except ApprovalStop as stop:
             chunk = ("\n\n" if out.reply else "") + stop.reply

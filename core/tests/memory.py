@@ -23,6 +23,7 @@ from yeti.auth import User
 from yeti.connectors.registry import build_registry
 from yeti.credentials import Credentials
 from yeti.live import MemoryBus
+from yeti.location import MemoryLocation
 from yeti.main import create_app
 from yeti.passkeys import Passkey
 
@@ -280,6 +281,7 @@ def boot(make_settings, monkeypatch, chat=None, models=None, **overrides):
     users = MemoryUsers()
     chat = chat or MemoryChat()
     access = MemoryAccess(users)
+    where = MemoryLocation()
     chat_turns = chat.turns
     access.turns = chat_turns
 
@@ -306,8 +308,10 @@ def boot(make_settings, monkeypatch, chat=None, models=None, **overrides):
     monkeypatch.setattr("yeti.main.PgCacheStore", lambda p: MemoryCache())
     monkeypatch.setattr("yeti.main.PgEmailStore", lambda p: MemoryEmail())
     monkeypatch.setattr("yeti.main.PgAccess", lambda p: access)
+    monkeypatch.setattr("yeti.main.PgLocation", lambda p: where)
     monkeypatch.setattr("yeti.main.ValkeyBus", lambda url: MemoryBus())
     monkeypatch.setattr("yeti.main.refresh", refresh)
+    access.where = where
     return TestClient(create_app(settings)), users, access
 
 

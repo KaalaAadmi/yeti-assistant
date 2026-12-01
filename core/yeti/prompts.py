@@ -72,6 +72,10 @@ TOOL_LINES = {
         "Unlocking, opening and disarming are never done."
     ),
     "email": "Email: send a message to a person in the house. Always waits for approval.",
+    "location": (
+        "Location: where you are, or where someone is who has shared their location with you. "
+        "It answers only for those people."
+    ),
 }
 
 

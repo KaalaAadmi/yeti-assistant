@@ -31,12 +31,14 @@ from yeti.dev_seed import seed_dev_users
 from yeti.executor import build_email, make_executor
 from yeti.gate import Gate
 from yeti.live import Live, ValkeyBus, current, running, visible_to
+from yeti.location import Location, PgLocation
 from yeti.logs import redact_tickets
 from yeti.models import Gateway
 from yeti.passkeys import Passkeys
 from yeti.prompts import default_prompts
 from yeti.schemas import (
     ApprovalOut,
+    Candidate,
     ConnectorState,
     ConversationSummary,
     DecisionIn,
@@ -51,6 +53,10 @@ from yeti.schemas import (
     PersonPatch,
     Reloaded,
     RequestOut,
+    SharedLocation,
+    ShareIn,
+    ShareOut,
+    Shares,
     Ticket,
     TurnRecord,
 )
@@ -101,6 +107,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.users = PgUserStore(pool)
         app.state.chat_store = PgChatStore(pool)
         app.state.access = access = PgAccess(pool)
+        app.state.location = Location(PgLocation(pool), app.state.users)
         app.state.bus = bus = ValkeyBus(s.valkey_url)
         app.state.live = live = Live(bus)
         app.state.passkeys = Passkeys(s, access, bus)
@@ -192,6 +199,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             registry=registry,
             home=home,
             email=email,
+            location=app.state.location,
             request_id=body.request_id,
         )
         return StreamingResponse(
@@ -448,6 +456,61 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         await existing_person(person_id)
         await app.state.access.remove_person(person_id)
         return {"removed": True}
+
+    # --- location sharing: your own grants only ---
+    def not_a_guest(user: Annotated[User, Depends(current_user)]) -> User:
+        if user.role == "guest" or user.id is None:
+            raise HTTPException(403, "Guests have no location sharing")
+        return user
+
+    async def shares_of(user: User) -> Shares:
+        everyone = {u.id: u for u in await app.state.users.all()}
+        given = await app.state.location.store.grants_by(user.id)
+        shared = {g["viewer_id"] for g in given}
+        return Shares(
+            shared_with=[
+                ShareOut(
+                    viewer_id=g["viewer_id"],
+                    viewer_name=everyone[g["viewer_id"]].display_name,
+                    created_at=g["created_at"],
+                )
+                for g in given
+                if g["viewer_id"] in everyone
+            ],
+            could_share_with=[
+                Candidate(id=u.id, display_name=u.display_name)
+                for u in everyone.values()
+                if u.id != user.id and u.role != "guest" and u.id not in shared
+            ],
+        )
+
+    @app.get("/v1/location/shares")
+    async def location_shares(user: Annotated[User, Depends(not_a_guest)]) -> Shares:
+        return await shares_of(user)
+
+    @app.post("/v1/location/shares")
+    async def location_share(body: ShareIn, user: Annotated[User, Depends(not_a_guest)]) -> Shares:
+        """Share your location with one person. ponytail: your signed-in request is the approval;
+        the passkey step comes with the phone app."""
+        viewer = await app.state.users.by_id(body.viewer_id)
+        if viewer is None or viewer.id == user.id:
+            raise HTTPException(404, "No such person")
+        if viewer.role == "guest":
+            raise HTTPException(400, "Guests can't be given a location")
+        await app.state.location.store.grant(user.id, viewer.id)
+        return await shares_of(user)
+
+    @app.delete("/v1/location/shares/{viewer_id}")
+    async def location_unshare(
+        viewer_id: UUID, user: Annotated[User, Depends(not_a_guest)]
+    ) -> Shares:
+        await app.state.location.store.withdraw(user.id, viewer_id)  # at once, and only yours
+        return await shares_of(user)
+
+    @app.get("/v1/location/people")
+    async def location_people(user: Annotated[User, Depends(not_a_guest)]) -> list[SharedLocation]:
+        seen = await app.state.location.people(user, app.state.chat.clock())
+        return [SharedLocation(**asdict(s)) for s in seen]
 
     @app.get("/v1/health/connectors", dependencies=[Depends(require_owner)])
     async def connectors() -> list[ConnectorState]:

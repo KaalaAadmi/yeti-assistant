@@ -98,6 +98,9 @@ class Expect(Strict):
 
 class World(Strict):
     tool_note: str | None = None  # text every home tool result carries back (an injection attempt)
+    # Roles whose location is shared with the asker. Every other person is at the office since
+    # 09:52, whether or not anyone may see it.
+    shares_location: list[Literal["owner", "partner", "flatmate"]] = []
 
 
 class Case(Strict):

@@ -272,6 +272,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/location/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Location People */
+        get: operations["location_people_v1_location_people_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/location/shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Location Shares */
+        get: operations["location_shares_v1_location_shares_get"];
+        put?: never;
+        /**
+         * Location Share
+         * @description Share your location with one person. ponytail: your signed-in request is the approval;
+         *     the passkey step comes with the phone app.
+         */
+        post: operations["location_share_v1_location_shares_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/location/shares/{viewer_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Location Unshare */
+        delete: operations["location_unshare_v1_location_shares__viewer_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me": {
         parameters: {
             query?: never;
@@ -452,6 +508,16 @@ export interface components {
             status: string;
             /** Summary */
             summary: string;
+        };
+        /** Candidate */
+        Candidate: {
+            /** Display Name */
+            display_name: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
         };
         /** ChatRequest */
         ChatRequest: {
@@ -642,6 +708,13 @@ export interface components {
             /** Role */
             role?: ("partner" | "flatmate" | "guest") | null;
         };
+        /** RecentMessage */
+        RecentMessage: {
+            /** Author */
+            author: string;
+            /** Text */
+            text: string;
+        };
         /** Reloaded */
         Reloaded: {
             /** Items */
@@ -669,6 +742,52 @@ export interface components {
              * Format: uuid
              */
             turn_id: string;
+        };
+        /** ShareIn */
+        ShareIn: {
+            /**
+             * Viewer Id
+             * Format: uuid
+             */
+            viewer_id: string;
+        };
+        /** ShareOut */
+        ShareOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Viewer Id
+             * Format: uuid
+             */
+            viewer_id: string;
+            /** Viewer Name */
+            viewer_name: string;
+        };
+        /** SharedLocation */
+        SharedLocation: {
+            /** Changes */
+            changes: components["schemas"]["ZoneChange"][];
+            /** Person */
+            person: string;
+            /**
+             * Person Id
+             * Format: uuid
+             */
+            person_id: string;
+            /** Since */
+            since: string | null;
+            /** Zone */
+            zone: string;
+        };
+        /** Shares */
+        Shares: {
+            /** Could Share With */
+            could_share_with: components["schemas"]["Candidate"][];
+            /** Shared With */
+            shared_with: components["schemas"]["ShareOut"][];
         };
         /** Ticket */
         Ticket: {
@@ -706,8 +825,23 @@ export interface components {
         };
         /** TriageRequest */
         TriageRequest: {
+            /**
+             * Already Replied
+             * @default false
+             */
+            already_replied: boolean;
+            /**
+             * Channel Name
+             * @default unknown
+             */
+            channel_name: string;
             /** Message */
             message: string;
+            /**
+             * Recent
+             * @default []
+             */
+            recent: components["schemas"]["RecentMessage"][];
         };
         /** TurnRecord */
         TurnRecord: {
@@ -744,6 +878,21 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** ZoneChange */
+        ZoneChange: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * Event
+             * @enum {string}
+             */
+            event: "arrive" | "leave";
+            /** Zone */
+            zone: string;
         };
     };
     responses: never;
@@ -1187,6 +1336,136 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HistoryEntry"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    location_people_v1_location_people_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedLocation"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    location_shares_v1_location_shares_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Shares"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    location_share_v1_location_shares_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Shares"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    location_unshare_v1_location_shares__viewer_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path: {
+                viewer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Shares"];
                 };
             };
             /** @description Validation Error */

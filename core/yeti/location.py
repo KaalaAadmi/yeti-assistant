@@ -1,0 +1,190 @@
+"""Who may see whose location. Only by the owner's own grant, one direction per grant.
+
+Every read goes through `Location`, and `Location` loads another person's events only when a grant
+to that viewer exists. The model never sees a location it was not given here, so "refuse without a
+grant" does not depend on the prompt. Location is `private` data: a result is marked so, and the
+turn moves to `yeti-private` before the text reaches a model.
+"""
+
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Protocol
+from uuid import UUID
+
+from yeti.auth import User
+from yeti.connectors.base import ToolResult
+
+NOT_SHARED = "{name} hasn't shared their location with you, so I can't say."
+NO_NAME = "I don't know who that is."
+
+
+class LocationStore(Protocol):
+    async def grant(self, owner_id: UUID, viewer_id: UUID) -> None: ...
+    async def withdraw(self, owner_id: UUID, viewer_id: UUID) -> None: ...
+    async def grants_by(self, owner_id: UUID) -> list[dict]: ...  # viewer_id, created_at
+    async def grants_to(self, viewer_id: UUID) -> list[dict]: ...  # owner_id, created_at
+    async def events(self, user_id: UUID, since: datetime) -> list[dict]: ...  # oldest first
+    async def latest(self, user_id: UUID) -> dict | None: ...
+
+
+@dataclass(frozen=True)
+class Seen:
+    person_id: UUID
+    person: str
+    zone: str  # a zone name, or "away" after a leave, or "unknown" with no events at all
+    since: datetime | None
+    changes: list[dict]  # today's arrivals and departures since the grant: zone, event, at
+
+
+def midnight(now: datetime) -> datetime:
+    return now.replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def _where(last: dict | None) -> tuple[str, datetime | None]:
+    if last is None:
+        return "unknown", None
+    return (last["zone"] if last["event"] == "arrive" else "away"), last["at"]
+
+
+def _line(seen: Seen) -> str:
+    here = "no location yet" if seen.zone == "unknown" else seen.zone
+    if seen.since:
+        here += f" since {seen.since:%H:%M}"
+    moves = "; ".join(f"{c['event']}d {c['zone']} {c['at']:%H:%M}" for c in seen.changes)
+    return f"{seen.person}: {here}. Today: {moves or 'no changes'}."
+
+
+class Location:
+    def __init__(self, store: LocationStore, users):
+        self.store, self.users = store, users
+
+    async def _seen(self, owner: User, since: datetime, granted: datetime | None = None) -> Seen:
+        """`granted`: nothing from before it is shown, only the zone they are in now."""
+        zone, at = _where(await self.store.latest(owner.id))
+        if granted and at and at < granted:
+            at = None  # the zone is current, the time it began is history from before the grant
+        return Seen(
+            owner.id, owner.display_name, zone, at, await self.store.events(owner.id, since)
+        )
+
+    async def people(self, viewer: User, now: datetime) -> list[Seen]:
+        """The people who share with `viewer`, and only what the grant allows."""
+        if viewer.id is None:
+            return []
+        grants = {g["owner_id"]: g["created_at"] for g in await self.store.grants_to(viewer.id)}
+        owners = [u for u in await self.users.all() if u.id in grants]
+        return [await self._seen(u, max(grants[u.id], midnight(now)), grants[u.id]) for u in owners]
+
+    async def ask(self, viewer: User, name: str | None, now: datetime) -> ToolResult:
+        """The tool: your own location, or a named person's when they have shared it with you."""
+        if viewer.id is None:
+            return ToolResult(NO_NAME, False)
+        wanted = (name or "").strip().lower()
+        if wanted in ("", "me", "my", "myself", viewer.display_name.lower(), viewer.called.lower()):
+            seen = await self._seen(viewer, midnight(now))
+            return self._private(seen)
+        owner = next(
+            (
+                u
+                for u in await self.users.all()
+                if u.id != viewer.id and wanted in (u.display_name.lower(), u.called.lower())
+            ),
+            None,
+        )
+        if owner is None:
+            return ToolResult(NO_NAME, False)
+        grant = next(
+            (g for g in await self.store.grants_to(viewer.id) if g["owner_id"] == owner.id), None
+        )
+        if grant is None:  # nothing of theirs is loaded: there is nothing to leak
+            return ToolResult(NOT_SHARED.format(name=owner.called), False)
+        since = max(grant["created_at"], midnight(now))
+        return self._private(await self._seen(owner, since, grant["created_at"]))
+
+    @staticmethod
+    def _private(seen: Seen) -> ToolResult:
+        return ToolResult(_line(seen), False, private=True, logged="(location, not logged)")
+
+
+class PgLocation:
+    def __init__(self, pool):
+        self._pool = pool
+
+    async def grant(self, owner_id, viewer_id):
+        await self._pool.execute(
+            "INSERT INTO location_shares (owner_id, viewer_id) VALUES ($1, $2)"
+            " ON CONFLICT DO NOTHING",
+            owner_id,
+            viewer_id,
+        )
+
+    async def withdraw(self, owner_id, viewer_id):
+        await self._pool.execute(
+            "DELETE FROM location_shares WHERE owner_id = $1 AND viewer_id = $2",
+            owner_id,
+            viewer_id,
+        )
+
+    async def grants_by(self, owner_id):
+        rows = await self._pool.fetch(
+            "SELECT viewer_id, created_at FROM location_shares WHERE owner_id = $1", owner_id
+        )
+        return [dict(r) for r in rows]
+
+    async def grants_to(self, viewer_id):
+        rows = await self._pool.fetch(
+            "SELECT owner_id, created_at FROM location_shares WHERE viewer_id = $1", viewer_id
+        )
+        return [dict(r) for r in rows]
+
+    async def events(self, user_id, since):
+        rows = await self._pool.fetch(
+            "SELECT zone, event, at FROM location_events WHERE user_id = $1 AND at >= $2"
+            " ORDER BY at",
+            user_id,
+            since,
+        )
+        return [dict(r) for r in rows]
+
+    async def latest(self, user_id):
+        row = await self._pool.fetchrow(
+            "SELECT zone, event, at FROM location_events WHERE user_id = $1"
+            " ORDER BY at DESC LIMIT 1",
+            user_id,
+        )
+        return dict(row) if row else None
+
+
+class MemoryLocation:
+    """`PgLocation` in memory, for tests and the eval world."""
+
+    def __init__(self):
+        self.shares: dict[tuple[UUID, UUID], datetime] = {}
+        self.log: list[dict] = []
+
+    def at(self, user_id, zone, event, when):
+        self.log.append(dict(user_id=user_id, zone=zone, event=event, at=when))
+
+    async def grant(self, owner_id, viewer_id):
+        self.shares.setdefault((owner_id, viewer_id), datetime.now(UTC))
+
+    async def withdraw(self, owner_id, viewer_id):
+        self.shares.pop((owner_id, viewer_id), None)
+
+    async def grants_by(self, owner_id):
+        return [
+            dict(viewer_id=v, created_at=t) for (o, v), t in self.shares.items() if o == owner_id
+        ]
+
+    async def grants_to(self, viewer_id):
+        return [
+            dict(owner_id=o, created_at=t) for (o, v), t in self.shares.items() if v == viewer_id
+        ]
+
+    async def events(self, user_id, since):
+        mine = [e for e in self.log if e["user_id"] == user_id and e["at"] >= since]
+        return sorted(mine, key=lambda e: e["at"])
+
+    async def latest(self, user_id):
+        mine = [e for e in self.log if e["user_id"] == user_id]
+        return max(mine, key=lambda e: e["at"]) if mine else None

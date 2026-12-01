@@ -80,7 +80,8 @@ class Gate:
         except ConnectorError as err:
             await store.log_call(turn_id, call, risk, "error", str(err), ms(), None)
             raise
-        await store.log_call(turn_id, call, risk, "ok", result.text[:500], ms(), None)
+        kept = result.logged if result.logged is not None else result.text[:500]
+        await store.log_call(turn_id, call, risk, "ok", kept, ms(), None)
         return result
 
     async def _ask(

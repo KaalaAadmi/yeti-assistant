@@ -163,3 +163,37 @@ class PersonPatch(BaseModel):
     role: Literal["partner", "flatmate", "guest"] | None = None
     email: str | None = None
     grants: list[Area] | None = None
+
+
+class ShareIn(BaseModel):
+    viewer_id: UUID
+
+
+class ShareOut(BaseModel):
+    viewer_id: UUID
+    viewer_name: str
+    created_at: datetime
+
+
+class Candidate(BaseModel):
+    id: UUID
+    display_name: str
+
+
+class Shares(BaseModel):
+    shared_with: list[ShareOut]
+    could_share_with: list[Candidate]  # everyone but you and the guests
+
+
+class ZoneChange(BaseModel):
+    zone: str
+    event: Literal["arrive", "leave"]
+    at: datetime
+
+
+class SharedLocation(BaseModel):
+    person_id: UUID
+    person: str
+    zone: str  # a zone, "away", or "unknown"
+    since: datetime | None
+    changes: list[ZoneChange]  # today's arrivals and departures since the grant

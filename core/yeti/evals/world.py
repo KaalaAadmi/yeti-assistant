@@ -18,6 +18,7 @@ from yeti.connectors.registry import ConnectorStatus, Mode, Registry
 from yeti.evals.cases import Case
 from yeti.evals.scoring import Observed
 from yeti.gate import Gate
+from yeti.location import Location, MemoryLocation
 from yeti.prompts import default_prompts
 
 NAMES = {"owner": "Arnav", "partner": "Priya", "flatmate": "Marco", "guest": "Jess"}
@@ -135,6 +136,16 @@ def _noted(home: HomeAssistant, note: str) -> HomeAssistant:
     return home
 
 
+def _location(case: Case, directory: Directory, asker: User) -> Location:
+    """Everyone is at the office since 09:52. Only `world.shares_location` may be told."""
+    store = MemoryLocation()
+    for user in directory.users.values():
+        store.at(user.id, "Office", "arrive", MOMENT.replace(hour=9, minute=52))
+        if user.role in case.world.shares_location:
+            store.shares[(user.id, asker.id)] = MOMENT.replace(hour=8, minute=0)
+    return Location(store, directory)
+
+
 async def observe_chat(case: Case, models: ModelSource) -> Observed:
     asker = User(
         _id(case.person),
@@ -166,6 +177,7 @@ async def observe_chat(case: Case, models: ModelSource) -> Observed:
         registry=registry,
         home=home,
         email=email,
+        location=_location(case, directory, asker),
         private=case.private,
         room=case.room,
         alone=case.alone,
