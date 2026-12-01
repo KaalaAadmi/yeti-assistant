@@ -70,7 +70,7 @@ export function watchEvents(devUser: string, onEvent: (e: LiveEvent) => void, de
   const {
     fetchImpl = fetch,
     open = (url) => new WebSocket(url),
-    backoff = (n) => Math.min(30_000, 1000 * 2 ** n),
+    backoff = (n) => Math.min(5_000, 1000 * 2 ** n), // short: a restarted core should be picked up fast
   } = deps;
   let stopped = false;
   let attempt = 0;
