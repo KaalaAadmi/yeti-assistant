@@ -13,6 +13,7 @@ dependencies = [
   "httpx2",             # the MCP SDK takes its HTTP client from here (sets the Bearer header)
   "pydantic-ai-slim[openai]>=2.77.0",
   "webauthn>=3.0.1",
+  "valkey>=6.2.0",
 ]
 
 [build-system]

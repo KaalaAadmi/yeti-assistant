@@ -1,0 +1,116 @@
+// WS /v1/events: one stream per signed-in person, carrying only their own events.
+//   {"type": "ready"}            subscribed; the running requests follow as snapshots
+//   {"type": "request.status", turn_id, conversation_id, channel, status, outcome, snapshot?}
+//   {"type": "agent.status", turn_id, run_id, parent_run_id, task, role, model, data_class, status}
+//   {"type": "approval.created" | "approval.decided", approval_id, turn_id, ...}
+// Other event types (owner-only ones) are ignored here. POST /v1/chat is unchanged.
+// A socket can't send our sign-in header, so a one-use ticket from an authenticated POST opens it.
+import { CORE_URL } from "./client";
+
+export type Status =
+  | "queued"
+  | "thinking"
+  | "searching"
+  | "using_tools"
+  | "waiting_approval"
+  | "writing"
+  | "done"
+  | "failed";
+
+export type Agent = {
+  run_id: string;
+  parent_run_id: string | null;
+  task: string;
+  role: string;
+  model: string | null;
+  status: Status;
+};
+
+export type Request = {
+  turn_id: string;
+  status: Status;
+  outcome: string | null;
+  agents: Agent[];
+};
+
+export type Requests = Record<string, Request>;
+
+export type LiveEvent =
+  | { type: "ready" }
+  | { type: "request.status"; turn_id: string; status: Status; outcome: string | null }
+  | ({ type: "agent.status"; turn_id: string } & Agent)
+  | { type: "approval.created"; approval_id: string }
+  | { type: "approval.decided"; approval_id: string };
+
+const blank = (turn_id: string): Request => ({ turn_id, status: "queued", outcome: null, agents: [] });
+
+/** Folds one event into the running requests. `ready` drops unfinished ones: snapshots re-send them. */
+export function applyEvent(state: Requests, event: LiveEvent): Requests {
+  if (event.type === "ready") {
+    return Object.fromEntries(Object.entries(state).filter(([, r]) => isOver(r.status)));
+  }
+  if (event.type === "approval.created" || event.type === "approval.decided") return state;
+  const old = state[event.turn_id] ?? blank(event.turn_id);
+  if (event.type === "request.status") {
+    return { ...state, [event.turn_id]: { ...old, status: event.status, outcome: event.outcome } };
+  }
+  const { type: _type, turn_id: _turn, ...agent } = event;
+  const agents = old.agents.some((a) => a.run_id === agent.run_id)
+    ? old.agents.map((a) => (a.run_id === agent.run_id ? agent : a))
+    : [...old.agents, agent];
+  return { ...state, [event.turn_id]: { ...old, agents } };
+}
+
+export const isOver = (status: Status) => status === "done" || status === "failed";
+
+type Deps = {
+  fetchImpl?: typeof fetch;
+  open?: (url: string) => WebSocket;
+  backoff?: (attempt: number) => number;
+};
+
+/** Keeps a socket open, asking for a fresh ticket each time, until the returned function is called. */
+export function watchEvents(devUser: string, onEvent: (e: LiveEvent) => void, deps: Deps = {}): () => void {
+  const {
+    fetchImpl = fetch,
+    open = (url) => new WebSocket(url),
+    backoff = (n) => Math.min(5_000, 1000 * 2 ** n), // short: a restarted core should be picked up fast
+  } = deps;
+  let stopped = false;
+  let attempt = 0;
+  let socket: WebSocket | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const retry = () => {
+    if (stopped) return;
+    timer = setTimeout(() => void connect(), backoff(attempt++));
+  };
+
+  async function connect() {
+    try {
+      const response = await fetchImpl(`${CORE_URL}/v1/events/ticket`, {
+        method: "POST",
+        headers: { "X-Dev-User": devUser },
+      });
+      if (!response.ok) return retry();
+      const { ticket } = (await response.json()) as { ticket: string };
+      if (stopped) return;
+      socket = open(`${CORE_URL.replace(/^http/, "ws")}/v1/events?ticket=${ticket}`);
+    } catch {
+      return retry();
+    }
+    socket.onmessage = (m) => {
+      const event = JSON.parse(m.data) as LiveEvent;
+      if (event.type === "ready") attempt = 0;
+      if (["ready", "request.status", "agent.status", "approval.created", "approval.decided"].includes(event.type)) onEvent(event);
+    };
+    socket.onclose = retry;
+  }
+
+  void connect();
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+    socket?.close();
+  };
+}

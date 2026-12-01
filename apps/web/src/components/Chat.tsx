@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { api, sendMessage } from "@/api/client";
 import type { Me } from "@/session";
+import { Requests } from "./Requests";
 
 type Message = { id: string; from: "me" | "yeti"; text: string; demo?: boolean; failed?: boolean };
 type Conversation = { id: string; first_message: string | null };
@@ -81,6 +82,7 @@ export function Chat({ me }: { me: Me }) {
         </ul>
       </aside>
       <main>
+        <Requests role={me.role} />
         <ol aria-live="polite">
           {messages.map((m) => (
             <li key={m.id} className={`${m.from} ${m.failed ? "failed" : ""}`}>

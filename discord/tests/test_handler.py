@@ -1,3 +1,4 @@
+import asyncio
 import json
 from contextlib import asynccontextmanager
 
@@ -8,9 +9,11 @@ from yeti_discord.client import CoreClient, Event
 from yeti_discord.handler import (
     CORE_DOWN,
     DM_FAILED,
+    DM_SENT,
     WAITING,
     DmClosed,
     Handler,
+    StatusMessage,
     pieces,
 )
 from yeti_discord.rules import Config, Incoming, Rules
@@ -33,9 +36,12 @@ def done(**kw):
 class FakeCore:
     """Stands in for CoreClient. Every call is recorded."""
 
-    def __init__(self, events=(), triage=True, boom=False):
+    def __init__(self, events=(), triage=True, boom=False, statuses=()):
         self.events, self.triage_says, self.boom = list(events), triage, boom
+        self.statuses = list(statuses)  # request.status values the live stream will carry
         self.calls: list[tuple] = []
+        self.request_id: str | None = None
+        self.chatting = asyncio.Event()  # set once the chat call has started
 
     async def linked(self, user_id):
         self.calls.append(("linked", user_id))
@@ -45,20 +51,52 @@ class FakeCore:
         self.calls.append(("triage", user_id, message))
         return self.triage_says
 
-    async def chat(self, user_id, message, conversation_id=None):
+    async def watch(self, user_id):
+        if not self.statuses:
+            return
+        yield {"type": "ready"}
+        await self.chatting.wait()  # the bot's own request id is known only once it asks
+        for status in self.statuses:
+            yield {"type": "request.status", "turn_id": self.request_id, "status": status}
+            await asyncio.sleep(0)
+        await asyncio.Event().wait()  # an open stream stays open
+
+    async def chat(self, user_id, message, conversation_id=None, request_id=None):
         self.calls.append(("chat", user_id, message, conversation_id))
+        self.request_id = request_id
+        self.chatting.set()
         if self.boom:
             raise httpx2.ConnectError("down")
         for name, data in self.events:
             yield Event(name, data)
+        await asyncio.sleep(0.01)  # let the stream deliver what it has before the answer
+
+
+class FakePosted:
+    def __init__(self, log, text):
+        self.log, self.text, self.gone = log, text, False
+        log.append(text)
+
+    async def edit(self, text):
+        self.text = text
+        self.log.append(text)
+
+    async def delete(self):
+        self.gone = True
 
 
 class FakeSender:
     def __init__(self, dm_closed=False):
         self.said, self.dms, self.left, self.dm_closed = [], [], False, dm_closed
+        self.shown: list[str] = []  # everything ever shown in the status message, in order
+        self.posted: FakePosted | None = None
 
     async def reply(self, text):
         self.said.append(text)
+
+    async def post(self, text):
+        self.posted = FakePosted(self.shown, text)
+        return self.posted
 
     async def dm(self, text):
         if self.dm_closed:
@@ -220,3 +258,135 @@ async def test_not_now_yeti_mutes_with_a_short_reply_and_no_core_call():
 def test_long_text_is_split_under_discords_limit(text):
     parts = pieces(text)
     assert len(parts) > 1 and all(len(p) <= 2000 for p in parts)
+
+
+# --- live status ---------------------------------------------------------------------------
+
+
+class Clock:
+    def __init__(self):
+        self.now = 100.0
+
+    def __call__(self):
+        return self.now
+
+
+def status_message(send, clock):
+    async def no_wait(seconds):  # the flush waits on the fake clock, not the real one
+        clock.now += seconds
+
+    return StatusMessage(send, clock=clock, sleep=no_wait)
+
+
+async def test_status_edits_are_at_most_one_a_second_and_the_newest_is_not_lost():
+    clock, send = Clock(), FakeSender()
+    status = status_message(send, clock)
+    await status.show("one")
+    for word in ("two", "three", "four"):  # a burst inside the same second
+        clock.now += 0.1
+        await status.show(word)
+    assert send.shown == ["one"]
+    await status.settle()
+    assert send.shown == ["one", "four"]  # one edit, with the newest status
+    clock.now += 2
+    await status.show("five")
+    assert send.shown == ["one", "four", "five"]
+
+
+async def test_the_answer_replaces_the_status_and_cancels_a_pending_edit():
+    clock, send = Clock(), FakeSender()
+    status = status_message(send, clock)
+    await status.show("Thinking")
+    clock.now += 0.1
+    await status.show("Writing")  # pending
+    await status.finish("The answer")
+    await asyncio.sleep(0)
+    assert send.shown == ["Thinking", "The answer"] and send.said == []
+
+
+async def test_a_long_answer_fills_the_status_message_then_replies():
+    clock, send = Clock(), FakeSender()
+    status = status_message(send, clock)
+    await status.show("Thinking")
+    await status.finish("x" * 4500)
+    assert len(send.shown[-1]) == 2000 and len(send.said) == 2
+
+
+async def test_the_status_message_follows_the_request_and_becomes_the_answer():
+    core = FakeCore(
+        [("text", {"text": "Done."}), done()], statuses=["thinking", "using_tools", "writing"]
+    )
+    send = FakeSender()
+    await handler(core).handle(msg(), send)
+    assert send.shown[0] == "\u23f3 Thinking\u2026"
+    assert send.shown[-1] == "Done." and send.said == []
+    assert core.request_id  # the bot named its own request, so it follows only that one
+
+
+async def test_a_private_answer_never_appears_in_the_channel_while_status_is_shown():
+    core = FakeCore(
+        [("text", {"text": SECRET}), done(data_class="private")],
+        statuses=["thinking", "using_tools", "writing"],
+    )
+    send = FakeSender()
+    await handler(core).handle(msg(), send)
+    assert send.dms == [SECRET]
+    assert send.shown and send.shown[-1] == DM_SENT
+    assert all(SECRET not in text for text in [*send.shown, *send.said])
+    assert all("tool" not in t.lower() or t.endswith("tools\u2026") for t in send.shown)
+
+
+async def test_a_closed_dm_replaces_the_status_with_the_explanation_not_the_answer():
+    core = FakeCore([("text", {"text": SECRET}), done(data_class="private")], statuses=["thinking"])
+    send = FakeSender(dm_closed=True)
+    await handler(core).handle(msg(), send)
+    assert send.shown[-1] == DM_FAILED
+    assert all(SECRET not in text for text in [*send.shown, *send.said])
+
+
+async def test_without_a_live_stream_the_answer_is_just_posted():
+    core = FakeCore([("text", {"text": "Hello"}), done()])  # watch yields nothing
+    send = FakeSender()
+    await handler(core).handle(msg(), send)
+    assert send.said == ["Hello"] and send.posted is None
+
+
+async def test_the_client_watches_with_a_ticket_and_chat_carries_the_request_id():
+    seen = {}
+
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path == "/v1/events/ticket":
+            seen["ticket_for"] = request.headers["x-discord-user-id"]
+            return httpx2.Response(503)
+        seen["body"] = json.loads(request.content)
+        return httpx2.Response(200, text=sse(done()), headers={"content-type": "text/event-stream"})
+
+    http = httpx2.AsyncClient(base_url="http://core", transport=httpx2.MockTransport(respond))
+    client = CoreClient("http://core", "tok", http)
+    assert [e async for e in client.watch("42")] == []  # core refuses: no stream, no error
+    assert seen["ticket_for"] == "42"
+    [e async for e in client.chat("42", "hi", None, "rid-1")]
+    assert seen["body"]["request_id"] == "rid-1"
+
+
+async def test_the_client_reads_events_from_a_real_socket_with_the_ticket():
+    from websockets.asyncio.server import serve
+
+    seen = {}
+
+    async def events(socket):
+        seen["path"] = socket.request.path
+        await socket.send(json.dumps({"type": "ready"}))
+        await socket.send(json.dumps({"type": "request.status", "turn_id": "t", "status": "done"}))
+
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(200, json={"ticket": "tk9"})
+
+    async with serve(events, "127.0.0.1", 0) as server:
+        port = server.sockets[0].getsockname()[1]
+        http = httpx2.AsyncClient(
+            base_url=f"http://127.0.0.1:{port}", transport=httpx2.MockTransport(respond)
+        )
+        got = [e async for e in CoreClient(f"http://127.0.0.1:{port}", "tok", http).watch("42")]
+    assert seen["path"] == "/v1/events?ticket=tk9"
+    assert [e["type"] for e in got] == ["ready", "request.status"]

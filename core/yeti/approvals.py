@@ -16,6 +16,7 @@ from uuid import UUID, uuid4
 from yeti import policy
 from yeti.auth import User
 from yeti.connectors.base import ConnectorError, Refused, Risk, ToolResult
+from yeti.live import Live, MemoryBus
 from yeti.policy import Call
 
 log = logging.getLogger(__name__)
@@ -72,6 +73,7 @@ class ApprovalStore(Protocol):
 
     async def waiting_for(self, user: User, grants: set[str], now: datetime) -> list[Approval]: ...
     async def grants_of(self, user_id: UUID) -> set[str]: ...
+    async def grantees_of(self, area: str) -> list[UUID]: ...
     async def log_call(
         self,
         turn_id: UUID | None,
@@ -121,9 +123,11 @@ class ApprovalService:
         execute: Executor,
         verifiers: dict[str, Verifier],
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
+        live: Live | None = None,
     ):
         self.store, self.users, self._execute = store, users, execute
         self.verifiers, self.now = verifiers, now
+        self.live = live or Live(MemoryBus())
 
     async def request(
         self,
@@ -147,6 +151,19 @@ class ApprovalService:
             expires_at=self.now() + timedelta(minutes=APPROVAL_MINUTES),
         )
         await self.store.create_approval(approval)
+        grantees = await self.store.grantees_of(area) if area else []
+        await self.live.emit(
+            [approver.id, *(g for g in grantees if g != asker.id)],  # the asker has the reply
+            {
+                "type": "approval.created",
+                "approval_id": str(approval.id),
+                "turn_id": str(turn_id),
+                "category": category,
+                "area": area,
+                "summary": need.summary,
+                "expires_at": approval.expires_at.isoformat(),
+            },
+        )
         return approval
 
     async def sweep(self) -> int:
@@ -219,10 +236,25 @@ class ApprovalService:
         if won is None:  # lost the race, or it expired while we were checking the signature
             return Decided(await self.store.get_approval(approval.id) or approval, ran=False)
         if status == "rejected":
+            await self._decided(won, decider)
             return Decided(won, ran=False)
         outcome, text = await self._run(won)
         await self.store.set_outcome(won.id, outcome, text)
-        return Decided(replace(won, outcome=outcome, result=text), ran=True)
+        won = replace(won, outcome=outcome, result=text)
+        await self._decided(won, decider)
+        return Decided(won, ran=True)
+
+    async def _decided(self, a: Approval, decider: User) -> None:
+        await self.live.emit(
+            [a.requested_by, a.approver_id, decider.id],
+            {
+                "type": "approval.decided",
+                "approval_id": str(a.id),
+                "turn_id": str(a.turn_id),
+                "status": a.status,
+                "outcome": a.outcome,
+            },
+        )
 
     async def _run(self, approval: Approval) -> tuple[str, str]:
         """Run the stored action as stored, after the same policy check every call gets. Returns

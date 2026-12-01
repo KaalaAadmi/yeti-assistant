@@ -3,7 +3,7 @@
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import PrivateAttr, ValidationError, field_validator, model_validator
+from pydantic import Field, PrivateAttr, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -39,6 +39,7 @@ class Settings(BaseSettings):
 
     connectors_live: CsvList = []
     dev_email_to: str | None = None
+    fake_tool_delay_ms: Annotated[int, Field(ge=0)] = 0  # dev only: fake tools answer this slowly
 
     litellm_base_url: str
     litellm_api_key: str | None = None  # required in development; production reads the vault
@@ -99,11 +100,13 @@ class Settings(BaseSettings):
         for name, is_set in (
             ("CONNECTORS_LIVE", bool(self.connectors_live)),
             ("DEV_EMAIL_TO", bool(self.dev_email_to)),
+            ("FAKE_TOOL_DELAY_MS", bool(self.fake_tool_delay_ms)),
             ("YETI_DEV_LOGIN", self.yeti_dev_login),
         ):
             if is_set:
                 self._ignored_in_production.append(name)
         self.connectors_live, self.dev_email_to, self.yeti_dev_login = [], None, False
+        self.fake_tool_delay_ms = 0
         return self
 
     @property

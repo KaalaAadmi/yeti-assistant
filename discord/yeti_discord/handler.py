@@ -2,11 +2,19 @@
 
 Private answers go by DM only. If the DM fails, the channel hears that it failed and why, never
 the answer itself. Discord never approves anything: it shows "waiting", then the result.
+
+One message per request shows its live status and is then replaced by the answer. It holds status
+words only: no tool names, task text or model names, so it can never leak what a private request is.
 """
 
+import asyncio
+import contextlib
 import logging
-from contextlib import AbstractAsyncContextManager
+import time
+from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from typing import Protocol
+from uuid import uuid4
 
 import httpx2
 
@@ -24,14 +32,32 @@ DM_FAILED = (
 )
 WAITING = "\u23f3 Waiting for your approval in the app."
 NOTHING = "I have nothing to say to that."
+DM_SENT = "I've sent that to you by DM."
+EDIT_EVERY = 1.0  # seconds: Discord rate-limits edits, and a faster status is not readable anyway
+READY_WAIT = 2.0  # how long to wait for the stream before asking anyway
+
+STATUS_WORDS = {
+    "queued": "Waiting its turn",
+    "thinking": "Thinking",
+    "searching": "Searching",
+    "using_tools": "Using tools",
+    "waiting_approval": "Waiting for your approval",
+    "writing": "Writing",
+}
 
 
 class DmClosed(Exception):
     """Discord refused the DM (error 50007: the user does not take DMs from this server)."""
 
 
+class Posted(Protocol):
+    async def edit(self, text: str) -> None: ...
+    async def delete(self) -> None: ...
+
+
 class Sender(Protocol):
     async def reply(self, text: str) -> None: ...
+    async def post(self, text: str) -> Posted: ...  # a reply that can be edited
     async def dm(self, text: str) -> None: ...  # raises DmClosed
     async def leave_guild(self) -> None: ...
     def typing(self) -> AbstractAsyncContextManager: ...
@@ -51,6 +77,86 @@ def pieces(text: str, limit: int = LIMIT) -> list[str]:
     return [p for p in out if p.strip()]
 
 
+class StatusMessage:
+    """One message for one request. Edits are at most one per `every` seconds, and the newest status
+    is never lost: it goes out when the wait is over. `finish` replaces the status with the answer."""
+
+    def __init__(
+        self,
+        send: Sender,
+        clock: Callable[[], float] = time.monotonic,
+        sleep=asyncio.sleep,
+        every: float = EDIT_EVERY,
+    ):
+        self.send, self.clock, self.sleep, self.every = send, clock, sleep, every
+        self.message: Posted | None = None
+        self.shown = ""
+        self.last = 0.0
+        self.waiting: str | None = None  # the newest status that has not been shown yet
+        self.flusher: asyncio.Task | None = None
+        self.closed = False
+
+    @property
+    def posted(self) -> bool:
+        return self.message is not None
+
+    async def show(self, text: str) -> None:
+        if self.closed or text == self.shown:
+            return
+        if self.message is None:
+            self.message = await self.send.post(text)
+            self.shown, self.last = text, self.clock()
+        elif self.clock() - self.last >= self.every:
+            await self._edit(text)
+        else:
+            self.waiting = text
+            if self.flusher is None:
+                self.flusher = asyncio.create_task(self._flush())
+
+    async def settle(self) -> None:
+        """Wait for a pending edit to go out. For tests."""
+        if self.flusher:
+            await self.flusher
+
+    async def finish(self, text: str) -> None:
+        """Replace the status with the answer: the first piece in the status message, the rest after."""
+        self._stop()
+        first, *rest = pieces(text) or [NOTHING]
+        try:
+            if self.message is None:
+                raise LookupError
+            await self.message.edit(first)
+        except Exception:  # noqa: BLE001  boundary: Discord refused the edit; reply instead
+            await self.send.reply(first)
+        for piece in rest:
+            await self.send.reply(piece)
+
+    async def discard(self) -> None:
+        """The request was not answered: take the status away."""
+        self._stop()
+        if self.message:
+            with contextlib.suppress(Exception):  # boundary: already gone is fine
+                await self.message.delete()
+
+    def _stop(self) -> None:
+        self.closed = True
+        if self.flusher:
+            self.flusher.cancel()
+
+    async def _edit(self, text: str) -> None:
+        try:
+            await self.message.edit(text)
+        except Exception:  # noqa: BLE001  boundary: a failed edit costs a status, not the answer
+            log.warning("status edit failed")
+        self.shown, self.last = text, self.clock()
+
+    async def _flush(self) -> None:
+        await self.sleep(max(0.0, self.every - (self.clock() - self.last)))
+        text, self.waiting, self.flusher = self.waiting, None, None
+        if text and not self.closed and text != self.shown:
+            await self._edit(text)
+
+
 class Handler:
     def __init__(self, rules: Rules, core: CoreClient):
         self.rules, self.core = rules, core
@@ -68,30 +174,63 @@ class Handler:
             await self._answer(m, send, triaged=verdict is Verdict.TRIAGE)
 
     async def _answer(self, m: Incoming, send: Sender, triaged: bool) -> None:
+        status = StatusMessage(send)
+        request_id = str(uuid4())
         try:
             if triaged:
                 if not await self.core.triage(m.author_id, m.text):
                     return
                 self.rules.spoke(m.thread_id)
-            async with send.typing():
-                text, data_class, waiting = await self._ask(m)
+            async with self._following(m.author_id, request_id, status), send.typing():
+                text, data_class, waiting = await self._ask(m, request_id)
         except httpx2.HTTPError:
             log.warning("core unreachable or refused")  # no message text in the log
-            if not triaged:  # an unasked-for reply that failed stays silent
-                await send.reply(CORE_DOWN)
+            if triaged:  # an unasked-for reply that failed stays silent
+                await status.discard()
+            else:
+                await status.finish(CORE_DOWN)
             return
         if waiting:
             text = f"{WAITING}\n{text}"
         if data_class == "private" and m.guild_id is not None:
-            await self._by_dm(text, send)
+            await self._by_dm(text, send, status)
         else:
-            for piece in pieces(text or NOTHING):
-                await send.reply(piece)
+            await status.finish(text or NOTHING)
 
-    async def _ask(self, m: Incoming) -> tuple[str, str, bool]:
+    @asynccontextmanager
+    async def _following(self, user_id: str, request_id: str, status: StatusMessage):
+        """Show this request's status while it runs. Once the stream is ready, nothing is missed."""
+        ready = asyncio.Event()
+
+        async def follow() -> None:
+            try:
+                async for event in self.core.watch(user_id):
+                    if event.get("type") == "ready":
+                        ready.set()
+                    elif event.get("type") == "request.status" and event["turn_id"] == request_id:
+                        word = STATUS_WORDS.get(event["status"])
+                        if word:
+                            await status.show(f"\u23f3 {word}\u2026")
+            except Exception:  # noqa: BLE001  boundary: the status is cosmetic
+                log.warning("live status stopped")
+            finally:
+                ready.set()  # no stream: carry on without a status message
+
+        task = asyncio.create_task(follow())
+        try:
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(ready.wait(), READY_WAIT)
+            yield
+        finally:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+
+    async def _ask(self, m: Incoming, request_id: str) -> tuple[str, str, bool]:
         key = m.thread_id or m.channel_id
         text, data_class, waiting = "", "public", False
-        async for event in self.core.chat(m.author_id, m.text, self.conversations.get(key)):
+        chat = self.core.chat(m.author_id, m.text, self.conversations.get(key), request_id)
+        async for event in chat:
             if event.name == "text":
                 text += event.data["text"]
             elif event.name == "error":
@@ -102,9 +241,12 @@ class Handler:
                 self.conversations[key] = event.data["conversation_id"]
         return text, data_class, waiting
 
-    async def _by_dm(self, text: str, send: Sender) -> None:
+    async def _by_dm(self, text: str, send: Sender, status: StatusMessage) -> None:
         try:
             for piece in pieces(text or NOTHING):
                 await send.dm(piece)
         except DmClosed:
-            await send.reply(DM_FAILED)
+            await status.finish(DM_FAILED)
+        else:
+            if status.posted:  # the status message must not stay "working" or show the answer
+                await status.finish(DM_SENT)

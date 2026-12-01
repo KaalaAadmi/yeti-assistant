@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { api } from "@/api/client";
+import { watchEvents } from "@/api/events";
 import { createPasskey, passkeysSupported, signWithPasskey } from "@/passkey";
 import type { Me } from "@/session";
 
@@ -24,6 +25,12 @@ export function Approvals({ me }: { me: Me }) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(
+    // a new request for you, or one decided: the list changes without a reload. `ready` covers a reconnect.
+    () => watchEvents(me.role, (e) => (e.type === "ready" || e.type.startsWith("approval.")) && void load()),
+    [me.role, load],
+  );
 
   async function register() {
     try {

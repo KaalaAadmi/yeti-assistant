@@ -38,6 +38,29 @@ class ConnectorState(BaseModel):
     host: str | None
 
 
+class Ticket(BaseModel):
+    ticket: str
+
+
+class AgentOut(BaseModel):
+    run_id: UUID
+    parent_run_id: UUID | None
+    task: str
+    role: str
+    model: str | None
+    data_class: str
+    status: str
+
+
+class RequestOut(BaseModel):
+    turn_id: UUID
+    conversation_id: UUID
+    channel: str
+    status: str
+    outcome: str | None
+    agents: list[AgentOut]
+
+
 class Reloaded(BaseModel):
     source: str
     items: list[str]

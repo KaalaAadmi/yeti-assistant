@@ -6,6 +6,7 @@ own. It talks to the one URL on the `home-assistant` item and refuses an item wh
 anything else.
 """
 
+import asyncio
 import json
 import logging
 from collections.abc import AsyncIterator, Callable
@@ -53,9 +54,10 @@ def domains_in(context: str) -> dict[str, str]:
 
 
 class HomeAssistant:
-    def __init__(self, open_client: OpenClient, *, fake: bool):
+    def __init__(self, open_client: OpenClient, *, fake: bool, delay_ms: int = 0):
         self._open = open_client
         self.fake = fake
+        self._delay = delay_ms / 1000  # FAKE_TOOL_DELAY_MS: lets you watch a request run
 
     @classmethod
     def live(
@@ -77,9 +79,9 @@ class HomeAssistant:
         return cls(open_client, fake=False)
 
     @classmethod
-    def make_fake(cls) -> "HomeAssistant":
+    def make_fake(cls, delay_ms: int = 0) -> "HomeAssistant":
         house = make_fake_house()
-        return cls(lambda: Client(house), fake=True)
+        return cls(lambda: Client(house), fake=True, delay_ms=delay_ms)
 
     async def tools(self) -> list[str]:
         try:
@@ -116,6 +118,8 @@ class HomeAssistant:
                 domain = await self._domain(client, tool, arguments)
                 stop = self._stop(tool, arguments, domain, approved)
                 if stop is None:
+                    if self._delay:
+                        await asyncio.sleep(self._delay)
                     result = await client.call_tool(tool, arguments)
         except Exception as err:  # boundary, as above
             raise self._unreachable(err) from None

@@ -5,6 +5,7 @@ Every send is `sensitive` (an approval on the owner's device) while `require_app
 Email leaves the house through Yahoo, so a turn that touched private data may not send it.
 """
 
+import asyncio
 import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -95,7 +96,9 @@ class Email:
         dev_redirect_to: str | None = None,
         require_approval: bool = True,
         fake: bool = False,
+        delay_ms: int = 0,
     ):
+        self._delay = delay_ms / 1000  # FAKE_TOOL_DELAY_MS, fake mode only
         self._transport, self._store = transport, store
         self._dev_to = dev_redirect_to  # set only in development
         self._require_approval = require_approval  # email.require_approval, default true
@@ -133,6 +136,8 @@ class Email:
                 own=recipient.id == ctx.user_id,  # only yourself: you approve; anyone else: Arnav
             )
 
+        if self.fake and self._delay:
+            await asyncio.sleep(self._delay)
         message = EmailMessage()
         message["From"] = self._transport.sender
         message["To"] = self._dev_to or recipient.email

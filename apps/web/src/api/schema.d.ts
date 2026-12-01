@@ -213,6 +213,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/events/ticket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Events Ticket
+         * @description A one-use ticket (30 s) to open `WS /v1/events`. A socket can't send our sign-in header,
+         *     so the sign-in happens here. The bot asks with its service token, for the person it speaks
+         *     for.
+         */
+        post: operations["events_ticket_v1_events_ticket_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/health/connectors": {
         parameters: {
             query?: never;
@@ -321,10 +343,50 @@ export interface paths {
         patch: operations["change_person_v1_people__person_id__patch"];
         trace?: never;
     };
+    "/v1/requests/{request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Request Status
+         * @description A request's status and its sub-agents. Your own; Arnav sees all.
+         */
+        get: operations["request_status_v1_requests__request_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AgentOut */
+        AgentOut: {
+            /** Data Class */
+            data_class: string;
+            /** Model */
+            model: string | null;
+            /** Parent Run Id */
+            parent_run_id: string | null;
+            /** Role */
+            role: string;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /** Status */
+            status: string;
+            /** Task */
+            task: string;
+        };
         /** ApprovalOut */
         ApprovalOut: {
             /** Approver Id */
@@ -360,6 +422,8 @@ export interface components {
             conversation_id?: string | null;
             /** Message */
             message: string;
+            /** Request Id */
+            request_id?: string | null;
         };
         /** ConnectorState */
         ConnectorState: {
@@ -518,6 +582,32 @@ export interface components {
             items: string[];
             /** Source */
             source: string;
+        };
+        /** RequestOut */
+        RequestOut: {
+            /** Agents */
+            agents: components["schemas"]["AgentOut"][];
+            /** Channel */
+            channel: string;
+            /**
+             * Conversation Id
+             * Format: uuid
+             */
+            conversation_id: string;
+            /** Outcome */
+            outcome: string | null;
+            /** Status */
+            status: string;
+            /**
+             * Turn Id
+             * Format: uuid
+             */
+            turn_id: string;
+        };
+        /** Ticket */
+        Ticket: {
+            /** Ticket */
+            ticket: string;
         };
         /** ToolCallRecord */
         ToolCallRecord: {
@@ -945,6 +1035,39 @@ export interface operations {
             };
         };
     };
+    events_ticket_v1_events_ticket_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-discord-user-id"?: string | null;
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ticket"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     connectors_v1_health_connectors_get: {
         parameters: {
             query?: never;
@@ -1236,6 +1359,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PersonOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_status_v1_requests__request_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestOut"];
                 };
             };
             /** @description Validation Error */

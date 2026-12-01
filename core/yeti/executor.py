@@ -24,7 +24,11 @@ def make_executor(app: FastAPI, email_store):
         server, tool, given = action["server"], action["tool"], action["input"]
         match server:
             case "home-assistant":
-                home = factory.home_assistant(app.state.registry, app.state.credentials)
+                home = factory.home_assistant(
+                    app.state.registry,
+                    app.state.credentials,
+                    app.state.settings.fake_tool_delay_ms,
+                )
                 if home is None:
                     raise ConnectorError("Home Assistant isn't connected.")
                 return await home.call(tool, given, approved=True)

@@ -6,15 +6,14 @@
 
 The challenge for a decision is HMAC(secret key, "<approval id>:<decision>"). It is stateless, so a
 restart cannot lose it, and a signature for one approval or one decision is useless for another.
-The registration challenge is random and kept in memory for five minutes (ponytail: one core
-process; a second process would need it in Valkey).
+The registration challenge is random and kept in Valkey for five minutes, so any core process can
+check it.
 """
 
 import hashlib
 import hmac
 import json
 import secrets
-import time
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -35,6 +34,7 @@ from webauthn.helpers.structs import (
 
 from yeti.approvals import Approval, BadProof
 from yeti.auth import User
+from yeti.live import Bus
 from yeti.settings import Settings
 
 REGISTRATION_SECONDS = 300
@@ -64,9 +64,8 @@ class Passkey:
 
 
 class Passkeys:
-    def __init__(self, settings: Settings, store):
-        self._s, self._store = settings, store
-        self._registering: dict[UUID, tuple[bytes, float]] = {}
+    def __init__(self, settings: Settings, store, bus: Bus):
+        self._s, self._store, self._bus = settings, store, bus
 
     def challenge_for(self, approval_id: UUID, decision: str) -> bytes:
         key = self._s.yeti_secret_key.encode()
@@ -111,7 +110,9 @@ class Passkeys:
 
     async def registration_options(self, user: User) -> dict:
         challenge = secrets.token_bytes(32)
-        self._registering[user.id] = (challenge, time.monotonic() + REGISTRATION_SECONDS)
+        await self._bus.set(
+            f"passkey:register:{user.id}", bytes_to_base64url(challenge), REGISTRATION_SECONDS
+        )
         mine = await self._store.passkeys_of(user.id)
         options = generate_registration_options(
             rp_id=self._s.webauthn_rp_id,
@@ -129,9 +130,10 @@ class Passkeys:
         return json.loads(options_to_json(options))
 
     async def register(self, user: User, credential: dict) -> UUID:
-        challenge, expires = self._registering.pop(user.id, (b"", 0.0))
-        if time.monotonic() > expires:
+        stored = await self._bus.take(f"passkey:register:{user.id}")  # a try uses it up
+        if stored is None:
             raise BadProof
+        challenge = base64url_to_bytes(stored)
         try:
             checked = verify_registration_response(
                 credential=credential,

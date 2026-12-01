@@ -265,6 +265,7 @@ Coding jobs run in a fresh container per job on the AI box (they start once it a
 - **Network.** Outbound only through an allowlist proxy: package registries, GitHub and LiteLLM. No access to the home network.
 - **Secrets.** None of the homelab's. A GitHub fine-grained token that can create new repositories and push to them; existing repositories only get pull requests.
 - **Models.** OpenCode with `yeti-coder` first. After three failed test runs YETI asks Arnav whether to hand over to Claude Code, which runs unmodified on Arnav's own subscription, only when he taps the button.
+- **Plan, then build.** Every coding job starts in OpenCode's `plan` agent, with file edits denied in its permissions, so it can read the repo but not change it. Its plan becomes the job's Kan tickets and is shown to Arnav. Only after he approves the plan does the `build` agent run, working through the tickets. A plan that changes much during the build goes back to him.
 - **Previews.** A web app is started in a preview container and published at `<job>.preview.<domain>` through the Cloudflare Tunnel, behind Cloudflare Access (Arnav's email only).
 - **Limits.** Each job has a wall-clock limit and a LiteLLM budget (`yeti-coding` key); the container is deleted when the job ends, keeping only the repo and logs.
 
