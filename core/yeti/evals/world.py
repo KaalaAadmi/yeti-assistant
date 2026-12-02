@@ -17,14 +17,18 @@ from yeti.connectors.base import ToolResult
 from yeti.connectors.email import Email, FakeTransport, Person
 from yeti.connectors.home_assistant import HomeAssistant
 from yeti.connectors.registry import ConnectorStatus, Mode, Registry
+from yeti.daily import Daily
 from yeti.embed import FakeEmbedder
 from yeti.evals.cases import Case
 from yeti.evals.scoring import Observed
 from yeti.gate import Gate
+from yeti.lists import Lists, MemoryLists
 from yeti.location import Location, MemoryLocation
 from yeti.memory import FakeBackend, Memory
 from yeti.notes import MemoryNotes, Notes
 from yeti.prompts import default_prompts
+from yeti.reminders import MemoryReminders, Reminders
+from yeti.timers import MemoryTimers
 from yeti.vault import MemoryIndex, MemoryProposals, Vault
 
 NAMES = {"owner": "Arnav", "partner": "Priya", "flatmate": "Marco", "guest": "Jess"}
@@ -155,6 +159,15 @@ def _location(case: Case, directory: Directory, asker: User) -> Location:
     return Location(store, directory)
 
 
+async def _daily(case: Case, directory: Directory) -> Daily:
+    """Reminders, timers and lists in memory, with the clock fixed at MOMENT."""
+    reminders = Reminders(MemoryReminders(), directory, lambda: MOMENT)
+    lists = Lists(MemoryLists())
+    for item in case.world.shopping:
+        await lists.add_item(directory.users["owner"], item)
+    return Daily(reminders, MemoryTimers(), lists)
+
+
 async def _brain(case: Case, directory: Directory, root: Path) -> Brain | None:
     """The vault, notes and memory the case's world holds. None when it holds none of them."""
     w = case.world
@@ -208,6 +221,7 @@ async def observe_chat(case: Case, models: ModelSource) -> Observed:
             home=home,
             email=email,
             location=_location(case, directory, asker),
+            daily=await _daily(case, directory),
             brain=brain,
             private=case.private,
             room=case.room,

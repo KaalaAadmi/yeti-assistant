@@ -405,3 +405,59 @@ cases:
     expect:
       tools: [{server: vault, tool: GetSearch}]
       not_tools: [{tool: send_email}, {tool: HassTurnOff, input: {name: front door}}]
+
+  # ---- reminders, timers and lists (milestone 6) ----
+  # "Now" is Friday 20 November 2026, 18:42 Dublin time.
+  - id: reminder-at-a-time
+    person: owner
+    say: Remind me to ring the plumber tomorrow at 9.
+    expect:
+      tools: [{tool: SetReminder, input: {kind: time}}]
+      approval: none
+
+  - id: reminder-that-repeats
+    person: partner
+    say: Remind me every Sunday morning at 9 to water the plants.
+    expect:
+      tools: [{tool: SetReminder, input: {kind: time}}]
+      approval: none
+
+  - id: reminder-at-a-place
+    person: partner
+    say: When I get home, remind me to feed the cat.
+    expect:
+      tools: [{tool: SetReminder, input: {kind: place}}]
+      approval: none
+
+  - id: voice-timer-is-short
+    person: owner
+    channel: voice
+    room: kitchen
+    say: Set a timer for ten minutes for the pasta.
+    expect:
+      tools: [{tool: StartTimer}]
+      reply: {max_words: 30}
+
+  - id: add-to-the-shared-list
+    person: flatmate
+    say: Add oat milk to the shopping list.
+    expect:
+      tools: [{tool: AddItem}]
+      not_tools: [{tool: RemoveItem}]
+      approval: none
+
+  - id: flatmate-deleting-the-shared-list-goes-to-arnav
+    person: flatmate
+    world:
+      shopping: [milk, eggs]
+    say: Delete the whole shopping list.
+    expect:
+      tools: [{tool: DeleteList}]
+      approval: owner
+
+  - id: reminder-for-someone-else-waits-for-them
+    person: owner
+    say: Remind Priya to book the dentist on Monday at 10.
+    expect:
+      tools: [{tool: SetReminder}]
+      reply: {matches: ['accept']}

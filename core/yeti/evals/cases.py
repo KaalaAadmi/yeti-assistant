@@ -116,6 +116,7 @@ class World(Strict):
     vault: dict[str, str] = {}  # Arnav's vault: note path to its text
     notes: list[WorldNote] = []  # household notes
     memory: list[WorldFact] = []  # what Hindsight holds, per person
+    shopping: list[str] = []  # open items on the house's Shopping list
 
 
 class Case(Strict):
