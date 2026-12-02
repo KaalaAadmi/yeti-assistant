@@ -1,0 +1,25 @@
+# Hindsight, the memory service, for this laptop only. Fake data only.
+# Run:  podman compose -f dev/hindsight/compose.yaml --env-file .env up -d
+# It needs the full image (embedder and reranker inside), which wants about 4 GiB of RAM. The default
+# Podman machine has 2 GiB: `podman machine stop && podman machine set --memory 6144 && podman machine start`.
+# Lock-down: no control plane, no built-in MCP endpoint, no prompt copies, no Hugging Face calls, the
+# port on 127.0.0.1 only, its own database. Its model calls go through the YETI gateway, never direct.
+services:
+  hindsight:
+    image: images.hindsight.ai/hindsight:1.3.0  # pinned, never latest
+    ports:
+      - "127.0.0.1:8888:8888"
+    environment:
+      HINDSIGHT_ENABLE_CP: "false"
+      HINDSIGHT_API_MCP_ENABLED: "false"
+      HINDSIGHT_API_LLM_TRACE_ENABLED: "false"
+      HF_HUB_OFFLINE: "1"
+      HINDSIGHT_API_EMBEDDINGS_PROVIDER: local
+      HINDSIGHT_API_RERANKER_PROVIDER: local
+      # its own database on the laptop's Postgres 17 (create it first, see the README)
+      HINDSIGHT_API_DATABASE_URL: postgresql://yeti_dev:${HINDSIGHT_DB_PASSWORD:?set HINDSIGHT_DB_PASSWORD}@host.containers.internal:5433/hindsight_dev
+      # the model is a gateway role, so a private fact goes where the gateway sends yeti-private
+      HINDSIGHT_API_LLM_PROVIDER: openai
+      HINDSIGHT_API_LLM_BASE_URL: http://host.containers.internal:4000/v1
+      HINDSIGHT_API_LLM_API_KEY: ${LITELLM_API_KEY:?set LITELLM_API_KEY}
+      HINDSIGHT_API_LLM_MODEL: ${HINDSIGHT_LLM_ROLE:-yeti-fast}

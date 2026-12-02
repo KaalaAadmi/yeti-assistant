@@ -181,6 +181,30 @@ export LITELLM_MASTER_KEY=$(grep '^LITELLM_API_KEY=' .env | cut -d= -f2-)
 uvx --from 'litellm[proxy]' litellm --config dev/litellm.yaml --host 127.0.0.1 --port 4000
 ```
 
+### Memory (Hindsight)
+
+Optional. With `HINDSIGHT_URL` empty, YETI has no memory and everything else works. The notes,
+the vault and its proposals need no Hindsight.
+
+Hindsight is pinned to `images.hindsight.ai/hindsight:1.3.0`, the full image with the embedder and
+reranker inside (never `latest`). It runs from `dev/hindsight/compose.yaml`, locked down: no control
+plane, no built-in MCP endpoint, no prompt copies, no Hugging Face calls, port on 127.0.0.1 only.
+Its model calls go through the gateway as the role in `HINDSIGHT_LLM_ROLE` (default `yeti-fast` in
+dev, and production refuses anything but `yeti-private`).
+
+```bash
+# once: its own database, next to yeti_dev (needs the pgvector extension, as yeti_dev does)
+psql -p 5433 -d postgres -c 'CREATE DATABASE hindsight_dev OWNER yeti_dev'
+psql -p 5433 -d hindsight_dev -c 'CREATE EXTENSION IF NOT EXISTS vector'
+# Postgres must accept the container: listen_addresses = '*' and a pg_hba line for the Podman network
+podman machine stop && podman machine set --memory 6144 && podman machine start   # the full image needs ~4 GiB
+podman compose -f dev/hindsight/compose.yaml --env-file .env up -d
+```
+
+Then set `HINDSIGHT_URL=http://127.0.0.1:8888` in `.env`. To check the client against the real
+service, run `HINDSIGHT_TEST_URL=http://127.0.0.1:8888 uv run pytest tests/test_hindsight_contract.py`
+in `core/`. It was written against the client's source and has not run against a live Hindsight yet.
+
 ### Prompts and evals
 
 The system prompts are Markdown files in `prompts/` (see `prompts/README.md`). Core reads them at
