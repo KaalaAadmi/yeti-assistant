@@ -85,7 +85,8 @@ class Memory:
         return banks[0] if banks else None
 
     def _linked(self, user: User) -> VaultLink | None:
-        return self.link if self.link and user.id == self.link.owner_id else None
+        owner = self.link.owner_id if self.link else None
+        return self.link if owner is not None and user.id == owner else None
 
     # --- reading -------------------------------------------------------------------------------
     async def recall(self, user: User, query: str, max_chars: int = RECALL_CHARS) -> list[str]:

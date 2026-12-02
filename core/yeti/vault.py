@@ -54,17 +54,20 @@ class Parsed:
     chunks: list[str]
 
 
+def split(raw: str) -> tuple[dict, str]:
+    """Front matter and the text after it. Bad YAML is no front matter, never an error."""
+    if not (raw.startswith("---\n") and "\n---" in raw[4:]):
+        return {}, raw
+    head, _, body = raw[4:].partition("\n---")
+    try:
+        loaded = yaml.safe_load(head)
+    except yaml.YAMLError:
+        loaded = None
+    return (loaded if isinstance(loaded, dict) else {}), body.lstrip("-").lstrip("\n")
+
+
 def parse(path: str, raw: str) -> Parsed:
-    front: dict = {}
-    body = raw
-    if raw.startswith("---\n") and "\n---" in raw[4:]:
-        head, _, body = raw[4:].partition("\n---")
-        body = body.lstrip("-").lstrip("\n")
-        try:
-            loaded = yaml.safe_load(head)
-            front = loaded if isinstance(loaded, dict) else {}
-        except yaml.YAMLError:
-            front = {}
+    front, body = split(raw)
     heading = re.search(r"^#\s+(.+)$", body, re.M)
     title = str(front.get("title") or (heading.group(1) if heading else Path(path).stem))
     links = sorted({m.strip() for m in LINK.findall(body)})
@@ -255,6 +258,14 @@ class Vault:
         self._write(full, text)
         await self.index_path(path)
         return None
+
+    async def remove_memory(self, path: str) -> None:
+        """Delete a note inside `YETI/` (a forgotten memory). Nowhere else, ever."""
+        full = self.safe(path)
+        if full is None or not path.startswith(WRITABLE):
+            return
+        full.unlink(missing_ok=True)
+        await self.index.drop([path])
 
     async def propose(
         self, path: str, new_text: str, reason: str, *, kind: str = "memory", sources=None

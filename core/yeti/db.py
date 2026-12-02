@@ -218,7 +218,8 @@ class PgChatStore:
                 text,
             )
             await conn.execute(
-                "UPDATE conversations SET last_at = now() WHERE id = $1", conversation_id
+                "UPDATE conversations SET last_at = now(), closed_at = NULL WHERE id = $1",
+                conversation_id,
             )
 
     async def finish_turn(self, turn_id: UUID, outcome: Outcome) -> None:
