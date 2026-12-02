@@ -56,7 +56,8 @@ class Bus(Protocol):
 
 class ValkeyBus:
     def __init__(self, url: str):
-        self._client = valkey.Valkey.from_url(url, decode_responses=True)
+        # No read timeout: a subscriber waits for the next event, and the default 5 s kills it quietly.
+        self._client = valkey.Valkey.from_url(url, decode_responses=True, socket_timeout=None)
 
     async def publish(self, channel: str, message: str) -> None:
         await self._client.publish(channel, message)

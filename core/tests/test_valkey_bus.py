@@ -23,3 +23,15 @@ async def test_publish_reaches_a_subscriber_and_values_are_taken_once():
         assert await bus.take("t:key") is None
     finally:
         await bus.close()
+
+
+async def test_a_subscriber_waiting_longer_than_the_default_read_timeout_still_gets_the_event():
+    bus = ValkeyBus(URL)
+    try:
+        async with bus.subscribe("t:slow") as messages:
+            waiting = asyncio.create_task(anext(messages))  # reading, so a read timeout would hit
+            await asyncio.sleep(6)  # the client's default read timeout is 5 s
+            await bus.publish("t:slow", "late")
+            assert await asyncio.wait_for(waiting, 2) == "late"
+    finally:
+        await bus.close()
