@@ -520,6 +520,23 @@ CREATE TABLE house_settings (
 );
 ```
 
+**As built in milestone 5.** Differences from the schema above, made by the coding agent and accepted:
+
+```sql
+-- Arnav's memories are also vault notes; this maps each note to its Hindsight document
+CREATE TABLE memory_notes (
+  path        text PRIMARY KEY,                -- YETI/Memory/<slug>.md
+  document_id uuid NOT NULL                    -- the fact's document in Arnav's Hindsight bank
+);
+-- Proposals keep the exact new text and the hash of the file they were made from (a changed file gives 409)
+ALTER TABLE proposals ADD COLUMN new_text  text;
+ALTER TABLE proposals ADD COLUMN base_hash text;
+-- Household note chunks get keyword search like note_chunks
+ALTER TABLE household_note_chunks ADD COLUMN tsv tsvector;
+-- Embedding columns are nullable: when yeti-embed is down, notes are indexed for keyword search only
+-- skills is created in milestone 6, not 5
+```
+
 **Credentials and email.** Service credentials are read from the Vaultwarden `YETI` collection and cached here encrypted, so YETI starts even when Vaultwarden is down. `connector_configs.source` becomes `vaultwarden` or `app`; `.env` no longer holds service secrets.
 
 ```sql

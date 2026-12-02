@@ -155,6 +155,7 @@ Each server lives in `mcp/<name>/`, declares a risk level and data class per too
 | status | services\_up, internet\_speed, disk\_health | read (Arnav only) |
 | reading | search\_books, reading\_progress, whats\_new, continue\_listening | read |
 | email | send\_email (to a household member) | sensitive |
+| location | GetLocation (the asker's own, or someone who shares with them) | read (private); every role except guest |
 
 ## YETI core API
 

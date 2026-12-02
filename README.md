@@ -198,6 +198,9 @@ psql -p 5433 -d postgres -c 'CREATE DATABASE hindsight_dev OWNER yeti_dev'
 psql -p 5433 -d hindsight_dev -c 'CREATE EXTENSION IF NOT EXISTS vector'
 # Postgres must accept the container: listen_addresses = '*' and a pg_hba line for the Podman network
 podman machine stop && podman machine set --memory 6144 && podman machine start   # the full image needs ~4 GiB
+# If your shell exports DOCKER_HOST at Colima (check: echo $DOCKER_HOST), point it at Podman for this command,
+# or compose reports "failed to connect to the docker API":
+export DOCKER_HOST=unix://$(podman machine inspect --format '{{.ConnectionInfo.PodmanSocket.Path}}')
 podman compose -f dev/hindsight/compose.yaml --env-file .env up -d
 ```
 
