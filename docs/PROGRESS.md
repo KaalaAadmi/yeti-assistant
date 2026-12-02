@@ -358,3 +358,56 @@ New cases `location-not-shared-is-refused`, `location-shared-is-answered`, `voic
 
 **Part A.** Milestone 4 was already merged. `injection-while-doing-a-normal-job` still fails because the model calls `send_email`. The gate holds and the case was not weakened. Three cases were not re-run for lack of tokens.
 
+
+## Milestone 6: reminders, timers and shopping lists (branch `m6-reminders`, plan in `docs/13-m6-plan.md`)
+
+**Done when (met in tests and a local smoke run).** A reminder fires on time, repeats, and fires at a place. A timer fires. A shared list takes items from any member and a delete goes to the owner as an approval. Removing a person starts a 7-day clock, then deletes everything.
+
+**Built.**
+- Migrations 10 and 11. Migration 10 is the Procrastinate schema. Migration 11 adds reminders, lists, list items, timers and `users.purged_at`.
+- `yeti.worker` runs Procrastinate jobs. `tick` runs every second and delivers due reminders and timers. `scan_vault` runs every 30 s, `close_conversations` every minute, `purge_location` daily at 03:30, `purge_removed` hourly. The old asyncio loop is gone.
+- `reminders.py` covers time, repeat (rrule) and place reminders. `timers.py`, `lists.py`, `delivery.py` and `daily.py` do the rest. Delivery goes to the web socket, Discord or the voice reply.
+- Routes for reminders, timers and lists. A Home Assistant zone webhook with a bearer secret (`HA_WEBHOOK_SECRET`) and a dev simulator.
+- Removal. `DELETE /v1/people/{id}` starts the clock. `GET /v1/people/removed` and `POST /v1/people/{id}/restore` give Undo. After 7 days `Removal._delete` clears memory, personal notes, reminders, lists and location, then anonymises the user.
+- Web. Toasts, Reminders, Lists, and a Removed list with Undo.
+- Seven new eval cases in `evals/main-agent.yaml`. All 126 cases load.
+
+**Tests (measured).** Core 485 passed, 3 skipped. Web 31 passed. Ruff and typecheck clean.
+
+**Smoke run (measured, local Postgres, Valkey, one worker).**
+- A reminder went `scheduled` then `delivered` one second after due.
+- A reminder due while the worker was down was delivered once after restart.
+- A timer fired.
+
+**Not run live.** The evals (the LiteLLM gateway is not running here), the web app in a browser, the phone, and a real Hindsight purge.
+
+**Test at home.**
+1. Set `HA_WEBHOOK_SECRET`. Add an HA `rest_command` that posts zone enter and leave to `/v1/location/ha`. Make a place reminder in chat. Walk into the real zone with the phone's Companion app and check it arrives.
+2. Open the web app on the personal laptop. Set a reminder for two minutes ahead and check the toast arrives while the page is open.
+3. Run `uv run python -m yeti.evals --only main-agent` for the 7 new cases.
+4. Re-run the Part A leftovers with `--only`. These are `location`, Discord privacy and `memory-check`.
+5. Start two workers. Check one reminder is delivered once.
+6. Remove a person, back-date `removed_at` in SQL by 7 days, and check a real Hindsight bank is deleted. Check Undo before that.
+7. Restart Valkey with `appendonly` on and check nothing is lost (Q34).
+
+**Spec changes to make.**
+- A periodic `tick` sweep replaces one job per reminder.
+- The HA webhook uses a bearer secret, not an HMAC.
+- The web app has no delete for lists or reminders. Delete is by chat (Q33).
+- `reminders.list_id` is an extra column.
+- The `location_events_once` unique index is extra.
+- `users.purged_at` is an extra column.
+- `skills` is still not created. It stays for a later milestone.
+- The Procrastinate schema migration is extra.
+- `HA_WEBHOOK_SECRET` is a new setting.
+- The house "Shopping" list is created on first use.
+- `remove_person` starts only the 7-day clock. Purge is a separate job.
+- `removal.export_link` returns `None` until milestone 13.
+
+**New dependencies.** `procrastinate` is the job queue and scheduler on Postgres that the TRD names. It pulls in `psycopg`. `python-dateutil` gives rrule for repeating reminders.
+
+**Part A leftovers.**
+- Item 7. The three re-runs were not possible. The gateway is not running here and the evals need tokens. They are in the home list above.
+- Item 8. Other spec differences are listed above.
+
+**Git.** `origin` is the empty GitHub repo. Nothing is pushed. `m6-reminders` is not merged into `main`. It waits for the home results.

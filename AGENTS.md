@@ -41,7 +41,7 @@ Read the last entry of `docs/PROGRESS.md` for the details. In short:
   email connector, the dev login picker, the chat API, the web app, the Discord bot), and milestone 2,
   permissions, approvals and the command log (branch `m2-permissions`, plan in `docs/05-m2-plan.md`).
   Milestones 3 (live request status), 4 (system prompts and evals) and 5 (memory and notes) are merged into `main`.
-- Next: milestone 6. Phone device keys for approvals are milestone 12.
+- Next: milestone 7 (milestone 6 is built on `m6-reminders`, waiting for the home test before it merges). Phone device keys for approvals are milestone 12.
 - The home laptop's LiteLLM is the box's gateway at `http://homelab:4000`, using the `yeti-dev` key.
 - Development happens on **two machines**, through the same GitHub repo:
   - **Work laptop (where you run):** no Tailscale, no homelab access, and no homelab credential,

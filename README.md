@@ -54,6 +54,7 @@ Postgres and Valkey must be running on this Mac (see "Local services"). Then:
 ```bash
 cd core && uv sync && uv run pytest                                   # no network, no keys
 uv run uvicorn yeti.main:app --host 127.0.0.1 --port 8000 --reload   # migrates, loads credentials
+uv run python -m yeti.worker                                          # second terminal: the clock (below)
 cd ../discord && uv sync && uv run python -m yeti_discord             # token from the test vault
 ```
 
@@ -110,6 +111,37 @@ says so.
 To watch a request take its time, set `FAKE_TOOL_DELAY_MS=5000` in `.env` and ask for something that
 uses a fake tool, for example "turn on the living room lights". It is development only and core
 ignores it in production with a start-up warning.
+
+### Reminders, timers and lists (milestone 6)
+
+Core serves requests. A second process, `cd core && uv run python -m yeti.worker`, runs the clock on
+Procrastinate (a job queue on Postgres, schema in migration 10). Without it nothing goes off, and
+the vault is not re-read and idle conversations do not close. It runs five jobs, each with a lock so
+a slow one never piles up: `tick` every second (timers, then reminders), `scan_vault` every 30 s,
+`close_conversations` every 60 s, `purge_location` at 03:30 (events older than 90 days) and
+`purge_removed` hourly (the 7-day deletion). A reminder is a row, so a restart loses nothing, and one
+that came due while the worker was down goes out on the next start. Run two workers and a reminder
+still goes out once.
+
+Try it with core and the worker running:
+
+```bash
+curl -H 'X-Dev-User: owner' -X POST localhost:8000/v1/reminders -H 'content-type: application/json' \
+  -d '{"text":"tea","when":"2030-01-01T09:00"}'          # a time with no zone means Dublin time
+curl -H 'X-Dev-User: owner' -X POST localhost:8000/v1/timers -H 'content-type: application/json' \
+  -d '{"minutes":1,"label":"pasta"}'
+curl -H 'X-Dev-User: partner' -X POST localhost:8000/v1/dev/zone -H 'content-type: application/json' \
+  -d '{"zone":"Home","event":"enter"}'                    # stands in for Home Assistant (dev only)
+```
+
+The web app shows a toast with Snooze and Done when a reminder goes off, and Reminders and Lists
+pages. Push to the phone is a log line until milestone 12. For a real zone, set `HA_WEBHOOK_SECRET`
+and make Home Assistant `POST /v1/webhooks/ha` with `Authorization: Bearer <secret>` and
+`{"person": "Priya", "zone": "Home", "event": "enter"}`. A retried call fires nothing twice.
+
+Removing a person (People, Remove) disables them at once and deletes their memories, personal
+notes, reminders, personal lists and location data 7 days later. People shows who is waiting, with
+Undo. The export link and the Authentik disable wait for milestone 13.
 
 ### Local services (work laptop)
 
