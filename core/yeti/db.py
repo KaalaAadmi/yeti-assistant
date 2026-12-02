@@ -4,6 +4,8 @@ import asyncio
 import json
 import os
 import shutil
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import datetime
 from uuid import UUID, uuid4
 
@@ -42,6 +44,15 @@ async def run_migrations(settings: Settings) -> None:
 
 async def connect(settings: Settings) -> asyncpg.Pool:
     return await asyncpg.create_pool(settings.asyncpg_dsn, min_size=1, max_size=5)
+
+
+@asynccontextmanager
+async def as_user(pool: asyncpg.Pool, user_id: UUID) -> AsyncIterator[asyncpg.Connection]:
+    """A transaction in which Postgres row-level security sees `user_id` (SET LOCAL, so it ends
+    with the transaction and can never leak to the next user of the pooled connection)."""
+    async with pool.acquire() as conn, conn.transaction():
+        await conn.execute("SELECT set_config('yeti.user_id', $1, true)", str(user_id))
+        yield conn
 
 
 USER_COLUMNS = "id, display_name, role, personality, address"

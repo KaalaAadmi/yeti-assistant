@@ -1,7 +1,12 @@
 -- migrate:up
 -- Milestone 5. Vault index, proposals, household notes (with row-level security) and conversation
--- closing, as in the Data model. `memory_notes` is not in the spec: it maps a YETI/Memory/ note to
--- the Hindsight document that holds the same fact. `user_memories` is superseded and not created.
+-- closing, as in the Data model. Differences, all listed under "Spec changes to make":
+--   * `memory_notes` maps a YETI/Memory/ note to the Hindsight document that holds the same fact.
+--   * `note_chunks.embedding` and `household_note_chunks.embedding` may be null, so a note is still
+--     found by keyword while `yeti-embed` is down. A later scan fills them in.
+--   * `proposals.new_text` and `base_hash` let an approval apply exactly and fail if the file moved.
+--   * `household_note_chunks.tsv` gives the keyword half of search.
+-- `user_memories` is superseded and not created.
 
 -- Vault index (rebuildable) ---------------------------------------------
 CREATE TABLE notes (
@@ -51,6 +56,8 @@ CREATE TABLE proposals (
   kind        text NOT NULL CHECK (kind IN ('memory','skill')),
   target_path text NOT NULL,
   diff        text NOT NULL,
+  new_text    text NOT NULL,
+  base_hash   text,                            -- null when the note is new
   reason      text NOT NULL,
   sources     jsonb,
   fingerprint text NOT NULL,
