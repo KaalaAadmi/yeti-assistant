@@ -6,6 +6,11 @@ filters are never used to keep people apart. Every memory is one Hindsight docum
 id, so forgetting is one call and Hindsight then also drops every consolidated observation built
 from it (checked in its source, MemoryEngine.delete_document).
 
+Every fact carries a tag, `personal` or `private`. Recall into a turn on a cloud role returns
+`personal` facts only. `private` facts come back only into a turn that is already on `yeti-private`.
+A fact with no tag counts as `private`, so a gap fails closed. The turn's role decides, never the
+model.
+
 Recall is for the person's own turn and never fails it: an error is a warning and "none".
 """
 
@@ -22,6 +27,8 @@ log = logging.getLogger(__name__)
 
 HOUSE = "house"
 NONE = "none"
+PERSONAL = "personal"
+PRIVATE_TAG = "private"  # health, money, location, anything the person called private
 RECALL_CHARS = 1500  # what fits in {{memories}}, a budget the eval set will tune
 LIST_LIMIT = 200
 # Hindsight's own Memory Defense, set per bank (it is off by default): a fact that looks like a
@@ -37,16 +44,22 @@ def bank_of(user_id: UUID) -> str:
     return f"person-{user_id}"
 
 
+def tag_of(value: object) -> str:
+    """`personal` only when it says so exactly. Anything else, `None` included, is `private`."""
+    return PERSONAL if value == PERSONAL else PRIVATE_TAG
+
+
 @dataclass(frozen=True)
 class Fact:
     id: str  # the Hindsight document id, which is what the Memory screen edits and deletes
     text: str
+    tag: str = PRIVATE_TAG
 
 
 class MemoryBackend(Protocol):
     async def ensure_bank(self, bank: str) -> None: ...
-    async def retain(self, bank: str, document_id: str, text: str) -> None: ...
-    async def recall(self, bank: str, query: str, max_chars: int) -> list[str]: ...
+    async def retain(self, bank: str, document_id: str, text: str, tag: str) -> None: ...
+    async def recall(self, bank: str, query: str, max_chars: int, private: bool) -> list[str]: ...
     async def facts(self, bank: str, limit: int) -> list[Fact]: ...
     async def forget(self, bank: str, document_id: str) -> None: ...
     async def delete_bank(self, bank: str) -> None: ...
@@ -57,7 +70,7 @@ class VaultLink(Protocol):
 
     owner_id: UUID | None
 
-    async def retained(self, document_id: str, text: str) -> None: ...
+    async def retained(self, document_id: str, text: str, tag: str) -> None: ...
     async def forgot(self, document_id: str) -> None: ...
 
 
@@ -89,19 +102,22 @@ class Memory:
         return self.link if owner is not None and user.id == owner else None
 
     # --- reading -------------------------------------------------------------------------------
-    async def recall(self, user: User, query: str, max_chars: int = RECALL_CHARS) -> list[str]:
+    async def recall(
+        self, user: User, query: str, max_chars: int = RECALL_CHARS, *, private: bool = False
+    ) -> list[str]:
+        """`private`: true only for a turn already on `yeti-private`. Else `personal` facts only."""
         out: list[str] = []
         for bank in self.banks_for(user):
             try:
                 await self.backend.ensure_bank(bank)
-                out += await self.backend.recall(bank, query, max_chars)
+                out += await self.backend.recall(bank, query, max_chars, private)
             except Exception as exc:  # boundary: memory being down never fails a turn
                 log.warning("Memory recall failed: %s", type(exc).__name__)
         return _fit(out, max_chars)
 
-    async def recall_text(self, user: User, query: str) -> str:
+    async def recall_text(self, user: User, query: str, *, private: bool = False) -> str:
         """The `{{memories}}` block, or "none"."""
-        facts = await self.recall(user, query)
+        facts = await self.recall(user, query, private=private)
         return "\n".join(f"- {f}" for f in facts) or NONE
 
     async def list_for(self, user: User) -> list[Fact]:
@@ -117,18 +133,21 @@ class Memory:
         if self.production and self.llm_role != PRIVATE:
             raise MemoryRefused("Memory holds private facts: production needs yeti-private.")
 
-    async def retain(self, user: User, text: str, document_id: str | None = None) -> str | None:
+    async def retain(
+        self, user: User, text: str, document_id: str | None = None, tag: str | None = None
+    ) -> str | None:
         """File one fact in the person's own bank. Returns its id, None when there is no bank.
-        With an existing id, the fact is replaced."""
+        With an existing id, the fact is replaced. No tag means `private`."""
         self._check_role()
+        tag = tag_of(tag)
         bank = self._own(user)
         if bank is None or not text.strip():
             return None
         doc = document_id or str(uuid4())
         await self.backend.ensure_bank(bank)
-        await self.backend.retain(bank, doc, text.strip())
+        await self.backend.retain(bank, doc, text.strip(), tag)
         if link := self._linked(user):
-            await link.retained(doc, text.strip())
+            await link.retained(doc, text.strip(), tag)
         return doc
 
     async def forget(self, user: User, document_id: str) -> None:
@@ -165,35 +184,41 @@ class FakeBackend:
 
     def __init__(self):
         self.banks: dict[str, dict[str, str]] = {}
+        self.tags: dict[tuple[str, str], str] = {}
         self.asked: list[tuple[str, str]] = []
         self.down = False
 
     async def ensure_bank(self, bank):
         self.banks.setdefault(bank, {})
 
-    async def retain(self, bank, document_id, text):
+    async def retain(self, bank, document_id, text, tag):
         if self.down:
             raise ConnectionError("hindsight is down")
         self.banks.setdefault(bank, {})[document_id] = text
+        self.tags[bank, document_id] = tag
 
-    async def recall(self, bank, query, max_chars):
+    async def recall(self, bank, query, max_chars, private):
         self.asked.append(("recall", bank))
         if self.down:
             raise ConnectionError("hindsight is down")
         wanted = set(re.findall(r"[a-z0-9]+", query.lower()))
         return [
-            t for t in self.banks.get(bank, {}).values()
+            t for i, t in self.banks.get(bank, {}).items()
             if wanted & set(re.findall(r"[a-z0-9]+", t.lower()))
+            and (private or self.tags.get((bank, i)) == PERSONAL)
         ]  # fmt: skip
 
     async def facts(self, bank, limit):
-        return [Fact(i, t) for i, t in self.banks.get(bank, {}).items()][:limit]
+        got = self.banks.get(bank, {})
+        return [Fact(i, t, tag_of(self.tags.get((bank, i)))) for i, t in got.items()][:limit]
 
     async def forget(self, bank, document_id):
         self.banks.get(bank, {}).pop(document_id, None)
+        self.tags.pop((bank, document_id), None)
 
     async def delete_bank(self, bank):
         self.banks.pop(bank, None)
+        self.tags = {k: v for k, v in self.tags.items() if k[0] != bank}
 
 
 class HindsightBackend:
@@ -213,22 +238,31 @@ class HindsightBackend:
         await self._client.aupdate_bank_config(bank, memory_defense=DEFENSE)
         self._ready.add(bank)
 
-    async def retain(self, bank, document_id, text):
-        # one fact, one document: replacing it replaces the old text, deleting it forgets it
+    async def retain(self, bank, document_id, text, tag):
+        # one fact, one document: replacing it replaces the old text, deleting it forgets it.
+        # `per_tag` keeps a private fact out of an observation built for personal ones.
         await self._client.aretain(
-            bank, text, document_id=document_id, metadata={"fact": text}, update_mode="replace"
-        )
+            bank, text, document_id=document_id, metadata={"fact": text}, update_mode="replace",
+            tags=[tag], observation_scopes="per_tag",
+        )  # fmt: skip
 
-    async def recall(self, bank, query, max_chars):
+    async def recall(self, bank, query, max_chars, private):
+        # `any_strict` leaves out a fact with no tag, so an untagged one never reaches a cloud turn
+        only = {} if private else {"tags": [PERSONAL], "tags_match": "any_strict"}
         got = await self._client.arecall(
-            bank, query, max_tokens=max(256, max_chars // 3), budget="low"
+            bank, query, max_tokens=max(256, max_chars // 3), budget="low", **only
         )
         return [r.text for r in got.results]
 
     async def facts(self, bank, limit):
         listed = await self._client.documents.list_documents(bank, limit=limit)
         return [
-            Fact(d.id, (d.document_metadata or {}).get("fact", "")) for d in listed.items
+            Fact(
+                d.id,
+                (d.document_metadata or {}).get("fact", ""),
+                tag_of(PERSONAL if d.tags == [PERSONAL] else None),
+            )
+            for d in listed.items
         ]  # the fact text rides in the document's metadata, so a list is one call
 
     async def forget(self, bank, document_id):

@@ -32,14 +32,23 @@ Never keep, even if said:
 Keep them only if the person explicitly said "remember this", and even then never the last two
 groups.
 
+## Tagging each fact
+
+Give every fact one tag:
+- `private`: health, money, where someone is or goes, and anything {{person.name}} called private.
+- `personal`: everything else (tastes, routines, plans, people in their life).
+
+When unsure, use `private`. A `private` fact is only ever used in a turn that runs on hardware in
+the flat.
+
 ## Output
 
 JSON only:
 
 ```json
 {"title": "...", "summary": "...",
- "facts": [{"fact": "Prefers the Luas to the bus when it's raining", "kind": "new | update",
-            "replaces": "old fact text, for updates"}]}
+ "facts": [{"fact": "Prefers the Luas to the bus when it's raining", "tag": "personal | private",
+            "kind": "new | update", "replaces": "old fact text, for updates"}]}
 ```
 
 An empty `facts` list is normal: most conversations add nothing.

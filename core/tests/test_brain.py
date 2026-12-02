@@ -20,7 +20,7 @@ from tests.test_chat import (
 )
 from yeti.chat import Brain
 from yeti.embed import FakeEmbedder
-from yeti.memory import FakeBackend, Memory
+from yeti.memory import FakeBackend, Memory, bank_of
 from yeti.models import FAST, PRIVATE
 from yeti.notes import MemoryNotes, Notes
 from yeti.vault import MemoryIndex, MemoryProposals, Vault
@@ -119,8 +119,8 @@ MARCO_ID = FLATMATE.id
 async def test_recalled_memories_reach_the_prompt_and_only_the_askers(registry, tmp_path):  # noqa: F811
     backend = FakeBackend()
     memory = Memory(backend)
-    await memory.retain(PARTNER, "Priya likes oat milk")
-    await memory.retain(FLATMATE, "Marco likes whole milk")
+    await memory.retain(PARTNER, "Priya likes oat milk", tag="personal")
+    await memory.retain(FLATMATE, "Marco likes whole milk", tag="personal")
     seen: list[str] = []
 
     async def stream(messages, info):
@@ -132,13 +132,46 @@ async def test_recalled_memories_reach_the_prompt_and_only_the_askers(registry, 
     assert "oat milk" in seen[0] and "whole milk" not in seen[0]
 
 
-async def test_a_sensitive_memory_starts_the_turn_on_yeti_private(registry):  # noqa: F811
-    memory = Memory(FakeBackend())
-    await memory.retain(PARTNER, "Priya takes medication in the morning")
-    models = Models(lambda m, i: _say("ok"))
+async def prompt_seen(reg, memory, **kw):
+    """What the model was handed on one turn, and the roles it ran on."""
+    seen: list[str] = []
+
+    async def stream(messages, info):
+        seen.append(str(info.instructions))
+        yield "ok"
+
+    models = Models(stream)
     service = chat_service(models)
-    await run(service, registry, "morning medication", user=PARTNER, brain=Brain(memory=memory))
-    assert models.roles == [PRIVATE] and only_turn(service)["data_class"] == "private"
+    await run(
+        service, registry, "morning medication", user=PARTNER, brain=Brain(memory=memory), **kw
+    )
+    return seen[0], models.roles, only_turn(service)
+
+
+async def test_a_private_fact_never_reaches_a_cloud_role_turn_and_never_escalates(registry):  # noqa: F811
+    memory = Memory(FakeBackend())
+    await memory.retain(PARTNER, "Priya takes medication in the morning", tag="private")
+    await memory.retain(PARTNER, "Priya likes the morning Luas", tag="personal")
+    prompt, roles, turn = await prompt_seen(registry, memory)
+    assert "medication" not in prompt and "morning Luas" in prompt
+    assert roles == [FAST] and turn["data_class"] != "private"
+
+
+async def test_a_private_fact_does_reach_a_turn_already_on_yeti_private(registry):  # noqa: F811
+    memory = Memory(FakeBackend())
+    await memory.retain(PARTNER, "Priya takes medication in the morning", tag="private")
+    prompt, roles, _ = await prompt_seen(registry, memory, private=True)
+    assert "medication" in prompt and roles == [PRIVATE]
+
+
+async def test_an_untagged_fact_counts_as_private_and_fails_closed(registry):  # noqa: F811
+    memory = Memory(FakeBackend())
+    memory.backend.banks[bank_of(PARTNER.id)] = {"d": "Priya takes medication in the morning"}
+    prompt, *_ = await prompt_seen(registry, memory)
+    assert "medication" not in prompt
+    prompt, *_ = await prompt_seen(registry, memory, private=True)
+    assert "medication" in prompt
+    assert (await memory.list_for(PARTNER))[0].tag == "private"
 
 
 async def test_memory_down_is_not_a_failed_turn(registry):  # noqa: F811

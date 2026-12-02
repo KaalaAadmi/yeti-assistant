@@ -620,16 +620,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return []
         return [MemoryOut(id=f.id, text=f.text) for f in await app.state.memory.list_for(user)]
 
-    async def own_fact(user: User, memory_id: str) -> None:
-        if memory_id not in {f.id for f in await memory_of().list_for(user)}:
+    async def own_fact(user: User, memory_id: str):
+        fact = next((f for f in await memory_of().list_for(user) if f.id == memory_id), None)
+        if fact is None:
             raise HTTPException(404, "No such memory")
+        return fact
 
     @app.patch("/v1/memories/{memory_id}")
     async def change_memory(
         memory_id: str, body: MemoryPatch, user: Annotated[User, Depends(not_a_guest)]
     ) -> MemoryOut:
-        await own_fact(user, memory_id)
-        await memory_of().retain(user, body.text, document_id=memory_id)
+        fact = await own_fact(user, memory_id)
+        await memory_of().retain(user, body.text, document_id=memory_id, tag=fact.tag)
         return MemoryOut(id=memory_id, text=body.text.strip())
 
     @app.delete("/v1/memories/{memory_id}")

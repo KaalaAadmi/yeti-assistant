@@ -42,6 +42,18 @@ async def test_a_fact_kept_for_arnav_also_becomes_a_note_but_not_for_anyone_else
     assert (await vault.search("tea sugar"))[0].path.startswith("YETI/Memory/")
 
 
+async def test_the_note_carries_the_tag_and_an_edit_that_drops_it_makes_it_private(world):
+    vault, memory, backend, link, root = world
+    doc = await memory.retain(OWNER, "Arnav takes tea with no sugar", tag="personal")
+    (note,) = notes(root)
+    assert "tag: personal" in note.read_text()
+    await vault.scan()
+    note.write_text("---\ntype: memory\n---\nArnav takes tea with one sugar now\n")
+    await link.sync(await vault.scan())
+    assert backend.tags[bank_of(OWNER.id), doc] == "private"
+    assert await memory.recall(OWNER, "tea sugar") == []
+
+
 async def test_editing_the_note_updates_the_memory(world):
     vault, memory, backend, link, root = world
     doc = await memory.retain(OWNER, "Arnav takes tea with no sugar")

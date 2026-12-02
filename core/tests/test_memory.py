@@ -15,9 +15,10 @@ def make(**kw):
 
 async def test_recall_searches_only_the_askers_bank_and_the_house():
     memory, backend = make()
-    await memory.retain(PARTNER, "Priya is allergic to walnuts")
-    await memory.retain(FLATMATE, "Marco's walnuts are in the top cupboard")
+    await memory.retain(PARTNER, "Priya is allergic to walnuts", tag="personal")
+    await memory.retain(FLATMATE, "Marco's walnuts are in the top cupboard", tag="personal")
     backend.banks.setdefault(HOUSE, {})["h1"] = "The walnuts shelf is by the kettle"
+    backend.tags[HOUSE, "h1"] = "personal"
     got = await memory.recall(PARTNER, "walnuts")
     assert sorted(got) == ["Priya is allergic to walnuts", "The walnuts shelf is by the kettle"]
     assert {b for _, b in backend.asked} == {bank_of(PARTNER.id), HOUSE}  # Marco's was never asked
@@ -48,8 +49,12 @@ async def test_a_guest_has_no_bank_no_recall_and_nothing_is_stored():
 async def test_the_recall_block_is_cut_at_whole_facts_without_repeats():
     memory, _ = make()
     for i in range(40):
-        await memory.retain(PARTNER, f"fact number {i:02d} about tea, biscuits and more tea " * 2)
-    await memory.retain(PARTNER, "fact number 03 about tea, biscuits and more tea " * 2)  # a repeat
+        await memory.retain(
+            PARTNER, f"fact number {i:02d} about tea, biscuits and more tea " * 2, tag="personal"
+        )
+    await memory.retain(
+        PARTNER, "fact number 03 about tea, biscuits and more tea " * 2, tag="personal"
+    )  # a repeat
     lines = (await memory.recall_text(PARTNER, "tea")).splitlines()
     assert 5 < len(lines) < 40  # cut, not everything
     assert sum(len(x) - 2 for x in lines) <= 1500
@@ -123,7 +128,7 @@ class Link:
     def __init__(self, owner_id):
         self.owner_id, self.kept, self.dropped = owner_id, {}, []
 
-    async def retained(self, document_id, text):
+    async def retained(self, document_id, text, tag):
         self.kept[document_id] = text
 
     async def forgot(self, document_id):

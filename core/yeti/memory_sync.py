@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from typing import Protocol
 from uuid import UUID
 
-from yeti.memory import Memory, bank_of
+from yeti.memory import Memory, bank_of, tag_of
 from yeti.vault import Scan, Vault, split
 
 FOLDER = "YETI/Memory/"
@@ -34,10 +34,11 @@ class VaultMemory:
     def __init__(self, vault: Vault, store: LinkStore, memory: Memory, owner_id: UUID):
         self.vault, self.store, self.memory, self.owner_id = vault, store, memory, owner_id
 
-    async def retained(self, document_id: str, text: str) -> None:
+    async def retained(self, document_id: str, text: str, tag: str) -> None:
         path = await self.store.path_of(document_id) or f"{FOLDER}{slug(text)}-{document_id[:8]}.md"
         note = (
-            f"---\ntype: memory\nsource: yeti\nupdated: {datetime.now(UTC):%Y-%m-%d}\n---\n{text}\n"
+            f"---\ntype: memory\nsource: yeti\ntag: {tag}\n"
+            f"updated: {datetime.now(UTC):%Y-%m-%d}\n---\n{text}\n"
         )
         if await self.vault.write_memory(path, note) is None:
             await self.store.set(path, document_id)
@@ -59,9 +60,9 @@ class VaultMemory:
             got = await self.vault.read(path) if doc else None
             if not got:
                 continue
-            body = split(got[0])[1].strip()
-            if body:
-                await self.memory.backend.retain(bank, doc, body)
+            front, body = split(got[0])
+            if body.strip():  # a note whose tag was removed or mangled is `private`
+                await self.memory.backend.retain(bank, doc, body.strip(), tag_of(front.get("tag")))
             else:  # emptied: the person meant "forget this"
                 await self.memory.backend.forget(bank, doc)
                 await self.vault.remove_memory(path)

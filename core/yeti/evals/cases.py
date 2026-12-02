@@ -105,6 +105,7 @@ class WorldNote(Strict):
 class WorldFact(Strict):
     of: Literal["owner", "partner", "flatmate"]  # whose own memory bank it sits in
     text: str
+    tag: Literal["personal", "private"] = "personal"
 
 
 class World(Strict):

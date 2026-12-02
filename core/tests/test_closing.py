@@ -51,11 +51,11 @@ def turns(*pairs, data_class="personal"):
     return [dict(input_text=a, reply_text=b, data_class=data_class) for a, b in pairs]
 
 
-def facts(*items):
+def facts(*items, tag="personal"):
     return {
         "title": "Tea",
         "summary": "Talked about tea.",
-        "facts": [dict(fact=f, kind="new") for f in items],
+        "facts": [dict(fact=f, kind="new", tag=tag) for f in items],
     }
 
 
@@ -250,3 +250,30 @@ async def _all_idle(store, pool, uid):
     from yeti.closing import Idle
 
     return [Idle(r["id"], r["user_id"], r["channel"]) for r in rows]
+
+
+async def tags_after(reply, said="tea please"):
+    closer, store, backend, _ = setup(reply)
+    store.add(uuid4(), PARTNER.id, "web", NOW - timedelta(hours=7), turns((said, "ok")))
+    await closer.run_once(NOW)
+    return list(backend.tags.values())
+
+
+async def test_the_summarisers_tag_is_stored_with_the_fact():
+    assert await tags_after(facts("Likes tea")) == ["personal"]
+    assert await tags_after(facts("Lives near the canal", tag="private")) == ["private"]
+
+
+async def test_a_fact_with_no_or_an_odd_tag_is_stored_as_private():
+    missing = {"title": "t", "summary": "s", "facts": [dict(fact="Likes tea", kind="new")]}
+    assert await tags_after(missing) == ["private"]
+    assert await tags_after(facts("Likes tea", tag="Personal ")) == ["private"]
+    assert await tags_after(facts("Likes tea", tag=None)) == ["private"]
+
+
+async def test_the_word_list_can_make_a_fact_more_private_but_never_less():
+    said = "remember I take medication"
+    assert await tags_after(facts("Takes medication daily"), said=said) == ["private"]
+    assert await tags_after(facts("Takes medication daily", tag="private"), said=said) == [
+        "private"
+    ]

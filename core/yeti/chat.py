@@ -28,7 +28,6 @@ from pydantic_ai.messages import (
 
 from yeti import policy, voice
 from yeti.auth import User
-from yeti.closing import SENSITIVE
 from yeti.connectors.base import ConnectorError, Risk, ToolResult, TurnContext
 from yeti.connectors.email import Email
 from yeti.connectors.home_assistant import HomeAssistant
@@ -365,9 +364,8 @@ class ChatService:
     ) -> AsyncIterator[str]:
         """Server-sent events: `text` chunks, then `done` or `error`. The turn is always stored."""
         turn_id = request_id or uuid4()
-        if brain and brain.memory:
-            memories = await brain.memory.recall_text(user, message)
-            private = private or bool(SENSITIVE.search(memories))  # health, money: stays local
+        if brain and brain.memory:  # a cloud turn recalls `personal` facts only (Q30)
+            memories = await brain.memory.recall_text(user, message, private=private)
         out = Outcome(role=role_for(FAST, private=private))
         if private:
             out.touch("private")
@@ -481,6 +479,10 @@ class ChatService:
                     except Escalate:
                         out.touch("private")
                         out.role = PRIVATE
+                        if (
+                            brain and brain.memory
+                        ):  # now on yeti-private, so private facts may come in
+                            memories = await brain.memory.recall_text(user, message, private=True)
                         out.reply = ""
                         await status.agent(status.main, role=PRIVATE, data_class="private")
                 out.status = "ok"

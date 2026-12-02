@@ -20,7 +20,7 @@ from uuid import UUID, uuid5
 from pydantic_ai import Agent
 
 from yeti.auth import User
-from yeti.memory import Memory
+from yeti.memory import PERSONAL, PRIVATE_TAG, Memory
 from yeti.models import FAST, PRIVATE
 from yeti.prompts import Prompts, first_json
 
@@ -72,6 +72,14 @@ def keep(fact: str, *, others: list[str], said_remember: bool) -> bool:
     return said_remember or not SENSITIVE.search(fact)
 
 
+def tag_for(item: dict, fact: str) -> str:
+    """The summariser's tag, but `private` whenever it is missing, odd or the fact looks sensitive.
+    The word list is only a backstop that can make a fact more private, never less."""
+    if item.get("tag") != PERSONAL or SENSITIVE.search(fact):
+        return PRIVATE_TAG
+    return PERSONAL
+
+
 class Closer:
     def __init__(self, store: ClosingStore, users, memory: Memory | None, prompts: Prompts, models):
         """`models` is a function giving the current model source, or None while not set up."""
@@ -105,7 +113,11 @@ class Closer:
         private = any(t["data_class"] == "private" for t in turns)
         role = PRIVATE if private else FAST
         text = transcript(turns, user.display_name)
-        known = await self.memory.recall_text(user, text[:300]) if self.memory else "none"
+        known = (
+            await self.memory.recall_text(user, text[:300], private=private)
+            if self.memory
+            else "none"
+        )
         prompt = self.prompts.render(
             "summariser",
             {"person.name": user.display_name, "conversation": text, "memories": known},
@@ -143,7 +155,7 @@ class Closer:
                 if item.get("kind") == "update" and isinstance(old, str)
                 else None
             ) or str(uuid5(conv.id, fact.strip().lower()))
-            await self.memory.retain(user, fact, document_id=doc)
+            await self.memory.retain(user, fact, document_id=doc, tag=tag_for(item, fact))
 
 
 class PgClosing:

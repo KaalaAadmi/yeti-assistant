@@ -167,7 +167,7 @@ async def _brain(case: Case, directory: Directory, root: Path) -> Brain | None:
         await notes.add(directory.users[n.by], n.body, scope=n.scope)
     memory = Memory(FakeBackend())
     for f in w.memory:
-        await memory.retain(directory.users[f.of], f.text)
+        await memory.retain(directory.users[f.of], f.text, tag=f.tag)
     return Brain(vault=vault, notes=notes, memory=memory if w.memory else None)
 
 
