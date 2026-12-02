@@ -257,8 +257,8 @@ class PgAccess:
 
     async def remove_person(self, person_id: UUID) -> None:
         """Moving out: sign-in stops at once, devices, grants and the Discord link go, the name
-        is anonymised. ponytail: the Authentik disable and the 7-day memory deletion come with
-        Authentik and memory."""
+        is anonymised. The route also deletes their memory bank. ponytail: the Authentik disable and
+        the 7-day wait before deletion come later (Q29)."""
         async with self._pool.acquire() as conn, conn.transaction():
             await conn.execute("DELETE FROM devices WHERE user_id = $1", person_id)
             await conn.execute("DELETE FROM approval_grants WHERE user_id = $1", person_id)

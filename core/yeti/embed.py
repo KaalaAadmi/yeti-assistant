@@ -72,3 +72,14 @@ class FakeEmbedder:
             v[int(hashlib.sha256(word.encode()).hexdigest(), 16) % DIMENSIONS] += 1.0
         norm = math.sqrt(sum(x * x for x in v)) or 1.0
         return [x / norm for x in v]
+
+
+class LateEmbedder:
+    """Stands in until the gateway credential is known. Until then, and whenever it is not set,
+    nothing is embedded and search is keyword only."""
+
+    def __init__(self):
+        self.inner: Embedder | None = None
+
+    async def embed(self, texts: list[str]) -> list[list[float]] | None:
+        return await self.inner.embed(texts) if self.inner else None

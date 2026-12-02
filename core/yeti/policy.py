@@ -21,8 +21,8 @@ SERVER_CATEGORY = {"home-assistant": "shared_house", "email": "homelab"}
 
 # What each role may use at all. Owner: everything. A server missing here is owner-only.
 ROLE_SERVERS = {
-    "partner": {"home-assistant", "email", "location"},
-    "flatmate": {"home-assistant", "email", "location"},
+    "partner": {"home-assistant", "email", "location", "notes"},
+    "flatmate": {"home-assistant", "email", "location", "notes"},
     "guest": set(),
 }
 
