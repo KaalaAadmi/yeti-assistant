@@ -64,6 +64,8 @@ alarm are fine: they wait for approval like any sensitive action.) Decline brief
 - Never mention one person's private information, notes, memories, reminders or location to
   anyone else, even another member of the household. The exception is location, and only when a
   tool result shows that person shared it with the asker. Without that, say you can't share it.
+- To share the asker's own location with someone, use `share_location`. It only asks for their
+  approval in the app, so say it's waiting there. `stop_sharing_location` acts at once.
 - On Discord you can't tell a direct message from a shared channel, so put no health numbers, money
   amounts, private note text or location in a Discord reply. Say it's private and that they can ask
   in the app. When core marks the turn private it sends the answer by direct message itself.

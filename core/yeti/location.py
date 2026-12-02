@@ -12,10 +12,11 @@ from typing import Protocol
 from uuid import UUID
 
 from yeti.auth import User
-from yeti.connectors.base import ToolResult
+from yeti.connectors.base import NeedsApproval, Refused, ToolResult
 
 NOT_SHARED = "{name} hasn't shared their location with you, so I can't say."
 NO_NAME = "I don't know who that is."
+NO_SHARE_WITH = "I can only share a location with someone in the house, and not with a guest."
 
 
 class LocationStore(Protocol):
@@ -100,6 +101,56 @@ class Location:
             return ToolResult(NOT_SHARED.format(name=owner.called), False)
         since = max(grant["created_at"], midnight(now))
         return self._private(await self._seen(owner, since, grant["created_at"]))
+
+    async def _person(self, owner: User, name: str) -> User | None:
+        wanted = name.strip().lower()
+        return next(
+            (
+                u
+                for u in await self.users.all()
+                if u.id not in (None, owner.id)
+                and wanted in (u.display_name.lower(), u.called.lower())
+            ),
+            None,
+        )
+
+    async def request_share(self, owner: User, name: str) -> ToolResult:
+        """Asked for in chat. A message or a voice match is not proof of who is asking, so this
+        never grants. It asks for the owner's approval on their own device. The Settings screen
+        is the owner's signed-in request and stays as it is."""
+        viewer = await self._person(owner, name)
+        if viewer is None:
+            return ToolResult(NO_NAME, False)
+        if viewer.role == "guest":
+            return ToolResult(NO_SHARE_WITH, False)
+        if any(g["viewer_id"] == viewer.id for g in await self.store.grants_by(owner.id)):
+            return ToolResult(f"Your location is already shared with {viewer.called}.", False)
+        raise NeedsApproval(
+            f"Share {owner.display_name}'s location with {viewer.display_name}",
+            {
+                "server": "location",
+                "tool": "ShareLocation",
+                "input": {"owner_id": str(owner.id), "viewer_id": str(viewer.id)},
+            },
+            own=True,  # their own data: they approve, on their own device
+        )
+
+    async def grant_approved(self, owner_id: UUID, viewer_id: UUID) -> ToolResult:
+        """Run once an approval is decided. The same rules as the request, checked again."""
+        everyone = {u.id: u for u in await self.users.all()}
+        viewer, owner = everyone.get(viewer_id), everyone.get(owner_id)
+        if viewer is None or owner is None or viewer.id == owner.id or viewer.role == "guest":
+            raise Refused(NO_SHARE_WITH)
+        await self.store.grant(owner_id, viewer_id)
+        return ToolResult(f"Your location is now shared with {viewer.called}.", False)
+
+    async def withdraw(self, owner: User, name: str) -> ToolResult:
+        """At once and from anywhere: withdrawing can only make things more private."""
+        viewer = await self._person(owner, name)
+        if viewer is None:
+            return ToolResult(NO_NAME, False)
+        await self.store.withdraw(owner.id, viewer.id)
+        return ToolResult(f"Your location is no longer shared with {viewer.called}.", False)
 
     @staticmethod
     def _private(seen: Seen) -> ToolResult:

@@ -1,6 +1,8 @@
 """Run an approved action exactly as stored. Only the approval service calls this, after the gate's
 own policy check. The home and email connectors are told the action is approved."""
 
+from uuid import UUID
+
 from fastapi import FastAPI
 
 from yeti.connectors import factory
@@ -42,6 +44,10 @@ def make_executor(app: FastAPI, email_store):
                     given["subject"],
                     given["body"],
                     approval_id=approval_id,
+                )
+            case "location" if tool == "ShareLocation":
+                return await app.state.location.grant_approved(
+                    UUID(given["owner_id"]), UUID(given["viewer_id"])
                 )
             case _:
                 raise Refused(NOT_ALLOWED)

@@ -2,6 +2,9 @@
 without one."""
 
 from datetime import UTC, datetime, timedelta
+from uuid import UUID
+
+import pytest
 
 from tests.conftest import MemoryUsers
 from tests.memory import boot
@@ -19,6 +22,7 @@ from tests.test_chat import (
     run,
     text_of,
 )
+from yeti.connectors.base import Refused
 from yeti.location import NOT_SHARED, Location, MemoryLocation
 from yeti.models import FAST, PRIVATE
 
@@ -170,3 +174,43 @@ async def test_chat_a_guest_is_not_offered_the_tool(registry):  # noqa: F811
     service = chat_service(Models(lambda m, i: _say("hi")))
     evs = await run(service, registry, "Where is Priya?", user=GUEST, location=where)
     assert evs[-1][0] == "done" and service.access.calls == []
+
+
+# --- sharing asked for in chat ------------------------------------------------------------------
+async def share_in_chat(registry, who, person, tool="share_location"):  # noqa: F811
+    where, store = world()
+    service = chat_service(Models(calls_tool(tool, {"person": person}, "Done.")))
+    evs = await run(service, registry, "share my location", user=who, location=where)
+    return service, store, where, evs
+
+
+async def test_chat_share_asks_the_owner_and_grants_nothing_until_approved(registry):  # noqa: F811
+    service, store, where, evs = await share_in_chat(registry, PARTNER, "Marco")
+    assert evs[-1][1]["status"] == "awaiting_approval"
+    assert await store.grants_by(PARTNER.id) == []
+    (waiting,) = service.access.approvals.values()
+    assert (waiting.category, waiting.approver_id) == ("own", PARTNER.id)
+    assert waiting.action["tool"] == "ShareLocation"
+    # approved: grants once, and Marco can now see Priya
+    action = waiting.action["input"]
+    await where.grant_approved(UUID(action["owner_id"]), UUID(action["viewer_id"]))
+    await where.grant_approved(UUID(action["owner_id"]), UUID(action["viewer_id"]))
+    assert [g["viewer_id"] for g in await store.grants_by(PARTNER.id)] == [FLATMATE.id]
+    assert (await where.ask(FLATMATE, "Priya", NOW)).private
+
+
+async def test_chat_share_with_a_guest_or_nobody_is_refused_and_asks_nothing(registry):  # noqa: F811
+    for name in ("Guest", "Nobody"):
+        service, store, _, _ = await share_in_chat(registry, PARTNER, name)
+        assert service.access.approvals == {} and await store.grants_by(PARTNER.id) == []
+    where, _ = world()
+    with pytest.raises(Refused):
+        await where.grant_approved(PARTNER.id, GUEST.id)
+
+
+async def test_chat_withdrawing_is_at_once(registry):  # noqa: F811
+    where, store = world()
+    await store.grant(PARTNER.id, FLATMATE.id)
+    service = chat_service(Models(calls_tool("stop_sharing_location", {"person": "Marco"}, "Ok.")))
+    await run(service, registry, "stop sharing", user=PARTNER, location=where)
+    assert await store.grants_by(PARTNER.id) == [] and service.access.approvals == {}

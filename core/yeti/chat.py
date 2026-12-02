@@ -271,6 +271,25 @@ class ChatService:
                 call = Call("location", "GetLocation", {"person": person})
                 return await through(call, lambda: location.ask(user, person, self.clock()))
 
+            @agent.tool_plain(
+                name="share_location",
+                description=(
+                    "Share the asker's own location with one person in the house. This only asks "
+                    "for the asker's approval in their app; nothing is shared until they approve."
+                ),
+            )
+            async def share_location(person: str) -> str:
+                call = Call("location", "ShareLocation", {"person": person})
+                return await through(call, lambda: location.request_share(user, person))
+
+            @agent.tool_plain(
+                name="stop_sharing_location",
+                description="Stop sharing the asker's own location with one person, at once.",
+            )
+            async def stop_sharing_location(person: str) -> str:
+                call = Call("location", "WithdrawLocation", {"person": person})
+                return await through(call, lambda: location.withdraw(user, person))
+
         if brain and brain.vault:
             self._vault_tools(agent, brain.vault, through)
         if brain and brain.notes:
