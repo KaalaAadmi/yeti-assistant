@@ -197,3 +197,50 @@ class SharedLocation(BaseModel):
     zone: str  # a zone, "away", or "unknown"
     since: datetime | None
     changes: list[ZoneChange]  # today's arrivals and departures since the grant
+
+
+class NoteOut(BaseModel):
+    id: UUID
+    scope: Literal["personal", "shared"]
+    title: str | None
+    body: str
+    mine: bool  # only the author edits, a shared note included
+    created_at: datetime
+    updated_at: datetime
+
+
+class NoteIn(BaseModel):
+    body: Annotated[str, StringConstraints(min_length=1, max_length=20000)]
+    title: Annotated[str, StringConstraints(max_length=200)] | None = None
+    scope: Literal["personal", "shared"] = "personal"
+
+
+class NotePatch(BaseModel):
+    body: Annotated[str, StringConstraints(min_length=1, max_length=20000)] | None = None
+    title: Annotated[str, StringConstraints(max_length=200)] | None = None
+    scope: Literal["personal", "shared"] | None = None
+    deleted: bool = False
+
+
+class MemoryOut(BaseModel):
+    id: str
+    text: str
+
+
+class MemoryPatch(BaseModel):
+    text: Annotated[str, StringConstraints(min_length=1, max_length=1000)]
+
+
+class ProposalOut(BaseModel):
+    id: UUID
+    kind: str
+    target_path: str
+    diff: str
+    reason: str
+    status: Literal["open", "approved", "rejected"]
+    created_at: datetime
+    decided_at: datetime | None
+
+
+class ProposalDecision(BaseModel):
+    decision: Literal["approve", "reject"]

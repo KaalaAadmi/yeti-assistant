@@ -21,7 +21,16 @@ def clean_env(monkeypatch):
     """Tests never read the developer's environment or .env."""
     for key in list(os.environ):
         if key.isupper() and key.startswith(
-            ("YETI_", "BW_", "DATABASE_", "VALKEY_", "LITELLM_", "CONNECTORS_", "DEV_")
+            (
+                "YETI_",
+                "BW_",
+                "DATABASE_",
+                "VALKEY_",
+                "LITELLM_",
+                "CONNECTORS_",
+                "DEV_",
+                "HINDSIGHT_",
+            )
         ):
             monkeypatch.delenv(key)
 
@@ -132,3 +141,13 @@ def users_in(*roles):
         user = User(uuid4(), role.title(), role)
         store.users[user.id] = user
     return store
+
+
+@pytest.fixture(autouse=True)
+def no_background_loop(monkeypatch):
+    """Core's background loop would run against a fake pool. Its own test calls `tick` directly."""
+
+    async def idle(app):
+        return None
+
+    monkeypatch.setattr("yeti.main.work_forever", idle)

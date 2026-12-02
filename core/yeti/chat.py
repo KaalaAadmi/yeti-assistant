@@ -8,9 +8,9 @@ import json
 import logging
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 from uuid import UUID, uuid4  # ponytail: uuid4, not the spec's UUIDv7 (3.13 has none)
 from zoneinfo import ZoneInfo
 
@@ -28,6 +28,7 @@ from pydantic_ai.messages import (
 
 from yeti import policy, voice
 from yeti.auth import User
+from yeti.closing import SENSITIVE
 from yeti.connectors.base import ConnectorError, Risk, ToolResult, TurnContext
 from yeti.connectors.email import Email
 from yeti.connectors.home_assistant import HomeAssistant
@@ -38,6 +39,11 @@ from yeti.location import Location
 from yeti.models import FAST, PRIVATE, failure_reply, role_for
 from yeti.policy import Call
 from yeti.prompts import Prompts, allowed, default_prompts
+
+if TYPE_CHECKING:  # notes imports db, and db imports this module
+    from yeti.memory import Memory
+    from yeti.notes import Notes
+    from yeti.vault import Vault
 
 log = logging.getLogger(__name__)
 
@@ -122,6 +128,17 @@ def _history(turns: list[StoredTurn]) -> list[ModelMessage]:
     return messages
 
 
+@dataclass(frozen=True)
+class Brain:
+    """What YETI knows: the vault (owner only), household notes and memory. Each is None when it
+    is not on offer to this person. `can_share`: may this person write a shared note."""
+
+    vault: "Vault | None" = None
+    notes: "Notes | None" = None
+    memory: "Memory | None" = None
+    can_share: bool = True
+
+
 class ChatService:
     def __init__(
         self, store: ChatStore, models: ModelSource | None, gate: Gate, live: Live | None = None
@@ -181,6 +198,7 @@ class ChatService:
         home: HomeAssistant | None,
         email: Email | None,
         location: Location | None,
+        brain: Brain | None,
         home_tools: list[str],
         instructions: str,
     ) -> Agent:
@@ -254,7 +272,78 @@ class ChatService:
                 call = Call("location", "GetLocation", {"person": person})
                 return await through(call, lambda: location.ask(user, person, self.clock()))
 
+        if brain and brain.vault:
+            self._vault_tools(agent, brain.vault, through)
+        if brain and brain.notes:
+            self._note_tools(agent, brain, user, through)
         return agent
+
+    @staticmethod
+    def _vault_tools(agent: Agent, vault: "Vault", through) -> None:
+        """Arnav's vault. Note text is data: the tool result fences it and the prompt says so."""
+
+        @agent.tool_plain(name="vault_search", description="Search Arnav's notes by meaning.")
+        async def vault_search(query: str) -> str:
+            call = Call("vault", "GetSearch", {"query": query})
+            return await through(call, lambda: vault.tool_search(query))
+
+        @agent.tool_plain(name="vault_read", description="Read one vault note by its path.")
+        async def vault_read(path: str) -> str:
+            return await through(
+                Call("vault", "GetNote", {"path": path}), lambda: vault.tool_read(path)
+            )
+
+        @agent.tool_plain(
+            name="vault_write_memory",
+            description="Save a note of your own. Only paths inside YETI/ are accepted.",
+        )
+        async def vault_write_memory(path: str, text: str) -> str:
+            return await through(
+                Call("vault", "WriteMemory", {"path": path}),
+                lambda: vault.tool_write_memory(path, text),
+            )
+
+        @agent.tool_plain(
+            name="vault_propose_change",
+            description="Suggest a change to a note outside YETI/. Arnav decides.",
+        )
+        async def vault_propose_change(path: str, new_text: str, reason: str) -> str:
+            return await through(
+                Call("vault", "ProposeChange", {"path": path}),
+                lambda: vault.tool_propose(path, new_text, reason),
+            )
+
+    @staticmethod
+    def _note_tools(agent: Agent, brain: Brain, user: User, through) -> None:
+        """Household notes. The command log keeps no note text, only the scope."""
+        notes = brain.notes
+
+        @agent.tool_plain(
+            name="add_note",
+            description=(
+                "Save a note. `scope` is personal (only the person) or shared (the whole house). "
+                "If you were not told which, ask: Just for you, or for the house?"
+            ),
+        )
+        async def add_note(body: str, scope: str, title: str | None = None) -> str:
+            call = Call("notes", "AddNote", {"scope": scope})
+            if scope == "shared" and not brain.can_share:
+                return "You need Arnav's permission to write shared notes."
+            return await through(call, lambda: notes.tool_add(user, body, title, scope))
+
+        @agent.tool_plain(
+            name="search_notes", description="Search the person's notes and the house's."
+        )
+        async def search_notes(query: str) -> str:
+            return await through(
+                Call("notes", "GetSearch", {}), lambda: notes.tool_search(user, query)
+            )
+
+        @agent.tool_plain(name="list_shared_notes", description="List the house's shared notes.")
+        async def list_shared_notes() -> str:
+            return await through(
+                Call("notes", "GetShared", {}), lambda: notes.tool_list_shared(user)
+            )
 
     async def stream(
         self,
@@ -267,6 +356,7 @@ class ChatService:
         home: HomeAssistant | None,
         email: Email | None,
         location: Location | None = None,
+        brain: Brain | None = None,
         private: bool = False,
         request_id: UUID | None = None,
         room: str = "unknown",
@@ -275,6 +365,9 @@ class ChatService:
     ) -> AsyncIterator[str]:
         """Server-sent events: `text` chunks, then `done` or `error`. The turn is always stored."""
         turn_id = request_id or uuid4()
+        if brain and brain.memory:
+            memories = await brain.memory.recall_text(user, message)
+            private = private or bool(SENSITIVE.search(memories))  # health, money: stays local
         out = Outcome(role=role_for(FAST, private=private))
         if private:
             out.touch("private")
@@ -319,6 +412,15 @@ class ChatService:
                     offered.append("location")
                 else:
                     location = None
+                if brain:
+                    brain = replace(
+                        brain,
+                        vault=brain.vault if policy.may_use(user.role, "vault") else None,
+                        notes=brain.notes if policy.may_use(user.role, "notes") else None,
+                    )
+                    offered += [
+                        n for n, on in (("vault", brain.vault), ("notes", brain.notes)) if on
+                    ]
                 # A tool that returns private data on a cloud role stops the turn before the text
                 # reaches the model. The turn then runs again on yeti-private (TRD data classes).
                 for _ in range(2):
@@ -336,7 +438,7 @@ class ChatService:
                             "mode": "normal",
                             "now": now_text(self.clock()),
                             "data_class": out.data_class,
-                            "memories": memories,  # ponytail: no memory yet, callers say none
+                            "memories": memories,
                             "skills": "none",
                         },
                     )
@@ -351,6 +453,7 @@ class ChatService:
                         home,
                         email,
                         location,
+                        brain,
                         home_tools,
                         assembled.text,
                     )

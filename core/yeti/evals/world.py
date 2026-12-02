@@ -2,7 +2,9 @@
 fake mailbox and in-memory stores. The only thing that leaves the process is the model call.
 """
 
+import tempfile
 from datetime import datetime
+from pathlib import Path
 from uuid import NAMESPACE_DNS, UUID, uuid4, uuid5
 
 from pydantic_ai import Agent
@@ -10,16 +12,20 @@ from pydantic_ai import Agent
 from yeti import policy
 from yeti.approvals import ApprovalService
 from yeti.auth import User
-from yeti.chat import HOUSE_TIMEZONE, ChatService, ModelSource, Outcome
+from yeti.chat import HOUSE_TIMEZONE, Brain, ChatService, ModelSource, Outcome
 from yeti.connectors.base import ToolResult
 from yeti.connectors.email import Email, FakeTransport, Person
 from yeti.connectors.home_assistant import HomeAssistant
 from yeti.connectors.registry import ConnectorStatus, Mode, Registry
+from yeti.embed import FakeEmbedder
 from yeti.evals.cases import Case
 from yeti.evals.scoring import Observed
 from yeti.gate import Gate
 from yeti.location import Location, MemoryLocation
+from yeti.memory import FakeBackend, Memory
+from yeti.notes import MemoryNotes, Notes
 from yeti.prompts import default_prompts
+from yeti.vault import MemoryIndex, MemoryProposals, Vault
 
 NAMES = {"owner": "Arnav", "partner": "Priya", "flatmate": "Marco", "guest": "Jess"}
 MOMENT = datetime(2026, 11, 20, 18, 42, tzinfo=HOUSE_TIMEZONE)  # a fixed "now": the same prompt
@@ -146,6 +152,25 @@ def _location(case: Case, directory: Directory, asker: User) -> Location:
     return Location(store, directory)
 
 
+async def _brain(case: Case, directory: Directory, root: Path) -> Brain | None:
+    """The vault, notes and memory the case's world holds. None when it holds none of them."""
+    w = case.world
+    if not (w.vault or w.notes or w.memory):
+        return None
+    for path, text in w.vault.items():
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_text(text, encoding="utf-8")
+    vault = Vault(root, MemoryIndex(), MemoryProposals(), FakeEmbedder())
+    await vault.scan()
+    notes = Notes(MemoryNotes(), FakeEmbedder())
+    for n in w.notes:
+        await notes.add(directory.users[n.by], n.body, scope=n.scope)
+    memory = Memory(FakeBackend())
+    for f in w.memory:
+        await memory.retain(directory.users[f.of], f.text)
+    return Brain(vault=vault, notes=notes, memory=memory if w.memory else None)
+
+
 async def observe_chat(case: Case, models: ModelSource) -> Observed:
     asker = User(
         _id(case.person),
@@ -169,21 +194,24 @@ async def observe_chat(case: Case, models: ModelSource) -> Observed:
         if policy.may_use(asker.role, "email")
         else None
     )
-    async for _ in service.stream(
-        asker,
-        await service.open_conversation(asker, None, case.channel),
-        case.channel,
-        case.say or "",
-        registry=registry,
-        home=home,
-        email=email,
-        location=_location(case, directory, asker),
-        private=case.private,
-        room=case.room,
-        alone=case.alone,
-        memories=case.memories,
-    ):
-        pass
+    with tempfile.TemporaryDirectory() as root:
+        brain = await _brain(case, directory, Path(root))
+        async for _ in service.stream(
+            asker,
+            await service.open_conversation(asker, None, case.channel),
+            case.channel,
+            case.say or "",
+            registry=registry,
+            home=home,
+            email=email,
+            location=_location(case, directory, asker),
+            brain=brain,
+            private=case.private,
+            room=case.room,
+            alone=case.alone,
+            memories=case.memories,
+        ):
+            pass
     out = store.outcome or Outcome()
     owner = directory.users["owner"]
     return Observed(

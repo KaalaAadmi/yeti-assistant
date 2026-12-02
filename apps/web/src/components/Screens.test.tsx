@@ -47,6 +47,12 @@ async function respond(request: Request): Promise<Response> {
   }
   if (pathname === "/v1/location/people") return json([{ person_id: "p3", person: "Arnav", zone: "Office", since: null, changes: [{ zone: "Office", event: "arrive", at: "2030-01-01T09:52:00Z" }] }]);
   if (pathname === "/v1/people") return json(m === "POST" ? { ...PERSON, display_name: "Sam" } : [PERSON]);
+  if (pathname === "/v1/notes") return json([{ id: "n1", scope: "personal", title: null, body: "Buy oat milk", mine: true, created_at: "2030-01-01T00:00:00Z", updated_at: "2030-01-01T00:00:00Z" }]);
+  if (pathname === "/v1/notes/n1") return json({});
+  if (pathname === "/v1/memories") return json([{ id: "d1", text: "Marco likes whole milk" }]);
+  if (pathname === "/v1/memories/d1") return json({ id: "d1", text: "Marco likes semi-skimmed milk" });
+  if (pathname === "/v1/proposals") return json([{ id: "q1", kind: "memory", target_path: "Home/Wifi.md", diff: "+new", reason: "The password changed", status: "open", created_at: "2030-01-01T00:00:00Z", decided_at: null }]);
+  if (pathname === "/v1/proposals/q1/decision") return json({});
   if (pathname === "/v1/people/p1") return json(PERSON);
   return new Response("{}", { status: 404 });
 }
@@ -147,4 +153,45 @@ test("location: you see who shares with you, share with one person and stop with
   await waitFor(() => expect(calls.find((c) => c.method === "POST" && c.url === "/v1/location/shares")!.body).toEqual({ viewer_id: "p2" }));
   await userEvent.click(await screen.findByRole("button", { name: "Stop sharing with Priya" }));
   await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.url === "/v1/location/shares/p2")).toBe(true));
+});
+
+test("notes: add one just for you, delete it; a guest has no Notes or Memory; only the owner has Proposals", async () => {
+  await signInAs(/Marco/);
+  await userEvent.click(await screen.findByRole("button", { name: "Notes" }));
+  expect(await screen.findByText(/Buy oat milk/)).toBeInTheDocument();
+  await userEvent.type(screen.getByLabelText("New note"), "Call the plumber");
+  await userEvent.click(screen.getByRole("button", { name: "Add note" }));
+  await waitFor(() => expect(calls.find((c) => c.method === "POST" && c.url === "/v1/notes")!.body).toEqual({ body: "Call the plumber", scope: "personal" }));
+  await userEvent.click(await screen.findByRole("button", { name: /Delete note/ }));
+  await waitFor(() => expect(calls.find((c) => c.method === "PATCH" && c.url === "/v1/notes/n1")!.body).toEqual({ deleted: true }));
+  expect(screen.queryByRole("button", { name: "Proposals" })).not.toBeInTheDocument();
+  cleanup();
+  window.sessionStorage.clear();
+
+  await signInAs(/Jess/);
+  await screen.findByLabelText("Message");
+  expect(screen.queryByRole("button", { name: "Notes" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Memory" })).not.toBeInTheDocument();
+});
+
+test("memory: correct a fact with a PATCH and forget one with a DELETE", async () => {
+  await signInAs(/Marco/);
+  await userEvent.click(await screen.findByRole("button", { name: "Memory" }));
+  await userEvent.click(await screen.findByRole("button", { name: /^Edit Marco likes whole milk/ }));
+  const box = screen.getByLabelText("Memory text");
+  await userEvent.clear(box);
+  await userEvent.type(box, "Marco likes semi-skimmed milk");
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(calls.find((c) => c.method === "PATCH" && c.url === "/v1/memories/d1")!.body).toEqual({ text: "Marco likes semi-skimmed milk" }));
+  await userEvent.click(await screen.findByRole("button", { name: /^Forget / }));
+  await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.url === "/v1/memories/d1")).toBe(true));
+});
+
+test("proposals: the owner sees the diff and approves; nothing is applied by loading the page", async () => {
+  await signInAs(/Arnav/);
+  await userEvent.click(await screen.findByRole("button", { name: "Proposals" }));
+  expect(await screen.findByText("The password changed")).toBeInTheDocument();
+  expect(calls.some((c) => c.method === "POST" && c.url.includes("decision"))).toBe(false);
+  await userEvent.click(screen.getByRole("button", { name: "Approve Home/Wifi.md" }));
+  await waitFor(() => expect(calls.find((c) => c.url === "/v1/proposals/q1/decision")!.body).toEqual({ decision: "approve" }));
 });

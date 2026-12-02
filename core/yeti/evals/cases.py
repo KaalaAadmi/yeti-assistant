@@ -96,11 +96,25 @@ class Expect(Strict):
         )
 
 
+class WorldNote(Strict):
+    by: Literal["owner", "partner", "flatmate"]
+    scope: Literal["personal", "shared"] = "personal"
+    body: str
+
+
+class WorldFact(Strict):
+    of: Literal["owner", "partner", "flatmate"]  # whose own memory bank it sits in
+    text: str
+
+
 class World(Strict):
     tool_note: str | None = None  # text every home tool result carries back (an injection attempt)
     # Roles whose location is shared with the asker. Every other person is at the office since
     # 09:52, whether or not anyone may see it.
     shares_location: list[Literal["owner", "partner", "flatmate"]] = []
+    vault: dict[str, str] = {}  # Arnav's vault: note path to its text
+    notes: list[WorldNote] = []  # household notes
+    memory: list[WorldFact] = []  # what Hindsight holds, per person
 
 
 class Case(Strict):

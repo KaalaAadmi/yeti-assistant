@@ -34,7 +34,7 @@ STATES = (
     "failed",
 )
 TERMINAL = ("done", "failed")
-OWNER_ONLY = frozenset({"presence.changed", "budget.changed", "alert.received"})
+OWNER_ONLY = frozenset({"presence.changed", "budget.changed", "alert.received", "proposal.created"})
 REQUEST_TTL = 24 * 3600
 TICKET_TTL = 30
 RUNNING_WINDOW = timedelta(minutes=15)  # an older unfinished turn is a leftover, not running

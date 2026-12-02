@@ -15,7 +15,8 @@ from yeti import policy
 from yeti.access import PgAccess
 from yeti.approvals import ApprovalError, ApprovalService
 from yeti.auth import Caller, User, chat_caller, current_user, discord_caller, require_owner
-from yeti.chat import ChatService
+from yeti.chat import Brain, ChatService
+from yeti.closing import Closer, PgClosing
 from yeti.connectors import factory
 from yeti.connectors.registry import Registry, build_registry
 from yeti.credentials import REFRESH_SECONDS, Credentials, CredentialsUnavailable, litellm_api_key
@@ -28,12 +29,16 @@ from yeti.db import (
     run_migrations,
 )
 from yeti.dev_seed import seed_dev_users
+from yeti.embed import GatewayEmbedder, LateEmbedder
 from yeti.executor import build_email, make_executor
 from yeti.gate import Gate
 from yeti.live import Live, ValkeyBus, current, running, visible_to
 from yeti.location import Location, PgLocation
 from yeti.logs import redact_tickets
+from yeti.memory import HindsightBackend, Memory
+from yeti.memory_sync import PgLinks, VaultMemory
 from yeti.models import Gateway
+from yeti.notes import Notes, PgNotes
 from yeti.passkeys import Passkeys
 from yeti.prompts import default_prompts
 from yeti.schemas import (
@@ -45,12 +50,19 @@ from yeti.schemas import (
     DecisionOut,
     DevUser,
     HistoryEntry,
+    MemoryOut,
+    MemoryPatch,
     MeOut,
     MeSettings,
+    NoteIn,
+    NoteOut,
+    NotePatch,
     PasskeyCount,
     PersonIn,
     PersonOut,
     PersonPatch,
+    ProposalDecision,
+    ProposalOut,
     Reloaded,
     RequestOut,
     SharedLocation,
@@ -62,6 +74,8 @@ from yeti.schemas import (
 )
 from yeti.settings import Settings, load_settings
 from yeti.triage import should_reply
+from yeti.vault import Conflict, Gone, PgIndex, PgProposals, Vault
+from yeti.workers import forever as work_forever
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("yeti")
@@ -73,11 +87,12 @@ async def refresh(app: FastAPI) -> None:
     app.state.registry = await build_registry(app.state.settings, app.state.credentials)
     s = app.state.settings
     try:
-        app.state.chat.models = Gateway(
-            s.litellm_base_url, litellm_api_key(s, app.state.credentials)
-        )
+        key = litellm_api_key(s, app.state.credentials)
+        app.state.chat.models = Gateway(s.litellm_base_url, key)
+        app.state.embedder.inner = GatewayEmbedder(s.litellm_base_url, key)
     except CredentialsUnavailable:
         app.state.chat.models = None  # chat answers "not set up yet" instead of failing
+        app.state.embedder.inner = None  # search is keyword only
         log.warning("No litellm credential: chat is off")
 
 
@@ -90,6 +105,38 @@ async def refresh_forever(app: FastAPI) -> None:
             await refresh(app)
         except Exception:  # keep the loop alive: the next tick tries again
             log.exception("Credential refresh failed")
+
+
+async def build_brain(app: FastAPI, pool, live: Live) -> None:
+    """The vault, household notes and memory. Memory is off without HINDSIGHT_URL."""
+    s = app.state.settings
+    app.state.embedder = embedder = LateEmbedder()
+    owner = await app.state.users.by_role("owner")
+
+    async def proposed(row: dict) -> None:
+        await live.emit(
+            [owner.id if owner else None],
+            {"type": "proposal.created", "proposal_id": str(row["id"]), "path": row["target_path"]},
+        )
+
+    app.state.vault = vault = Vault(
+        s.obsidian_vault_path, PgIndex(pool), PgProposals(pool), embedder, on_proposal=proposed
+    )
+    app.state.notes = Notes(PgNotes(pool), embedder)
+    app.state.memory = memory = None
+    app.state.vault_memory = None
+    if s.hindsight_url:
+        backend = HindsightBackend(s.hindsight_url, s.hindsight_api_key)
+        app.state.memory = memory = Memory(
+            backend, production=not s.is_dev, llm_role=s.hindsight_role
+        )
+        if owner:  # the owner's memories are also notes in YETI/Memory, and the vault wins
+            memory.link = app.state.vault_memory = VaultMemory(
+                vault, PgLinks(pool), memory, owner.id
+            )
+    app.state.closer = Closer(
+        PgClosing(pool), app.state.users, memory, default_prompts(), lambda: app.state.chat.models
+    )
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -124,16 +171,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         gate = Gate(app.state.approvals, app.state.users)
         app.state.chat = ChatService(app.state.chat_store, None, gate, live)
         await seed_dev_users(s, app.state.users)
+        await build_brain(app, pool, live)
         app.state.credentials = Credentials(s, PgCacheStore(pool))
         await refresh(app)
-        task = None
+        tasks = [asyncio.create_task(work_forever(app))]
         if s.bw_configured:
-            task = asyncio.create_task(refresh_forever(app))
+            tasks.append(asyncio.create_task(refresh_forever(app)))
         else:
             what = "every connector is fake" if s.is_dev else "every connector is off"
             log.info("Credentials are off (no BW_* settings): %s", what)
         yield
-        if task:
+        for task in tasks:
             task.cancel()
         await bus.close()
         await pool.close()
@@ -200,10 +248,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             home=home,
             email=email,
             location=app.state.location,
+            brain=await brain_for(caller.user),
             request_id=body.request_id,
         )
         return StreamingResponse(
             events, media_type="text/event-stream", headers={"Cache-Control": "no-store"}
+        )
+
+    async def shares_notes(user: User) -> bool:
+        return user.role in (
+            "owner",
+            "partner",
+        ) or "shared_notes" in await app.state.access.grants_of(user.id)
+
+    async def brain_for(user: User) -> Brain:
+        st = app.state
+        return Brain(
+            vault=st.vault, notes=st.notes, memory=st.memory, can_share=await shares_notes(user)
         )
 
     @app.get("/v1/me")
@@ -454,6 +515,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.delete("/v1/people/{person_id}", dependencies=[Depends(require_owner)])
     async def remove_person(person_id: UUID) -> dict[str, bool]:
         await existing_person(person_id)
+        if app.state.memory:  # first, so a failure leaves the person in place to try again
+            try:
+                await app.state.memory.forget_person(person_id)
+            except Exception:  # boundary: tell the owner, never pretend the memory is gone
+                log.exception("Deleting a memory bank failed")
+                raise HTTPException(502, "Memory is unavailable. Nobody was removed.") from None
         await app.state.access.remove_person(person_id)
         return {"removed": True}
 
@@ -511,6 +578,84 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def location_people(user: Annotated[User, Depends(not_a_guest)]) -> list[SharedLocation]:
         seen = await app.state.location.people(user, app.state.chat.clock())
         return [SharedLocation(**asdict(s)) for s in seen]
+
+    # --- notes: your own, and the house's ---
+    @app.get("/v1/notes")
+    async def list_notes(user: Annotated[User, Depends(not_a_guest)]) -> list[NoteOut]:
+        return [note_out(n, user) for n in await app.state.notes.visible_to(user)]
+
+    def note_out(n: dict, user: User) -> NoteOut:
+        return NoteOut(
+            **{k: n[k] for k in NoteOut.model_fields if k != "mine"}, mine=n["author_id"] == user.id
+        )
+
+    @app.post("/v1/notes", status_code=201)
+    async def add_note(body: NoteIn, user: Annotated[User, Depends(not_a_guest)]) -> NoteOut:
+        if body.scope == "shared" and not (await shares_notes(user)):
+            raise HTTPException(403, "You need Arnav's permission to write shared notes")
+        return note_out(await app.state.notes.add(user, body.body, body.title, body.scope), user)
+
+    @app.patch("/v1/notes/{note_id}")
+    async def change_note(
+        note_id: UUID, body: NotePatch, user: Annotated[User, Depends(not_a_guest)]
+    ) -> NoteOut:
+        if body.scope == "shared" and not (await shares_notes(user)):
+            raise HTTPException(403, "You need Arnav's permission to write shared notes")
+        note = await app.state.notes.edit(
+            user, note_id, title=body.title, body=body.body, scope=body.scope, deleted=body.deleted
+        )
+        if note is None:
+            raise HTTPException(404, "No such note")  # not yours looks the same as not there
+        return note_out(note, user)
+
+    # --- memory: your own bank only ---
+    def memory_of() -> Memory:
+        if app.state.memory is None:
+            raise HTTPException(404, "Memory is not switched on")
+        return app.state.memory
+
+    @app.get("/v1/memories")
+    async def list_memories(user: Annotated[User, Depends(not_a_guest)]) -> list[MemoryOut]:
+        if app.state.memory is None:
+            return []
+        return [MemoryOut(id=f.id, text=f.text) for f in await app.state.memory.list_for(user)]
+
+    async def own_fact(user: User, memory_id: str) -> None:
+        if memory_id not in {f.id for f in await memory_of().list_for(user)}:
+            raise HTTPException(404, "No such memory")
+
+    @app.patch("/v1/memories/{memory_id}")
+    async def change_memory(
+        memory_id: str, body: MemoryPatch, user: Annotated[User, Depends(not_a_guest)]
+    ) -> MemoryOut:
+        await own_fact(user, memory_id)
+        await memory_of().retain(user, body.text, document_id=memory_id)
+        return MemoryOut(id=memory_id, text=body.text.strip())
+
+    @app.delete("/v1/memories/{memory_id}")
+    async def forget_memory(
+        memory_id: str, user: Annotated[User, Depends(not_a_guest)]
+    ) -> dict[str, bool]:
+        await own_fact(user, memory_id)
+        await memory_of().forget(user, memory_id)
+        return {"forgotten": True}
+
+    # --- proposals: changes to Arnav's notes, only he decides ---
+    @app.get("/v1/proposals", dependencies=[Depends(require_owner)])
+    async def list_proposals() -> list[ProposalOut]:
+        store = app.state.vault.proposals
+        rows = await store.open() + await store.recent(20)
+        return [ProposalOut(**{k: r[k] for k in ProposalOut.model_fields}) for r in rows]
+
+    @app.post("/v1/proposals/{proposal_id}/decision", dependencies=[Depends(require_owner)])
+    async def decide_proposal(proposal_id: UUID, body: ProposalDecision) -> ProposalOut:
+        try:
+            row = await app.state.vault.decide(proposal_id, body.decision == "approve")
+        except Gone:
+            raise HTTPException(404, "No open proposal with that id") from None
+        except Conflict as err:
+            raise HTTPException(409, str(err)) from None
+        return ProposalOut(**{k: row[k] for k in ProposalOut.model_fields})
 
     @app.get("/v1/health/connectors", dependencies=[Depends(require_owner)])
     async def connectors() -> list[ConnectorState]:

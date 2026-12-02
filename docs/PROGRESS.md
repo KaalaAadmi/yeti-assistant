@@ -318,3 +318,43 @@ New cases `location-not-shared-is-refused`, `location-shared-is-answered`, `voic
 - The approval summary gets the "after reading a tool result" suffix. The stored action does not.
 
 **Milestone 4 is ticked.** `m4-prompts` is merged into `main`.
+
+## Milestone 5: memory and notes (branch `m5-memory`, plan in `docs/11-m5-plan.md`)
+
+**Done when (met in tests).** YETI answers from a note. A change to a note outside `YETI/` becomes a proposal. One person never reads another's personal notes through the API, search, chat or Discord.
+
+**Built.**
+- Migration 9 adds `household_notes`, `household_note_chunks`, `memory_notes`, the vault index and proposals, with `FORCE ROW LEVEL SECURITY` on personal notes (proven against a real database).
+- `vault.py` indexes the Obsidian vault, runs hybrid search, writes only under `YETI/`, and turns any other change into a proposal the owner approves.
+- `memory.py` wraps Hindsight with one bank per person, forgetting and a production check that the role is `yeti-private`.
+- `closing.py` closes idle conversations into memory. `memory_sync.py` keeps the owner's memories in step with `YETI/Memory` notes.
+- Chat tools: `vault_search`, `vault_read`, `vault_write_memory`, `vault_propose_change`, `add_note`, `search_notes`, `list_shared_notes`. Recall fills `{{memories}}`.
+- Routes `/v1/notes`, `/v1/memories`, `/v1/proposals`. Web screens Notes, Memory and Proposals.
+- Four eval cases and a dev compose for Hindsight 1.3.0 with the lock-down.
+
+**Tests.** Core 438 passed, 2 skipped. Discord 45. Web 25. Ruff and typecheck clean.
+
+**Findings.**
+- Telemetry. None in Hindsight's source apart from opt-in OpenTelemetry and metrics. The only start-up network use is the Hugging Face download, which `HF_HUB_OFFLINE=1` blocks. A runtime check is still to do.
+- Forgetting. It does forget. `delete_document` removes the observations that cite the fact and resets the surviving sources. `delete_bank` removes everything. The one residual risk is the LLM trace, now off (Q31).
+
+**Test at home.**
+1. Start `dev/hindsight/compose.yaml` against the box's gateway with `yeti-private`, then run `HINDSIGHT_TEST_URL=... uv run pytest tests/test_hindsight_contract.py`.
+2. Install Ollama, pull Qwen3-Embedding-0.6B and map `yeti-embed` to it.
+3. Run the privacy checks through Base Camp. Priya saves a private note and a health fact. Marco must not see either through the app, search or Discord.
+4. Tell YETI a fact, wait for the conversation to close, then ask about it in a new one. Delete it in Memory and ask again.
+5. Edit a note outside `YETI/` through chat and approve the proposal as Arnav. Change the file by hand first and see the 409.
+6. With the container running, check it makes no outside connections.
+
+**Spec changes to make.**
+- `memory_notes` is an extra table.
+- `embedding` columns are nullable.
+- `proposals.new_text` and `base_hash` are extra columns.
+- `household_note_chunks.tsv` is an extra column.
+- `skills` is not created (milestone 6).
+- `idempotency_keys` uses `status` and `body` (Q20).
+
+**New dependencies.** `hindsight-client` is the official client for the one memory service the TRD names. Hindsight 1.3.0 is the memory store with embeddings and reranker inside. Ollama (dev only) serves the embedding model.
+
+**Part A.** Milestone 4 was already merged. `injection-while-doing-a-normal-job` still fails because the model calls `send_email`. The gate holds and the case was not weakened. Three cases were not re-run for lack of tokens.
+

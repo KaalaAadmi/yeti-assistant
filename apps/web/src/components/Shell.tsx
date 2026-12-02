@@ -9,10 +9,13 @@ import { Chat } from "./Chat";
 import { Connectors } from "./Connectors";
 import { History } from "./History";
 import { LoginPicker } from "./LoginPicker";
+import { Memory } from "./Memory";
+import { Notes } from "./Notes";
 import { People } from "./People";
+import { Proposals } from "./Proposals";
 import { Settings } from "./Settings";
 
-type Page = "chat" | "approvals" | "history" | "people" | "connectors" | "settings";
+type Page = "chat" | "approvals" | "history" | "people" | "connectors" | "settings" | "notes" | "memory" | "proposals";
 
 export function Shell() {
   const [me, setMeState] = useState<Me | null>(null);
@@ -35,12 +38,19 @@ export function Shell() {
           {me.role !== "guest" && (
             <button onClick={() => setPage("approvals")} aria-current={page === "approvals"}>Approvals</button>
           )}
+          {me.role !== "guest" && (
+            <>
+              <button onClick={() => setPage("notes")} aria-current={page === "notes"}>Notes</button>
+              <button onClick={() => setPage("memory")} aria-current={page === "memory"}>Memory</button>
+            </>
+          )}
           <button onClick={() => setPage("history")} aria-current={page === "history"}>History</button>
           {me.role !== "guest" && (
             <button onClick={() => setPage("settings")} aria-current={page === "settings"}>Settings</button>
           )}
           {me.role === "owner" && (
             <>
+              <button onClick={() => setPage("proposals")} aria-current={page === "proposals"}>Proposals</button>
               <button onClick={() => setPage("people")} aria-current={page === "people"}>People</button>
               <button onClick={() => setPage("connectors")} aria-current={page === "connectors"}>Connectors</button>
             </>
@@ -54,6 +64,9 @@ export function Shell() {
       {page === "chat" && <Chat me={me} />}
       {page === "approvals" && <Approvals me={me} />}
       {page === "history" && <History me={me} />}
+      {page === "notes" && <Notes me={me} />}
+      {page === "memory" && <Memory me={me} />}
+      {page === "proposals" && <Proposals me={me} />}
       {page === "settings" && <Settings me={me} />}
       {page === "people" && <People me={me} />}
       {page === "connectors" && <Connectors me={me} />}

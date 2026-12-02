@@ -275,8 +275,16 @@ class Clock:
 
 def boot(make_settings, monkeypatch, chat=None, models=None, **overrides):
     """The real app and routes with in-memory stores. Returns (client, users, access)."""
-    from tests.test_chat import MemoryChat, Models, _say, _up  # late: test_chat imports this module
+    import tempfile
 
+    from tests.test_chat import MemoryChat, Models, _say, _up  # late: test_chat imports this module
+    from yeti.closing import MemoryClosing
+    from yeti.memory import FakeBackend
+    from yeti.memory_sync import MemoryLinks
+    from yeti.notes import MemoryNotes
+    from yeti.vault import MemoryIndex, MemoryProposals
+
+    overrides.setdefault("obsidian_vault_path", tempfile.mkdtemp())
     settings = make_settings(yeti_dev_login=True, **overrides)
     users = MemoryUsers()
     chat = chat or MemoryChat()
@@ -309,9 +317,18 @@ def boot(make_settings, monkeypatch, chat=None, models=None, **overrides):
     monkeypatch.setattr("yeti.main.PgEmailStore", lambda p: MemoryEmail())
     monkeypatch.setattr("yeti.main.PgAccess", lambda p: access)
     monkeypatch.setattr("yeti.main.PgLocation", lambda p: where)
+    stores = dict(
+        PgIndex=MemoryIndex, PgProposals=MemoryProposals, PgNotes=MemoryNotes,
+        PgClosing=MemoryClosing, PgLinks=MemoryLinks,
+    )  # fmt: skip
+    for name, fake in stores.items():
+        monkeypatch.setattr(f"yeti.main.{name}", lambda p, fake=fake: fake())
+    backend = FakeBackend()
+    monkeypatch.setattr("yeti.main.HindsightBackend", lambda url, key=None: backend)
     monkeypatch.setattr("yeti.main.ValkeyBus", lambda url: MemoryBus())
     monkeypatch.setattr("yeti.main.refresh", refresh)
     access.where = where
+    access.backend = backend
     return TestClient(create_app(settings)), users, access
 
 

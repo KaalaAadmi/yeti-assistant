@@ -152,8 +152,17 @@ Everything in `yeti_dev` is fake data and can be dropped at any time.
 ### The model gateway
 
 Fake data only: this sends prompts to Groq. `yeti-fast` is `gpt-oss-20b`, `yeti-deep` is
-`gpt-oss-120b`. `yeti-private` and `yeti-embed` are unmapped on purpose, so a private turn gets
-YETI's "can't do that" reply. The gateway listens on 127.0.0.1 only.
+`gpt-oss-120b`. `yeti-private` is unmapped on purpose, so a private turn gets YETI's "can't do
+that" reply. `yeti-embed` is Qwen3-Embedding-0.6B in Ollama on the laptop, so notes are embedded
+locally and never sent to Groq. The gateway listens on 127.0.0.1 only.
+
+Embeddings (needed for vault and note search, otherwise search is keyword only with a warning):
+
+```bash
+brew install ollama
+brew services start ollama
+ollama pull qwen3-embedding:0.6b      # 1024 dimensions, the size the tables use
+```
 
 `LITELLM_API_KEY` in `.env` is the one copy of the gateway's key. Make it once, paste it into
 `.env`, and never generate another (a new key will not match the old one and every call fails
@@ -171,6 +180,30 @@ export GROQ_API_KEY=...        # in your shell only, never in a file in this rep
 export LITELLM_MASTER_KEY=$(grep '^LITELLM_API_KEY=' .env | cut -d= -f2-)
 uvx --from 'litellm[proxy]' litellm --config dev/litellm.yaml --host 127.0.0.1 --port 4000
 ```
+
+### Memory (Hindsight)
+
+Optional. With `HINDSIGHT_URL` empty, YETI has no memory and everything else works. The notes,
+the vault and its proposals need no Hindsight.
+
+Hindsight is pinned to `images.hindsight.ai/hindsight:1.3.0`, the full image with the embedder and
+reranker inside (never `latest`). It runs from `dev/hindsight/compose.yaml`, locked down: no control
+plane, no built-in MCP endpoint, no prompt copies, no Hugging Face calls, port on 127.0.0.1 only.
+Its model calls go through the gateway as the role in `HINDSIGHT_LLM_ROLE` (default `yeti-fast` in
+dev, and production refuses anything but `yeti-private`).
+
+```bash
+# once: its own database, next to yeti_dev (needs the pgvector extension, as yeti_dev does)
+psql -p 5433 -d postgres -c 'CREATE DATABASE hindsight_dev OWNER yeti_dev'
+psql -p 5433 -d hindsight_dev -c 'CREATE EXTENSION IF NOT EXISTS vector'
+# Postgres must accept the container: listen_addresses = '*' and a pg_hba line for the Podman network
+podman machine stop && podman machine set --memory 6144 && podman machine start   # the full image needs ~4 GiB
+podman compose -f dev/hindsight/compose.yaml --env-file .env up -d
+```
+
+Then set `HINDSIGHT_URL=http://127.0.0.1:8888` in `.env`. To check the client against the real
+service, run `HINDSIGHT_TEST_URL=http://127.0.0.1:8888 uv run pytest tests/test_hindsight_contract.py`
+in `core/`. It was written against the client's source and has not run against a live Hindsight yet.
 
 ### Prompts and evals
 
