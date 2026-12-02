@@ -275,3 +275,25 @@ def test_a_proposal_for_a_note_that_changed_is_a_conflict(app):
     got = c.post(f"/v1/proposals/{row['id']}/decision", json={"decision": "approve"}, headers=ARNAV)
     assert got.status_code == 409
     assert (c.app.state.vault.root / "Home" / "Wifi.md").read_text() == "edited by hand\n"
+
+
+async def test_the_background_tick_scans_the_vault_and_survives_a_failure(tmp_path):
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    from yeti.workers import tick
+
+    scanned, closed = [], []
+
+    class V:
+        async def scan(self):
+            scanned.append(1)
+            raise OSError("disk gone")
+
+    class C:
+        async def run_once(self, now):
+            closed.append(now)
+
+    app = SimpleNamespace(state=SimpleNamespace(vault=V(), vault_memory=None, closer=C()))
+    await tick(app, datetime.now(UTC), close=True, scan=True)  # the scan fails, closing still runs
+    assert scanned == [1] and len(closed) == 1
