@@ -28,13 +28,14 @@ const GONE = { id: "p9", display_name: "Sam", role: "flatmate", removed_at: "203
 
 type Call = { url: string; method: string; body: unknown };
 let calls: Call[];
+let reminders: unknown[];
 
 async function respond(request: Request): Promise<Response> {
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
   const { pathname } = new URL(request.url);
   const m = request.method;
   if (pathname === "/v1/dev/users") return json(USERS);
-  if (pathname === "/v1/reminders" && m === "GET") return json([REMINDER, WAITING]);
+  if (pathname === "/v1/reminders" && m === "GET") return json(reminders);
   if (pathname === "/v1/reminders" && m === "POST") return json(WAITING, 201);
   if (pathname.startsWith("/v1/reminders/")) return json(REMINDER);
   if (pathname === "/v1/lists") return json([LIST]);
@@ -48,6 +49,7 @@ async function respond(request: Request): Promise<Response> {
 
 beforeEach(() => {
   calls = [];
+  reminders = [REMINDER, WAITING];
   window.sessionStorage.clear();
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = input instanceof Request ? input : new Request(input, init);
@@ -75,6 +77,16 @@ test("a reminder that goes off shows a toast on any page, and Snooze and Done ac
   await waitFor(() => expect(calls.find((c) => c.method === "PATCH")!.body).toEqual({ action: "snooze" }));
   expect(calls.find((c) => c.method === "PATCH")!.url).toBe("/v1/reminders/r1");
   await waitFor(() => expect(screen.queryByText(/call the plumber/)).not.toBeInTheDocument());
+});
+
+test("snoozing from a toast moves the reminder to Waiting in the open Reminders tab", async () => {
+  await signInAs(/Marco/);
+  await userEvent.click(await screen.findByRole("button", { name: "Reminders" }));
+  await screen.findByText("bins out");
+  reminders = [{ ...WAITING, id: "r1", text: "call the plumber", status: "snoozed" }];
+  act(() => push({ type: "reminder.due", reminder_id: "r1", text: "call the plumber" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Snooze" }));
+  expect(await screen.findByText(/snoozed/)).toBeInTheDocument();
 });
 
 test("a finished timer is dismissed, with no call to core", async () => {

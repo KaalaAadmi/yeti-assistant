@@ -6,6 +6,8 @@ import { api } from "@/api/client";
 import { watchEvents } from "@/api/events";
 import type { Me } from "@/session";
 
+import { CHANGED } from "./Reminders";
+
 type Toast = { key: string; reminder_id: string; kind: "due" | "timer" | "request"; text: string };
 
 // A reminder that goes off, a timer that finishes, or a request to accept one. Always on screen,
@@ -30,6 +32,7 @@ export function Toasts({ me }: { me: Me }) {
     const { response } = await api(me.role).PATCH("/v1/reminders/{reminder_id}", { params: { path: { reminder_id: t.reminder_id } }, body });
     if (!response.ok) return setProblem("That didn't work. Open Reminders to try again.");
     setProblem(null);
+    window.dispatchEvent(new Event(CHANGED));
     setToasts((all) => all.filter((x) => x.key !== t.key));
   }
   const dismiss = (t: Toast) => setToasts((all) => all.filter((x) => x.key !== t.key));
