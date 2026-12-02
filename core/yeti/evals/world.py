@@ -55,6 +55,9 @@ class Directory:
     async def by_id(self, user_id: UUID) -> User | None:
         return next((u for u in self.users.values() if u.id == user_id), None)
 
+    async def all(self) -> list[User]:
+        return list(self.users.values())
+
 
 class Mailbox:
     """The people YETI may email, all at example.test."""
