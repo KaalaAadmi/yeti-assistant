@@ -53,6 +53,9 @@ class Settings(BaseSettings):
     webauthn_origin: str = "http://localhost:3000"
 
     yeti_discord_service_token: str | None = None
+    ha_webhook_secret: str | None = (
+        None  # off (404) until set; Home Assistant's rest_command sends it
+    )
     yeti_core_url: str = "http://127.0.0.1:8000"
     discord_guild_id: str | None = None
     discord_owner_id: str | None = None

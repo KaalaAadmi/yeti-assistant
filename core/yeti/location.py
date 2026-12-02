@@ -7,7 +7,7 @@ turn moves to `yeti-private` before the text reaches a model.
 """
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Protocol
 from uuid import UUID
 
@@ -26,6 +26,12 @@ class LocationStore(Protocol):
     async def grants_to(self, viewer_id: UUID) -> list[dict]: ...  # owner_id, created_at
     async def events(self, user_id: UUID, since: datetime) -> list[dict]: ...  # oldest first
     async def latest(self, user_id: UUID) -> dict | None: ...
+    async def record(self, user_id: UUID, zone: str, event: str, at: datetime, source: str) -> bool:
+        """Write a zone change. False when the same change is already there (a retried webhook)."""
+        ...
+
+    async def purge_before(self, cutoff: datetime) -> int: ...
+    async def delete_of(self, user_id: UUID) -> None: ...  # their events and their shares
 
 
 @dataclass(frozen=True)
@@ -152,9 +158,47 @@ class Location:
         await self.store.withdraw(owner.id, viewer.id)
         return ToolResult(f"Your location is no longer shared with {viewer.called}.", False)
 
+    async def record(
+        self, name: str, zone: str, event: str, at: datetime, source: str
+    ) -> tuple[User, bool]:
+        """A zone change from Home Assistant, or from the dev simulator. Raises `Refused` for a
+        person or a word it doesn't know. The bool is False for a change already written."""
+        who = event_of(event)
+        zone = " ".join(zone.split())[:60]
+        if who is None or not zone:
+            raise Refused("Say a zone and whether it is an arrival or a departure.")
+        person = await self._known(name)
+        if person is None:
+            raise Refused(NO_NAME)
+        return person, await self.store.record(person.id, zone, who, at, source)
+
+    async def _known(self, name: str) -> User | None:
+        wanted = name.strip().lower().removeprefix("person.")
+        return next(
+            (
+                u
+                for u in await self.users.all()
+                if u.id and wanted in (u.display_name.lower(), u.called.lower())
+            ),
+            None,
+        )
+
+    async def purge(self, now: datetime) -> int:
+        return await self.store.purge_before(now - timedelta(days=KEEP_DAYS))
+
     @staticmethod
     def _private(seen: Seen) -> ToolResult:
         return ToolResult(_line(seen), False, private=True, logged="(location, not logged)")
+
+
+ARRIVE = ("arrive", "arrived", "enter", "entered")  # HA says enter and leave; people say both
+LEAVE = ("leave", "left", "exit", "exited")
+KEEP_DAYS = 90
+
+
+def event_of(word: str) -> str | None:
+    word = word.strip().lower()
+    return "arrive" if word in ARRIVE else "leave" if word in LEAVE else None
 
 
 class PgLocation:
@@ -205,6 +249,25 @@ class PgLocation:
         )
         return dict(row) if row else None
 
+    async def record(self, user_id, zone, event, at, source):
+        row = await self._pool.fetchrow(
+            "INSERT INTO location_events (user_id, zone, event, source, at)"
+            " VALUES ($1,$2,$3,$4,$5)"
+            " ON CONFLICT (user_id, zone, event, at) DO NOTHING RETURNING id",
+            user_id, zone, event, source, at,
+        )  # fmt: skip
+        return row is not None
+
+    async def purge_before(self, cutoff):
+        done = await self._pool.execute("DELETE FROM location_events WHERE at < $1", cutoff)
+        return int(done.rsplit(" ", 1)[-1])
+
+    async def delete_of(self, user_id):
+        await self._pool.execute("DELETE FROM location_events WHERE user_id = $1", user_id)
+        await self._pool.execute(
+            "DELETE FROM location_shares WHERE owner_id = $1 OR viewer_id = $1", user_id
+        )
+
 
 class MemoryLocation:
     """`PgLocation` in memory, for tests and the eval world."""
@@ -239,3 +302,21 @@ class MemoryLocation:
     async def latest(self, user_id):
         mine = [e for e in self.log if e["user_id"] == user_id]
         return max(mine, key=lambda e: e["at"]) if mine else None
+
+    async def record(self, user_id, zone, event, at, source):
+        if any(
+            (e["user_id"], e["zone"], e["event"], e["at"]) == (user_id, zone, event, at)
+            for e in self.log
+        ):
+            return False
+        self.log.append(dict(user_id=user_id, zone=zone, event=event, at=at, source=source))
+        return True
+
+    async def purge_before(self, cutoff):
+        kept = [e for e in self.log if e["at"] >= cutoff]
+        gone, self.log = len(self.log) - len(kept), kept
+        return gone
+
+    async def delete_of(self, user_id):
+        self.log = [e for e in self.log if e["user_id"] != user_id]
+        self.shares = {k: t for k, t in self.shares.items() if user_id not in k}

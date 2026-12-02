@@ -244,3 +244,88 @@ class ProposalOut(BaseModel):
 
 class ProposalDecision(BaseModel):
     decision: Literal["approve", "reject"]
+
+
+class ReminderIn(BaseModel):
+    text: Annotated[str, Field(min_length=1, max_length=500)]
+    when: datetime | None = None  # a time with no zone means Dublin time
+    repeat: str | None = None  # an RRULE body, such as FREQ=WEEKLY;BYDAY=SU
+    place: str | None = None
+    event: Literal["arrive", "leave"] | None = None
+    person: str | None = None  # another person's name, or "house"
+
+
+class ReminderOut(BaseModel):
+    id: UUID
+    text: str
+    status: str
+    due_at: datetime | None
+    repeats: bool
+    place: str | None
+    event: str | None
+    for_house: bool
+    mine: bool  # it is for you; false for a house reminder
+    created_by_you: bool
+    delivered_at: datetime | None
+
+
+class ReminderAct(BaseModel):
+    action: Literal["snooze", "done", "accept", "decline"]
+    minutes: Annotated[int, Field(ge=1, le=24 * 60)] | None = None
+
+
+class TimerIn(BaseModel):
+    minutes: Annotated[float, Field(gt=0, le=24 * 60)]
+    label: Annotated[str, Field(max_length=60)] = "Timer"
+
+
+class TimerOut(BaseModel):
+    id: UUID
+    label: str
+    due_at: datetime
+
+
+class ItemOut(BaseModel):
+    id: UUID
+    text: str
+    done: bool
+
+
+class ListOut(BaseModel):
+    id: UUID
+    name: str
+    shared: bool
+    items: list[ItemOut]
+
+
+class ItemIn(BaseModel):
+    text: Annotated[str, Field(min_length=1, max_length=200)]
+
+
+class ItemPatch(BaseModel):
+    done: bool
+
+
+class ZoneIn(BaseModel):
+    person: Annotated[str, Field(min_length=1, max_length=80)]
+    zone: Annotated[str, Field(min_length=1, max_length=60)]
+    event: Annotated[str, Field(min_length=1, max_length=20)]
+    at: datetime | None = None
+
+
+class ZoneOut(BaseModel):
+    recorded: bool  # false: the same change was already there
+    fired: int
+
+
+class RemovedPerson(BaseModel):
+    id: UUID
+    display_name: str
+    role: str
+    removed_at: datetime
+    deletes_at: datetime
+
+
+class DevZoneIn(BaseModel):
+    zone: Annotated[str, Field(min_length=1, max_length=60)]
+    event: Annotated[str, Field(min_length=1, max_length=20)]

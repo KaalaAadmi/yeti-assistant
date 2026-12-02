@@ -1,14 +1,25 @@
 import asyncio
+import hmac
 import json
 import logging
 from contextlib import asynccontextmanager
 from dataclasses import asdict, replace
+from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi import (
+    Depends,
+    FastAPI,
+    Header,
+    HTTPException,
+    Query,
+    Request,
+    WebSocket,
+    WebSocketDisconnect,
+)
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from yeti import policy
@@ -18,8 +29,10 @@ from yeti.auth import Caller, User, chat_caller, current_user, discord_caller, r
 from yeti.chat import Brain, ChatService
 from yeti.closing import Closer, PgClosing
 from yeti.connectors import factory
+from yeti.connectors.base import Refused
 from yeti.connectors.registry import Registry, build_registry
 from yeti.credentials import REFRESH_SECONDS, Credentials, CredentialsUnavailable, litellm_api_key
+from yeti.daily import Daily
 from yeti.db import (
     PgCacheStore,
     PgChatStore,
@@ -28,12 +41,14 @@ from yeti.db import (
     connect,
     run_migrations,
 )
+from yeti.delivery import Delivery
 from yeti.dev_seed import seed_dev_users
 from yeti.embed import GatewayEmbedder, LateEmbedder
 from yeti.executor import build_email, make_executor
 from yeti.gate import Gate
+from yeti.lists import Lists, PgLists
 from yeti.live import Live, ValkeyBus, current, running, visible_to
-from yeti.location import Location, PgLocation
+from yeti.location import Location, PgLocation, event_of
 from yeti.logs import redact_tickets
 from yeti.memory import HindsightBackend, Memory
 from yeti.memory_sync import PgLinks, VaultMemory
@@ -41,6 +56,7 @@ from yeti.models import Gateway
 from yeti.notes import Notes, PgNotes
 from yeti.passkeys import Passkeys
 from yeti.prompts import default_prompts
+from yeti.reminders import PgReminders, Reminder, Reminders
 from yeti.schemas import (
     ApprovalOut,
     Candidate,
@@ -49,7 +65,12 @@ from yeti.schemas import (
     DecisionIn,
     DecisionOut,
     DevUser,
+    DevZoneIn,
     HistoryEntry,
+    ItemIn,
+    ItemOut,
+    ItemPatch,
+    ListOut,
     MemoryOut,
     MemoryPatch,
     MeOut,
@@ -64,15 +85,23 @@ from yeti.schemas import (
     ProposalDecision,
     ProposalOut,
     Reloaded,
+    ReminderAct,
+    ReminderIn,
+    ReminderOut,
     RequestOut,
     SharedLocation,
     ShareIn,
     ShareOut,
     Shares,
     Ticket,
+    TimerIn,
+    TimerOut,
     TurnRecord,
+    ZoneIn,
+    ZoneOut,
 )
 from yeti.settings import Settings, load_settings
+from yeti.timers import ValkeyTimers, new_timer
 from yeti.triage import should_reply
 from yeti.vault import Conflict, Gone, PgIndex, PgProposals, Vault
 from yeti.workers import forever as work_forever
@@ -139,6 +168,17 @@ async def build_brain(app: FastAPI, pool, live: Live) -> None:
     )
 
 
+async def build_daily(app: FastAPI, pool, live: Live) -> None:
+    """Reminders, timers and lists, and the delivery that the worker runs. Core and the worker
+    build the same thing over the same Postgres and Valkey."""
+    st = app.state
+    st.reminders = Reminders(PgReminders(pool), st.users, live=live)
+    st.timers = ValkeyTimers(st.settings.valkey_url)
+    st.lists = Lists(PgLists(pool))
+    st.daily = Daily(st.reminders, st.timers, st.lists)
+    st.delivery = Delivery(st.reminders, st.timers, st.users, live, open_items=st.lists.open_texts)
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -172,6 +212,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.chat = ChatService(app.state.chat_store, None, gate, live)
         await seed_dev_users(s, app.state.users)
         await build_brain(app, pool, live)
+        await build_daily(app, pool, live)
         app.state.credentials = Credentials(s, PgCacheStore(pool))
         await refresh(app)
         tasks = [asyncio.create_task(work_forever(app))]
@@ -184,6 +225,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         for task in tasks:
             task.cancel()
         await bus.close()
+        await app.state.timers.close()
         await pool.close()
 
     app = FastAPI(title="YETI core", lifespan=lifespan)
@@ -195,6 +237,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=["Content-Type", "X-Dev-User", "Idempotency-Key"],
         allow_methods=["GET", "POST", "PATCH", "DELETE"],
     )
+
+    @app.exception_handler(Refused)
+    async def refused(_, err: Refused) -> JSONResponse:
+        """A refusal's words are safe to show: they are what the person is told in chat too."""
+        return JSONResponse({"detail": str(err)}, status_code=400)
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:
@@ -248,6 +295,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             home=home,
             email=email,
             location=app.state.location,
+            daily=app.state.daily,
             brain=await brain_for(caller.user),
             request_id=body.request_id,
         )
@@ -578,6 +626,122 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def location_people(user: Annotated[User, Depends(not_a_guest)]) -> list[SharedLocation]:
         seen = await app.state.location.people(user, app.state.chat.clock())
         return [SharedLocation(**asdict(s)) for s in seen]
+
+    # --- reminders, timers and lists: yours, and the house's ---
+    def reminder_out(r: Reminder, user: User) -> ReminderOut:
+        return ReminderOut(
+            id=r.id, text=r.text, status=r.status, due_at=r.due_at, repeats=bool(r.rrule),
+            place=r.zone, event=r.zone_event, for_house=r.owner_id is None,
+            mine=r.owner_id == user.id, created_by_you=r.created_by == user.id,
+            delivered_at=r.delivered_at,
+        )  # fmt: skip
+
+    @app.get("/v1/reminders")
+    async def list_reminders(user: Annotated[User, Depends(not_a_guest)]) -> list[ReminderOut]:
+        return [reminder_out(r, user) for r in await app.state.reminders.for_user(user)]
+
+    @app.post("/v1/reminders", status_code=201)
+    async def add_reminder(
+        body: ReminderIn, user: Annotated[User, Depends(not_a_guest)]
+    ) -> ReminderOut:
+        r = await app.state.reminders.create(
+            user, body.text, at=body.when, repeat=body.repeat, zone=body.place,
+            event=body.event, person=body.person,
+        )  # fmt: skip
+        return reminder_out(r, user)
+
+    @app.patch("/v1/reminders/{reminder_id}")
+    async def act_on_reminder(
+        reminder_id: UUID, body: ReminderAct, user: Annotated[User, Depends(not_a_guest)]
+    ) -> ReminderOut:
+        service: Reminders = app.state.reminders
+        match body.action:
+            case "snooze":
+                r = await service.snooze(user, reminder_id, body.minutes)
+            case "done":
+                r = await service.done(user, reminder_id)
+            case _:
+                r = await service.accept(user, reminder_id, body.action == "accept")
+        return reminder_out(r, user)
+
+    @app.delete("/v1/reminders/{reminder_id}")
+    async def cancel_reminder(
+        reminder_id: UUID, user: Annotated[User, Depends(not_a_guest)]
+    ) -> ReminderOut:
+        return reminder_out(await app.state.reminders.cancel(user, reminder_id), user)
+
+    @app.get("/v1/timers")
+    async def list_timers(user: Annotated[User, Depends(not_a_guest)]) -> list[TimerOut]:
+        return [TimerOut(**asdict(t)) for t in await app.state.timers.of(user.id)]
+
+    @app.post("/v1/timers", status_code=201)
+    async def start_timer(body: TimerIn, user: Annotated[User, Depends(not_a_guest)]) -> TimerOut:
+        t = new_timer(user.id, body.label, datetime.now(UTC), round(body.minutes * 60))
+        await app.state.timers.add(t)
+        return TimerOut(**asdict(t))
+
+    @app.get("/v1/lists")
+    async def lists(user: Annotated[User, Depends(not_a_guest)]) -> list[ListOut]:
+        return [
+            ListOut(
+                id=row.id, name=row.name, shared=row.shared,
+                items=[ItemOut(id=i.id, text=i.text, done=i.done) for i in items],
+            )
+            for row, items in await app.state.lists.mine(user)
+        ]  # fmt: skip
+
+    @app.post("/v1/lists/{list_id}/items", status_code=201)
+    async def add_list_item(
+        list_id: UUID, body: ItemIn, user: Annotated[User, Depends(not_a_guest)]
+    ) -> dict[str, bool]:
+        await app.state.lists.add_for_app(user, list_id, body.text)
+        return {"added": True}
+
+    @app.patch("/v1/lists/items/{item_id}")
+    async def tick_list_item(
+        item_id: UUID, body: ItemPatch, user: Annotated[User, Depends(not_a_guest)]
+    ) -> dict[str, bool]:
+        await app.state.lists.tick(user, item_id, body.done)
+        return {"done": body.done}
+
+    # --- zone changes: Home Assistant's webhook, and a dev stand-in for it ---
+    async def zone_changed(person: str, zone: str, event: str, at: datetime | None, source: str):
+        when = at or datetime.now(UTC)
+        who, new = await app.state.location.record(
+            person, zone, event, when if when.tzinfo else when.replace(tzinfo=UTC), source
+        )
+        fired = 0
+        if new:  # a retried webhook finds the row there and fires nothing
+            now = app.state.reminders.clock()
+            fired = await app.state.delivery.place(who.id, zone, event_of(event) or "", now)
+        return ZoneOut(recorded=new, fired=fired)
+
+    @app.post("/v1/webhooks/ha")
+    async def ha_webhook(
+        body: ZoneIn, authorization: Annotated[str | None, Header()] = None
+    ) -> ZoneOut:
+        """Home Assistant's `rest_command`. Off until HA_WEBHOOK_SECRET is set. A shared secret in
+        the Authorization header, the way the Discord service token is."""
+        expected = app.state.settings.ha_webhook_secret
+        if not expected:
+            raise HTTPException(404, "Not found")
+        given = (authorization or "").removeprefix("Bearer ")
+        if not hmac.compare_digest(given.encode(), expected.encode()):
+            raise HTTPException(401, "Wrong secret")
+        return await zone_changed(body.person, body.zone, body.event, body.at, "ha_companion")
+
+    @app.post("/v1/dev/zone")
+    async def dev_zone(
+        body: DevZoneIn,
+        request: Request,
+        x_dev_user: Annotated[str | None, Header()] = None,
+    ) -> ZoneOut:
+        """Development only: the signed-in dev person arrives at or leaves a zone, as if the phone
+        said so. It does not exist in production."""
+        if not app.state.settings.dev_login_enabled:
+            raise HTTPException(404, "Not found")
+        user = await current_user(request, x_dev_user)
+        return await zone_changed(user.display_name, body.zone, body.event, None, "dev_simulator")
 
     # --- notes: your own, and the house's ---
     @app.get("/v1/notes")
