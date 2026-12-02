@@ -26,3 +26,7 @@ th, td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid var(-
 .requests { list-style: none; margin: 0; padding: .5rem 1rem; border-bottom: 1px solid var(--line); display: grid; gap: .4rem; }
 .requests > li { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .5rem; }
 .requests ul { grid-column: 2; list-style: none; margin: 0; padding: 0; font-size: 13px; color: var(--muted); }
+.toasts { position: fixed; right: 1rem; bottom: 1rem; z-index: 10; display: grid; gap: .5rem; width: min(360px, calc(100vw - 2rem)); }
+.toasts > * { background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 8px; padding: .6rem .8rem; box-shadow: 0 4px 16px rgb(0 0 0 / .12); }
+.toasts [role="alert"] { border-left-color: #b42318; color: #b42318; margin: 0; }
+.toasts button { margin-right: .4rem; }

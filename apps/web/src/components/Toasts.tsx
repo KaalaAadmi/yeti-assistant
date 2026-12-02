@@ -36,7 +36,7 @@ export function Toasts({ me }: { me: Me }) {
 
   if (toasts.length === 0 && !problem) return null;
   return (
-    <aside aria-label="Reminders going off">
+    <aside className="toasts" aria-label="Reminders going off">
       {problem && <p role="alert">{problem}</p>}
       {toasts.map((t) => (
         <div key={t.key} role="status">
