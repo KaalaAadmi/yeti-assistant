@@ -1,0 +1,71 @@
+"""The periodic jobs, on Procrastinate (Postgres queue and scheduler).
+
+ponytail: one sweep, not one job per reminder. `tick` runs every second and fires whatever is due,
+so a restart loses nothing: the reminder is a row, and the next sweep finds it. `queueing_lock`
+keeps a slow run from piling up behind itself, and two workers can't both send a reminder because
+`ReminderStore.claim` is compare-and-set. Each job logs a failure and runs again next time.
+"""
+
+import logging
+from datetime import UTC, datetime
+
+from procrastinate import App, PsycopgConnector
+
+log = logging.getLogger("yeti.jobs")
+
+# name -> cron. Six fields: minute hour day month weekday second (seconds are last)
+SCHEDULE = {
+    "tick": "* * * * * *",  # every second
+    "scan_vault": "* * * * * */30",
+    "close_conversations": "* * * * * 0",  # every minute, at second 0
+    "purge_location": "30 3 * * * 0",  # 03:30 daily
+    "purge_removed": "0 * * * * 0",  # hourly
+}
+
+
+def connector_for(settings) -> PsycopgConnector:
+    return PsycopgConnector(conninfo=settings.asyncpg_dsn)
+
+
+def make_jobs(st, connector) -> App:
+    """`st` holds the stores: what `main.build_brain` and `build_daily` make, plus `location` and
+    `removal`. The worker and the tests build the same thing."""
+    app = App(connector=connector)
+
+    def job(name: str):
+        def wrap(fn):
+            task = app.task(name=name, queueing_lock=name)(fn)
+            return app.periodic(cron=SCHEDULE[name])(task)
+
+        return wrap
+
+    @job("tick")
+    async def tick(timestamp: int):
+        await st.delivery.fire_due(datetime.fromtimestamp(timestamp, UTC))
+
+    @job("scan_vault")
+    async def scan_vault(timestamp: int):
+        try:
+            result = await st.vault.scan()
+            if st.vault_memory:
+                await st.vault_memory.sync(result)
+        except Exception:  # boundary: an unreadable vault never stops the worker
+            log.exception("Vault scan failed")
+
+    @job("close_conversations")
+    async def close_conversations(timestamp: int):
+        try:
+            await st.closer.run_once(datetime.fromtimestamp(timestamp, UTC))
+        except Exception:
+            log.exception("Closing conversations failed")
+
+    @job("purge_location")
+    async def purge_location(timestamp: int):
+        gone = await st.location.purge(datetime.fromtimestamp(timestamp, UTC))
+        log.info("Location events past 90 days deleted: %s", gone)
+
+    @job("purge_removed")
+    async def purge_removed(timestamp: int):
+        await st.removal.purge_due()
+
+    return app

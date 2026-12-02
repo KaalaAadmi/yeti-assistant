@@ -256,15 +256,37 @@ class PgAccess:
                 )
 
     async def remove_person(self, person_id: UUID) -> None:
-        """Moving out: sign-in stops at once, devices, grants and the Discord link go, the name
-        is anonymised. The route also deletes their memory bank. ponytail: the Authentik disable and
-        the 7-day wait before deletion come later (Q29)."""
+        """Moving out. Only the clock starts: every user query hides a removed person, so sign-in,
+        chat and recall stop at once. `purge_person` does the deleting after the wait."""
+        await self._pool.execute(
+            "UPDATE users SET removed_at = now() WHERE id = $1 AND removed_at IS NULL", person_id
+        )
+
+    async def restore_person(self, person_id: UUID) -> bool:
+        """Undo, while the wait is still running."""
+        done = await self._pool.execute(
+            "UPDATE users SET removed_at = NULL WHERE id = $1 AND removed_at IS NOT NULL"
+            " AND purged_at IS NULL",
+            person_id,
+        )
+        return done == "UPDATE 1"
+
+    async def removed_people(self) -> list[dict]:
+        rows = await self._pool.fetch(
+            "SELECT id, display_name, role, removed_at FROM users"
+            " WHERE removed_at IS NOT NULL AND purged_at IS NULL ORDER BY removed_at"
+        )
+        return [dict(r) for r in rows]
+
+    async def purge_person(self, person_id: UUID) -> None:
+        """The last step of the deletion: devices and grants go, the name is anonymised, and
+        `purged_at` says it is done. Repeating it changes nothing."""
         async with self._pool.acquire() as conn, conn.transaction():
             await conn.execute("DELETE FROM devices WHERE user_id = $1", person_id)
             await conn.execute("DELETE FROM approval_grants WHERE user_id = $1", person_id)
             await conn.execute(
-                "UPDATE users SET removed_at = now(), display_name = 'Former member', email = NULL,"
-                " discord_id = NULL, authentik_sub = NULL WHERE id = $1",
+                "UPDATE users SET purged_at = now(), display_name = 'Former member', email = NULL,"
+                " discord_id = NULL, authentik_sub = NULL WHERE id = $1 AND purged_at IS NULL",
                 person_id,
             )
 

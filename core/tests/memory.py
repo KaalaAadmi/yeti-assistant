@@ -46,6 +46,8 @@ class MemoryAccess:
         self.settings: dict[str, object] = {}
         self.idem: dict[tuple, tuple] = {}
         self.emails: dict[UUID, str | None] = {}
+        self.waiting: dict[UUID, tuple[User, datetime]] = {}  # removed, inside the 7 days
+        self.purged: list[UUID] = []
         self.turns: dict[UUID, dict] = {}  # filled by MemoryChat in the route tests
         self.reminder_rows, self.list_rows = MemoryReminders(), MemoryLists()
         self.timer_rows = MemoryTimers()
@@ -193,7 +195,23 @@ class MemoryAccess:
             self.grants[person_id] = set(grants)
 
     async def remove_person(self, person_id):
-        self.users.users.pop(person_id, None)
+        self.waiting[person_id] = (self.users.users.pop(person_id), datetime.now(UTC))
+
+    async def restore_person(self, person_id):
+        if person_id not in self.waiting:
+            return False
+        self.users.users[person_id] = self.waiting.pop(person_id)[0]
+        return True
+
+    async def removed_people(self):
+        return [
+            {"id": u.id, "display_name": u.display_name, "role": u.role, "removed_at": at}
+            for u, at in self.waiting.values()
+        ]
+
+    async def purge_person(self, person_id):
+        self.waiting.pop(person_id, None)
+        self.purged.append(person_id)
         self.grants.pop(person_id, None)
         self.keys.pop(person_id, None)
 

@@ -141,13 +141,3 @@ def users_in(*roles):
         user = User(uuid4(), role.title(), role)
         store.users[user.id] = user
     return store
-
-
-@pytest.fixture(autouse=True)
-def no_background_loop(monkeypatch):
-    """Core's background loop would run against a fake pool. Its own test calls `tick` directly."""
-
-    async def idle(app):
-        return None
-
-    monkeypatch.setattr("yeti.main.work_forever", idle)

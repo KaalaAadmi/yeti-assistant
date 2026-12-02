@@ -423,7 +423,8 @@ def test_arnav_adds_changes_and_removes_people_and_a_removed_person_is_out(
         assert (sam["role"], sam["grants"]) == ("flatmate", ["house_devices"])
         changed = client.patch(f"/v1/people/{sam['id']}", json={"role": "partner"}, headers=ARNAV)
         assert changed.json()["role"] == "partner" and changed.json()["grants"] == ["house_devices"]
-        assert client.delete(f"/v1/people/{sam['id']}", headers=ARNAV).json() == {"removed": True}
+        gone = client.delete(f"/v1/people/{sam['id']}", headers=ARNAV).json()
+        assert gone["id"] == sam["id"] and gone["deletes_at"] > gone["removed_at"]
         assert sam["id"] not in [p["id"] for p in client.get("/v1/people", headers=ARNAV).json()]
         assert client.delete(f"/v1/people/{sam['id']}", headers=ARNAV).status_code == 404
         owner = await_user(users, "owner")

@@ -33,6 +33,7 @@ class NoteStore(Protocol):
     async def get(self, user_id: UUID, note_id: UUID) -> dict | None: ...
     async def keyword(self, user_id: UUID, query: str, limit: int) -> list[dict]: ...
     async def nearest(self, user_id: UUID, vector: list[float], limit: int) -> list[dict]: ...
+    async def delete_personal_of(self, user_id: UUID) -> None: ...
 
 
 @dataclass(frozen=True)
@@ -188,6 +189,13 @@ class PgNotes:
                 await self._write_chunks(conn, note, chunks)
             return True
 
+    async def delete_personal_of(self, user_id):
+        """Their personal notes and chunks. Shared notes stay: they are the house's."""
+        async with as_user(self._pool, user_id) as conn:
+            await conn.execute(
+                "DELETE FROM household_notes WHERE author_id = $1 AND scope = 'personal'", user_id
+            )
+
     async def visible(self, user_id):
         async with as_user(self._pool, user_id) as conn:
             rows = await conn.fetch(
@@ -249,6 +257,16 @@ class MemoryNotes:
         elif chunks is not None:
             self.chunks[note["id"]] = chunks
         return True
+
+    async def delete_personal_of(self, user_id):
+        gone = [
+            i
+            for i, n in self.notes.items()
+            if n["author_id"] == user_id and n["scope"] == "personal"
+        ]
+        for i in gone:
+            self.notes.pop(i)
+            self.chunks.pop(i, None)
 
     def _seen(self, user_id):
         return [

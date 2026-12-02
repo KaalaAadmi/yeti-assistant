@@ -57,6 +57,7 @@ from yeti.notes import Notes, PgNotes
 from yeti.passkeys import Passkeys
 from yeti.prompts import default_prompts
 from yeti.reminders import PgReminders, Reminder, Reminders
+from yeti.removal import Removal, export_link
 from yeti.schemas import (
     ApprovalOut,
     Candidate,
@@ -88,6 +89,7 @@ from yeti.schemas import (
     ReminderAct,
     ReminderIn,
     ReminderOut,
+    RemovedPerson,
     RequestOut,
     SharedLocation,
     ShareIn,
@@ -104,7 +106,6 @@ from yeti.settings import Settings, load_settings
 from yeti.timers import ValkeyTimers, new_timer
 from yeti.triage import should_reply
 from yeti.vault import Conflict, Gone, PgIndex, PgProposals, Vault
-from yeti.workers import forever as work_forever
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("yeti")
@@ -114,6 +115,11 @@ redact_tickets()  # before any request: uvicorn logs `WS /v1/events?ticket=...`
 async def refresh(app: FastAPI) -> None:
     await app.state.credentials.load()
     app.state.registry = await build_registry(app.state.settings, app.state.credentials)
+    refresh_models(app)
+
+
+def refresh_models(app) -> None:
+    """The model gateway and the embedder, from the loaded credentials. The worker uses it too."""
     s = app.state.settings
     try:
         key = litellm_api_key(s, app.state.credentials)
@@ -177,6 +183,7 @@ async def build_daily(app: FastAPI, pool, live: Live) -> None:
     st.lists = Lists(PgLists(pool))
     st.daily = Daily(st.reminders, st.timers, st.lists)
     st.delivery = Delivery(st.reminders, st.timers, st.users, live, open_items=st.lists.open_texts)
+    st.removal = Removal(st.access, st.memory, st.notes, st.reminders, st.lists, st.location)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -215,7 +222,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         await build_daily(app, pool, live)
         app.state.credentials = Credentials(s, PgCacheStore(pool))
         await refresh(app)
-        tasks = [asyncio.create_task(work_forever(app))]
+        tasks = []
         if s.bw_configured:
             tasks.append(asyncio.create_task(refresh_forever(app)))
         else:
@@ -561,16 +568,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return PersonOut(**(await app.state.access.person(person_id)))
 
     @app.delete("/v1/people/{person_id}", dependencies=[Depends(require_owner)])
-    async def remove_person(person_id: UUID) -> dict[str, bool]:
-        await existing_person(person_id)
-        if app.state.memory:  # first, so a failure leaves the person in place to try again
-            try:
-                await app.state.memory.forget_person(person_id)
-            except Exception:  # boundary: tell the owner, never pretend the memory is gone
-                log.exception("Deleting a memory bank failed")
-                raise HTTPException(502, "Memory is unavailable. Nobody was removed.") from None
+    async def remove_person(person_id: UUID) -> RemovedPerson:
+        """The clock starts now. Nothing is deleted for 7 days, and `restore` undoes it."""
+        found = await existing_person(person_id)
         await app.state.access.remove_person(person_id)
-        return {"removed": True}
+        removed = await app.state.removal.waiting()
+        row = next(r for r in removed if r["id"] == person_id)
+        log.info("Removed %s; export link %s", found["display_name"], export_link(found))
+        return RemovedPerson(**row)
+
+    @app.get("/v1/people/removed", dependencies=[Depends(require_owner)])
+    async def removed_people() -> list[RemovedPerson]:
+        return [RemovedPerson(**r) for r in await app.state.removal.waiting()]
+
+    @app.post("/v1/people/{person_id}/restore", dependencies=[Depends(require_owner)])
+    async def restore_person(person_id: UUID) -> PersonOut:
+        if not await app.state.access.restore_person(person_id):
+            raise HTTPException(404, "Nobody by that id is waiting to be deleted")
+        return PersonOut(**(await app.state.access.person(person_id)))
 
     # --- location sharing: your own grants only ---
     def not_a_guest(user: Annotated[User, Depends(current_user)]) -> User:

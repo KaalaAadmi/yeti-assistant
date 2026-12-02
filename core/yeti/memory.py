@@ -269,5 +269,10 @@ class HindsightBackend:
         await self._client.documents.delete_document(bank, document_id)
 
     async def delete_bank(self, bank):
-        await self._client.adelete_bank(bank)
+        from hindsight_client_api.exceptions import NotFoundException
+
+        try:
+            await self._client.adelete_bank(bank)
+        except NotFoundException:
+            pass  # never made, or already gone: the deletion can be repeated
         self._ready.discard(bank)
