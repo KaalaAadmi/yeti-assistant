@@ -22,10 +22,13 @@ from yeti.approvals import Approval
 from yeti.auth import User
 from yeti.connectors.registry import build_registry
 from yeti.credentials import Credentials
+from yeti.lists import MemoryLists
 from yeti.live import MemoryBus
 from yeti.location import MemoryLocation
 from yeti.main import create_app
 from yeti.passkeys import Passkey
+from yeti.reminders import MemoryReminders
+from yeti.timers import MemoryTimers
 
 
 def b64(raw: bytes) -> str:
@@ -44,6 +47,8 @@ class MemoryAccess:
         self.idem: dict[tuple, tuple] = {}
         self.emails: dict[UUID, str | None] = {}
         self.turns: dict[UUID, dict] = {}  # filled by MemoryChat in the route tests
+        self.reminder_rows, self.list_rows = MemoryReminders(), MemoryLists()
+        self.timer_rows = MemoryTimers()
 
     # approvals
     async def create_approval(self, a):
@@ -325,6 +330,9 @@ def boot(make_settings, monkeypatch, chat=None, models=None, **overrides):
         monkeypatch.setattr(f"yeti.main.{name}", lambda p, fake=fake: fake())
     backend = FakeBackend()
     monkeypatch.setattr("yeti.main.HindsightBackend", lambda url, key=None: backend)
+    monkeypatch.setattr("yeti.main.PgReminders", lambda p: access.reminder_rows)
+    monkeypatch.setattr("yeti.main.PgLists", lambda p: access.list_rows)
+    monkeypatch.setattr("yeti.main.ValkeyTimers", lambda url: access.timer_rows)
     monkeypatch.setattr("yeti.main.ValkeyBus", lambda url: MemoryBus())
     monkeypatch.setattr("yeti.main.refresh", refresh)
     access.where = where

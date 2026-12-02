@@ -32,6 +32,7 @@ from yeti.connectors.base import ConnectorError, Risk, ToolResult, TurnContext
 from yeti.connectors.email import Email
 from yeti.connectors.home_assistant import HomeAssistant
 from yeti.connectors.registry import Registry
+from yeti.daily import Daily, register
 from yeti.gate import Gate, Pending
 from yeti.live import Live, MemoryBus, RequestStatus, StatusStore
 from yeti.location import Location
@@ -200,6 +201,8 @@ class ChatService:
         brain: Brain | None,
         home_tools: list[str],
         instructions: str,
+        daily: Daily | None = None,
+        channel: str = "web",
     ) -> Agent:
         agent = Agent(self.models.model(role), instructions=instructions)  # type: ignore[union-attr]
 
@@ -290,6 +293,13 @@ class ChatService:
                 call = Call("location", "WithdrawLocation", {"person": person})
                 return await through(call, lambda: location.withdraw(user, person))
 
+        if daily:
+            register(
+                agent, daily, user, through, self.clock,
+                quiet=channel == "discord",  # a shared channel: private words never go there
+                reminders=policy.may_use(user.role, "reminders"),
+                lists=policy.may_use(user.role, "lists"),
+            )  # fmt: skip
         if brain and brain.vault:
             self._vault_tools(agent, brain.vault, through)
         if brain and brain.notes:
@@ -375,6 +385,7 @@ class ChatService:
         email: Email | None,
         location: Location | None = None,
         brain: Brain | None = None,
+        daily: Daily | None = None,
         private: bool = False,
         request_id: UUID | None = None,
         room: str = "unknown",
@@ -429,6 +440,9 @@ class ChatService:
                     offered.append("location")
                 else:
                     location = None
+                offered += [
+                    s for s in ("reminders", "lists") if daily and policy.may_use(user.role, s)
+                ]
                 if brain:
                     brain = replace(
                         brain,
@@ -473,6 +487,8 @@ class ChatService:
                         brain,
                         home_tools,
                         assembled.text,
+                        daily,
+                        channel,
                     )
                     try:
                         async with agent.run_stream_events(message, message_history=history) as evs:

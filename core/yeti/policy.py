@@ -17,12 +17,12 @@ GRANTABLE = ("shared_calendar", "shared_lists", "shared_notes", "house_routines"
 DEVICES_AREA = "house_devices"
 
 # Whose data a server holds. A server missing here counts as the homelab (Arnav's). Q19.
-SERVER_CATEGORY = {"home-assistant": "shared_house", "email": "homelab"}
+SERVER_CATEGORY = {"home-assistant": "shared_house", "email": "homelab", "lists": "shared_house"}
 
 # What each role may use at all. Owner: everything. A server missing here is owner-only.
 ROLE_SERVERS = {
-    "partner": {"home-assistant", "email", "location", "notes"},
-    "flatmate": {"home-assistant", "email", "location", "notes"},
+    "partner": {"home-assistant", "email", "location", "notes", "lists", "reminders"},
+    "flatmate": {"home-assistant", "email", "location", "notes", "lists", "reminders"},
     "guest": set(),
 }
 
@@ -98,9 +98,9 @@ def category_of(server: str) -> str:
 
 
 def area_of(server: str) -> str | None:
-    """Every Home Assistant action is `house_devices`. Calendar, lists and notes join with their
-    connectors."""
-    return DEVICES_AREA if server == "home-assistant" else None
+    """Every Home Assistant action is `house_devices`, and removing from a shared list is
+    `shared_lists`. Calendar and notes join with their connectors."""
+    return {"home-assistant": DEVICES_AREA, "lists": "shared_lists"}.get(server)
 
 
 def decide(user: User, call: Call, risk: Risk, *, own: bool = False) -> Decision:
