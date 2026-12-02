@@ -21,7 +21,7 @@ def clean_env(monkeypatch):
     """Tests never read the developer's environment or .env."""
     for key in list(os.environ):
         if key.isupper() and key.startswith(
-            ("YETI_", "BW_", "DATABASE_", "VALKEY_", "LITELLM_", "CONNECTORS_", "DEV_")
+            ("YETI_", "BW_", "DATABASE_", "VALKEY_", "LITELLM_", "CONNECTORS_", "DEV_", "HINDSIGHT_")
         ):
             monkeypatch.delenv(key)
 

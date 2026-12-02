@@ -2,7 +2,9 @@
 #   export GROQ_API_KEY=...        (in your shell, never in a file in this repo)
 #   export LITELLM_MASTER_KEY=$(grep '^LITELLM_API_KEY=' .env | cut -d= -f2-)   (one key, kept in .env)
 #   uvx --from 'litellm[proxy]' litellm --config dev/litellm.yaml --host 127.0.0.1 --port 4000
-# Keep it on 127.0.0.1. yeti-private and yeti-embed are deliberately unmapped: a private turn gets YETI's "can't do that" reply.
+# Keep it on 127.0.0.1. yeti-private is deliberately unmapped: a private turn gets YETI's "can't do that" reply.
+# yeti-embed is local: Ollama on this laptop, nothing leaves it.
+#   brew install ollama && ollama serve &     then     ollama pull qwen3-embedding:0.6b
 model_list:
   - model_name: yeti-fast
     litellm_params:
@@ -12,6 +14,10 @@ model_list:
     litellm_params:
       model: groq/openai/gpt-oss-120b
       api_key: os.environ/GROQ_API_KEY
+  - model_name: yeti-embed
+    litellm_params:
+      model: ollama/qwen3-embedding:0.6b
+      api_base: http://127.0.0.1:11434
 
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY  # must start with sk-

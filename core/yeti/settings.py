@@ -68,6 +68,12 @@ class Settings(BaseSettings):
 
     obsidian_vault_path: str = "./dev-data/vault"
 
+    # Memory (Hindsight). Unset means memory is off: chat works and recall says "none".
+    hindsight_url: str | None = None
+    hindsight_api_key: str | None = None
+    # The role Hindsight's own model calls use, via the gateway. Production must be yeti-private.
+    hindsight_llm_role: str | None = None
+
     @field_validator(
         "yeti_allowed_origins",
         "connectors_live",
@@ -94,6 +100,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _environment_rules(self) -> "Settings":
+        if not self.is_dev and self.hindsight_llm_role not in (None, "yeti-private"):
+            raise ValueError("HINDSIGHT_LLM_ROLE must be yeti-private in production")
         if self.is_dev:
             if not self.litellm_api_key:
                 raise MissingSetting("LITELLM_API_KEY")
@@ -114,6 +122,11 @@ class Settings(BaseSettings):
     def ignored_in_production(self) -> list[str]:
         """Development-only settings that were set but are ignored here. Core warns about them."""
         return list(self._ignored_in_production)
+
+    @property
+    def hindsight_role(self) -> str:
+        """Memory holds private facts, so production never uses anything but yeti-private."""
+        return self.hindsight_llm_role or ("yeti-fast" if self.is_dev else "yeti-private")
 
     @property
     def is_dev(self) -> bool:

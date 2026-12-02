@@ -152,8 +152,17 @@ Everything in `yeti_dev` is fake data and can be dropped at any time.
 ### The model gateway
 
 Fake data only: this sends prompts to Groq. `yeti-fast` is `gpt-oss-20b`, `yeti-deep` is
-`gpt-oss-120b`. `yeti-private` and `yeti-embed` are unmapped on purpose, so a private turn gets
-YETI's "can't do that" reply. The gateway listens on 127.0.0.1 only.
+`gpt-oss-120b`. `yeti-private` is unmapped on purpose, so a private turn gets YETI's "can't do
+that" reply. `yeti-embed` is Qwen3-Embedding-0.6B in Ollama on the laptop, so notes are embedded
+locally and never sent to Groq. The gateway listens on 127.0.0.1 only.
+
+Embeddings (needed for vault and note search, otherwise search is keyword only with a warning):
+
+```bash
+brew install ollama
+brew services start ollama
+ollama pull qwen3-embedding:0.6b      # 1024 dimensions, the size the tables use
+```
 
 `LITELLM_API_KEY` in `.env` is the one copy of the gateway's key. Make it once, paste it into
 `.env`, and never generate another (a new key will not match the old one and every call fails
