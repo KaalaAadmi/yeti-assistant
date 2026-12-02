@@ -3,6 +3,9 @@
 //   {"type": "request.status", turn_id, conversation_id, channel, status, outcome, snapshot?}
 //   {"type": "agent.status", turn_id, run_id, parent_run_id, task, role, model, data_class, status}
 //   {"type": "approval.created" | "approval.decided", approval_id, turn_id, ...}
+//   {"type": "reminder.due", reminder_id, text, status}   a reminder went off
+//   {"type": "timer.done", reminder_id, text, status}     a timer finished (text is its label)
+//   {"type": "reminder.requested", reminder_id, from}     someone asks you to accept a reminder
 // Other event types (owner-only ones) are ignored here. POST /v1/chat is unchanged.
 // A socket can't send our sign-in header, so a one-use ticket from an authenticated POST opens it.
 import { CORE_URL } from "./client";
@@ -40,7 +43,12 @@ export type LiveEvent =
   | { type: "request.status"; turn_id: string; status: Status; outcome: string | null }
   | ({ type: "agent.status"; turn_id: string } & Agent)
   | { type: "approval.created"; approval_id: string }
-  | { type: "approval.decided"; approval_id: string };
+  | { type: "approval.decided"; approval_id: string }
+  | { type: "reminder.due"; reminder_id: string; text: string }
+  | { type: "timer.done"; reminder_id: string; text: string }
+  | { type: "reminder.requested"; reminder_id: string; from: string };
+
+const NOT_REQUESTS = ["approval.created", "approval.decided", "reminder.due", "timer.done", "reminder.requested"];
 
 const blank = (turn_id: string): Request => ({ turn_id, status: "queued", outcome: null, agents: [] });
 
@@ -49,7 +57,8 @@ export function applyEvent(state: Requests, event: LiveEvent): Requests {
   if (event.type === "ready") {
     return Object.fromEntries(Object.entries(state).filter(([, r]) => isOver(r.status)));
   }
-  if (event.type === "approval.created" || event.type === "approval.decided") return state;
+  if (NOT_REQUESTS.includes(event.type)) return state;
+  if (!("turn_id" in event)) return state;
   const old = state[event.turn_id] ?? blank(event.turn_id);
   if (event.type === "request.status") {
     return { ...state, [event.turn_id]: { ...old, status: event.status, outcome: event.outcome } };
@@ -102,7 +111,7 @@ export function watchEvents(devUser: string, onEvent: (e: LiveEvent) => void, de
     socket.onmessage = (m) => {
       const event = JSON.parse(m.data) as LiveEvent;
       if (event.type === "ready") attempt = 0;
-      if (["ready", "request.status", "agent.status", "approval.created", "approval.decided"].includes(event.type)) onEvent(event);
+      if (["ready", "request.status", "agent.status", ...NOT_REQUESTS].includes(event.type)) onEvent(event);
     };
     socket.onclose = retry;
   }

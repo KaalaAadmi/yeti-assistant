@@ -46,6 +46,7 @@ async function respond(request: Request): Promise<Response> {
     return json(sharing ? { shared_with: [priya], could_share_with: [] } : { shared_with: [], could_share_with: [{ id: "p2", display_name: "Priya" }] });
   }
   if (pathname === "/v1/location/people") return json([{ person_id: "p3", person: "Arnav", zone: "Office", since: null, changes: [{ zone: "Office", event: "arrive", at: "2030-01-01T09:52:00Z" }] }]);
+  if (pathname === "/v1/people/removed") return json([]);
   if (pathname === "/v1/people") return json(m === "POST" ? { ...PERSON, display_name: "Sam" } : [PERSON]);
   if (pathname === "/v1/notes") return json([{ id: "n1", scope: "personal", title: null, body: "Buy oat milk", mine: true, created_at: "2030-01-01T00:00:00Z", updated_at: "2030-01-01T00:00:00Z" }]);
   if (pathname === "/v1/notes/n1") return json({});

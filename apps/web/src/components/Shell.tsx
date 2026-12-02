@@ -10,12 +10,15 @@ import { Connectors } from "./Connectors";
 import { History } from "./History";
 import { LoginPicker } from "./LoginPicker";
 import { Memory } from "./Memory";
+import { Lists } from "./Lists";
 import { Notes } from "./Notes";
 import { People } from "./People";
 import { Proposals } from "./Proposals";
+import { Reminders } from "./Reminders";
 import { Settings } from "./Settings";
+import { Toasts } from "./Toasts";
 
-type Page = "chat" | "approvals" | "history" | "people" | "connectors" | "settings" | "notes" | "memory" | "proposals";
+type Page = "chat" | "approvals" | "history" | "people" | "connectors" | "settings" | "notes" | "reminders" | "lists" | "memory" | "proposals";
 
 export function Shell() {
   const [me, setMeState] = useState<Me | null>(null);
@@ -41,6 +44,8 @@ export function Shell() {
           {me.role !== "guest" && (
             <>
               <button onClick={() => setPage("notes")} aria-current={page === "notes"}>Notes</button>
+              <button onClick={() => setPage("reminders")} aria-current={page === "reminders"}>Reminders</button>
+              <button onClick={() => setPage("lists")} aria-current={page === "lists"}>Lists</button>
               <button onClick={() => setPage("memory")} aria-current={page === "memory"}>Memory</button>
             </>
           )}
@@ -61,10 +66,13 @@ export function Shell() {
           <button onClick={() => { setMe(null); setMeState(null); setPage("chat"); }}>Switch user</button>
         </span>
       </header>
+      {me.role !== "guest" && <Toasts me={me} />}
       {page === "chat" && <Chat me={me} />}
       {page === "approvals" && <Approvals me={me} />}
       {page === "history" && <History me={me} />}
       {page === "notes" && <Notes me={me} />}
+      {page === "reminders" && <Reminders me={me} />}
+      {page === "lists" && <Lists me={me} />}
       {page === "memory" && <Memory me={me} />}
       {page === "proposals" && <Proposals me={me} />}
       {page === "settings" && <Settings me={me} />}

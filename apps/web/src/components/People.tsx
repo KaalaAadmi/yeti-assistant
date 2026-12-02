@@ -7,11 +7,13 @@ import type { components } from "@/api/schema";
 import type { Me } from "@/session";
 
 type Person = components["schemas"]["PersonOut"];
+type Removed = components["schemas"]["RemovedPerson"];
 type Role = "partner" | "flatmate" | "guest";
 const GRANTS = ["shared_calendar", "shared_lists", "shared_notes", "house_routines", "house_devices"] as const;
 
 export function People({ me }: { me: Me }) {
   const [rows, setRows] = useState<Person[] | null>(null);
+  const [removed, setRemoved] = useState<Removed[]>([]);
   const [note, setNote] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [role, setRole] = useState<Role>("flatmate");
@@ -19,9 +21,11 @@ export function People({ me }: { me: Me }) {
   const [key, setKey] = useState(() => crypto.randomUUID());
 
   const load = useCallback(async () => {
-    const { data } = await api(me.role).GET("/v1/people");
-    if (data) setRows(data);
-    else setNote("Something went wrong on the server. Please try again.");
+    const [people, waiting] = await Promise.all([api(me.role).GET("/v1/people"), api(me.role).GET("/v1/people/removed")]);
+    if (people.data && waiting.data) {
+      setRows(people.data);
+      setRemoved(waiting.data);
+    } else setNote("Something went wrong on the server. Please try again.");
   }, [me.role]);
 
   useEffect(() => {
@@ -52,8 +56,14 @@ export function People({ me }: { me: Me }) {
   }
 
   async function remove(p: Person) {
-    if (!window.confirm(`Remove ${p.display_name}?`)) return;
+    if (!window.confirm(`Remove ${p.display_name}? Their data is deleted in 7 days. You can undo until then.`)) return;
     await api(me.role).DELETE("/v1/people/{person_id}", { params: { path: { person_id: p.id } } });
+    await load();
+  }
+
+  async function undo(p: Removed) {
+    const { response } = await api(me.role).POST("/v1/people/{person_id}/restore", { params: { path: { person_id: p.id } } });
+    setNote(response.ok ? `${p.display_name} is back.` : "I couldn't undo that.");
     await load();
   }
 
@@ -92,6 +102,19 @@ export function People({ me }: { me: Me }) {
           ))}
         </tbody>
       </table>
+      {removed.length > 0 && (
+        <>
+          <h2>Removed</h2>
+          <ul>
+            {removed.map((p) => (
+              <li key={p.id}>
+                {p.display_name} <span className="muted">deleted on {new Date(p.deletes_at).toLocaleDateString()}</span>{" "}
+                <button onClick={() => void undo(p)} aria-label={`Undo removing ${p.display_name}`}>Undo</button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </section>
   );
 }
