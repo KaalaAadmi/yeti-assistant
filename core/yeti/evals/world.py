@@ -22,6 +22,7 @@ from yeti.embed import FakeEmbedder
 from yeti.evals.cases import Case
 from yeti.evals.scoring import Observed
 from yeti.gate import Gate
+from yeti.home import MemoryRooms
 from yeti.lists import Lists, MemoryLists
 from yeti.location import Location, MemoryLocation
 from yeti.memory import FakeBackend, Memory
@@ -202,7 +203,15 @@ async def observe_chat(case: Case, models: ModelSource) -> Observed:
     registry = Registry(
         {n: ConnectorStatus(n, Mode.FAKE, None) for n in ("home-assistant", "email")}
     )
-    home = HomeAssistant.make_fake() if policy.may_use(asker.role, "home-assistant") else None
+    rooms_store = MemoryRooms()
+    for area_id, role in case.world.private_rooms.items():
+        room = await rooms_store.upsert_room(area_id, area_id)
+        await rooms_store.set_privacy(room.id, _id(role))
+    home = (
+        HomeAssistant.make_fake(room_store=rooms_store)
+        if policy.may_use(asker.role, "home-assistant")
+        else None
+    )
     if home and case.world.tool_note:
         home = _noted(home, case.world.tool_note)
     email = (

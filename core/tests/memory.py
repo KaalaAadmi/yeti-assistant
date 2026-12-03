@@ -22,6 +22,7 @@ from yeti.approvals import Approval
 from yeti.auth import User
 from yeti.connectors.registry import build_registry
 from yeti.credentials import Credentials
+from yeti.home import MemoryRooms
 from yeti.lists import MemoryLists
 from yeti.live import MemoryBus
 from yeti.location import MemoryLocation
@@ -340,6 +341,7 @@ def boot(make_settings, monkeypatch, chat=None, models=None, **overrides):
     monkeypatch.setattr("yeti.main.PgEmailStore", lambda p: MemoryEmail())
     monkeypatch.setattr("yeti.main.PgAccess", lambda p: access)
     monkeypatch.setattr("yeti.main.PgLocation", lambda p: where)
+    monkeypatch.setattr("yeti.main.PgRooms", lambda p: MemoryRooms())
     stores = dict(
         PgIndex=MemoryIndex, PgProposals=MemoryProposals, PgNotes=MemoryNotes,
         PgClosing=MemoryClosing, PgLinks=MemoryLinks,

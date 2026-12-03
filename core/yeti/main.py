@@ -46,6 +46,7 @@ from yeti.dev_seed import seed_dev_users
 from yeti.embed import GatewayEmbedder, LateEmbedder
 from yeti.executor import build_email, make_executor
 from yeti.gate import Gate
+from yeti.home import HomeService, PgRooms
 from yeti.lists import Lists, PgLists
 from yeti.live import Live, ValkeyBus, current, running, visible_to
 from yeti.location import Location, PgLocation, event_of
@@ -201,6 +202,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.users = PgUserStore(pool)
         app.state.chat_store = PgChatStore(pool)
         app.state.access = access = PgAccess(pool)
+        app.state.rooms = PgRooms(pool)
         app.state.location = Location(PgLocation(pool), app.state.users)
         app.state.bus = bus = ValkeyBus(s.valkey_url)
         app.state.live = live = Live(bus)
@@ -284,7 +286,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         creds, registry = app.state.credentials, app.state.registry
         role = caller.user.role  # offer only what this role may use; the gate checks again
         home = (
-            factory.home_assistant(registry, creds, app.state.settings.fake_tool_delay_ms)
+            factory.home_assistant(
+                registry, creds, app.state.settings.fake_tool_delay_ms, room_store=app.state.rooms
+            )
             if policy.may_use(role, "home-assistant")
             else None
         )
@@ -726,6 +730,50 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return await app.state.lists.delete_for_app(
             user, item_id, app.state.approvals, app.state.users
         )
+
+    # --- home control and rooms ---
+    class HomeActionRequest(BaseModel):
+        action: str
+        name: str
+        brightness: int | None = None
+
+    class RoomPrivacyRequest(BaseModel):
+        private_to: UUID | None = None
+
+    @app.get("/v1/home/rooms")
+    async def get_home_rooms(user: Annotated[User, Depends(current_user)]) -> list[dict]:
+        creds, registry = app.state.credentials, app.state.registry
+        home = factory.home_assistant(
+            registry, creds, app.state.settings.fake_tool_delay_ms, room_store=app.state.rooms
+        )
+        service = HomeService(home, app.state.rooms)
+        return await service.rooms_for(user)
+
+    @app.post("/v1/home/actions")
+    async def post_home_action(
+        body: HomeActionRequest, user: Annotated[User, Depends(current_user)]
+    ) -> dict:
+        creds, registry = app.state.credentials, app.state.registry
+        home = factory.home_assistant(
+            registry, creds, app.state.settings.fake_tool_delay_ms, room_store=app.state.rooms
+        )
+        service = HomeService(home, app.state.rooms)
+        result = await service.execute_action(
+            user, body.action, body.name, brightness=body.brightness
+        )
+        return {"text": result.text, "fake": result.fake}
+
+    @app.patch("/v1/home/rooms/{room_id}", dependencies=[Depends(require_owner)])
+    async def set_room_privacy(room_id: UUID, body: RoomPrivacyRequest) -> dict:
+        updated = await app.state.rooms.set_privacy(room_id, body.private_to)
+        if not updated:
+            raise HTTPException(404, "Room not found")
+        return {
+            "id": str(updated.id),
+            "ha_area_id": updated.ha_area_id,
+            "name": updated.name,
+            "private_to": str(updated.private_to) if updated.private_to else None,
+        }
 
     # --- zone changes: Home Assistant's webhook, and a dev stand-in for it ---
     async def zone_changed(person: str, zone: str, event: str, at: datetime | None, source: str):

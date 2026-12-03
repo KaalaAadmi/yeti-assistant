@@ -11,6 +11,8 @@ import json
 import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import httpx2
 from mcp import Client
@@ -20,6 +22,10 @@ from yeti import policy
 from yeti.connectors.base import ConnectorError, NeedsApproval, Refused, Risk, ToolResult
 from yeti.connectors.fake_home import make_fake_house
 from yeti.credentials import Credential
+
+if TYPE_CHECKING:
+    from yeti.auth import User
+    from yeti.home import RoomStore
 
 log = logging.getLogger(__name__)
 
@@ -40,28 +46,84 @@ SERVICE = {
 }
 
 
-def domains_in(context: str) -> dict[str, str]:
-    """Device name (and alias) to entity domain, from `GetLiveContext`'s `names:` and `domain:`."""
-    found: dict[str, str] = {}
+@dataclass(frozen=True)
+class LiveEntity:
+    name: str
+    domain: str
+    state: str
+    area: str | None = None
+
+
+def parse_live_context(context: str) -> list[LiveEntity]:
+    """Parse GetLiveContext output into a list of LiveEntity."""
+    entities: list[LiveEntity] = []
     names: list[str] = []
+    domain = "unknown"
+    state = "off"
+    area: str | None = None
+
+    def flush() -> None:
+        nonlocal names, domain, state, area
+        if names:
+            for name in names:
+                entities.append(LiveEntity(name, domain, state, area))
+        names = []
+        domain = "unknown"
+        state = "off"
+        area = None
+
     for line in context.splitlines():
-        key, _, value = line.strip().removeprefix("- ").partition(":")
+        line = line.strip()
+        if not line:
+            continue
+        if line.startswith("- "):
+            flush()
+            line = line.removeprefix("- ").strip()
+        key, _, value = line.partition(":")
+        key = key.strip()
+        value = value.strip()
         if key == "names":
             names = [n.strip().lower() for n in value.split(",")]
         elif key == "domain":
-            found.update({n: value.strip() for n in names})
-    return found
+            domain = value.strip()
+        elif key == "state":
+            state = value.strip()
+        elif key == "area":
+            area = value.strip() or None
+
+    flush()
+    return entities
+
+
+def domains_in(context: str) -> dict[str, str]:
+    """Device name (and alias) to entity domain, from `GetLiveContext`'s `names:` and `domain:`."""
+    return {e.name: e.domain for e in parse_live_context(context)}
+
+
+def entities_in(context: str) -> dict[str, LiveEntity]:
+    return {e.name: e for e in parse_live_context(context)}
 
 
 class HomeAssistant:
-    def __init__(self, open_client: OpenClient, *, fake: bool, delay_ms: int = 0):
+    def __init__(
+        self,
+        open_client: OpenClient,
+        *,
+        fake: bool,
+        delay_ms: int = 0,
+        room_store: "RoomStore | None" = None,
+    ):
         self._open = open_client
         self.fake = fake
         self._delay = delay_ms / 1000  # FAKE_TOOL_DELAY_MS: lets you watch a request run
+        self.room_store = room_store
 
     @classmethod
     def live(
-        cls, cred: Credential, http_factory: HttpFactory = httpx2.AsyncClient
+        cls,
+        cred: Credential,
+        http_factory: HttpFactory = httpx2.AsyncClient,
+        room_store: "RoomStore | None" = None,
     ) -> "HomeAssistant":
         url = cred.base_url or ""
         if not url.rstrip("/").endswith(DEVICE_CONTROL_SUFFIX):
@@ -76,12 +138,14 @@ class HomeAssistant:
                 async with Client(streamable_http_client(url, http_client=http)) as client:
                     yield client
 
-        return cls(open_client, fake=False)
+        return cls(open_client, fake=False, room_store=room_store)
 
     @classmethod
-    def make_fake(cls, delay_ms: int = 0) -> "HomeAssistant":
+    def make_fake(
+        cls, delay_ms: int = 0, room_store: "RoomStore | None" = None
+    ) -> "HomeAssistant":
         house = make_fake_house()
-        return cls(lambda: Client(house), fake=True, delay_ms=delay_ms)
+        return cls(lambda: Client(house), fake=True, delay_ms=delay_ms, room_store=room_store)
 
     async def tools(self) -> list[str]:
         try:
@@ -106,31 +170,97 @@ class HomeAssistant:
             out.append(f"{t.name}({args})")
         return out
 
+    async def live_context(self) -> list[LiveEntity]:
+        try:
+            async with self._open() as client:
+                res = await client.call_tool("GetLiveContext", {})
+                text = "\n".join(c.text for c in res.content if getattr(c, "text", None))
+                return parse_live_context(text)
+        except Exception as err:
+            raise self._unreachable(err) from None
+
     async def call(
-        self, tool: str, arguments: dict | None = None, *, approved: bool = False
+        self,
+        tool: str,
+        arguments: dict | None = None,
+        *,
+        user: "User | None" = None,
+        approved: bool = False,
     ) -> ToolResult:
         """`approved` is set only by the approval service, for an action a person has approved. It
         never lifts a forbidden call."""
+        if user and user.role == "guest":
+            raise Refused(policy.NOT_ALLOWED)
+
         arguments = arguments or {}
-        stop = None
+        stop: Exception | None = None
+        context_result: str | None = None
+        result = None
+
         try:
             async with self._open() as client:
-                domain = await self._domain(client, tool, arguments)
-                stop = self._stop(tool, arguments, domain, approved)
-                if stop is None:
-                    if self._delay:
-                        await asyncio.sleep(self._delay)
-                    result = await client.call_tool(tool, arguments)
+                if tool == "GetLiveContext":
+                    res = await client.call_tool("GetLiveContext", {})
+                    raw_text = "\n".join(c.text for c in res.content if getattr(c, "text", None))
+                    if not user:
+                        context_result = raw_text
+                    else:
+                        entities = parse_live_context(raw_text)
+                        visible = []
+                        for e in entities:
+                            if await self._can_see_entity(user, e):
+                                visible.append(e)
+                        lines = []
+                        for e in visible:
+                            entry = f"- names: {e.name}\n  domain: {e.domain}\n  state: {e.state}"
+                            if e.area:
+                                entry += f"\n  area: {e.area}"
+                            lines.append(entry)
+                        context_result = "\n".join(lines)
+                else:
+                    entity = await self._find_entity(client, arguments)
+                    if user and entity and not (await self._can_control_entity(user, entity)):
+                        stop = Refused(policy.NOT_ALLOWED)
+                    else:
+                        domain = entity.domain if entity else None
+                        stop = self._stop(tool, arguments, domain, approved)
+                        if stop is None:
+                            if self._delay:
+                                await asyncio.sleep(self._delay)
+                            result = await client.call_tool(tool, arguments)
         except Exception as err:  # boundary, as above
             raise self._unreachable(err) from None
+
         if stop is not None:  # raised out here: the MCP client wraps what is raised inside it
             raise stop
+        if context_result is not None:
+            return ToolResult(context_result, fake=self.fake)
         text = "\n".join(c.text for c in result.content if getattr(c, "text", None))
         if result.is_error:
             raise ConnectorError(text or "Home Assistant refused that")
         if self.fake:
             log.info("home-assistant: %s answered from fake data", tool)
         return ToolResult(text, fake=self.fake)
+
+    async def _find_entity(self, client: Client, arguments: dict) -> LiveEntity | None:
+        name = arguments.get("name")
+        if not isinstance(name, str):
+            return None
+        context = await client.call_tool("GetLiveContext", {})
+        text = "\n".join(c.text for c in context.content if getattr(c, "text", None))
+        return entities_in(text).get(name.strip().lower())
+
+    async def _can_see_entity(self, user: "User", entity: LiveEntity) -> bool:
+        if user.role == "guest":
+            return False
+        if entity.area and self.room_store:
+            room = await self.room_store.get_by_area_id(entity.area)
+            if room and room.private_to is not None and room.private_to != user.id:
+                return False
+        return True
+
+    async def _can_control_entity(self, user: "User", entity: LiveEntity) -> bool:
+        return await self._can_see_entity(user, entity)
 
     @staticmethod
     async def _domain(client: Client, tool: str, arguments: dict) -> str | None:

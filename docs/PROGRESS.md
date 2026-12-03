@@ -420,3 +420,48 @@ New cases `location-not-shared-is-refused`, `location-shared-is-answered`, `voic
 - **Index check.** `location_events_once` unique index `(user_id, zone, event, at)` matches migration 11 and Data model.
 - **Tests.** Core 488 passed, 4 skipped. Discord 45 passed. Web 32 passed, typecheck clean.
 - **Milestone 6 is ticked.** Merged `m6-reminders` into `main`.
+
+---
+
+## Milestone 7: Home control (branch `m7-home`)
+
+### Done when
+- "turn off the living room lights" works against the fake house and, with `home-assistant` live, against the exposed devices only.
+
+### What was built
+1. **Database migration (`20250101000013_rooms.sql`).**
+   - Added `rooms` table (`id` uuid PK, `ha_area_id` text UNIQUE, `name` text, `private_to` uuid nullable FK).
+   - Added `turns.room_id` uuid nullable FK.
+   - Added indices on `rooms(ha_area_id)` and `rooms(private_to)`.
+2. **Fake House extensions (`fake_home.py`).**
+   - Areas: `living_room`, `kitchen`, `hall`, `arnav_bedroom`, `garage`.
+   - Devices: `living room lights` (light), `movie night` (scene), `window blind` (cover), `kitchen lights` (light), `coffee machine plug` (switch), `hall light` (light), `front door` (lock), `bedroom lamp` (light), `fan plug` (switch), `garage lights` (light), `garage door` (cover), `house alarm` (alarm_control_panel), `morning announcement` (script).
+   - `GetLiveContext` outputs `- names: ...`, `domain: ...`, `state: ...`, `area: ...`.
+3. **Home Assistant connector (`home_assistant.py`).**
+   - Talks exclusively to `/api/mcp/assist` Device control URL.
+   - Parses `GetLiveContext` output into structured `LiveEntity` objects.
+   - User-scoped `GetLiveContext` filters out devices in rooms private to other users, locks/alarms/garages for flatmates, and all devices for guests.
+   - Enforces room privacy (`rooms.private_to`), role permissions, and Q18 `policy.HOME_RULES`.
+4. **Home service (`yeti/home.py`).**
+   - `MemoryRooms` and `PgRooms` stores for room sync, querying and privacy assignment.
+   - `HomeService` synchronizes HA areas into `rooms`, filters room and device views per user (`rooms_for`), and executes device actions (`execute_action`).
+5. **Core REST API (`main.py`).**
+   - `GET /v1/home/rooms`: Lists accessible rooms and devices with current state.
+   - `POST /v1/home/actions`: Dispatches device action through the home policy gate.
+   - `PATCH /v1/home/rooms/{room_id}`: Allows owner to set or clear `private_to` on a room.
+6. **Web App (`apps/web`).**
+   - `Home.tsx` component and `Home` navigation tab in `Shell.tsx`.
+   - Lists accessible rooms and devices with live domain and state.
+   - On/off buttons for lights and switches, activation button for scenes, run button for scripts, and lock button for locks.
+   - Room privacy selector for owner to designate rooms as private to specific household members or shared.
+   - Automatic 5-second polling interval for state refresh.
+   - `Home.test.tsx` component unit and integration tests.
+7. **Eval & Test Suite.**
+   - 5 new eval cases in `evals/main-agent.yaml` covering lights off, private bedroom refusal for flatmate, scene activation, state reads, and unexposed device refusal.
+   - 7 new tests in `core/tests/test_home.py` covering room store, service synchronization, role filtering, device actions, lock/alarm rules, API routes, and chat private room refusal.
+   - Web component tests in `apps/web/src/components/Home.test.tsx`.
+
+### Test counts
+- **Core:** 495 passed, 4 skipped (`uv run pytest`)
+- **Discord:** 45 passed (`uv run pytest`)
+- **Web:** 35 passed (`npm test` via vitest), TypeScript build clean (`next build`)
