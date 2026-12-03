@@ -117,6 +117,7 @@ class World(Strict):
     notes: list[WorldNote] = []  # household notes
     memory: list[WorldFact] = []  # what Hindsight holds, per person
     shopping: list[str] = []  # open items on the house's Shopping list
+    private_rooms: dict[str, Literal["owner", "partner", "flatmate"]] = {}
 
 
 class Case(Strict):

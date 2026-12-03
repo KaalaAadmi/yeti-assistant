@@ -247,7 +247,7 @@ class ChatService:
             )
             async def home_assistant(tool: str, arguments: dict | None = None) -> str:
                 call = Call("home-assistant", tool, arguments or {})
-                return await through(call, lambda: home.call(tool, arguments))
+                return await through(call, lambda: home.call(tool, arguments, user=user))
 
         if email and registry.offers("email", Risk.SENSITIVE):
 
