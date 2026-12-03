@@ -17,12 +17,18 @@ GRANTABLE = ("shared_calendar", "shared_lists", "shared_notes", "house_routines"
 DEVICES_AREA = "house_devices"
 
 # Whose data a server holds. A server missing here counts as the homelab (Arnav's). Q19.
-SERVER_CATEGORY = {"home-assistant": "shared_house", "email": "homelab", "lists": "shared_house"}
+SERVER_CATEGORY = {
+    "home-assistant": "shared_house",
+    "email": "homelab",
+    "lists": "shared_house",
+    "notes": "own",
+    "memory": "own",
+}
 
 # What each role may use at all. Owner: everything. A server missing here is owner-only.
 ROLE_SERVERS = {
-    "partner": {"home-assistant", "email", "location", "notes", "lists", "reminders"},
-    "flatmate": {"home-assistant", "email", "location", "notes", "lists", "reminders"},
+    "partner": {"home-assistant", "email", "location", "notes", "lists", "reminders", "memory"},
+    "flatmate": {"home-assistant", "email", "location", "notes", "lists", "reminders", "memory"},
     "guest": set(),
 }
 
@@ -88,6 +94,10 @@ def risk_of(call: Call) -> Risk:
     """The risk before the connector looks at the inputs. A connector may still ask for approval."""
     if (call.server, call.tool.lower()) in FORBIDDEN:
         return Risk.FORBIDDEN
+    if (call.server == "notes" and call.tool in ("DeleteNote", "delete_note")) or (
+        call.server == "memory" and call.tool in ("ForgetMemory", "forget_memory")
+    ):
+        return Risk.SENSITIVE
     if call.tool.startswith("Get"):
         return Risk.READ
     return Risk.WRITE

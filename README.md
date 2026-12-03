@@ -135,9 +135,43 @@ curl -H 'X-Dev-User: partner' -X POST localhost:8000/v1/dev/zone -H 'content-typ
 ```
 
 The web app shows a toast with Snooze and Done when a reminder goes off, and Reminders and Lists
-pages. Push to the phone is a log line until milestone 12. For a real zone, set `HA_WEBHOOK_SECRET`
-and make Home Assistant `POST /v1/webhooks/ha` with `Authorization: Bearer <secret>` and
-`{"person": "Priya", "zone": "Home", "event": "enter"}`. A retried call fires nothing twice.
+pages. Push to the phone is a log line until milestone 12. For a real zone, set `HA_WEBHOOK_SECRET`.
+Configure Home Assistant with a `rest_command` and an automation for zone enter/leave (using `!secret`):
+
+```yaml
+# configuration.yaml (or rest_commands.yaml)
+rest_command:
+  yeti_zone_event:
+    url: "http://<yeti-host>:8000/v1/webhooks/ha"
+    method: POST
+    headers:
+      Authorization: "Bearer !secret yeti_webhook_secret"
+      Content-Type: "application/json"
+    payload: '{"person": "{{ person }}", "zone": "{{ zone }}", "event": "{{ event }}"}'
+
+# automations.yaml
+automation:
+  - alias: "YETI: Track Arnav Home Zone"
+    trigger:
+      - platform: zone
+        entity_id: person.arnav
+        zone: zone.home
+        event: enter
+        id: enter
+      - platform: zone
+        entity_id: person.arnav
+        zone: zone.home
+        event: leave
+        id: leave
+    action:
+      - action: rest_command.yeti_zone_event
+        data:
+          person: "Arnav"
+          zone: "Home"
+          event: "{{ trigger.id }}"
+```
+
+A retried call finds the unique event on file and fires nothing twice.
 
 Removing a person (People, Remove) disables them at once and deletes their memories, personal
 notes, reminders, personal lists and location data 7 days later. People shows who is waiting, with

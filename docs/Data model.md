@@ -537,6 +537,21 @@ ALTER TABLE household_note_chunks ADD COLUMN tsv tsvector;
 -- skills is created in milestone 6, not 5
 ```
 
+**As built in milestone 6**, accepted:
+
+```sql
+-- Procrastinate's own schema comes in as a plain-SQL migration (procrastinate_* tables)
+-- A shop reminder points at the list whose open items it reads out
+ALTER TABLE reminders ADD COLUMN list_id uuid REFERENCES lists ON DELETE CASCADE;
+-- A retried Home Assistant webhook writes a zone event once (and fires its reminders once)
+CREATE UNIQUE INDEX location_events_once ON location_events (user_id, zone, event, at);
+-- Removal: removed_at starts the 7-day clock (undo clears it); purged_at marks the deletion done
+ALTER TABLE users ADD COLUMN purged_at timestamptz;
+-- An approval asked for from an app screen has no chat turn behind it
+ALTER TABLE approvals ALTER COLUMN turn_id DROP NOT NULL;
+-- The house "Shopping" list is created the first time it is used
+```
+
 **Credentials and email.** Service credentials are read from the Vaultwarden `YETI` collection and cached here encrypted, so YETI starts even when Vaultwarden is down. `connector_configs.source` becomes `vaultwarden` or `app`; `.env` no longer holds service secrets.
 
 ```sql

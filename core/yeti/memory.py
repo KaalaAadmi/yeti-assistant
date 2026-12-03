@@ -21,6 +21,7 @@ from typing import Protocol
 from uuid import UUID, uuid4
 
 from yeti.auth import User
+from yeti.connectors.base import NeedsApproval, ToolResult
 from yeti.models import PRIVATE
 
 log = logging.getLogger(__name__)
@@ -157,6 +158,28 @@ class Memory:
         await self.backend.forget(bank, document_id)
         if link := self._linked(user):
             await link.forgot(document_id)
+
+    async def tool_forget(self, user: User, query_or_id: str) -> ToolResult:
+        facts = await self.list_for(user)
+        target = next((f for f in facts if f.id == query_or_id), None)
+        if target is None:
+            wanted = query_or_id.lower()
+            target = next((f for f in facts if wanted in f.text.lower()), None)
+        if target is None:
+            return ToolResult("I couldn't find that memory.", False)
+        raise NeedsApproval(
+            f"Forget memory: {target.text[:50]}",
+            {
+                "server": "memory",
+                "tool": "ForgetMemory",
+                "input": {"user_id": str(user.id), "document_id": target.id},
+            },
+            own=True,
+        )
+
+    async def forget_approved(self, user: User, document_id: str) -> ToolResult:
+        await self.forget(user, document_id)
+        return ToolResult("Forgot that memory.", False)
 
     async def forget_person(self, user_id: UUID) -> None:
         """Removing a person deletes their whole bank, observations included."""

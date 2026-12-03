@@ -51,6 +51,15 @@ def make_executor(app: FastAPI, email_store):
                 )
             case "lists":
                 return await app.state.lists.approved(tool, given)
+            case "notes" if tool == "DeleteNote":
+                return await app.state.notes.delete_approved(
+                    UUID(given["user_id"]), UUID(given["note_id"])
+                )
+            case "memory" if tool == "ForgetMemory":
+                requester = await app.state.users.by_id(UUID(given["user_id"]))
+                if requester and app.state.memory:
+                    return await app.state.memory.forget_approved(requester, given["document_id"])
+                return ToolResult("No such user or memory.", False)
             case _:
                 raise Refused(NOT_ALLOWED)
 

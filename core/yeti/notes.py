@@ -12,7 +12,7 @@ from typing import Protocol
 from uuid import UUID, uuid4
 
 from yeti.auth import User
-from yeti.connectors.base import ToolResult
+from yeti.connectors.base import NeedsApproval, ToolResult
 from yeti.db import as_user
 from yeti.embed import Embedder, to_vector
 from yeti.textsearch import MAX_DISTANCE, chunk_text, merge_ranks, words
@@ -132,6 +132,48 @@ class Notes:
         if not notes:
             return ToolResult("There are no shared notes yet.", False)
         return ToolResult("\n".join(f"- {n['title'] or n['body'][:60]}" for n in notes), False)
+
+    async def tool_delete(self, user: User, note_id_or_title: str) -> ToolResult:
+        uid = _check(user)
+        notes = [n for n in await self.visible_to(user, "personal") if n["author_id"] == uid]
+        target = None
+        try:
+            nid = UUID(note_id_or_title)
+            target = next((n for n in notes if n["id"] == nid), None)
+        except ValueError:
+            pass
+        if target is None:
+            wanted = note_id_or_title.lower()
+            target = next(
+                (
+                    n
+                    for n in notes
+                    if wanted in (n["title"] or "").lower() or wanted in n["body"].lower()
+                ),
+                None,
+            )
+        if target is None:
+            return ToolResult("I couldn't find that personal note.", False)
+        title = target["title"] or target["body"][:40]
+        raise NeedsApproval(
+            f"Delete personal note: {title}",
+            {
+                "server": "notes",
+                "tool": "DeleteNote",
+                "input": {"user_id": str(uid), "note_id": str(target["id"])},
+            },
+            own=True,
+        )
+
+    async def delete_approved(self, user_id: UUID, note_id: UUID) -> ToolResult:
+        note = await self.store.get(user_id, note_id)
+        if note and note["author_id"] == user_id:
+            await self.store.replace(
+                user_id,
+                dict(note, deleted_at=datetime.now(UTC), updated_at=datetime.now(UTC)),
+                None,
+            )
+        return ToolResult("Deleted your note.", False)
 
     @staticmethod
     def _show(hits: list[Hit]) -> ToolResult:

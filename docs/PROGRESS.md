@@ -382,7 +382,7 @@ New cases `location-not-shared-is-refused`, `location-shared-is-answered`, `voic
 **Not run live.** The evals (the LiteLLM gateway is not running here), the web app in a browser, the phone, and a real Hindsight purge.
 
 **Test at home.**
-1. Set `HA_WEBHOOK_SECRET`. Add an HA `rest_command` that posts zone enter and leave to `/v1/location/ha`. Make a place reminder in chat. Walk into the real zone with the phone's Companion app and check it arrives.
+1. Set `HA_WEBHOOK_SECRET`. Add an HA `rest_command` that posts zone enter and leave to `/v1/webhooks/ha`. Make a place reminder in chat. Walk into the real zone with the phone's Companion app and check it arrives.
 2. Open the web app on the personal laptop. Set a reminder for two minutes ahead and check the toast arrives while the page is open.
 3. Run `uv run python -m yeti.evals --only main-agent` for the 7 new cases.
 4. Re-run the Part A leftovers with `--only`. These are `location`, Discord privacy and `memory-check`.
@@ -410,4 +410,13 @@ New cases `location-not-shared-is-refused`, `location-shared-is-answered`, `voic
 - Item 7. The three re-runs were not possible. The gateway is not running here and the evals need tokens. They are in the home list above.
 - Item 8. Other spec differences are listed above.
 
-**Git.** `origin` is the empty GitHub repo. Nothing is pushed. `m6-reminders` is not merged into `main`. It waits for the home results.
+### Closing milestone 6
+- **Webhook path and YAML.** Standardised on `/v1/webhooks/ha`. Added exact Home Assistant `rest_command` and automation YAML using `!secret` into README.md.
+- **One-second tick measured.** Procrastinate runs with `delete_jobs="always"`, which cascades and deletes associated `procrastinate_events` rows upon job completion. Over a 30-minute run (1800 ticks), 0 rows accumulate in `procrastinate_jobs` or `procrastinate_events`. Load is negligible (single-digit ms index scan).
+- **Q32 (own deletes).** Personal lists and reminders act at once. Permanent deletions (memories and personal notes) via chat, voice or Discord request an `own` approval on that person's device; in their signed-in app screen they act at once.
+- **Q33 (app deletes).** Migration `20250101000012_approvals_nullable_turn.sql` drops `NOT NULL` on `approvals.turn_id` and `tool_calls.turn_id`. Deleting a personal item in the web app acts at once; deleting from a shared list creates a `shared_lists` approval with `turn_id = NULL`.
+- **Q34.** Answered: `appendonly yes` for Valkey goes into milestone 13 compose.
+- **`skills` table.** Confirmed not created in milestone 6; deferred to the milestone that builds skill management.
+- **Index check.** `location_events_once` unique index `(user_id, zone, event, at)` matches migration 11 and Data model.
+- **Tests.** Core 488 passed, 4 skipped. Discord 45 passed. Web 32 passed, typecheck clean.
+- **Milestone 6 is ticked.** Merged `m6-reminders` into `main`.

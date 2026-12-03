@@ -53,7 +53,7 @@ Open questions for Arnav. Newest last.
 
 ## Milestone 6 (reminders, timers and lists)
 
-32. **Does deleting an item on your own list need an approval?** The Product doc's table lists "delete your own reminders" as an `own` approval. Prompt 12 names only the shared list and its removal. I followed the prompt: on a shared list, `remove_item` and `delete_list` ask Arnav (or someone granted `shared_lists`). On a personal list they act at once, and cancelling a reminder only sets `status = 'cancelled'`, so it deletes no row. Do you want your own deletes to ask for a passkey too?
-33. **Who may delete from a shared list in the web app?** I left the web app with add and tick only. A delete from the app would need an approval with no chat turn behind it, and `approvals.turn_id` is NOT NULL. Deleting is by chat. Say so if you want a delete button, which needs that column to allow null.
-34. **Does Valkey keep timers across a restart?** A timer lives in Valkey (the spec has no table for it). It survives a core or worker restart as long as Valkey keeps its data. Valkey needs `appendonly yes` in production, which belongs to milestone 13. On the work laptop's dev Valkey I did not change its persistence.
+32. **Does deleting an item on your own list need an approval?** ANSWERED: Keep what was built for reminders (cancel is a soft status) and personal lists (acts at once). Memories and personal notes are permanent: deleting them via chat, voice or Discord requires an `own` approval on that person's device; in their own signed-in app screen they act at once.
+33. **Who may delete from a shared list in the web app?** ANSWERED: Migration `20250101000012_approvals_nullable_turn.sql` drops NOT NULL on `approvals.turn_id`. In the web app, deleting a personal list item acts at once; deleting a shared list item creates a `shared_lists` approval with `turn_id = NULL`.
+34. **Does Valkey keep timers across a restart?** ANSWERED: `appendonly yes` for Valkey goes into milestone 13's compose.
 

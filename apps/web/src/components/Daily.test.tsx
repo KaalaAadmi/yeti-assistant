@@ -116,15 +116,16 @@ test("Reminders shows what is waiting and what went off, and Done is a PATCH", a
   await waitFor(() => expect(calls.find((c) => c.method === "PATCH")!.body).toEqual({ action: "done" }));
 });
 
-test("Lists has add and tick and no delete", async () => {
+test("Lists has add, tick and delete", async () => {
   await signInAs(/Marco/);
   await userEvent.click(await screen.findByRole("button", { name: "Lists" }));
   await userEvent.type(await screen.findByLabelText("Add to Shopping"), "eggs");
   await userEvent.click(screen.getByRole("button", { name: "Add" }));
   await waitFor(() => expect(calls.find((c) => c.url === "/v1/lists/l1/items")!.body).toEqual({ text: "eggs" }));
   await userEvent.click(screen.getByRole("checkbox", { name: /oat milk/ }));
-  await waitFor(() => expect(calls.find((c) => c.url === "/v1/lists/items/i1")!.body).toEqual({ done: true }));
-  expect(screen.queryByRole("button", { name: /delete|remove/i })).not.toBeInTheDocument();
+  await waitFor(() => expect(calls.find((c) => c.url === "/v1/lists/items/i1" && c.method === "PATCH")!.body).toEqual({ done: true }));
+  await userEvent.click(screen.getByRole("button", { name: /delete oat milk/i }));
+  await waitFor(() => expect(calls.some((c) => c.url === "/v1/lists/items/i1" && c.method === "DELETE")).toBe(true));
 });
 
 test("People lists who is waiting to be deleted, and Undo restores them", async () => {

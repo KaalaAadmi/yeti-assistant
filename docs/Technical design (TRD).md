@@ -298,7 +298,7 @@ Every `sensitive` tool call names what it touches (whose data, the shared house,
 - **Triggers.** A time, a repeat rule (for example every second Tuesday), or a place: arriving at or leaving a zone (see Location).
 - **Delivery.** Spoken in the room the person is in when it has a speaker and presence says they're there; otherwise a push notification with Snooze and Done. A timer set by voice rings in that room. Anything missed stays in the app.
 - **For other people.** Shared-house reminders ("bins go out tomorrow") can be set by anyone for everyone. A personal reminder for someone else arrives as a request they accept.
-- **Scheduling.** Reminders are Procrastinate jobs at their due time; timers live in Valkey for to-the-second accuracy.
+- **Scheduling.** The reminder row is the one source of truth. A Procrastinate worker (`python -m yeti.worker`, its own process) runs a `tick` every second that claims each due reminder and timer with a compare-and-set before delivering it, so a retry, a restart or a second worker never delivers twice. Timers live in Valkey (a sorted set claimed with `ZREM`) for to-the-second accuracy; Valkey runs with `appendonly` in production so they survive a restart. The same worker runs the vault scan, closing idle conversations, the 90-day location purge and the 7-day removal purge.
 
 ## Location
 

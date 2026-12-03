@@ -30,7 +30,7 @@ Executor = Callable[[dict, UUID, UUID | None], Awaitable[ToolResult]]
 @dataclass(frozen=True)
 class Approval:
     id: UUID
-    turn_id: UUID
+    turn_id: UUID | None
     requested_by: UUID | None
     approver_id: UUID | None
     category: str
@@ -134,7 +134,7 @@ class ApprovalService:
         asker: User,
         approver: User,
         category: str,
-        turn_id: UUID,
+        turn_id: UUID | None,
         need,
         area: str | None = None,
         summary: str | None = None,
@@ -159,7 +159,7 @@ class ApprovalService:
             {
                 "type": "approval.created",
                 "approval_id": str(approval.id),
-                "turn_id": str(turn_id),
+                "turn_id": str(turn_id) if turn_id else None,
                 "category": category,
                 "area": area,
                 "summary": summary,
@@ -252,7 +252,7 @@ class ApprovalService:
             {
                 "type": "approval.decided",
                 "approval_id": str(a.id),
-                "turn_id": str(a.turn_id),
+                "turn_id": str(a.turn_id) if a.turn_id else None,
                 "status": a.status,
                 "outcome": a.outcome,
             },

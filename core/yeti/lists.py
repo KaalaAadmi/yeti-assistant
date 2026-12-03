@@ -278,3 +278,31 @@ class Lists:
         if not text or len(text) > MAX_TEXT:
             raise Refused("I need the item, in under 200 characters.")
         await self.store.add_item(Item(uuid4(), list_id, text, user.id))
+
+    async def delete_for_app(
+        self, user: User, item_id: UUID, approvals, users
+    ) -> dict[str, object]:
+        found_list: ListRow | None = None
+        found_item: Item | None = None
+        for r, items in await self.mine(user):
+            for i in items:
+                if i.id == item_id:
+                    found_list, found_item = r, i
+                    break
+            if found_list:
+                break
+        if not found_list or not found_item:
+            raise Refused("That isn't on one of your lists.")
+        if not found_list.shared:
+            await self.store.remove_item(item_id)
+            return {"deleted": True, "waiting_approval": False}
+
+        owner = await users.by_role("owner")
+        need = NeedsApproval(
+            f"Remove {found_item.text} from the house's {found_list.name} list",
+            {"server": "lists", "tool": "RemoveItem", "input": {"item_id": str(found_item.id)}},
+        )
+        approval = await approvals.request(
+            user, owner or user, "shared_house", turn_id=None, need=need, area="shared_lists"
+        )
+        return {"deleted": False, "waiting_approval": True, "approval_id": str(approval.id)}

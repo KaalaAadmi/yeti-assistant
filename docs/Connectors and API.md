@@ -180,7 +180,7 @@ Service callers (`yeti-discord`, Home Assistant, the alert sources) each have th
 | `POST /v1/devices` | Register a push token | Everyone |
 | `GET /v1/usage` | Spend per key, model roles used | Arnav |
 | `POST /v1/openai/chat/completions` | OpenAI-compatible endpoint for Open WebUI | Arnav |
-| `POST /v1/webhooks/ha`, `/alerts`, `/shortcuts` | Home Assistant events (including zone changes), alerts from Grafana, Uptime Kuma, Diun and Scrutiny at /alerts/{source}, iOS Shortcuts | Signed callers only |
+| `POST /v1/webhooks/ha`, `/alerts`, `/shortcuts` | Home Assistant events (including zone changes), alerts from Grafana, Uptime Kuma, Diun and Scrutiny at /alerts/{source}, iOS Shortcuts | Signed callers only. Home Assistant sends a bearer secret (`HA_WEBHOOK_SECRET`), because its `rest_command` can't compute a signature; the route is off (404) until the secret is set |
 | `GET /metrics`, `GET /healthz` | Prometheus metrics, health check | Tailscale only |
 | `GET /v1/requests/{id}` | A request's status and its sub-agents | Own; Arnav all |
 | `GET /v1/notes, POST /v1/notes, PATCH /v1/notes/{id}` | Personal and shared house notes | Everyone (own personal notes; shared for all) |

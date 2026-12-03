@@ -79,6 +79,24 @@ async def test_forgetting_removes_it_from_recall_and_the_list():
     assert await memory.recall(PARTNER, "biscuits") == []
 
 
+async def test_tool_forget_needs_approval_and_approved_forget_acts():
+    from yeti.connectors.base import NeedsApproval
+
+    memory, _ = make()
+    doc_id = await memory.retain(PARTNER, "likes green tea in the morning")
+    with pytest.raises(NeedsApproval) as exc:
+        await memory.tool_forget(PARTNER, "green tea")
+    assert exc.value.own is True
+    assert exc.value.action["server"] == "memory"
+    assert exc.value.action["tool"] == "ForgetMemory"
+    assert exc.value.action["input"]["document_id"] == doc_id
+
+    # and once approved:
+    res = await memory.forget_approved(PARTNER, doc_id)
+    assert "Forgot" in res.text
+    assert await memory.list_for(PARTNER) == []
+
+
 async def test_you_cannot_forget_someone_elses_fact_by_its_id():
     memory, _ = make()
     theirs = await memory.retain(PARTNER, "Priya's fact")

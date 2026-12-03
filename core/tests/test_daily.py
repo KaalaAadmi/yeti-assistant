@@ -208,6 +208,36 @@ async def test_your_own_list_changes_at_once():
     assert await lists._find(FLATMATE, "Gigs") is None  # nobody else sees it  # noqa: SLF001
 
 
+async def test_delete_item_for_app_personal_acts_and_shared_creates_approval():
+    from tests.conftest import MemoryUsers
+    from tests.memory import MemoryAccess
+    from yeti.approvals import ApprovalService
+
+    users = MemoryUsers()
+    await users.add_missing([OWNER, PARTNER, FLATMATE])
+    approvals = ApprovalService(MemoryAccess(), users, lambda a, b, c: None, {})
+    lists = Lists(MemoryLists())
+    # Personal list delete
+    await lists.add_item(PARTNER, "concert", "Gigs", personal=True)
+    found_p = await lists._find(PARTNER, "Gigs", personal=True)  # noqa: SLF001
+    (item_p,) = await lists.store.items(found_p.id)
+    res_p = await lists.delete_for_app(PARTNER, item_p.id, approvals, users)
+    assert res_p["deleted"] is True
+    assert res_p["waiting_approval"] is False
+    assert await lists.store.items(found_p.id) == []
+
+    # Shared list delete
+    await lists.add_item(FLATMATE, "butter")
+    found_s = await lists._find(FLATMATE, None)  # noqa: SLF001
+    (item_s,) = await lists.store.items(found_s.id)
+    res_s = await lists.delete_for_app(FLATMATE, item_s.id, approvals, users)
+    assert res_s["deleted"] is False
+    assert res_s["waiting_approval"] is True
+    assert "approval_id" in res_s
+    # item still on list until approval is decided
+    assert len(await lists.store.items(found_s.id)) == 1
+
+
 # --- a shared channel ---------------------------------------------------------------------------
 async def test_on_discord_reminder_and_list_words_are_counted_and_never_read_out(registry):  # noqa: F811
     users_world = chat_service(Models(calls_tool("list_reminders", {}, "ok")))

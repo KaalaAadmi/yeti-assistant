@@ -719,6 +719,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         await app.state.lists.tick(user, item_id, body.done)
         return {"done": body.done}
 
+    @app.delete("/v1/lists/items/{item_id}")
+    async def delete_list_item(
+        item_id: UUID, user: Annotated[User, Depends(not_a_guest)]
+    ) -> dict[str, object]:
+        return await app.state.lists.delete_for_app(
+            user, item_id, app.state.approvals, app.state.users
+        )
+
     # --- zone changes: Home Assistant's webhook, and a dev stand-in for it ---
     async def zone_changed(person: str, zone: str, event: str, at: datetime | None, source: str):
         when = at or datetime.now(UTC)

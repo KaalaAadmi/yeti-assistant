@@ -32,6 +32,20 @@ export function Lists({ me }: { me: Me }) {
     await api(me.role).PATCH("/v1/lists/items/{item_id}", { params: { path: { item_id: item.id } }, body: { done: !item.done } });
     await load();
   }
+  async function remove(item: List["items"][number]) {
+    const res = await api(me.role).DELETE("/v1/lists/items/{item_id}", {
+      params: { path: { item_id: item.id } },
+    });
+    const d = res.data as { waiting_approval?: boolean } | undefined;
+    if (!res.response.ok) {
+      setNote("I couldn't delete that item.");
+    } else if (d?.waiting_approval) {
+      setNote("Asked for approval to remove that item from the shared list.");
+    } else {
+      setNote(null);
+    }
+    await load();
+  }
 
   return (
     <section>
@@ -45,7 +59,8 @@ export function Lists({ me }: { me: Me }) {
               <li key={i.id}>
                 <label>
                   <input type="checkbox" checked={i.done} onChange={() => void tick(i)} /> {i.text}
-                </label>
+                </label>{" "}
+                <button type="button" onClick={() => void remove(i)} aria-label={`Delete ${i.text}`}>Delete</button>
               </li>
             ))}
           </ul>

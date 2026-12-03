@@ -304,6 +304,8 @@ class ChatService:
             self._vault_tools(agent, brain.vault, through)
         if brain and brain.notes:
             self._note_tools(agent, brain, user, through)
+        if brain and brain.memory and policy.may_use(user.role, "memory"):
+            self._memory_tools(agent, brain, user, through)
         return agent
 
     @staticmethod
@@ -371,6 +373,30 @@ class ChatService:
         async def list_shared_notes() -> str:
             return await through(
                 Call("notes", "GetShared", {}), lambda: notes.tool_list_shared(user)
+            )
+
+        @agent.tool_plain(
+            name="delete_note",
+            description="Delete a personal note by its ID or words from its title/content.",
+        )
+        async def delete_note(query: str) -> str:
+            return await through(
+                Call("notes", "DeleteNote", {"query": query}),
+                lambda: notes.tool_delete(user, query),
+            )
+
+    @staticmethod
+    def _memory_tools(agent: Agent, brain: Brain, user: User, through) -> None:
+        memory = brain.memory
+
+        @agent.tool_plain(
+            name="forget_memory",
+            description="Forget what YETI remembers about you by its ID or words from the memory.",
+        )
+        async def forget_memory(query: str) -> str:
+            return await through(
+                Call("memory", "ForgetMemory", {"query": query}),
+                lambda: memory.tool_forget(user, query),
             )
 
     async def stream(

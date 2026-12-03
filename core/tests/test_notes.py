@@ -85,6 +85,24 @@ async def test_an_empty_note_or_a_bad_scope_is_refused_politely():
     assert "scope" in (await notes.tool_add(PARTNER, "x", None, "everyone")).text
 
 
+async def test_tool_delete_personal_note_needs_approval_and_approved_delete_acts():
+    from yeti.connectors.base import NeedsApproval
+
+    notes = service()
+    n = await notes.add(PARTNER, "Dentist appointment at 3pm", scope="personal")
+    with pytest.raises(NeedsApproval) as exc:
+        await notes.tool_delete(PARTNER, "dentist")
+    assert exc.value.own is True
+    assert exc.value.action["server"] == "notes"
+    assert exc.value.action["tool"] == "DeleteNote"
+    assert exc.value.action["input"]["note_id"] == str(n["id"])
+
+    # and once approved:
+    res = await notes.delete_approved(PARTNER.id, n["id"])
+    assert "Deleted" in res.text
+    assert await notes.visible_to(PARTNER) == []
+
+
 # --- Postgres: row-level security applies to the login core uses, owner or not -------------------
 
 
