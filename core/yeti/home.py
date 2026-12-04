@@ -14,11 +14,9 @@ from uuid import UUID, uuid4
 
 import asyncpg
 
-from yeti import policy
 from yeti.auth import User
-from yeti.connectors.base import ConnectorError, NeedsApproval, Refused, ToolResult
-from yeti.connectors.fake_home import AREAS as FAKE_AREAS
-from yeti.connectors.home_assistant import HomeAssistant, LiveEntity
+from yeti.connectors.base import ConnectorError, ToolResult
+from yeti.connectors.home_assistant import HomeAssistant
 
 log = logging.getLogger(__name__)
 
@@ -37,11 +35,21 @@ class RoomStore(Protocol):
     async def get_by_area_id(self, ha_area_id: str) -> Room | None: ...
     async def upsert_room(self, ha_area_id: str, name: str) -> Room: ...
     async def set_privacy(self, room_id: UUID, private_to: UUID | None) -> Room | None: ...
+    async def access_of(self, room_id: UUID) -> list[UUID]: ...
+    async def add_access(self, room_id: UUID, user_id: UUID) -> None: ...
+    async def remove_access(self, room_id: UUID, user_id: UUID) -> None: ...
+    async def allows(self, room: Room, user_id: UUID | None) -> bool: ...
+
+
+def may_enter(room: Room, user_id: UUID | None, listed: list[UUID]) -> bool:
+    """A shared room is everyone's. A private one is its person's, and whoever they listed."""
+    return room.private_to is None or user_id == room.private_to or user_id in listed
 
 
 class MemoryRooms:
     def __init__(self):
         self.rooms: dict[UUID, Room] = {}
+        self.access: dict[UUID, set[UUID]] = {}
 
     async def list_rooms(self) -> list[Room]:
         return sorted(self.rooms.values(), key=lambda r: r.name)
@@ -70,7 +78,21 @@ class MemoryRooms:
             return None
         updated = Room(existing.id, existing.ha_area_id, existing.name, private_to)
         self.rooms[room_id] = updated
+        if private_to != existing.private_to:
+            self.access.pop(room_id, None)  # a new person starts with a clean list
         return updated
+
+    async def access_of(self, room_id: UUID) -> list[UUID]:
+        return sorted(self.access.get(room_id, set()), key=str)
+
+    async def add_access(self, room_id: UUID, user_id: UUID) -> None:
+        self.access.setdefault(room_id, set()).add(user_id)
+
+    async def remove_access(self, room_id: UUID, user_id: UUID) -> None:
+        self.access.get(room_id, set()).discard(user_id)
+
+    async def allows(self, room: Room, user_id: UUID | None) -> bool:
+        return may_enter(room, user_id, await self.access_of(room.id))
 
 
 class PgRooms:
@@ -114,22 +136,38 @@ class PgRooms:
         return self._row(row)
 
     async def set_privacy(self, room_id: UUID, private_to: UUID | None) -> Room | None:
-        row = await self._pool.fetchrow(
-            """
-            UPDATE rooms SET private_to = $2 WHERE id = $1
-            RETURNING id, ha_area_id, name, private_to
-            """,
-            room_id,
-            private_to,
-        )
+        async with self._pool.acquire() as conn, conn.transaction():
+            before = await conn.fetchval("SELECT private_to FROM rooms WHERE id = $1", room_id)
+            row = await conn.fetchrow(
+                """
+                UPDATE rooms SET private_to = $2 WHERE id = $1
+                RETURNING id, ha_area_id, name, private_to
+                """,
+                room_id,
+                private_to,
+            )
+            if row and before != private_to:
+                await conn.execute("DELETE FROM room_access WHERE room_id = $1", room_id)
         return self._row(row) if row else None
 
+    async def access_of(self, room_id: UUID) -> list[UUID]:
+        rows = await self._pool.fetch("SELECT user_id FROM room_access WHERE room_id = $1", room_id)
+        return [r["user_id"] for r in rows]
 
-def format_area_name(area_id: str) -> str:
-    """Format area ID into human-readable room name if not known."""
-    if area_id in FAKE_AREAS:
-        return FAKE_AREAS[area_id]
-    return area_id.replace("_", " ").title()
+    async def add_access(self, room_id: UUID, user_id: UUID) -> None:
+        await self._pool.execute(
+            "INSERT INTO room_access (room_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+            room_id,
+            user_id,
+        )
+
+    async def remove_access(self, room_id: UUID, user_id: UUID) -> None:
+        await self._pool.execute(
+            "DELETE FROM room_access WHERE room_id = $1 AND user_id = $2", room_id, user_id
+        )
+
+    async def allows(self, room: Room, user_id: UUID | None) -> bool:
+        return may_enter(room, user_id, await self.access_of(room.id))
 
 
 class HomeService:
@@ -138,98 +176,81 @@ class HomeService:
         self._rooms = rooms
 
     async def sync_rooms(self) -> list[Room]:
-        """Discover areas from Home Assistant and sync into rooms store."""
+        """Make `rooms` match Home Assistant's areas. Device control shows an area only by its
+        name, so the name is the key (`ha_area_id`). A room Home Assistant no longer has stays, with
+        its privacy: renaming an area in Home Assistant makes a new, shared room (Q36)."""
         if not self._home:
             return await self._rooms.list_rooms()
         try:
             entities = await self._home.live_context()
-        except Exception as err:
+        except ConnectorError as err:
             log.warning("Could not fetch live context for room sync: %s", err)
             return await self._rooms.list_rooms()
-
-        area_ids = {e.area for e in entities if e.area}
-        for area_id in area_ids:
-            name = format_area_name(area_id)
-            await self._rooms.upsert_room(area_id, name)
+        for area in sorted({e.area for e in entities if e.area}):
+            await self._rooms.upsert_room(area, area)
         return await self._rooms.list_rooms()
 
     async def rooms_for(self, user: User) -> list[dict]:
-        """List accessible rooms and their devices for a user."""
+        """The rooms this person may enter, with the devices they may control or read there."""
         if user.role == "guest" or not self._home:
             return []
-
         all_rooms = await self.sync_rooms()
         try:
             entities = await self._home.live_context()
-        except Exception:
+        except ConnectorError:
             return []
 
-        room_map = {r.ha_area_id: r for r in all_rooms}
         out = []
-
         for r in all_rooms:
-            # Check room privacy
-            if r.private_to is not None and r.private_to != user.id:
+            if not await self._rooms.allows(r, user.id):
                 continue
-
-            # Gather devices in this room
             room_entities = [e for e in entities if e.area == r.ha_area_id]
-            visible_devices = []
-            for e in room_entities:
-                if self._can_control_entity(user, e, r):
-                    visible_devices.append(
-                        {
-                            "name": e.name,
-                            "domain": e.domain,
-                            "state": e.state,
-                            "area": r.name,
-                            "ha_area_id": r.ha_area_id,
-                        }
-                    )
-
+            devices = [
+                {"name": e.name, "domain": e.domain, "state": e.state, "area": r.name}
+                for e in room_entities
+                if await self._home.may_control(user, e)
+            ]
+            listed = await self._rooms.access_of(r.id)
             out.append(
                 {
                     "id": str(r.id),
                     "ha_area_id": r.ha_area_id,
                     "name": r.name,
                     "private_to": str(r.private_to) if r.private_to else None,
-                    "devices": visible_devices,
+                    "access": [str(u) for u in listed],
+                    "devices": devices,
                 }
             )
 
-        # Global entities (no area) if owner/partner
-        if user.role in ("owner", "partner"):
-            global_entities = [e for e in entities if not e.area]
-            if global_entities:
-                out.append(
-                    {
-                        "id": "global",
-                        "ha_area_id": "global",
-                        "name": "House",
-                        "private_to": None,
-                        "devices": [
-                            {"name": e.name, "domain": e.domain, "state": e.state, "area": "House"}
-                            for e in global_entities
-                        ],
-                    }
-                )
-
+        loose = [
+            {"name": e.name, "domain": e.domain, "state": e.state, "area": "House"}
+            for e in entities
+            if not e.area and await self._home.may_control(user, e)
+        ]
+        if loose:
+            out.append(
+                {
+                    "id": "global",
+                    "ha_area_id": "global",
+                    "name": "House",
+                    "private_to": None,
+                    "access": [],
+                    "devices": loose,
+                }
+            )
         return out
 
-    def _can_control_entity(self, user: User, entity: LiveEntity, room: Room | None) -> bool:
-        if user.role == "guest":
-            return False
-        if room and room.private_to is not None and room.private_to != user.id:
-            return False
-        if user.role in ("owner", "partner"):
-            return True
-        if user.role == "flatmate":
-            if entity.domain in ("lock", "alarm_control_panel", "cover"):
-                return False
-            if entity.domain == "script" and not entity.area:
-                return False
-            return entity.domain in ("light", "switch", "scene", "script")
-        return False
+    @staticmethod
+    def tool_for(action: str, name: str, brightness: int | None = None) -> tuple[str, dict]:
+        """A friendly action as the Device control tool and arguments it stands for."""
+        arguments: dict = {"name": name}
+        if action in ("on", "turn_on", "lights_on", "switch_on", "set_scene", "lock", "arm"):
+            return "intent__HassTurnOn", arguments
+        if action in ("off", "turn_off", "lights_off", "switch_off", "unlock", "disarm"):
+            return "intent__HassTurnOff", arguments
+        if action in ("set_brightness", "brightness"):
+            return "light__HassLightSet", {**arguments, "brightness": brightness or 100}
+        raise ConnectorError("I don't know how to do that.")
 
     async def execute_action(
         self,
@@ -240,23 +261,23 @@ class HomeService:
         brightness: int | None = None,
         approved: bool = False,
     ) -> ToolResult:
-        """Run an action on a device via HomeAssistant MCP client."""
+        """Run an action on a device through Home Assistant's Device control."""
         if not self._home:
             raise ConnectorError("Home Assistant isn't connected.")
-
-        # Map friendly actions to Home Assistant MCP tools
-        tool = action
-        arguments: dict = {"name": name}
-        if action in ("on", "turn_on", "lights_on", "switch_on", "set_scene"):
-            tool = "HassTurnOn"
-        elif action in ("off", "turn_off", "lights_off", "switch_off"):
-            tool = "HassTurnOff"
-        elif action in ("set_brightness", "brightness", "HassLightSet"):
-            tool = "HassLightSet"
-            arguments["brightness"] = brightness if brightness is not None else 100
-        elif action in ("arm", "HassAlarmArm"):
-            tool = "HassAlarmArm"
-        elif action in ("disarm", "HassAlarmDisarm"):
-            tool = "HassAlarmDisarm"
-
+        tool, arguments = self.tool_for(action, name, brightness)
         return await self._home.call(tool, arguments, user=user, approved=approved)
+
+
+async def make_private(
+    rooms: RoomStore, people, room_id: UUID, private_to: UUID | None
+) -> Room | None:
+    """Set a room's person. A room made private to Arnav lets his partner in by default; everyone
+    else stays out until they are added."""
+    room = await rooms.set_privacy(room_id, private_to)
+    if room and private_to is not None:
+        everyone = await people.all()
+        person = next((u for u in everyone if u.id == private_to), None)
+        partner = next((u for u in everyone if u.role == "partner"), None)
+        if person and person.role == "owner" and partner:
+            await rooms.add_access(room_id, partner.id)
+    return room

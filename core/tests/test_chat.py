@@ -216,8 +216,8 @@ async def test_turn_on_the_living_room_lights_reaches_the_fake_house(registry):
     evs = await run(service, registry, "turn on the living room lights", home=house)
     assert text_of(evs) == "Done, the living room lights are on."
     assert (
-        "names: living room lights\n  domain: light\n  state: on"
-        in (await house.call("GetLiveContext")).text
+        "names: Living Room Lights\n  domain: light\n  state: 'on'"
+        in (await house.call("GetLiveContext", {"name": "living room lights"})).text
     )
     assert evs[-1][0] == "done" and evs[-1][1]["demo"] is True
     turn = only_turn(service)
@@ -315,7 +315,7 @@ async def test_locking_the_door_is_sensitive_and_unlocking_it_is_refused(registr
     (waiting,) = service.access.approvals.values()
     assert waiting.action == {
         "server": "home-assistant",
-        "tool": "HassTurnOn",
+        "tool": "intent__HassTurnOn",
         "input": {"name": "front door"},
     }
     assert (waiting.category, waiting.area) == ("shared_house", "house_devices")

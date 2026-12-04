@@ -29,7 +29,7 @@ from yeti.auth import Caller, User, chat_caller, current_user, discord_caller, r
 from yeti.chat import Brain, ChatService
 from yeti.closing import Closer, PgClosing
 from yeti.connectors import factory
-from yeti.connectors.base import Refused
+from yeti.connectors.base import ConnectorError, NeedsApproval, Refused, Risk
 from yeti.connectors.registry import Registry, build_registry
 from yeti.credentials import REFRESH_SECONDS, Credentials, CredentialsUnavailable, litellm_api_key
 from yeti.daily import Daily
@@ -45,8 +45,8 @@ from yeti.delivery import Delivery
 from yeti.dev_seed import seed_dev_users
 from yeti.embed import GatewayEmbedder, LateEmbedder
 from yeti.executor import build_email, make_executor
-from yeti.gate import Gate
-from yeti.home import HomeService, PgRooms
+from yeti.gate import Gate, waiting_reply
+from yeti.home import HomeService, PgRooms, make_private
 from yeti.lists import Lists, PgLists
 from yeti.live import Live, ValkeyBus, current, running, visible_to
 from yeti.location import Location, PgLocation, event_of
@@ -56,6 +56,7 @@ from yeti.memory_sync import PgLinks, VaultMemory
 from yeti.models import Gateway
 from yeti.notes import Notes, PgNotes
 from yeti.passkeys import Passkeys
+from yeti.policy import Call
 from yeti.prompts import default_prompts
 from yeti.reminders import PgReminders, Reminder, Reminders
 from yeti.removal import Removal, export_link
@@ -740,40 +741,113 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     class RoomPrivacyRequest(BaseModel):
         private_to: UUID | None = None
 
-    @app.get("/v1/home/rooms")
-    async def get_home_rooms(user: Annotated[User, Depends(current_user)]) -> list[dict]:
+    class RoomAccessRequest(BaseModel):
+        user_id: UUID
+
+    def home_service(user: User) -> HomeService:
         creds, registry = app.state.credentials, app.state.registry
         home = factory.home_assistant(
             registry, creds, app.state.settings.fake_tool_delay_ms, room_store=app.state.rooms
         )
-        service = HomeService(home, app.state.rooms)
-        return await service.rooms_for(user)
+        return HomeService(home, app.state.rooms)
+
+    @app.get("/v1/home/people")
+    async def home_people(user: Annotated[User, Depends(current_user)]) -> list[dict]:
+        """Who can be put in a room: names only, for the people who can edit a room's list."""
+        if user.role == "guest":
+            raise HTTPException(403, policy.NOT_ALLOWED)
+        return [
+            {"id": str(p.id), "display_name": p.display_name, "role": p.role}
+            for p in await app.state.users.all()
+            if p.role != "guest"
+        ]
+
+    @app.get("/v1/home/rooms")
+    async def get_home_rooms(user: Annotated[User, Depends(current_user)]) -> list[dict]:
+        return await home_service(user).rooms_for(user)
 
     @app.post("/v1/home/actions")
     async def post_home_action(
         body: HomeActionRequest, user: Annotated[User, Depends(current_user)]
     ) -> dict:
-        creds, registry = app.state.credentials, app.state.registry
-        home = factory.home_assistant(
-            registry, creds, app.state.settings.fake_tool_delay_ms, room_store=app.state.rooms
-        )
-        service = HomeService(home, app.state.rooms)
-        result = await service.execute_action(
-            user, body.action, body.name, brightness=body.brightness
-        )
-        return {"text": result.text, "fake": result.fake}
+        """The Home screen's buttons. They go through the same rules as chat: a lock, a garage
+        close or an arm waits for Arnav's approval, and an unlock, open or disarm is refused."""
+        service = home_service(user)
+        tool, arguments = service.tool_for(body.action, body.name, body.brightness)
+        call = Call("home-assistant", tool, arguments)
+        try:
+            result = await service.execute_action(
+                user, body.action, body.name, brightness=body.brightness
+            )
+        except NeedsApproval as need:
+            ask = policy.decide(user, call, Risk.SENSITIVE, own=need.own)
+            owner = await app.state.users.by_role("owner")
+            if ask.verdict != "ask" or owner is None:
+                raise Refused(ask.reason or "There is nobody who can approve that.") from None
+            approver = policy.approver_of(user, owner, ask.category)
+            approval = await app.state.approvals.request(
+                user, approver, ask.category, None, need, area=ask.area
+            )
+            await app.state.access.log_call(
+                None, call, Risk.SENSITIVE, "pending_approval", need.summary[:500], 0, approval.id
+            )
+            return {
+                "text": waiting_reply(user, approver),
+                "fake": False,
+                "waiting_approval": True,
+                "approval_id": str(approval.id),
+            }
+        except Refused:
+            raise
+        except ConnectorError as err:
+            raise HTTPException(502, str(err)) from None
+        await app.state.access.log_call(None, call, Risk.WRITE, "ok", result.text[:500], 0, None)
+        return {"text": result.text, "fake": result.fake, "waiting_approval": False}
+
+    async def room_out(room) -> dict:
+        return {
+            "id": str(room.id),
+            "ha_area_id": room.ha_area_id,
+            "name": room.name,
+            "private_to": str(room.private_to) if room.private_to else None,
+            "access": [str(u) for u in await app.state.rooms.access_of(room.id)],
+        }
 
     @app.patch("/v1/home/rooms/{room_id}", dependencies=[Depends(require_owner)])
     async def set_room_privacy(room_id: UUID, body: RoomPrivacyRequest) -> dict:
-        updated = await app.state.rooms.set_privacy(room_id, body.private_to)
+        updated = await make_private(app.state.rooms, app.state.users, room_id, body.private_to)
         if not updated:
             raise HTTPException(404, "Room not found")
-        return {
-            "id": str(updated.id),
-            "ha_area_id": updated.ha_area_id,
-            "name": updated.name,
-            "private_to": str(updated.private_to) if updated.private_to else None,
-        }
+        return await room_out(updated)
+
+    async def room_editor(room_id: UUID, user: User):
+        """The person a room is private to, or Arnav for any room, may change who else is in it."""
+        room = await app.state.rooms.get_room(room_id)
+        if not room:
+            raise HTTPException(404, "Room not found")
+        if user.role != "owner" and user.id != room.private_to:
+            raise HTTPException(403, policy.NOT_ALLOWED)
+        return room
+
+    @app.put("/v1/home/rooms/{room_id}/access")
+    async def add_room_access(
+        room_id: UUID, body: RoomAccessRequest, user: Annotated[User, Depends(current_user)]
+    ) -> dict:
+        room = await room_editor(room_id, user)
+        if room.private_to is None:
+            raise HTTPException(400, "That room is shared, so everyone is already in it.")
+        if not await app.state.users.by_id(body.user_id):
+            raise HTTPException(404, "No such person")
+        await app.state.rooms.add_access(room_id, body.user_id)
+        return await room_out(room)
+
+    @app.delete("/v1/home/rooms/{room_id}/access/{person_id}")
+    async def remove_room_access(
+        room_id: UUID, person_id: UUID, user: Annotated[User, Depends(current_user)]
+    ) -> dict:
+        room = await room_editor(room_id, user)
+        await app.state.rooms.remove_access(room_id, person_id)
+        return await room_out(room)
 
     # --- zone changes: Home Assistant's webhook, and a dev stand-in for it ---
     async def zone_changed(person: str, zone: str, event: str, at: datetime | None, source: str):
