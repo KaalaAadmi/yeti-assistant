@@ -487,3 +487,44 @@ New cases `location-not-shared-is-refused`, `location-shared-is-answered`, `voic
 - Nothing needs the home network. The live Home Assistant run was done here.
 - The `home-assistant` item is not in the test vault yet (the bot account is read-only). The live run passed the token straight to the connector. Add the item as the owner, set `CONNECTORS_LIVE=home-assistant` and run `yeti.credentials --check`.
 - Q35 and Q36 are open.
+
+## Milestone 8: Media through Sherpa (branch `m8-media`)
+
+**Done when:** a person can search for a film, series or book, ask for it, see their own requests and what is downloading, and hear once when it is ready. Requests carry the person's YETI id, so a request from someone without Discord shows under their name. The owner sees the space report. Flatmates and partners get media and downloads. Guests get nothing.
+
+### What was built
+1. **Connector (`connectors/sherpa.py`).** Search, requests, downloads and space over Sherpa's HTTP API, per `docs/sherpa-api.md`. `mine` asks by `yeti_user_id` (and `discord_id` when linked) and filters again client side, so an unpatched Sherpa cannot leak another person's rows. A 422 becomes `Said`, passed to the model as text and to the API as a 422.
+2. **Fake Sherpa (`connectors/fake_sherpa.py`).** Runs in process through an ASGI transport. Seeded with three rows. Repeat requests give the 422 (Q37).
+3. **Modes.** Sherpa is read-only in development unless `MEDIA_LIVE_REQUESTS=true`. Production is always live and ignores the setting.
+4. **Tools (`media.py`).** `search_media`, `request_media`, `my_requests`, `queue_status`, `space_report`. Policy: `media` and `downloads` for partner and flatmate, `media-admin` owner only. A "Media" section in the main prompt covers asking which format for a book and which title when a search is ambiguous.
+5. **API.** `/v1/media/search`, `/requests`, `/downloads`, `/space`, and `/v1/chat` passes Sherpa through.
+6. **Ready notice.** Migration 15 adds `media_announced`. The `check_media` job (every 15 minutes) sends one notice per request that is available and has the person's YETI id, and emits a `media.available` event. Discord origin requests are left to Sherpa's bot.
+7. **Web.** A Media screen (search, request, my requests, downloads, and space for the owner) and a toast when something is ready.
+8. **Evals.** 8 cases in `evals/main-agent.yaml`, including a poisoned overview and a guest.
+9. **Contract test.** `tests/test_sherpa_contract.py`, skipped unless `SHERPA_TEST_URL` and `SHERPA_TEST_TOKEN` are set.
+
+### Test counts
+- **Core:** 569 passed, 12 skipped (4 baseline plus 8 contract). Ruff clean.
+- **Web:** 46 passed, `tsc --noEmit` clean.
+- **Discord:** 45 passed. No bot change was needed.
+
+### Spec changes to make
+- Data model: add `media_announced (request_id, user_id, announced_at)`.
+- `users.discord_id` is now read into `User`.
+- Connectors: `space_report` is on server `media-admin` (Q38). `request_media` takes an optional `query`.
+- Settings: add `MEDIA_LIVE_REQUESTS`.
+- Jobs: add `check_media` at `*/15`.
+- Events: add `media.available`.
+
+### To test at home
+1. Apply the patch in the Sherpa repo (`git am docs/0001-Sherpa-API-*.patch`), rebuild, and run `curl http://homelab:8320/health`. Expect `ok`.
+2. Put the Sherpa token and `http://homelab:8320` in the `sherpa` vault item. Set `CONNECTORS_LIVE=sherpa`, then run `cd core && uv run python -m yeti.credentials --check`. Expect `sherpa` listed.
+3. Run `SHERPA_TEST_URL=http://homelab:8320 SHERPA_TEST_TOKEN=... uv run pytest tests/test_sherpa_contract.py`. Expect 8 passed. Note what a repeat request returns (Q37).
+4. In the Media screen, search a real title. Expect real results and no "(demo data)".
+5. Set `MEDIA_LIVE_REQUESTS=true`. As Priya (no Discord) request something small. Expect it under Priya's requests, not Arnav's, in Sherpa's list too.
+6. Request one from Base Camp in Discord. Expect it in the same history for a linked person.
+7. Ask "what's downloading?" in chat. Expect the real queue.
+8. As owner ask for the space report. As a flatmate ask the same. Expect a refusal.
+9. When a real download finishes, expect one toast and one message to the requester within 15 minutes.
+10. Set `MEDIA_LIVE_REQUESTS` back to false.
+11. Q37 and Q38 are open.
