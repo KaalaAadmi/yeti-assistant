@@ -11,6 +11,10 @@ from datetime import UTC, datetime
 
 from procrastinate import App, PsycopgConnector
 
+from yeti.connectors import factory
+from yeti.connectors.registry import build_registry
+from yeti.home import HomeService
+
 log = logging.getLogger("yeti.jobs")
 
 # name -> cron. Six fields: minute hour day month weekday second (seconds are last)
@@ -20,6 +24,7 @@ SCHEDULE = {
     "close_conversations": "* * * * * 0",  # every minute, at second 0
     "purge_location": "30 3 * * * 0",  # 03:30 daily
     "purge_removed": "0 * * * * 0",  # hourly
+    "sync_rooms": "*/5 * * * * 0",  # every 5 minutes: `rooms` follows Home Assistant's areas
 }
 
 
@@ -67,5 +72,16 @@ def make_jobs(st, connector) -> App:
     @job("purge_removed")
     async def purge_removed(timestamp: int):
         await st.removal.purge_due()
+
+    @job("sync_rooms")
+    async def sync_rooms(timestamp: int):
+        """Add the areas Home Assistant has gained. A room it lost stays, with its privacy. The
+        registry is rebuilt each time so a changed connector mode applies without a restart."""
+        try:
+            registry = await build_registry(st.settings, st.credentials)
+            home = factory.home_assistant(registry, st.credentials, room_store=st.rooms)
+            await HomeService(home, st.rooms).sync_rooms()
+        except Exception:  # boundary: Home Assistant being down never stops the worker
+            log.exception("Rooms sync failed")
 
     return app

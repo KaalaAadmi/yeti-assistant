@@ -11,6 +11,7 @@ from types import SimpleNamespace
 from yeti.access import PgAccess
 from yeti.credentials import REFRESH_SECONDS, Credentials
 from yeti.db import PgCacheStore, PgUserStore, connect, run_migrations
+from yeti.home import PgRooms
 from yeti.jobs import connector_for, make_jobs
 from yeti.live import Live, ValkeyBus
 from yeti.location import Location, PgLocation
@@ -31,6 +32,7 @@ async def build_state(settings) -> SimpleNamespace:
     st.users = PgUserStore(pool)
     st.access = PgAccess(pool)
     st.location = Location(PgLocation(pool), st.users)
+    st.rooms = PgRooms(pool)
     st.bus = ValkeyBus(settings.valkey_url)
     st.live = live = Live(st.bus)
     st.chat = SimpleNamespace(models=None)  # the closer reads the gateway from here

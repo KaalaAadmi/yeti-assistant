@@ -25,7 +25,7 @@ def state(**over):
     return SimpleNamespace(reminders=reminders, delivery=delivery, tape=tape, clock=clock, **over)
 
 
-def test_the_worker_runs_these_five_jobs_on_these_schedules():
+def test_the_worker_runs_these_six_jobs_on_these_schedules():
     app = make_jobs(state(), InMemoryConnector())
     got = {pt.task.name: pt.cron for pt in app.periodic_registry.periodic_tasks.values()}
     assert got == SCHEDULE
@@ -35,6 +35,7 @@ def test_the_worker_runs_these_five_jobs_on_these_schedules():
         "close_conversations",
         "purge_location",
         "purge_removed",
+        "sync_rooms",
     }
 
 
@@ -74,3 +75,25 @@ async def test_a_vault_that_cannot_be_read_does_not_stop_the_closer():
     await scan.func(timestamp=now)  # logs, does not raise
     await close.func(timestamp=now)
     assert len(closed) == 1
+
+
+async def test_the_rooms_job_adds_a_new_area_and_keeps_what_was_private(make_settings):
+    from tests.conftest import MemoryCache
+    from yeti.credentials import Credentials
+    from yeti.home import MemoryRooms
+
+    settings = make_settings()
+    rooms = MemoryRooms()
+    old = await rooms.upsert_room("Living Room", "Living Room")
+    await rooms.set_privacy(old.id, OWNER.id)
+    st = state(settings=settings, credentials=Credentials(settings, MemoryCache()), rooms=rooms)
+    app = make_jobs(st, InMemoryConnector())
+    await app.tasks["sync_rooms"].func(timestamp=0)
+    names = {r.name: r for r in await rooms.list_rooms()}
+    assert {"Kitchen", "Garage", "Hall"} <= set(names)  # new areas appear
+    assert names["Living Room"].private_to == OWNER.id and names["Living Room"].id == old.id
+
+
+async def test_a_rooms_sync_that_fails_is_logged_and_does_not_raise():
+    app = make_jobs(state(), InMemoryConnector())  # no settings: the job fails inside
+    await app.tasks["sync_rooms"].func(timestamp=0)
