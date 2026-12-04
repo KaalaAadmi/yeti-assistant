@@ -111,33 +111,35 @@ The homelab Discord server has two bots with separate tokens: Sherpa for media r
 
 ## Model routing
 
-YETI only ever asks LiteLLM for a role, so switching to local models, or to a new model such as Qwen4 when its open weights are released, is a LiteLLM config change. Once the AI box arrives, local is the first choice for every role and cloud is the fallback.
+YETI only ever asks LiteLLM for a role, so switching to local models, or to a new model, is a LiteLLM config change. Qwen4-35B-A3B (open weights, Apache-2.0, 4 December 2026) is now the planned main model on the AI box: one always-loaded model covers fast, private, vision and, if it wins their test sets, deep and coder, with reasoning effort set per role. Once the AI box arrives, local is the first choice for every role and cloud is the fallback.
 
 | Role | Used for | Now (free) | When the AI box arrives |
 | --- | --- | --- | --- |
-| `yeti-fast` | Everyday chat, home commands, routines, most sub-agents | Groq `gpt-oss-120b` | Qwen3.6-35B-A3B (official build), always loaded |
-| `yeti-deep` | Multi-step tasks and planning | OpenRouter free models | Qwen3.8-Flash-Next, loaded on demand |
-| `yeti-coder` | Coding jobs in the sandbox, background only | OpenRouter free models | Nanbeige4.3-33B or Qwen3.8-27B, whichever wins the coding test set; loaded on demand, about 10 tokens/s |
+| `yeti-fast` | Everyday chat, home commands, routines, most sub-agents | Groq `gpt-oss-120b` | Qwen4-35B-A3B (official build), always loaded, thinking off; Qwen3.6-35B-A3B stays in llama-swap as the fallback if Qwen4 misses the voice speed test on the box |
+| `yeti-deep` | Multi-step tasks and planning | OpenRouter free models | Qwen4-35B-A3B with thinking on (the same loaded model, so nothing to load); gpt-oss-120b on demand only if Qwen4 loses the planning test set |
+| `yeti-coder` | Coding jobs in the sandbox, background only | OpenRouter free models | Qwen4-35B-A3B (the same loaded model, about 40–65 tokens/s), Nanbeige4.3-33B or Qwen3.8-27B (dense, loaded on demand, about 10 tokens/s), whichever wins the coding test set |
 | `yeti-writer` | Long-form writing; no tools | OpenRouter free models | Mistral Small 3.2; an abliterated build is allowed here only, because this role has no tools |
 | `yeti-backup` | When a model fails or hits its limits | Gemini free tier, OmniRoute providers | Groq `gpt-oss-120b`, then capped paid cloud (DeepSeek V4-Flash via OpenRouter) |
-| `yeti-private` | Anything with health, money, private notes or personal household notes | Qwen3 4B on the K8 Plus processor | Qwen3.6-35B-A3B on the AI box; never falls back to cloud |
-| `yeti-vision` | Wardrobe tagging, browser screenshots, laptop screen awareness | Gemini free, test images only | Qwen3-VL 8B |
+| `yeti-private` | Anything with health, money, private notes or personal household notes | Qwen3 4B on the K8 Plus processor | Qwen4-35B-A3B on the AI box (the same model as yeti-fast); never falls back to cloud |
+| `yeti-vision` | Wardrobe tagging, browser screenshots, laptop screen awareness | Gemini free, test images only | Qwen4-35B-A3B itself (it reads images and video); Qwen3-VL 8B only if wardrobe tagging is worse |
 | `yeti-embed` | Memory and notes search | Qwen3-Embedding-0.6B on the K8 Plus | Same model, so no re-indexing |
 
-**Memory on the AI box.** The always-loaded set (fast, vision, embeddings, Immich ML) takes about 45GB of the 128GB. Deep, coder, writer, FLUX.1-dev and Wan 2.2 share the one remaining large slot and take turns; llama-swap and the ComfyUI queue unload one before loading the next. Images take tens of seconds to minutes; video clips take many minutes, so video runs overnight.
+**Memory on the AI box.** The always-loaded set (Qwen4-35B-A3B at 4-bit with its n-gram table and vision file, about 37GB; embeddings; Immich ML; the context caches) takes about 55GB of the 128GB. A separate vision model is no longer loaded. Writer, FLUX.1-dev and Wan 2.2, plus gpt-oss-120b or a dense coder if they win their test sets, share the one remaining large slot and take turns; llama-swap and the ComfyUI queue unload one before loading the next. gpt-oss-120b (about 63GB) still fits there, with less room to spare. Images take tens of seconds to minutes; video clips take many minutes, so video runs overnight.
 
 **Speed on the AI box.** Estimates for the MS-S1 Max (Strix Halo, 128GB) with llama.cpp on Vulkan, at 4-bit, from published Strix Halo measurements. Generation is how fast the reply comes out; prompt reading is how fast new input is taken in. Mixture-of-experts models are fast because only a few billion parameters work per token; dense models are limited by memory bandwidth.
 
 | Role | Model | Generation | Prompt reading | Good for |
 | --- | --- | --- | --- | --- |
-| `yeti-fast`, `yeti-private` | Qwen3.6-35B-A3B (3B active) | about 70–100 tokens/s | about 600–2,100 tokens/s | Conversation: a spoken sentence takes a quarter of a second |
-| `yeti-vision` | Qwen3-VL 8B, or the fast model itself (it reads images) | about 35–50 tokens/s |  | Wardrobe, screens, pages |
-| `yeti-deep` | Qwen3.8-Flash-Next (125B, 6B active) | estimated 35–55 tokens/s, not yet measured on this chip |  | Planning; spoken only as a short summary |
+| `yeti-fast`, `yeti-private` | Qwen4-35B-A3B (about 4B active); Qwen3.6-35B-A3B as the fallback | estimated 40–65 tokens/s; one early report of 45 tokens/s at 6-bit on Strix Halo (Qwen3.6: about 70–100) | not yet measured on this chip; expect slower than Qwen3.6's 600–2,100 tokens/s | Conversation: a spoken sentence takes a quarter of a second |
+| `yeti-vision` | Qwen4-35B-A3B itself; Qwen3-VL 8B only as the fallback | same as yeti-fast |  | Wardrobe, screens, pages |
+| `yeti-deep` | Qwen4-35B-A3B with thinking on | same as yeti-fast; thinking adds seconds before the answer |  | Planning; spoken only as a short summary |
 | `yeti-deep` fallback | gpt-oss-120b (5B active) | 31–55 tokens/s, measured | 340–1,150 tokens/s | Same |
 | `yeti-writer` | Mistral Small 3.2 24B (dense) | about 12–15 tokens/s |  | Background writing |
-| `yeti-coder` | Nanbeige4.3-33B or Qwen3.8-27B (dense) | about 10 tokens/s |  | Background coding |
+| `yeti-coder` | Qwen4-35B-A3B (mixture of experts), or Nanbeige4.3-33B / Qwen3.8-27B (dense) | about 40–65 tokens/s for Qwen4; about 10 tokens/s for the dense ones |  | Background coding |
 
 Sources: [strix-halo-llm-speeds](https://github.com/huppiflupp/strix-halo-llm-speeds), [Strix Halo guide](https://github.com/hogeheer499-commits/strix-halo-guide/blob/main/README.md), [datahardware.ai](https://datahardware.ai/blog/strix-halo-tokens-per-second-2026), [Qwen3.8-Flash-Next](https://raw.githubusercontent.com/QwenLM/Qwen3.8-Flash-Next/main/README.md).
+
+Qwen4 sources: [Hugging Face announcement](https://huggingface.co/blog/qwen4), [Unsloth guide and quant tests](https://unsloth.ai/docs/models/qwen4), [Qwen4 vs Qwen3.6 on nine jobs](https://kingy.ai/blog/qwen4-35b-a3b-vs-qwen3-6-35b-a3b/), [Strix Halo report](https://news.ycombinator.com/item?id=50755448).
 
 **Keeping conversation quick.** Generation speed is not the bottleneck for voice; reading a long prompt is. An uncached 4,000-token prompt costs 2–7 seconds before the first word. So:
 
@@ -148,7 +150,14 @@ Sources: [strix-halo-llm-speeds](https://github.com/huppiflupp/strix-halo-llm-sp
 - When a request needs `yeti-deep`, YETI says "Give me a moment, sir" straight away and speaks a short summary when the plan is ready.
 - Expected: about 1–1.5 s to the first word for a question and 1.5–2 s for a home command (two model calls), in line with the latency budget.
 
-**Memory check for `yeti-deep`.** Qwen3.8-Flash-Next carries 125B parameters plus 51B of n-gram embeddings, roughly 90GB at 4-bit, which doesn't fit next to the always-loaded set. Using the fast model for vision too frees memory; then try it at 3–4 bit. If it still doesn't fit, or llama.cpp doesn't support its new architecture well, `yeti-deep` uses gpt-oss-120b (about 63GB).
+**Qwen4 on the box (to test before switching).** Qwen3.8-Flash-Next is dropped: at about 90GB it never fitted next to the always-loaded set, and Qwen4-35B-A3B scores close to it (ahead on 6 of its 12 published benchmarks) at a third of the size. Before Qwen4 replaces Qwen3.6, run on the box: the voice latency budget, the main, planning, vision and coding test sets, and evals `--compare` against Qwen3.6. Notes for the llama-swap and LiteLLM config:
+
+- Build llama.cpp from mainline (Qwen4 support landed in PR #33626). Vulkan and ROCm on AMD were not covered at launch, and earlier Qwen hybrids had Vulkan bugs at first (including vision), so test both builds.
+- Thinking is set by `reasoning_effort` (xhigh, high, low, off), not `/think` and `/no_think`. LiteLLM sends it per role: off for yeti-fast and voice, high for yeti-deep and yeti-coder. One early tester found the runtime's reasoning-off flag rejected by Qwen4's template, so check that off really means no thinking.
+- Sampling: thinking off: temperature 0.7, top\_p 0.8, top\_k 20, presence\_penalty 1.5; thinking on: temperature 1.0, top\_p 0.95, top\_k 20, presence\_penalty 0.
+- Keep the n-gram table in memory, not read from the SSD, so voice stays quick. Use the BF16 vision file. Use 4-bit (UD-Q4\_K\_XL); quants below 3-bit sometimes loop.
+- Try the multi-token prediction drafter (`--spec-type draft-mtp`); it reported 1.2–1.3× faster generation.
+- Qwen3.6-35B-A3B stays in llama-swap as the fallback for yeti-fast and yeti-private. Embeddings stay on Qwen3-Embedding-0.6B (Qwen4 has no embedding model, and changing it means re-indexing).
 
 **Untested builds.** Community merges (for example the Qwen3.8 TURBO NEO-CODER build) can be tried in the coding sandbox against the coding test set, never in YETI's main roles.
 

@@ -527,4 +527,10 @@ New cases `location-not-shared-is-refused`, `location-shared-is-answered`, `voic
 8. As owner ask for the space report. As a flatmate ask the same. Expect a refusal.
 9. When a real download finishes, expect one toast and one message to the requester within 15 minutes.
 10. Set `MEDIA_LIVE_REQUESTS` back to false.
-11. Q37 and Q38 are open.
+
+### Closing milestone 8
+- **Questions answered:** Q35 (arming/disarming rules kept as built), Q37 (repeat request 422 vs 201 race condition handled; first requester named in 201), Q38 (`space_report` kept on `media-admin`).
+- **Sherpa patch path:** Clarified in README and PROGRESS.md that the patch applies in `KaalaAadmi/HomeLab` (`apps/sherpa`), pushed, and container rebuilt on the box. Patch file removed from YETI's `docs/`.
+- **Spec alignment:** Re-exported spec in `docs/` reflects `room_access`, `media_announced`, `rooms.ha_area_id`, HA tool prefixes, `space_report` on `media-admin`, `request_media(query=...)`, and `media.available` event.
+- **Tests passing:** Core: 570 passed, 12 skipped; Discord: 45 passed; Web: 46 passed, typecheck clean.
+- **Milestone 8 merged into `main`.**
