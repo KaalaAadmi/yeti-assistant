@@ -62,3 +62,8 @@ Open questions for Arnav. Newest last.
 
 35. **Arm and disarm need a Home Assistant intent that does not exist.** Device control (`/api/mcp/assist`) has `HassTurnOn`/`HassTurnOff` but no alarm intent. Measured on HA 2026.12: both fail on an `alarm_control_panel`. The connector classifies arm as sensitive and disarm as forbidden, so the policy is right and tested. A real "arm the house" fails with "Home Assistant couldn't do that." Options: expose a script or scene named "arm the house" (a guess, not tested live), or later add a REST call. Which do you want? Until you say, use the script.
 36. **Rooms are keyed by area name.** Device control shows the area name and no id, so `rooms.ha_area_id` holds the name. Renaming an area in Home Assistant makes a new room and drops privacy on the old one. ANSWERED: keep it, and rename in YETI first. Say if you would rather use the REST area registry.
+
+## Milestone 8 (media)
+
+37. **What does Sherpa say about a repeat request?** The contract shows only a 422 ("X (year) was already requested by <name>."). The fake files every repeat that way, and the connector passes the words on so the model can tell the person who asked first. The connector also accepts a 201 with `already_tracked: true` in case the real Sherpa does that. I could not check the real one here. Confirm at home which one you get.
+38. **Where does the space report live?** The spec lists it on `media`. I put `space_report` on its own server `media-admin`. A server missing from the role table is owner-only, so flatmates and guests never see it and no special case is needed. `request_media` also takes an optional `query`, so a title that Sherpa cannot find by id can still be searched. Say if you want it back on `media` with a per-tool owner check.
