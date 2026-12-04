@@ -53,6 +53,7 @@ from yeti.lists import Lists, PgLists
 from yeti.live import Live, ValkeyBus, current, running, visible_to
 from yeti.location import Location, PgLocation, event_of
 from yeti.logs import redact_tickets
+from yeti.media_ready import PgAnnounced
 from yeti.memory import HindsightBackend, Memory
 from yeti.memory_sync import PgLinks, VaultMemory
 from yeti.models import Gateway
@@ -188,6 +189,7 @@ async def build_daily(app: FastAPI, pool, live: Live) -> None:
     st.daily = Daily(st.reminders, st.timers, st.lists)
     st.delivery = Delivery(st.reminders, st.timers, st.users, live, open_items=st.lists.open_texts)
     st.removal = Removal(st.access, st.memory, st.notes, st.reminders, st.lists, st.location)
+    st.announced = PgAnnounced(pool)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:

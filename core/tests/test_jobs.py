@@ -25,7 +25,7 @@ def state(**over):
     return SimpleNamespace(reminders=reminders, delivery=delivery, tape=tape, clock=clock, **over)
 
 
-def test_the_worker_runs_these_six_jobs_on_these_schedules():
+def test_the_worker_runs_these_seven_jobs_on_these_schedules():
     app = make_jobs(state(), InMemoryConnector())
     got = {pt.task.name: pt.cron for pt in app.periodic_registry.periodic_tasks.values()}
     assert got == SCHEDULE
@@ -36,6 +36,7 @@ def test_the_worker_runs_these_six_jobs_on_these_schedules():
         "purge_location",
         "purge_removed",
         "sync_rooms",
+        "check_media",
     }
 
 
@@ -97,3 +98,38 @@ async def test_the_rooms_job_adds_a_new_area_and_keeps_what_was_private(make_set
 async def test_a_rooms_sync_that_fails_is_logged_and_does_not_raise():
     app = make_jobs(state(), InMemoryConnector())  # no settings: the job fails inside
     await app.tasks["sync_rooms"].func(timestamp=0)
+
+
+async def test_the_media_job_announces_a_finished_request_once(make_settings):
+    from tests.conftest import MemoryCache
+    from yeti.connectors.factory import FAKE_SHERPA_TOKEN
+    from yeti.connectors.fake_sherpa import FakeSherpa
+    from yeti.credentials import Credentials
+    from yeti.media_ready import MemoryAnnounced
+
+    settings = make_settings()
+    fake = FakeSherpa(FAKE_SHERPA_TOKEN)
+    st = state(
+        settings=settings,
+        credentials=Credentials(settings, MemoryCache()),
+        announced=MemoryAnnounced(),
+        fake_sherpa=fake,
+        users=MemoryUsers(),
+    )
+    st.users.users = {PARTNER.id: PARTNER}
+    st.live = st.tape
+    from yeti.connectors import factory
+    from yeti.connectors.registry import build_registry
+
+    async def _up(url):
+        return True
+
+    registry = await build_registry(settings, st.credentials, _up)
+    sherpa = factory.sherpa(registry, st.credentials, settings, fake)
+    await sherpa.search(PARTNER, "movie", "matrix")
+    row = await sherpa.request(PARTNER, "movie", "movie:603")
+    fake.make_available(row["id"])
+    app = make_jobs(st, InMemoryConnector())
+    await app.tasks["check_media"].func(timestamp=0)
+    await app.tasks["check_media"].func(timestamp=0)
+    assert [e["title"] for e in st.tape.to(PARTNER, "media.available")] == ["The Matrix"]

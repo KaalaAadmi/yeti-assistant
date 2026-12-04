@@ -14,6 +14,7 @@ from procrastinate import App, PsycopgConnector
 from yeti.connectors import factory
 from yeti.connectors.registry import build_registry
 from yeti.home import HomeService
+from yeti.media_ready import announce_ready
 
 log = logging.getLogger("yeti.jobs")
 
@@ -24,6 +25,7 @@ SCHEDULE = {
     "close_conversations": "* * * * * 0",  # every minute, at second 0
     "purge_location": "30 3 * * * 0",  # 03:30 daily
     "purge_removed": "0 * * * * 0",  # hourly
+    "check_media": "*/15 * * * * 0",  # "it's ready": a finished media request, said once
     "sync_rooms": "*/5 * * * * 0",  # every 5 minutes: `rooms` follows Home Assistant's areas
 }
 
@@ -83,5 +85,18 @@ def make_jobs(st, connector) -> App:
             await HomeService(home, st.rooms).sync_rooms()
         except Exception:  # boundary: Home Assistant being down never stops the worker
             log.exception("Rooms sync failed")
+
+    @job("check_media")
+    async def check_media(timestamp: int):
+        """Tell people their finished requests are ready. The registry is rebuilt each time."""
+        try:
+            registry = await build_registry(st.settings, st.credentials)
+            sherpa = factory.sherpa(
+                registry, st.credentials, st.settings, getattr(st, "fake_sherpa", None)
+            )
+            if sherpa:
+                await announce_ready(sherpa, st.users, st.announced, st.live)
+        except Exception:  # boundary: Sherpa being down never stops the worker
+            log.exception("Media check failed")
 
     return app

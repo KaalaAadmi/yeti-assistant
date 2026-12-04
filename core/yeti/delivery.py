@@ -22,7 +22,7 @@ PLACE_ONCE = timedelta(minutes=1)  # a place reminder doesn't fire twice for one
 
 
 class Notifier(Protocol):
-    async def push(self, user_id: UUID, kind: str, ref: UUID) -> None: ...
+    async def push(self, user_id: UUID, kind: str, ref: UUID | int) -> None: ...
 
 
 class LogNotifier:

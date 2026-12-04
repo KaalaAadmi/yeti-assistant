@@ -177,8 +177,13 @@ class Sherpa:
         return await self._send("GET", "/v1/space")
 
     async def available_for(self, user: "User") -> list[dict]:
-        """For the worker: this person's finished requests, with no user check beyond `mine`."""
-        return [r for r in await self.mine(user, limit=50) if r.get("status") == "available"]
+        """For the worker: this person's finished requests made through YETI. A request made in
+        Discord is Sherpa's own bot's to announce, so it is left out (no double notice)."""
+        return [
+            r
+            for r in await self.mine(user, limit=50)
+            if r.get("status") == "available" and r.get("yeti_user_id") == str(user.id)
+        ]
 
 
 def _list(body: dict, key: str) -> list[dict]:
