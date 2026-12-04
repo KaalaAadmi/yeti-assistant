@@ -331,6 +331,39 @@ Then, once, in the browser at https://localhost:8222:
      `https://localhost:9`. These stay fake because `CONNECTORS_LIVE` is empty.
 6. `cd core && uv run python -m yeti.credentials --check` should list the four items.
 
+### Home Assistant (milestone 7)
+
+Run a real one with demo devices. The config is in `dev/homeassistant/config/` (`default_config:` and `demo:`).
+
+```sh
+podman run -d --name yeti-ha -p 127.0.0.1:8123:8123 \
+  -v "$PWD/dev/homeassistant/config:/config" ghcr.io/home-assistant/home-assistant:stable
+```
+
+Then in the browser at http://localhost:8123:
+
+1. Create an owner, then a second non-admin user called `yeti` (Settings, People).
+2. Add the **Model Context Protocol Server** integration. It cannot be set up from YAML. Through the
+   API it is a config-entry flow with handler `mcp_server`.
+3. Settings, Voice assistants, Expose: expose the devices YETI may see. A device that is not exposed
+   is not offered and is refused.
+4. Sign in as `yeti`, Profile, Security, create a long-lived access token.
+5. In the test Vaultwarden, add a login to the `YETI` collection named `home-assistant`. Username
+   `yeti`, password the token, URI `http://localhost:8123/api/mcp/assist`. The `yeti` bot account is
+   read-only, so add it as the owner (web vault, https://localhost:8222).
+6. Set `CONNECTORS_LIVE=home-assistant` and run `uv run python -m yeti.credentials --check`.
+
+Use the Vaultwarden container you already have. `dev/vaultwarden/run.sh start` makes a new, empty one.
+
+Rooms are Home Assistant areas, keyed by the area name. A job (`sync_rooms`, every 5 minutes) copies
+them into the `rooms` table. It adds new areas and renames nothing you set: privacy and access are
+kept. Who may enter a private room is the `room_access` table, edited in the Home screen by Arnav or
+by the room's person. Making a room private to Arnav adds his partner by default.
+
+Home Assistant has no alarm intent, so arming through Device control fails with "couldn't do that"
+(Q35). The alarm rules are tested through the policy table and the fake house.
+
+
 ### The YETI Dev Discord bot
 
 1. https://discord.com/developers/applications, New Application, "YETI Dev".

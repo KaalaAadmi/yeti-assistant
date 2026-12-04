@@ -57,3 +57,8 @@ Open questions for Arnav. Newest last.
 33. **Who may delete from a shared list in the web app?** ANSWERED: Migration `20250101000012_approvals_nullable_turn.sql` drops NOT NULL on `approvals.turn_id`. In the web app, deleting a personal list item acts at once; deleting a shared list item creates a `shared_lists` approval with `turn_id = NULL`.
 34. **Does Valkey keep timers across a restart?** ANSWERED: `appendonly yes` for Valkey goes into milestone 13's compose.
 
+
+## Milestone 7 (home control)
+
+35. **Arm and disarm need a Home Assistant intent that does not exist.** Device control (`/api/mcp/assist`) has `HassTurnOn`/`HassTurnOff` but no alarm intent. Measured on HA 2026.12: both fail on an `alarm_control_panel`. The connector classifies arm as sensitive and disarm as forbidden, so the policy is right and tested. A real "arm the house" fails with "Home Assistant couldn't do that." Options: expose a script or scene named "arm the house" (a guess, not tested live), or later add a REST call. Which do you want? Until you say, use the script.
+36. **Rooms are keyed by area name.** Device control shows the area name and no id, so `rooms.ha_area_id` holds the name. Renaming an area in Home Assistant makes a new room and drops privacy on the old one. ANSWERED: keep it, and rename in YETI first. Say if you would rather use the REST area registry.

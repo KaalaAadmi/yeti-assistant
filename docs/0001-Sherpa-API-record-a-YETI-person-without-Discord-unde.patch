@@ -1,0 +1,209 @@
+From c892f3b282a6c99e70efce447cc91eb6643e7fa2 Mon Sep 17 00:00:00 2001
+From: Arnav <arnav264@gmail.com>
+Date: Thu, 3 Dec 2026 01:53:37 +0000
+Subject: [PATCH] Sherpa API: record a YETI person without Discord under their
+ YETI id, not Arnav's
+
+POST /v1/request takes for.yeti_user_id (and an optional discord_id); for.name is required
+whenever 'for' is given, and a 'for' with neither id is refused (400) instead of falling back
+to the owner. GET /v1/requests?yeti_user_id= lists that person's requests. New column
+requests.yeti_user_id (added with IF NOT EXISTS on start-up). Tests: 23 passed.
+---
+ apps/sherpa/sherpa/api.py     | 26 ++++++++++++++++++++------
+ apps/sherpa/sherpa/db.py      | 17 +++++++++++++----
+ apps/sherpa/sherpa/models.py  |  1 +
+ apps/sherpa/sherpa/service.py |  6 +++++-
+ apps/sherpa/tests/test_api.py | 35 +++++++++++++++++++++++++++++++++++
+ 5 files changed, 74 insertions(+), 11 deletions(-)
+
+diff --git a/apps/sherpa/sherpa/api.py b/apps/sherpa/sherpa/api.py
+index 7cc6db7..dd49c00 100644
+--- a/apps/sherpa/sherpa/api.py
++++ b/apps/sherpa/sherpa/api.py
+@@ -84,11 +84,26 @@ class Api:
+ 
+     async def request(self, request: web.Request) -> web.Response:
+         """Body: {"kind": "movie", "ref": "<from search>", "query": "<optional, to search again>",
+-                  "format": "ebook|audiobook", "for": {"discord_id": 123, "name": "Sam"}}
+-        Without "for", the request is Arnav's (made through YETI)."""
++                  "format": "ebook|audiobook",
++                  "for": {"yeti_user_id": "<uuid>", "discord_id": 123, "name": "Sam"}}
++        Without "for", the request is Arnav's (made through YETI). With "for", it is that
++        person's: "name" is required, and "discord_id" is optional. A YETI person with no
++        Discord account is recorded by yeti_user_id and name, never under Arnav's id."""
+         body = await request.json()
+         kind = Kind(body["kind"])
+         ref = str(body["ref"])
++        target = body.get("for")
++        if target:
++            name = str(target.get("name") or "").strip()
++            if not name:
++                raise KeyError("for.name")
++            yeti_id = str(target["yeti_user_id"]) if target.get("yeti_user_id") else None
++            discord_id = int(target["discord_id"]) if target.get("discord_id") else None
++            if discord_id is None and yeti_id is None:
++                raise KeyError("for.discord_id or for.yeti_user_id")
++            who = Requester(discord_id=discord_id, name=name, source="yeti", yeti_user_id=yeti_id)
++        else:
++            who = Requester(discord_id=self.owner, name="Arnav", source="yeti")
+         hit = self._cache.get((kind.value, ref))
+         result = hit[1] if hit else None
+         if result is None and body.get("query"):
+@@ -97,14 +112,13 @@ class Api:
+             result = next((r for r in found if r.ref == ref), None)
+         if result is None:
+             raise RequestError("Search first, then request one of the results (or pass the same query again).")
+-        target = body.get("for") or {}
+-        who = Requester(discord_id=int(target["discord_id"]) if target.get("discord_id") else self.owner,
+-                        name=target.get("name") or "Arnav", source="yeti")
+         row = await self.sherpa.request(kind, result, who, body.get("format") or "ebook")
+         return web.json_response({"request": row_json(row)}, status=201)
+ 
+     async def requests(self, request: web.Request) -> web.Response:
+-        if request.query.get("discord_id"):
++        if request.query.get("yeti_user_id"):
++            rows = await self.sherpa.mine_in_yeti(request.query["yeti_user_id"])
++        elif request.query.get("discord_id"):
+             rows = await self.sherpa.mine(int(request.query["discord_id"]))
+         else:
+             rows = [dict(r) for r in await self.sherpa.db.recent(int(request.query.get("limit", 25)))]
+diff --git a/apps/sherpa/sherpa/db.py b/apps/sherpa/sherpa/db.py
+index c22c847..8e042a6 100644
+--- a/apps/sherpa/sherpa/db.py
++++ b/apps/sherpa/sherpa/db.py
+@@ -40,6 +40,8 @@ CREATE TABLE IF NOT EXISTS requests (
+ );
+ CREATE INDEX IF NOT EXISTS requests_open ON requests (status) WHERE status <> 'deleted';
+ CREATE INDEX IF NOT EXISTS requests_by ON requests (requested_by);
++ALTER TABLE requests ADD COLUMN IF NOT EXISTS yeti_user_id TEXT;
++CREATE INDEX IF NOT EXISTS requests_by_yeti ON requests (yeti_user_id);
+ """
+ 
+ 
+@@ -83,7 +85,7 @@ class Store:
+     # ------------------------------------------------------------------ requests
+     async def add_request(self, *, kind: str, title: str, year: int | None, app: str, app_ref: str,
+                           requested_by: int | None, requested_by_name: str, source: str,
+-                          details: dict[str, Any] | None = None, status: str = "requested",
++                          yeti_user_id: str | None = None, details: dict[str, Any] | None = None, status: str = "requested",
+                           requested_at: datetime | None = None) -> tuple[asyncpg.Record, bool]:
+         """Record a request. Returns (row, created). If the item is already tracked the
+         original requester keeps it, unless it had been deleted: then the new requester
+@@ -91,10 +93,11 @@ class Store:
+         row = await self.pool.fetchrow(
+             """
+             INSERT INTO requests (kind, title, year, app, app_ref, details, requested_by, requested_by_name,
+-                                  source, status, requested_at)
+-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, COALESCE($11, now()))
++                                  source, status, requested_at, yeti_user_id)
++            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, COALESCE($11, now()), $12)
+             ON CONFLICT (app, app_ref) DO UPDATE SET
+                 requested_by = EXCLUDED.requested_by, requested_by_name = EXCLUDED.requested_by_name,
++                yeti_user_id = EXCLUDED.yeti_user_id,
+                 source = EXCLUDED.source, status = EXCLUDED.status, requested_at = EXCLUDED.requested_at,
+                 details = EXCLUDED.details, available_at = NULL, announced_at = NULL, deleted_at = NULL,
+                 size_bytes = 0
+@@ -102,7 +105,7 @@ class Store:
+             RETURNING *
+             """,
+             kind, title, year, app, app_ref, details or {}, requested_by, requested_by_name, source, status,
+-            requested_at)
++            requested_at, yeti_user_id)
+         if row is not None:
+             return row, True
+         existing = await self.pool.fetchrow("SELECT * FROM requests WHERE app = $1 AND app_ref = $2",
+@@ -128,6 +131,12 @@ class Store:
+             "SELECT * FROM requests WHERE requested_by = $1 AND ($2 OR status <> 'deleted') "
+             "ORDER BY requested_at DESC LIMIT $3", discord_id, include_deleted, limit)
+ 
++    async def by_yeti_user(self, yeti_user_id: str, include_deleted: bool = False,
++                           limit: int = 25) -> list[asyncpg.Record]:
++        return await self.pool.fetch(
++            "SELECT * FROM requests WHERE yeti_user_id = $1 AND ($2 OR status <> 'deleted') "
++            "ORDER BY requested_at DESC LIMIT $3", yeti_user_id, include_deleted, limit)
++
+     async def recent(self, limit: int = 25) -> list[asyncpg.Record]:
+         return await self.pool.fetch("SELECT * FROM requests ORDER BY requested_at DESC LIMIT $1", limit)
+ 
+diff --git a/apps/sherpa/sherpa/models.py b/apps/sherpa/sherpa/models.py
+index 3fcdd7a..ce06e4a 100644
+--- a/apps/sherpa/sherpa/models.py
++++ b/apps/sherpa/sherpa/models.py
+@@ -62,6 +62,7 @@ class Requester:
+     name: str
+     seerr_user_id: int | None = None
+     source: str = "discord"       # discord, seerr, yeti
++    yeti_user_id: str | None = None  # the person in YETI, when the request came through YETI
+ 
+ 
+ class RequestError(Exception):
+diff --git a/apps/sherpa/sherpa/service.py b/apps/sherpa/sherpa/service.py
+index a0390b2..c97a227 100644
+--- a/apps/sherpa/sherpa/service.py
++++ b/apps/sherpa/sherpa/service.py
+@@ -171,7 +171,8 @@ class Sherpa:
+             details["format"] = fmt
+         row, created = await self.db.add_request(
+             kind=kind.value, title=result.title, year=result.year, app=kind.app, app_ref=ref,
+-            requested_by=who.discord_id, requested_by_name=who.name, source=who.source, details=details)
++            requested_by=who.discord_id, requested_by_name=who.name, source=who.source,
++            yeti_user_id=who.yeti_user_id, details=details)
+         out = dict(row)
+         out["already_tracked"] = not created
+         return out
+@@ -302,6 +303,9 @@ class Sherpa:
+     async def mine(self, discord_id: int) -> list[dict[str, Any]]:
+         return [dict(r) for r in await self.db.by_member(discord_id)]
+ 
++    async def mine_in_yeti(self, yeti_user_id: str) -> list[dict[str, Any]]:
++        return [dict(r) for r in await self.db.by_yeti_user(yeti_user_id)]
++
+     async def space(self) -> Space:
+         try:
+             du = shutil.disk_usage(self.s.media_dir)
+diff --git a/apps/sherpa/tests/test_api.py b/apps/sherpa/tests/test_api.py
+index 0ce19ea..a66b5bb 100644
+--- a/apps/sherpa/tests/test_api.py
++++ b/apps/sherpa/tests/test_api.py
+@@ -40,3 +40,38 @@ async def test_search_then_request_on_behalf(sherpa):
+     r = await c.post("/v1/request", json={"kind": "nope", "ref": "x"}, headers=h)
+     assert r.status == 400
+     await c.close()
++
++
++@respx.mock
++async def test_request_for_a_yeti_person_without_discord(sherpa):
++    """A household member who uses YETI but not Discord is recorded under their own YETI id,
++    never under Arnav's, so the delete-first list stays fair."""
++    respx.get("http://seerr/api/v1/search").respond(json={"results": [
++        {"mediaType": "movie", "id": 603, "title": "The Matrix", "releaseDate": "1999-03-31"}]})
++    respx.post("http://seerr/api/v1/request").respond(201, json={"id": 1, "status": 2})
++    c = await client(sherpa)
++    h = {"Authorization": "Bearer secret-token"}
++    await c.get("/v1/search", params={"kind": "movie", "q": "matrix"}, headers=h)
++    priya = {"yeti_user_id": "7f3c2a1e-0000-4000-8000-000000000001", "name": "Priya"}
++    r = await c.post("/v1/request", json={"kind": "movie", "ref": "movie:603", "for": priya}, headers=h)
++    assert r.status == 201
++    body = (await r.json())["request"]
++    assert body["requested_by"] is None
++    assert (body["requested_by_name"], body["yeti_user_id"], body["source"]) == ("Priya", priya["yeti_user_id"], "yeti")
++    r = await c.get("/v1/requests", params={"yeti_user_id": priya["yeti_user_id"]}, headers=h)
++    [mine] = (await r.json())["requests"]
++    assert mine["title"] == "The Matrix"
++    r = await c.get("/v1/requests", params={"discord_id": OWNER}, headers=h)
++    assert (await r.json())["requests"] == []
++    await c.close()
++
++
++async def test_request_for_someone_needs_a_name_and_an_id(sherpa):
++    c = await client(sherpa)
++    h = {"Authorization": "Bearer secret-token"}
++    r = await c.post("/v1/request", json={"kind": "movie", "ref": "movie:603", "for": {"name": "Priya"}}, headers=h)
++    assert r.status == 400
++    r = await c.post("/v1/request", json={"kind": "movie", "ref": "movie:603",
++                                          "for": {"yeti_user_id": "x"}}, headers=h)
++    assert r.status == 400
++    await c.close()
+-- 
+2.43.0
+

@@ -9,3 +9,7 @@ node_modules/
 
 # YETI writes here when running (dev vault: fake notes only)
 dev-data/vault/YETI/
+
+# Home Assistant runtime state (tokens, database, logs). Only configuration.yaml is tracked.
+dev/homeassistant/config/*
+!dev/homeassistant/config/configuration.yaml

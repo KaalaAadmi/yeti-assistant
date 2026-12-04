@@ -465,3 +465,25 @@ New cases `location-not-shared-is-refused`, `location-shared-is-answered`, `voic
 - **Core:** 495 passed, 4 skipped (`uv run pytest`)
 - **Discord:** 45 passed (`uv run pytest`)
 - **Web:** 35 passed (`npm test` via vitest), TypeScript build clean (`next build`)
+
+### Closing milestone 7 (Part A of prompt 16)
+
+**What I did**
+1. Ran the connector against real Home Assistant 2026.12 (Demo and MCP Server) with the `yeti` non-admin token. Measured: tools are prefixed (`intent__HassTurnOn`), `GetLiveContext` returns a JSON wrapper with area names and no ids, and `HassTurnOn` on a lock locks while `HassTurnOff` unlocks.
+2. Found and fixed a policy bypass. `HassTurnOff {"domain":["lock"]}` unlocked every lock, and an entity id works as `name`. The connector now classifies every target through `GetLiveContext` and refuses on the worst one.
+3. Found and fixed a latent bug. The default HTTP factory passed a dict to `httpx2.AsyncClient` positionally, so live mode always said "can't reach Home Assistant". Tests always inject a factory, so none caught it.
+4. Flatmates may ask to lock, close the garage or arm (an approval) and may read lock and alarm state. Unlock, open and disarm are forbidden for everyone. The Home screen shows a flatmate the Lock button.
+5. `room_access` table (migration 14), edited by the room's person or Arnav. A room made private to Arnav adds the partner. `GET /v1/home/people` feeds the Home screen.
+6. `sync_rooms` job every 5 minutes keeps `rooms` in step with HA areas.
+7. 3 new evals, a Discord private-room test, partner rule tests, HA failure test and Home screen tests per role.
+
+**Spec changes to make**
+- Data model: add `room_access (room_id, user_id)`.
+- `rooms.ha_area_id` holds the area name (Q36).
+- Policy: a flatmate may ask for lock, close and arm, and may read lock and alarm state.
+- Connectors: Home Assistant tools carry the `intent__` and `homeassistant__` prefixes.
+
+**To test at home**
+- Nothing needs the home network. The live Home Assistant run was done here.
+- The `home-assistant` item is not in the test vault yet (the bot account is read-only). The live run passed the token straight to the connector. Add the item as the owner, set `CONNECTORS_LIVE=home-assistant` and run `yeti.credentials --check`.
+- Q35 and Q36 are open.
