@@ -55,11 +55,18 @@ async def as_user(pool: asyncpg.Pool, user_id: UUID) -> AsyncIterator[asyncpg.Co
         yield conn
 
 
-USER_COLUMNS = "id, display_name, role, personality, address"
+USER_COLUMNS = "id, display_name, role, personality, address, discord_id"
 
 
 def _user(row) -> User:
-    return User(row["id"], row["display_name"], row["role"], row["personality"], row["address"])
+    return User(
+        row["id"],
+        row["display_name"],
+        row["role"],
+        row["personality"],
+        row["address"],
+        row["discord_id"],
+    )
 
 
 class PgCacheStore:

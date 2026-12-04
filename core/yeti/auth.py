@@ -28,6 +28,7 @@ class User:
     role: str
     personality: str = "composed"
     address: str | None = None  # how they want to be addressed; None means their first name
+    discord_id: str | None = None  # None: not linked (Arnav's comes from DISCORD_OWNER_ID)
 
     @property
     def called(self) -> str:
