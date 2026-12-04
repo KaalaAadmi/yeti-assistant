@@ -8,7 +8,7 @@ Where YETI acts for the house it has its own credential, usually a non-admin `ye
 
 | System | How YETI connects | Credential | YETI may | Data class |
 | --- | --- | --- | --- | --- |
-| Home Assistant | WebSocket API for events and service calls; HA's built-in MCP server | Long-lived token of a non-admin `yeti` HA user | Control and read only the entities exposed to Assist, through Home Assistant's Model Context Protocol **Device control** URL (`/api/mcp/assist`) with the non-admin `yeti` user's token. Never the plain REST/WebSocket API: Home Assistant has no per-user entity limits, so the same token there could reach every entity | Personal |
+| Home Assistant | WebSocket API for events and service calls; HA's built-in MCP server | Long-lived token of a non-admin `yeti` HA user | Control and read only the entities exposed to Assist, through Home Assistant's Model Context Protocol **Device control** URL (`/api/mcp/assist`) with the non-admin `yeti` user's token. Never the plain REST/WebSocket API: Home Assistant has no per-user entity limits, so the same token there could reach every entity Measured on Home Assistant 2026.12: the tools carry prefixes (`intent__HassTurnOn`, `homeassistant__…`), `GetLiveContext` names areas but gives no ids, and `HassTurnOn`/`HassTurnOff` lock and unlock a lock. YETI classifies every target through `GetLiveContext` before acting and refuses on the worst one. Alarm panels have no Assist intent: arming would need an exposed script, and disarming is never possible. | Personal |
 | Voice (HA Assist) | `yeti_conversation` integration calls `/v1/converse`; `yeti-stt` over Wyoming | Shared secret between HA and YETI | – | Personal |
 | Obsidian vault | The livesync-bridge folder on the K8 Plus | Filesystem permissions | Read everything; write `YETI/` only; proposals for the rest | Personal / private |
 | Google Calendar | Calendar API | OAuth per person (Google app set to In production) | Read; create and change events on calendars the person owns or shares | Personal |
@@ -130,7 +130,7 @@ Each server lives in `mcp/<name>/`, declares a risk level and data class per too
 | documents | search\_documents, read\_document, file\_document, tag\_document | read, write (own documents only; private) |
 | recipes | search\_recipes, get\_recipe, meal\_plan, add\_to\_meal\_plan, import\_recipe, ingredients\_to\_list | read, write |
 | music | play, pause, next, previous, seek, volume, queue, transfer, now\_playing, play\_on\_device | read, write (speakers the person may use) |
-| `media` | `search_media(kind, query)`, `request_media(kind, ref)`, `my_requests`, `space_report` (Arnav only), `play_music`, `suggest_titles` | read, write (search and request only, through Sherpa; nothing deletes) |
+| `media` | `search_media(kind, query)`, `request_media(kind, ref, format?, query?)`, `my_requests`, `play_music`, `suggest_titles`; `space_report` sits on its own owner-only server, `media-admin` | read, write (search and request only, through Sherpa; nothing deletes) |
 | `finance` | `spend_summary`, `upcoming_bills` | read (private) |
 | `health` | `sleep_last_night`, `readiness`, `recent_workouts` | read (private) |
 | `transport` | `next_departures`, `journey_time`, `leave_by` | read |
@@ -217,3 +217,4 @@ Service callers (`yeti-discord`, Home Assistant, the alert sources) each have th
 | alert.received | A homelab alert worth telling Arnav about (Arnav's app only) |
 | link.requested | Someone asked to link a Discord account to you |
 | music.state | A home speaker starts, stops or changes track, volume or queue |
+| media.available | Something you requested through YETI is ready to watch, read or play (sent once, checked every 15 minutes) |

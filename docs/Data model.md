@@ -552,6 +552,28 @@ ALTER TABLE approvals ALTER COLUMN turn_id DROP NOT NULL;
 -- The house "Shopping" list is created the first time it is used
 ```
 
+**As built in milestones 7 and 8**, accepted:
+
+```sql
+-- rooms.ha_area_id holds the Home Assistant area NAME: Device control shows no area ids.
+-- Rename a room in YETI before renaming the area in Home Assistant.
+
+-- Who else may use a private room (the room's person, or Arnav, edits it;
+-- a room made private to Arnav gets the partner by default)
+CREATE TABLE room_access (
+  room_id uuid NOT NULL REFERENCES rooms ON DELETE CASCADE,
+  user_id uuid NOT NULL REFERENCES users ON DELETE CASCADE,
+  PRIMARY KEY (room_id, user_id)
+);
+
+-- "It's ready" notices for media requested through YETI, sent once each
+CREATE TABLE media_announced (
+  request_id   bigint PRIMARY KEY,               -- Sherpa's request id
+  available_at timestamptz,
+  announced_at timestamptz NOT NULL DEFAULT now()
+);
+```
+
 **Credentials and email.** Service credentials are read from the Vaultwarden `YETI` collection and cached here encrypted, so YETI starts even when Vaultwarden is down. `connector_configs.source` becomes `vaultwarden` or `app`; `.env` no longer holds service secrets.
 
 ```sql

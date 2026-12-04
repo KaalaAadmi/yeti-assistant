@@ -8,7 +8,7 @@ Phases 0 and 1 need no new hardware. Phase 2 starts when the Voice PE and sensor
 
 ### Phase 0 build progress
 
-The coding agent's milestones (`AGENTS.md` in the YETI repo), in order. Details of each session are in the repo's `docs/PROGRESS.md`. *Updated 3 Dec 2026: milestones 0 and 2 to 6 are built, merged and tested on the work laptop; milestone 7 is built and closing. Milestone 1 and every home test are still to run.*
+The coding agent's milestones (`AGENTS.md` in the YETI repo), in order. Details of each session are in the repo's `docs/PROGRESS.md`. *Updated 3 Dec 2026: milestones 0 and 2 to 7 are built, merged and tested on the work laptop (7 also against a real Home Assistant demo); milestone 8 is built and closing. Milestone 1 and every home test are still to run.*
 
 - [x] 0\. Foundations*: LiteLLM roles; dev login with four fake users; chat API; the web app with text chat; the real Discord bot*
 - [ ] 1\. Prompt 2 checked against the real Vaultwarden (`python -m yeti.credentials --check`)
@@ -17,7 +17,7 @@ The coding agent's milestones (`AGENTS.md` in the YETI repo), in order. Details 
 - [x] 4\. System prompts for every role, with evals
 - [x] 5\. Memory and notes: the vault, proposals, personal and shared notes
 - [x] 6\. Reminders, timers and shopping lists
-- [ ] 7\. Home control through Home Assistant's Device control URL
+- [x] 7\. Home control through Home Assistant's Device control URL
 - [ ] 8\. Media requests through Sherpa, who requested what
 - [ ] 9\. Web research (SearXNG and page reading)
 - [ ] 10\. Mornings and office days: morning brief, night-before check-in, Luas and bus times, office-day tracking
