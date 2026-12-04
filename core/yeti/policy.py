@@ -25,10 +25,31 @@ SERVER_CATEGORY = {
     "memory": "own",
 }
 
-# What each role may use at all. Owner: everything. A server missing here is owner-only.
+# What each role may use at all. Owner: everything. A server missing here is owner-only
+# (`media-admin`, the space report, is one).
 ROLE_SERVERS = {
-    "partner": {"home-assistant", "email", "location", "notes", "lists", "reminders", "memory"},
-    "flatmate": {"home-assistant", "email", "location", "notes", "lists", "reminders", "memory"},
+    "partner": {
+        "home-assistant",
+        "email",
+        "location",
+        "notes",
+        "lists",
+        "reminders",
+        "memory",
+        "media",
+        "downloads",
+    },  # fmt: skip
+    "flatmate": {
+        "home-assistant",
+        "email",
+        "location",
+        "notes",
+        "lists",
+        "reminders",
+        "memory",
+        "media",
+        "downloads",
+    },  # fmt: skip
     "guest": set(),
 }
 

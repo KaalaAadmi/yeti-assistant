@@ -88,6 +88,13 @@ TOOL_LINES = {
         "Lists: the house's shopping list and personal lists. Add, read and tick items. "
         "Removing from the house's list waits for approval."
     ),
+    "media": (
+        "Media: search for films, series, anime, music, books, comics and manga, request them "
+        "for the person asking, and see their own requests. Several matches: ask which one. "
+        "A book: ask ebook or audiobook."
+    ),
+    "downloads": "Downloads: what is downloading now and how far along.",
+    "media-admin": "Disk space: who uses it and what to delete first. Read-only.",
     "notes": (
         "Notes: save one for this person or for the whole house, search them, list the house's. "
         "If you were not told which, ask: Just for you, or for the house?"

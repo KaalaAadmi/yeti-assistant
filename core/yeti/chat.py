@@ -32,10 +32,12 @@ from yeti.connectors.base import ConnectorError, Risk, ToolResult, TurnContext
 from yeti.connectors.email import Email
 from yeti.connectors.home_assistant import HomeAssistant
 from yeti.connectors.registry import Registry
+from yeti.connectors.sherpa import Sherpa
 from yeti.daily import Daily, register
 from yeti.gate import Gate, Pending
 from yeti.live import Live, MemoryBus, RequestStatus, StatusStore
 from yeti.location import Location
+from yeti.media import register as register_media
 from yeti.models import FAST, PRIVATE, failure_reply, role_for
 from yeti.policy import Call
 from yeti.prompts import Prompts, allowed, default_prompts
@@ -203,6 +205,7 @@ class ChatService:
         instructions: str,
         daily: Daily | None = None,
         channel: str = "web",
+        media: Sherpa | None = None,
     ) -> Agent:
         agent = Agent(self.models.model(role), instructions=instructions)  # type: ignore[union-attr]
 
@@ -299,6 +302,12 @@ class ChatService:
                 quiet=channel == "discord",  # a shared channel: private words never go there
                 reminders=policy.may_use(user.role, "reminders"),
                 lists=policy.may_use(user.role, "lists"),
+            )  # fmt: skip
+        if media:
+            register_media(
+                agent, media, user, through,
+                requests=registry.offers("sherpa", Risk.WRITE),
+                admin=policy.may_use(user.role, "media-admin"),
             )  # fmt: skip
         if brain and brain.vault:
             self._vault_tools(agent, brain.vault, through)
@@ -412,6 +421,7 @@ class ChatService:
         location: Location | None = None,
         brain: Brain | None = None,
         daily: Daily | None = None,
+        media: Sherpa | None = None,
         private: bool = False,
         request_id: UUID | None = None,
         room: str = "unknown",
@@ -469,6 +479,12 @@ class ChatService:
                 offered += [
                     s for s in ("reminders", "lists") if daily and policy.may_use(user.role, s)
                 ]
+                if media and policy.may_use(user.role, "media"):
+                    offered += ["media", "downloads"]
+                    if policy.may_use(user.role, "media-admin"):
+                        offered.append("media-admin")
+                else:
+                    media = None
                 if brain:
                     brain = replace(
                         brain,
@@ -515,6 +531,7 @@ class ChatService:
                         assembled.text,
                         daily,
                         channel,
+                        media,
                     )
                     try:
                         async with agent.run_stream_events(message, message_history=history) as evs:
