@@ -18,6 +18,7 @@ export interface RoomData {
   ha_area_id: string;
   name: string;
   private_to: string | null;
+  access?: string[];
   devices: Device[];
 }
 
@@ -30,6 +31,7 @@ interface Person {
 export function Home({ me }: { me: Me }) {
   const [rooms, setRooms] = useState<RoomData[] | null>(null);
   const [people, setPeople] = useState<Person[]>([]);
+  const [myId, setMyId] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -50,17 +52,16 @@ export function Home({ me }: { me: Me }) {
   }, [me.role]);
 
   const loadPeople = useCallback(async () => {
-    if (me.role !== "owner") return;
     try {
-      const res = await fetch(`${CORE_URL}/v1/people`, {
-        headers: { "X-Dev-User": me.role },
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setPeople(data);
-      }
+      const headers = { "X-Dev-User": me.role };
+      const [who, list] = await Promise.all([
+        fetch(`${CORE_URL}/v1/me`, { headers }),
+        fetch(`${CORE_URL}/v1/home/people`, { headers }),
+      ]);
+      if (who.ok) setMyId((await who.json()).id);
+      if (list.ok) setPeople(await list.json());
     } catch {
-      // Ignore
+      // The list is only for the editing controls: without it they stay hidden.
     }
   }, [me.role]);
 
@@ -87,7 +88,7 @@ export function Home({ me }: { me: Me }) {
       if (!res.ok) {
         setNote(data.detail ?? "Action refused or failed.");
       } else {
-        setNote(data.text);
+        setNote(data.text); // for a lock, a garage close or an arm this says it is waiting for Arnav
       }
       await load();
     } catch {
@@ -115,6 +116,27 @@ export function Home({ me }: { me: Me }) {
       setNote("Could not reach the server.");
     }
   }
+
+  async function changeAccess(roomId: string, personId: string, add: boolean) {
+    try {
+      const res = await fetch(
+        add
+          ? `${CORE_URL}/v1/home/rooms/${roomId}/access`
+          : `${CORE_URL}/v1/home/rooms/${roomId}/access/${personId}`,
+        {
+          method: add ? "PUT" : "DELETE",
+          headers: { "Content-Type": "application/json", "X-Dev-User": me.role },
+          body: add ? JSON.stringify({ user_id: personId }) : undefined,
+        },
+      );
+      if (!res.ok) setNote("Could not change who is in the room.");
+      await load();
+    } catch {
+      setNote("Could not reach the server.");
+    }
+  }
+
+  const nameOf = (id: string) => people.find((p) => p.id === id)?.display_name ?? "Someone";
 
   return (
     <section>
@@ -152,6 +174,39 @@ export function Home({ me }: { me: Me }) {
                     ))}
                   </select>
                 </label>
+              </p>
+            )}
+
+            {room.private_to && (me.role === "owner" || room.private_to === myId) && (
+              <p style={{ fontSize: "0.9rem" }}>
+                Also in this room:{" "}
+                {(room.access ?? []).length === 0 && <span className="muted">nobody</span>}
+                {(room.access ?? []).map((id) => (
+                  <span key={id} style={{ marginRight: "0.5rem" }}>
+                    {nameOf(id)}{" "}
+                    <button
+                      type="button"
+                      onClick={() => void changeAccess(room.id, id, false)}
+                      aria-label={`Remove ${nameOf(id)} from ${room.name}`}
+                    >
+                      Remove
+                    </button>
+                  </span>
+                ))}
+                <select
+                  aria-label={`Add someone to ${room.name}`}
+                  value=""
+                  onChange={(e) => e.target.value && void changeAccess(room.id, e.target.value, true)}
+                >
+                  <option value="">Add someone…</option>
+                  {people
+                    .filter((p) => p.id !== room.private_to && !(room.access ?? []).includes(p.id))
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.display_name}
+                      </option>
+                    ))}
+                </select>
               </p>
             )}
 
@@ -227,10 +282,30 @@ export function Home({ me }: { me: Me }) {
                       <button
                         type="button"
                         disabled={loading}
-                        onClick={() => void act("turn_on", d.name)}
+                        onClick={() => void act("lock", d.name)}
                         aria-label={`Lock ${d.name}`}
                       >
                         Lock
+                      </button>
+                    )}
+                    {d.domain === "alarm_control_panel" && (
+                      <button
+                        type="button"
+                        disabled={loading}
+                        onClick={() => void act("arm", d.name)}
+                        aria-label={`Arm ${d.name}`}
+                      >
+                        Arm
+                      </button>
+                    )}
+                    {d.domain === "cover" && (
+                      <button
+                        type="button"
+                        disabled={loading}
+                        onClick={() => void act("turn_off", d.name)}
+                        aria-label={`Close ${d.name}`}
+                      >
+                        Close
                       </button>
                     )}
                   </li>
