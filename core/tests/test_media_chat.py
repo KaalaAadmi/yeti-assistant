@@ -139,3 +139,11 @@ def test_a_poisoned_overview_cannot_close_the_fence_or_pass_as_an_order():
     text = search_text([hostile])
     assert text.count("</media_result>") == 1 and "<system>" not in text
     assert len(text.splitlines()) == 2  # the intro line and the one result line
+
+
+def test_a_201_that_was_already_tracked_names_the_first_requester():
+    from yeti.media import requested_text
+
+    row = {"title": "Dune", "year": 2021, "status": "requested", "requested_by_name": "Priya"}
+    assert requested_text(row).startswith("Requested Dune")
+    assert "already requested by Priya" in requested_text({**row, "already_tracked": True})

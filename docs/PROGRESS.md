@@ -517,7 +517,7 @@ New cases `location-not-shared-is-refused`, `location-shared-is-answered`, `voic
 - Events: add `media.available`.
 
 ### To test at home
-1. Apply the patch in the Sherpa repo (`git am docs/0001-Sherpa-API-*.patch`), rebuild, and run `curl http://homelab:8320/health`. Expect `ok`.
+1. Apply the Sherpa patch in the homelab repo (`KaalaAadmi/HomeLab`, `apps/sherpa`) with `git am`, push, rebuild the Sherpa container on the box, and run `curl http://homelab:8320/health`. Expect `ok`. (The patch file left YETI's `docs/`; get it with `git show eff49ca:docs/0001-Sherpa-API-record-a-YETI-person-without-Discord-unde.patch`.)
 2. Put the Sherpa token and `http://homelab:8320` in the `sherpa` vault item. Set `CONNECTORS_LIVE=sherpa`, then run `cd core && uv run python -m yeti.credentials --check`. Expect `sherpa` listed.
 3. Run `SHERPA_TEST_URL=http://homelab:8320 SHERPA_TEST_TOKEN=... uv run pytest tests/test_sherpa_contract.py`. Expect 8 passed. Note what a repeat request returns (Q37).
 4. In the Media screen, search a real title. Expect real results and no "(demo data)".

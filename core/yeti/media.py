@@ -42,6 +42,15 @@ def row_line(r: dict) -> str:
     return f"{clean(r.get('title'))} ({clean(r.get('year'), 4)}): {clean(r.get('status'), 20)}"
 
 
+def requested_text(row: dict) -> str:
+    """A 201 with `already_tracked` happens only when two requests race; the first one owns it."""
+    if row.get("already_tracked"):
+        return (
+            f"{row_line(row)} was already requested by {clean(row.get('requested_by_name'), 40)}."
+        )
+    return f"Requested {row_line(row)}."
+
+
 def requests_text(rows: list[dict]) -> str:
     if not rows:
         return "You haven't requested anything yet."
@@ -111,7 +120,7 @@ def register(
         ) -> str:
             async def run() -> ToolResult:
                 row = await sherpa.request(user, kind, ref, format=format, query=query)
-                return ToolResult(f"Requested {row_line(row)}.", sherpa.fake)
+                return ToolResult(requested_text(row), sherpa.fake)
 
             return await through(Call("media", "RequestMedia", {"kind": kind, "ref": ref}), run)
 
