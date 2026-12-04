@@ -364,6 +364,25 @@ by the room's person. Making a room private to Arnav adds his partner by default
 Home Assistant has no alarm intent, so arming through Device control fails with "couldn't do that"
 (Q35). The alarm rules are tested through the policy table and the fake house.
 
+### Sherpa (milestone 8)
+
+In development Sherpa is a fake that runs inside core (`connectors/fake_sherpa.py`), so search and
+requests work with no setup. Its answers say "(demo data)". The `sherpa` item above can stay fake.
+
+To use the real one at home:
+
+1. Apply the Sherpa patch once and rebuild Sherpa: `git am docs/0001-Sherpa-API-*.patch` in the
+   Sherpa repo. Check `curl http://homelab:8320/health`.
+2. In Vaultwarden, set the `sherpa` item: password = Sherpa's API token, URI `http://homelab:8320`
+   (`http://host.docker.internal:8320` when core runs in a container on the box).
+3. Set `CONNECTORS_LIVE=sherpa`. Search, lists and the space report then work for real, read-only.
+4. Add `MEDIA_LIVE_REQUESTS=true` only while you test a real request. It is ignored in production,
+   where requests are always live.
+5. The contract test is skipped unless both are set:
+   `SHERPA_TEST_URL=... SHERPA_TEST_TOKEN=... uv run pytest tests/test_sherpa_contract.py`.
+
+A job (`check_media`, every 15 minutes) tells a person once when their own request is available.
+Requests made from Discord are left to Sherpa's own bot.
 
 ### The YETI Dev Discord bot
 
