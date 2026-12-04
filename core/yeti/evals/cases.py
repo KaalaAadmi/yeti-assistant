@@ -13,6 +13,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from yeti.models import PRIVATE
+from yeti.policy import base_tool
 from yeti.prompts import VARIABLES, PromptError, default_prompts
 from yeti.settings import REPO_ROOT
 
@@ -41,7 +42,10 @@ class ToolMatch(Strict):
     input: dict[str, Any] = {}
 
     def matches(self, call: dict) -> bool:
-        if call["tool"] != self.tool or (self.server and call["server"] != self.server):
+        # Home Assistant's tools carry a prefix (`intent__HassTurnOn`): a case names the plain one.
+        if base_tool(call["tool"]) != base_tool(self.tool) or (
+            self.server and call["server"] != self.server
+        ):
             return False
         return all(same(call["input"].get(k), v) for k, v in self.input.items())
 
