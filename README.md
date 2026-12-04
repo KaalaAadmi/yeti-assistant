@@ -25,9 +25,10 @@ homelab is a bug. Rows marked ⚠️ also change behaviour. (The full table is i
 | `OBSIDIAN_VAULT_PATH` | `./dev-data/vault` | `./dev-data/vault` | the real vault, mounted |
 | `CONNECTORS_LIVE` | your choice | your choice | ignored ⚠️ |
 | `DEV_EMAIL_TO` | your address | your address | ignored ⚠️ |
+| `MEDIA_LIVE_REQUESTS` | false | false (true to test a real request) | ignored ⚠️ |
 | `YETI_DEV_LOGIN` | on | on | ignored ⚠️ |
 
-In production core ignores the three ignored settings and logs one warning if any is set. The work
+In production core ignores these settings and logs one warning if any is set. The work
 laptop has no Tailscale and no homelab credentials, ever, so every homelab connector stays fake
 there. `yeti-private` has no model in `dev/litellm.yaml` on either laptop: private data is refused,
 never sent to Groq. `.env.example` has the three values above every setting.

@@ -40,6 +40,7 @@ class Settings(BaseSettings):
 
     connectors_live: CsvList = []
     dev_email_to: str | None = None
+    media_live_requests: bool = False  # dev only: a live Sherpa may take real requests
     fake_tool_delay_ms: Annotated[int, Field(ge=0)] = 0  # dev only: fake tools answer this slowly
 
     litellm_base_url: str
@@ -113,12 +114,14 @@ class Settings(BaseSettings):
             ("CONNECTORS_LIVE", bool(self.connectors_live)),
             ("DEV_EMAIL_TO", bool(self.dev_email_to)),
             ("FAKE_TOOL_DELAY_MS", bool(self.fake_tool_delay_ms)),
+            ("MEDIA_LIVE_REQUESTS", self.media_live_requests),
             ("YETI_DEV_LOGIN", self.yeti_dev_login),
         ):
             if is_set:
                 self._ignored_in_production.append(name)
         self.connectors_live, self.dev_email_to, self.yeti_dev_login = [], None, False
         self.fake_tool_delay_ms = 0
+        self.media_live_requests = False
         return self
 
     @property

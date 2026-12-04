@@ -101,7 +101,10 @@ def resolve(spec: ConnectorSpec, settings: Settings, creds: Credentials) -> tupl
             )  # no DEV_EMAIL_TO: email is fake
         if not (wanted_live and has_it):
             return Mode.FAKE, None
-        return (Mode.LIVE if spec.writes_when_live_in_dev else Mode.LIVE_READ_ONLY), url
+        writes = spec.writes_when_live_in_dev or (
+            spec.name == "sherpa" and settings.media_live_requests
+        )  # a live Sherpa takes real requests only when MEDIA_LIVE_REQUESTS says so
+        return (Mode.LIVE if writes else Mode.LIVE_READ_ONLY), url
     return (Mode.LIVE, url) if has_it else (Mode.OFF_NO_CREDENTIAL, None)
 
 

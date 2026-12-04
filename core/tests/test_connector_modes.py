@@ -62,6 +62,18 @@ async def test_home_assistant_and_email_are_live_with_writes(make_settings):
     assert await mode_of("email", make_settings, **kw) is Mode.LIVE
 
 
+async def test_sherpa_takes_live_requests_only_when_media_live_requests_is_set(make_settings):
+    live = {"connectors_live": ["sherpa"]}
+    assert await mode_of("sherpa", make_settings, **live, media_live_requests=True) is Mode.LIVE
+    assert await mode_of("sherpa", make_settings, **live) is Mode.LIVE_READ_ONLY
+
+
+async def test_production_sherpa_is_live_and_ignores_the_setting(make_settings):
+    s = make_settings(yeti_env="production", media_live_requests=True)
+    assert s.media_live_requests is False and s.ignored_in_production == ["MEDIA_LIVE_REQUESTS"]
+    assert await mode_of("sherpa", make_settings, yeti_env="production") is Mode.LIVE
+
+
 async def test_email_without_dev_email_to_is_fake(make_settings):
     assert await mode_of("email", make_settings, connectors_live=["email"]) is Mode.FAKE
 
