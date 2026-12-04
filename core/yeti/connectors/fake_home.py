@@ -1,39 +1,41 @@
-"""A fake Home Assistant: the same MCP tools Device control offers, over an in-memory house.
+"""A fake Home Assistant: the tools and answers Device control gives, over an in-memory house.
 
-`GetLiveContext` lists each device as `- names: ...` / `domain: ...` / `state: ...` / `area: ...`,
-the way Device control does, so the client can learn a device's domain and area before it acts.
+Shaped from a real Home Assistant (2026.12, Demo integration), measured in milestone 7's close:
+- tools are prefixed (`intent__HassTurnOn`, `light__HassLightSet`, `homeassistant__GetLiveContext`);
+- `GetLiveContext` answers `{"result": "Live Context: ..."}` with `names:`, `domain:`, a quoted
+  `state:`, `areas:` (the area's name) and an `attributes:` block;
+- an intent answers `{"response_type": "action_done", "data": {"success": [...], "failed": []}}`;
+- a device can be named by its name or its entity id, and an intent with no name acts on every
+  match of its `domain` and `area`;
+- there is no arm or disarm intent: turning an alarm panel on or off fails.
 """
+
+import json
+import re
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
-# name -> [domain, state, area]
+# name -> (domain, state, area name)
 HOUSE: dict[str, tuple[str, str, str | None]] = {
-    "living room lights": ("light", "off", "living_room"),
-    "movie night": ("scene", "scening", "living_room"),
-    "window blind": ("cover", "closed", "living_room"),
-    "kitchen lights": ("light", "off", "kitchen"),
-    "coffee machine plug": ("switch", "off", "kitchen"),
-    "hall light": ("light", "off", "hall"),
-    "front door": ("lock", "locked", "hall"),
-    "bedroom lamp": ("light", "off", "arnav_bedroom"),
-    "fan plug": ("switch", "off", "arnav_bedroom"),
-    "garage lights": ("light", "off", "garage"),
-    "garage door": ("cover", "closed", "garage"),
-    "house alarm": ("alarm_control_panel", "disarmed", None),
-    "morning announcement": ("script", "off", None),
+    "Living Room Lights": ("light", "off", "Living Room"),
+    "Movie Night": ("scene", "scening", "Living Room"),
+    "Window Blind": ("cover", "closed", "Living Room"),
+    "Kitchen Lights": ("light", "off", "Kitchen"),
+    "Coffee Machine Plug": ("switch", "off", "Kitchen"),
+    "Hall Light": ("light", "off", "Hall"),
+    "Front Door": ("lock", "locked", "Hall"),
+    "Bedroom Lamp": ("light", "off", "Arnav's Bedroom"),
+    "Fan Plug": ("switch", "off", "Arnav's Bedroom"),
+    "Garage Lights": ("light", "off", "Garage"),
+    "Garage Door": ("cover", "closed", "Garage"),
+    "House Alarm": ("alarm_control_panel", "disarmed", None),
+    "Morning Announcement": ("script", "off", None),
 }
+DEVICE_CLASS = {"Garage Door": "garage", "Window Blind": "blind"}
 
-AREAS: dict[str, str] = {
-    "living_room": "Living Room",
-    "kitchen": "Kitchen",
-    "hall": "Hall",
-    "arnav_bedroom": "Arnav's Bedroom",
-    "garage": "Garage",
-}
-
-# HassTurnOn / HassTurnOff land on these states, as Home Assistant's intents do: on a lock, "on" is
-# lock and "off" is unlock; on a cover, "on" is open and "off" is close.
+# On and off land on these states, as Home Assistant's intents do: on a lock, "on" is lock and
+# "off" is unlock; on a cover, "on" is open and "off" is close.
 SWITCHED = {
     "light": ("on", "off"),
     "switch": ("on", "off"),
@@ -42,63 +44,113 @@ SWITCHED = {
     "scene": ("scening", "scening"),
     "script": ("running", "off"),
 }
+HEADER = "Live Context: An overview of the areas and the devices in this smart home:"
+
+
+def entity_id(name: str, domain: str) -> str:
+    return f"{domain}.{re.sub(r'[^a-z0-9]+', '_', name.lower()).strip('_')}"
 
 
 def make_fake_house() -> MCPServer:
     things = {name: list(thing) for name, thing in HOUSE.items()}  # name -> [domain, state, area]
     server = MCPServer("fake-home-assistant")
 
-    def known(name: str, *domains: str) -> str:
-        key = name.strip().lower()
-        if key not in things or (domains and things[key][0] not in domains):
-            raise ToolError(f"No device called {name!r} is exposed")
-        return key
+    def matching(name, area, domain) -> list[str]:
+        domains = [domain] if isinstance(domain, str) else (domain or [])
+        if not (name or area or domains):
+            raise ToolError("Error calling tool: no name, area or domain given")
+        return [
+            n
+            for n, (d, _, a) in things.items()
+            if (not name or name.strip().lower() in (n.lower(), entity_id(n, d)))
+            and (not area or (a or "").lower() == area.strip().lower())
+            and (not domains or d in domains)
+        ]
 
-    def switch(name: str, on: bool) -> str:
-        key = known(name, *SWITCHED)
-        domain = things[key][0]
-        things[key][1] = SWITCHED[domain][0 if on else 1]
-        if domain == "scene":
-            return f"Activated {name}"
-        if domain == "script":
-            return f"Ran {name}"
-        return f"Turned {'on' if on else 'off'} {name}"
+    def confirmed(names: list[str]) -> str:
+        done = [{"name": n, "type": "entity", "id": entity_id(n, things[n][0])} for n in names]
+        return json.dumps(
+            {"speech": {}, "response_type": "action_done", "data": {"success": done, "failed": []}}
+        )
 
-    @server.tool()
-    def HassTurnOn(name: str) -> str:
-        return switch(name, True)
+    def switch(on: bool, name, area, domain) -> str:
+        found = matching(name, area, domain)
+        if not found:
+            raise ToolError(
+                f"Error calling tool: No entities matched the name (given name {name!r})"
+            )
+        verb = "turn_on" if on else "turn_off"
+        for n in found:
+            if things[n][0] not in SWITCHED:  # an alarm panel: Home Assistant has no intent for it
+                eid = entity_id(n, things[n][0])
+                raise ToolError(f"Error calling tool: Failed to call {verb} for: ['{eid}']")
+        for n in found:
+            things[n][1] = SWITCHED[things[n][0]][0 if on else 1]
+        return confirmed(found)
 
-    @server.tool()
-    def HassTurnOff(name: str) -> str:
-        return switch(name, False)
+    @server.tool(name="intent__HassTurnOn")
+    def turn_on(
+        name: str | None = None,
+        area: str | None = None,
+        floor: str | None = None,
+        domain: list[str] | None = None,
+        device_class: list[str] | None = None,
+    ) -> str:
+        return switch(True, name, area, domain)
 
-    @server.tool()
-    def HassLightSet(name: str, brightness: int) -> str:
-        key = known(name, "light")
-        level = max(0, min(100, brightness))
-        things[key][1] = "on" if level else "off"
-        return f"Set {name} to {level}%"
+    @server.tool(name="intent__HassTurnOff")
+    def turn_off(
+        name: str | None = None,
+        area: str | None = None,
+        floor: str | None = None,
+        domain: list[str] | None = None,
+        device_class: list[str] | None = None,
+    ) -> str:
+        return switch(False, name, area, domain)
 
-    @server.tool()
-    def HassAlarmArm(name: str) -> str:
-        things[known(name, "alarm_control_panel")][1] = "armed_away"
-        return f"Armed {name}"
+    @server.tool(name="light__HassLightSet")
+    def light_set(
+        name: str | None = None,
+        area: str | None = None,
+        brightness: int | None = None,
+    ) -> str:
+        found = matching(name, area, ["light"])
+        if not found:
+            raise ToolError(
+                f"Error calling tool: No entities matched the name (given name {name!r})"
+            )
+        level = max(0, min(100, 100 if brightness is None else brightness))
+        for n in found:
+            things[n][1] = "on" if level else "off"
+        return confirmed(found)
 
-    @server.tool()
-    def HassAlarmDisarm(name: str) -> str:
-        things[known(name, "alarm_control_panel")][1] = "disarmed"
-        return f"Disarmed {name}"
-
-    @server.tool()
-    def GetLiveContext() -> str:
-        lines = []
-        for name, data in things.items():
-            domain, state = data[0], data[1]
-            area = data[2] if len(data) > 2 else None
-            entry = f"- names: {name}\n  domain: {domain}\n  state: {state}"
-            if area:
-                entry += f"\n  area: {area}"
-            lines.append(entry)
-        return "\n".join(lines)
+    @server.tool(name="homeassistant__GetLiveContext")
+    def live_context(
+        name: str | None = None, domain: str | list[str] | None = None, area: str | None = None
+    ) -> str:
+        domains = [domain] if isinstance(domain, str) else (domain or [])
+        found = [
+            n
+            for n, (d, _, a) in things.items()
+            if (not name or name.strip().lower() in (n.lower(), entity_id(n, d)))
+            and (not area or (a or "").lower() == area.strip().lower())
+            and (not domains or d in domains)
+        ]
+        if not found:
+            raise ToolError(json.dumps({"error": f"No exposed entities matched name {name!r}"}))
+        blocks = []
+        for n in found:
+            d, state, a = things[n]
+            block = (
+                f"- names: {n}\n  domain: {d}\n  state: {state!r}"
+                if state in ("on", "off")
+                else (f"- names: {n}\n  domain: {d}\n  state: {state}")
+            )
+            if a:
+                block += f"\n  areas: {a}"
+            if n in DEVICE_CLASS:
+                block += f"\n  attributes:\n    device_class: {DEVICE_CLASS[n]}"
+            blocks.append(block)
+        return json.dumps({"result": "\n".join([HEADER, *blocks])})
 
     return server
