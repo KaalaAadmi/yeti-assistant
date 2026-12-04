@@ -5,7 +5,7 @@ import logging
 from contextlib import asynccontextmanager
 from dataclasses import asdict, replace
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 from fastapi import (
@@ -30,7 +30,9 @@ from yeti.chat import Brain, ChatService
 from yeti.closing import Closer, PgClosing
 from yeti.connectors import factory
 from yeti.connectors.base import ConnectorError, NeedsApproval, Refused, Risk
+from yeti.connectors.fake_sherpa import FakeSherpa
 from yeti.connectors.registry import Registry, build_registry
+from yeti.connectors.sherpa import KINDS, Said, Sherpa
 from yeti.credentials import REFRESH_SECONDS, Credentials, CredentialsUnavailable, litellm_api_key
 from yeti.daily import Daily
 from yeti.db import (
@@ -241,6 +243,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="YETI core", lifespan=lifespan)
     app.state.settings = settings or load_settings()
     app.state.registry = None
+    app.state.fake_sherpa = FakeSherpa(factory.FAKE_SHERPA_TOKEN)  # one, so state survives
     app.add_middleware(  # the web app calls core from its own origin
         CORSMiddleware,
         allow_origins=app.state.settings.yeti_allowed_origins,
@@ -252,6 +255,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def refused(_, err: Refused) -> JSONResponse:
         """A refusal's words are safe to show: they are what the person is told in chat too."""
         return JSONResponse({"detail": str(err)}, status_code=400)
+
+    @app.exception_handler(Said)
+    async def said(_, err: Said) -> JSONResponse:
+        """Sherpa's own plain words for the person (a repeat, a book it can't find)."""
+        return JSONResponse({"detail": str(err)}, status_code=422)
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:
@@ -308,12 +316,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             email=email,
             location=app.state.location,
             daily=app.state.daily,
+            media=media_for(caller.user),
             brain=await brain_for(caller.user),
             request_id=body.request_id,
         )
         return StreamingResponse(
             events, media_type="text/event-stream", headers={"Cache-Control": "no-store"}
         )
+
+    def media_for(user: User) -> Sherpa | None:
+        """None for a role with no media tools, or when Sherpa is off."""
+        if not policy.may_use(user.role, "media"):
+            return None
+        st = app.state
+        return factory.sherpa(st.registry, st.credentials, st.settings, st.fake_sherpa)
 
     async def shares_notes(user: User) -> bool:
         return user.role in (
@@ -803,6 +819,73 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(502, str(err)) from None
         await app.state.access.log_call(None, call, Risk.WRITE, "ok", result.text[:500], 0, None)
         return {"text": result.text, "fake": result.fake, "waiting_approval": False}
+
+    # --- media (Sherpa) ---
+    class MediaRequest(BaseModel):
+        kind: Literal[*KINDS]  # type: ignore[valid-type]
+        ref: Annotated[str, Field(min_length=1, max_length=200)]
+        format: Literal["ebook", "audiobook"] | None = None
+        query: Annotated[str, Field(max_length=200)] | None = None
+
+    def sherpa_for(user: User) -> Sherpa:
+        if not policy.may_use(user.role, "media"):
+            raise HTTPException(403, policy.NOT_ALLOWED)
+        media = media_for(user)
+        if media is None:
+            raise HTTPException(404, "Media isn't set up.")
+        return media
+
+    async def sherpa_call(coro):
+        try:
+            return await coro
+        except (Refused, Said):
+            raise
+        except ConnectorError as err:
+            raise HTTPException(502, str(err)) from None
+
+    @app.get("/v1/media/search")
+    async def media_search(
+        kind: str, q: Annotated[str, Field(min_length=1, max_length=200)],
+        user: Annotated[User, Depends(current_user)],
+    ) -> dict:  # fmt: skip
+        return {"results": await sherpa_call(sherpa_for(user).search(user, kind, q))}
+
+    @app.post("/v1/media/requests", status_code=201)
+    async def media_request(
+        body: MediaRequest, user: Annotated[User, Depends(current_user)]
+    ) -> dict:
+        sherpa = sherpa_for(user)
+        call = Call("media", "RequestMedia", {"kind": body.kind, "ref": body.ref})
+        row = await sherpa_call(
+            sherpa.request(user, body.kind, body.ref, format=body.format, query=body.query)
+        )
+        await app.state.access.log_call(
+            None,
+            call,
+            Risk.WRITE,
+            "ok",
+            f"{row.get('title')} for {user.display_name}"[:500],
+            0,
+            None,
+        )
+        return {"request": row, "fake": sherpa.fake}
+
+    @app.get("/v1/media/requests")
+    async def media_requests(user: Annotated[User, Depends(current_user)]) -> dict:
+        sherpa = sherpa_for(user)
+        return {"requests": await sherpa_call(sherpa.mine(user)), "fake": sherpa.fake}
+
+    @app.get("/v1/media/downloads")
+    async def media_downloads(user: Annotated[User, Depends(current_user)]) -> dict:
+        sherpa = sherpa_for(user)
+        return {"downloads": await sherpa_call(sherpa.downloads(user)), "fake": sherpa.fake}
+
+    @app.get("/v1/media/space")
+    async def media_space(user: Annotated[User, Depends(current_user)]) -> dict:
+        if not policy.may_use(user.role, "media-admin"):
+            raise HTTPException(403, policy.NOT_ALLOWED)
+        sherpa = sherpa_for(user)
+        return {**await sherpa_call(sherpa.space(user)), "fake": sherpa.fake}
 
     async def room_out(room) -> dict:
         return {

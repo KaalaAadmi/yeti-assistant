@@ -29,6 +29,10 @@ NO_REQUESTS = "Media requests are switched off here: Sherpa is read-only in this
 SAID_LIMIT = 300  # Sherpa's own words, kept short
 
 
+class Said(ConnectorError):
+    """Sherpa's own plain words for the person (its 422). The message is safe to show."""
+
+
 class Sherpa:
     def __init__(
         self,
@@ -86,7 +90,7 @@ class Sherpa:
             log.warning("sherpa unreachable: %s", type(err).__name__)  # never the message
             raise ConnectorError("I couldn't reach Sherpa.") from None
         if res.status_code == 422:
-            raise ConnectorError(self._words(res))
+            raise Said(self._words(res))
         if res.status_code >= 400 or not res.is_success:
             log.warning("sherpa answered %s to %s %s", res.status_code, method, path)
             raise ConnectorError(
