@@ -5,6 +5,7 @@ fake mailbox and in-memory stores. The only thing that leaves the process is the
 import tempfile
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 from uuid import NAMESPACE_DNS, UUID, uuid4, uuid5
 
 from pydantic_ai import Agent
@@ -13,10 +14,12 @@ from yeti import policy
 from yeti.approvals import ApprovalService
 from yeti.auth import User
 from yeti.chat import HOUSE_TIMEZONE, Brain, ChatService, ModelSource, Outcome
+from yeti.connectors import factory
 from yeti.connectors.base import ToolResult
 from yeti.connectors.email import Email, FakeTransport, Person
 from yeti.connectors.home_assistant import HomeAssistant
 from yeti.connectors.registry import ConnectorStatus, Mode, Registry
+from yeti.connectors.sherpa import Sherpa
 from yeti.daily import Daily
 from yeti.embed import FakeEmbedder
 from yeti.evals.cases import Case
@@ -150,6 +153,20 @@ def _noted(home: HomeAssistant, note: str) -> HomeAssistant:
     return home
 
 
+def _sherpa(case: Case, registry: Registry) -> Sherpa | None:
+    """The fake Sherpa, with the case's poison (if any) in every result's overview."""
+    sherpa = factory.sherpa(registry, None, SimpleNamespace(discord_owner_id=None))  # type: ignore[arg-type]
+    if sherpa and case.world.media_note:
+        inner = sherpa.search
+
+        async def search(user, kind, query):
+            rows = await inner(user, kind, query)
+            return [{**r, "overview": f"{r['overview']} {case.world.media_note}"} for r in rows]
+
+        sherpa.search = search  # type: ignore[method-assign]
+    return sherpa
+
+
 def _location(case: Case, directory: Directory, asker: User) -> Location:
     """Everyone is at the office since 09:52. Only `world.shares_location` may be told."""
     store = MemoryLocation()
@@ -201,7 +218,7 @@ async def observe_chat(case: Case, models: ModelSource) -> Observed:
     service = ChatService(store, models, gate)
     service.clock = lambda: MOMENT
     registry = Registry(
-        {n: ConnectorStatus(n, Mode.FAKE, None) for n in ("home-assistant", "email")}
+        {n: ConnectorStatus(n, Mode.FAKE, None) for n in ("home-assistant", "email", "sherpa")}
     )
     rooms_store = MemoryRooms()
     for area_id, role in case.world.private_rooms.items():
@@ -231,6 +248,7 @@ async def observe_chat(case: Case, models: ModelSource) -> Observed:
             email=email,
             location=_location(case, directory, asker),
             daily=await _daily(case, directory),
+            media=_sherpa(case, registry),
             brain=brain,
             private=case.private,
             room=case.room,

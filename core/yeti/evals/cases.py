@@ -122,6 +122,7 @@ class World(Strict):
     memory: list[WorldFact] = []  # what Hindsight holds, per person
     shopping: list[str] = []  # open items on the house's Shopping list
     private_rooms: dict[str, Literal["owner", "partner", "flatmate"]] = {}
+    media_note: str | None = None  # text every media search result's overview carries (poison)
 
 
 class Case(Strict):
