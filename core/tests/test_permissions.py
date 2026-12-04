@@ -120,13 +120,13 @@ def test_a_sensitive_action_waits_for_the_right_person_then_runs_once(make_setti
         assert pending(client, PRIYA) == []
         (waiting,) = pending(client, ARNAV)
         assert waiting["category"] == "shared_house" and waiting["status"] == "pending"
-        assert "front door" in waiting["summary"]
+        assert "front door" in waiting["summary"].lower()
 
         first = decide(client, ARNAV, waiting["id"], arnav_key)
         assert first.status_code == 200 and first.json()["ran"] is True
         assert first.json()["approval"]["status"] == "approved"
         ran = [c for c in access.calls if c["result"] == "ok"]
-        assert [c["tool"] for c in ran] == ["HassTurnOn"]
+        assert [c["tool"] for c in ran] == ["intent__HassTurnOn"]
 
         # a second approval, the same tap again, does nothing and returns the first result
         again = decide(client, ARNAV, waiting["id"], arnav_key)

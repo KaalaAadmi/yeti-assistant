@@ -58,13 +58,19 @@ NOT_ALLOWED = "You don't have access to that."
 NEVER = "YETI never does that, even with an approval."
 
 
-def home_risk(domain: str, service: str, name: str) -> Risk:
+def base_tool(tool: str) -> str:
+    """Home Assistant's Device control prefixes its tools (`intent__HassTurnOn`). The rules and the
+    read check go by the part after the prefix."""
+    return tool.rsplit("__", 1)[-1]
+
+
+def home_risk(domain: str, service: str, name: str, device_class: str | None = None) -> Risk:
     """The risk of one Home Assistant service on one entity. A guarded domain with a service the
-    table doesn't know fails closed. ponytail: a cover is a garage when its name says so; the
-    device class isn't in what Device control shows."""
+    table doesn't know fails closed. A cover is a garage when its device class says so, or (in case
+    the class is missing) when its name does."""
     if domain not in GUARDED_DOMAINS:
         return Risk.WRITE
-    if domain == "cover" and "garage" not in name.lower():
+    if domain == "cover" and device_class != "garage" and "garage" not in name.lower():
         return Risk.WRITE
     return HOME_RULES.get((domain, service), Risk.FORBIDDEN)
 
@@ -98,7 +104,7 @@ def risk_of(call: Call) -> Risk:
         call.server == "memory" and call.tool in ("ForgetMemory", "forget_memory")
     ):
         return Risk.SENSITIVE
-    if call.tool.startswith("Get"):
+    if base_tool(call.tool).startswith("Get"):
         return Risk.READ
     return Risk.WRITE
 

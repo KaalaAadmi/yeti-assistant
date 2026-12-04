@@ -11,7 +11,7 @@ import json
 import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 import httpx2
@@ -34,16 +34,41 @@ DEVICE_CONTROL_SUFFIX = "/api/mcp/assist"
 OpenClient = Callable[[], AbstractAsyncContextManager[Client]]
 HttpFactory = Callable[[dict[str, str]], httpx2.AsyncClient]
 
-# Which Home Assistant service a Device control tool ends up calling, per entity domain (Q18).
-# A pair missing here has no known service, and a guarded domain fails closed (`policy.home_risk`).
+# The tools YETI uses: reading the house, turning things on and off, and setting a light. Device
+# control offers many more (vacuum, climate, broadcast...). They are not offered and not callable.
+# Names are as Device control lists them, with a prefix (`intent__HassTurnOn`).
+LIVE_CONTEXT = "homeassistant__GetLiveContext"
+FULL_NAME = {  # a model may drop the prefix; the call goes out with it
+    "GetLiveContext": LIVE_CONTEXT,
+    "HassTurnOn": "intent__HassTurnOn",
+    "HassTurnOff": "intent__HassTurnOff",
+    "HassLightSet": "light__HassLightSet",
+}
+OFFERED = frozenset(FULL_NAME)
+
+# Which Home Assistant service a tool ends up calling, per entity domain (Q18), keyed on the tool
+# without its prefix. Measured on a real Home Assistant: on a lock, HassTurnOn locks and
+# HassTurnOff unlocks; on a cover, they open and close. Home Assistant has no alarm intent, so the
+# alarm pair is YETI's reading (arm, disarm), and the call itself fails there (Q35). A pair
+# missing here has no known service, and a guarded domain fails closed (`policy.home_risk`).
 SERVICE = {
     ("HassTurnOn", "lock"): "lock",
     ("HassTurnOff", "lock"): "unlock",
     ("HassTurnOn", "cover"): "open_cover",
     ("HassTurnOff", "cover"): "close_cover",
-    ("HassAlarmArm", "alarm_control_panel"): "alarm_arm_away",
-    ("HassAlarmDisarm", "alarm_control_panel"): "alarm_disarm",
+    ("HassTurnOn", "alarm_control_panel"): "alarm_arm_away",
+    ("HassTurnOff", "alarm_control_panel"): "alarm_disarm",
 }
+WORDS = {  # service -> (to do, done)
+    "lock": ("Lock", "Locked"),
+    "unlock": ("Unlock", "Unlocked"),
+    "open_cover": ("Open", "Opened"),
+    "close_cover": ("Close", "Closed"),
+    "alarm_arm_away": ("Arm", "Armed"),
+    "alarm_disarm": ("Disarm", "Disarmed"),
+}
+FLATMATE_DOMAINS = frozenset({"light", "switch", "scene", "lock", "alarm_control_panel"})
+HEADER = "Live Context: An overview of the areas and the devices in this smart home:"
 
 
 @dataclass(frozen=True)
@@ -51,57 +76,115 @@ class LiveEntity:
     name: str
     domain: str
     state: str
-    area: str | None = None
+    area: str | None = None  # the area's name: Device control shows no area id
+    device_class: str | None = None
+    aliases: tuple[str, ...] = ()
+    block: str = field(default="", compare=False)  # its text as Home Assistant wrote it
+
+    def called(self, name: str) -> bool:
+        return name.strip().lower() in (n.lower() for n in (self.name, *self.aliases))
+
+    @property
+    def is_garage(self) -> bool:
+        return self.domain == "cover" and (
+            self.device_class == "garage" or "garage" in self.name.lower()
+        )
 
 
 def parse_live_context(context: str) -> list[LiveEntity]:
-    """Parse GetLiveContext output into a list of LiveEntity."""
+    """Parse `GetLiveContext`'s answer. Measured on Home Assistant 2026.12 (tests/fixtures): the
+    answer is `{"result": "Live Context: ..."}`. Each device is `- names: ...`, `domain:`, a quoted
+    `state:`, `areas:` (its name) and an `attributes:` block whose entries sit one level deeper."""
+    try:
+        wrapped = json.loads(context)
+        if isinstance(wrapped, dict) and isinstance(wrapped.get("result"), str):
+            context = wrapped["result"]
+    except ValueError:
+        pass  # plain text
     entities: list[LiveEntity] = []
-    names: list[str] = []
-    domain = "unknown"
-    state = "off"
-    area: str | None = None
+    fields: dict[str, str] = {}
+    lines: list[str] = []
+    in_attributes = False
 
     def flush() -> None:
-        nonlocal names, domain, state, area
-        if names:
-            for name in names:
-                entities.append(LiveEntity(name, domain, state, area))
-        names = []
-        domain = "unknown"
-        state = "off"
-        area = None
+        if names := [n.strip() for n in fields.get("names", "").split(",") if n.strip()]:
+            entities.append(
+                LiveEntity(
+                    names[0],
+                    fields.get("domain", "unknown"),
+                    fields.get("state", ""),
+                    fields.get("areas") or None,
+                    fields.get("device_class"),
+                    tuple(names[1:]),
+                    "\n".join(lines),
+                )
+            )
+        fields.clear()
+        lines.clear()
 
-    for line in context.splitlines():
-        line = line.strip()
-        if not line:
+    for raw in context.splitlines():
+        if not raw.strip():
             continue
-        if line.startswith("- "):
+        if raw.startswith("- "):
             flush()
-            line = line.removeprefix("- ").strip()
-        key, _, value = line.partition(":")
-        key = key.strip()
-        value = value.strip()
-        if key == "names":
-            names = [n.strip().lower() for n in value.split(",")]
-        elif key == "domain":
-            domain = value.strip()
-        elif key == "state":
-            state = value.strip()
-        elif key == "area":
-            area = value.strip() or None
-
+            in_attributes = False
+        elif not raw.startswith(" "):
+            continue  # the header line
+        lines.append(raw)
+        key, _, value = raw.removeprefix("- ").strip().partition(":")
+        value = value.strip().strip("'\"")
+        if raw.startswith("    "):  # one level deeper: an attribute
+            if in_attributes and key == "device_class":
+                fields["device_class"] = value
+            continue
+        in_attributes = key == "attributes"
+        if not in_attributes:
+            fields[key] = value
     flush()
     return entities
 
 
-def domains_in(context: str) -> dict[str, str]:
-    """Device name (and alias) to entity domain, from `GetLiveContext`'s `names:` and `domain:`."""
-    return {e.name: e.domain for e in parse_live_context(context)}
+def role_may(role: str, entity: LiveEntity) -> bool:
+    """What a role may see and ask of a device. A flatmate gets lights, plugs and scenes, and may
+    read and ask to lock a lock or arm an alarm or close the garage (an approval, never a
+    forbidden call). Not the other covers, and not a script that belongs to no room."""
+    if role in ("owner", "partner"):
+        return True
+    if role != "flatmate":
+        return False
+    if entity.domain == "cover":
+        return entity.is_garage
+    if entity.domain == "script":
+        return bool(entity.area)
+    return entity.domain in FLATMATE_DOMAINS
 
 
-def entities_in(context: str) -> dict[str, LiveEntity]:
-    return {e.name: e for e in parse_live_context(context)}
+def words(base: str, domain: str, service: str) -> tuple[str, str]:
+    if service in WORDS:
+        return WORDS[service]
+    if domain == "scene":
+        return ("Activate", "Activated")
+    if domain == "script":
+        return ("Run", "Ran")
+    return {
+        "HassTurnOn": ("Turn on", "Turned on"),
+        "HassTurnOff": ("Turn off", "Turned off"),
+        "HassLightSet": ("Set", "Set"),
+    }.get(base, (base, base))
+
+
+def confirmed(text: str) -> list[str] | None:
+    """The names Home Assistant says it acted on, or None when it doesn't say it did."""
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return None
+    if not isinstance(data, dict) or data.get("response_type") != "action_done":
+        return None
+    body = data.get("data") or {}
+    done, failed = body.get("success") or [], body.get("failed") or []
+    names = [d["name"] for d in done if isinstance(d, dict) and isinstance(d.get("name"), str)]
+    return names if names and not failed else None
 
 
 class HomeAssistant:
@@ -122,7 +205,7 @@ class HomeAssistant:
     def live(
         cls,
         cred: Credential,
-        http_factory: HttpFactory = httpx2.AsyncClient,
+        http_factory: HttpFactory = lambda headers: httpx2.AsyncClient(headers=headers),
         room_store: "RoomStore | None" = None,
     ) -> "HomeAssistant":
         url = cred.base_url or ""
@@ -141,41 +224,37 @@ class HomeAssistant:
         return cls(open_client, fake=False, room_store=room_store)
 
     @classmethod
-    def make_fake(
-        cls, delay_ms: int = 0, room_store: "RoomStore | None" = None
-    ) -> "HomeAssistant":
+    def make_fake(cls, delay_ms: int = 0, room_store: "RoomStore | None" = None) -> "HomeAssistant":
         house = make_fake_house()
         return cls(lambda: Client(house), fake=True, delay_ms=delay_ms, room_store=room_store)
 
-    async def tools(self) -> list[str]:
+    async def _offered(self):
         try:
             async with self._open() as client:
-                return [t.name for t in (await client.list_tools()).tools]
+                tools = (await client.list_tools()).tools
         except (
             Exception
         ) as err:  # boundary: network, protocol and server errors all mean "can't reach it"
             raise self._unreachable(err) from None
+        return [t for t in tools if policy.base_tool(t.name) in OFFERED]
+
+    async def tools(self) -> list[str]:
+        return [t.name for t in await self._offered()]
 
     async def signatures(self) -> list[str]:
-        """Each tool with its arguments, like `HassTurnOn(name: string)`."""
-        try:
-            async with self._open() as client:
-                tools = (await client.list_tools()).tools
-        except Exception as err:  # boundary, as in `tools`
-            raise self._unreachable(err) from None
+        """Each offered tool with its arguments, like `intent__HassTurnOn(name: string, ...)`."""
         out = []
-        for t in tools:
+        for t in await self._offered():
             props = t.input_schema.get("properties", {})
-            args = ", ".join(f"{k}: {v.get('type', 'any')}" for k, v in props.items())
+            args = ", ".join(f"{k}: {_type(v)}" for k, v in props.items())
             out.append(f"{t.name}({args})")
         return out
 
     async def live_context(self) -> list[LiveEntity]:
         try:
             async with self._open() as client:
-                res = await client.call_tool("GetLiveContext", {})
-                text = "\n".join(c.text for c in res.content if getattr(c, "text", None))
-                return parse_live_context(text)
+                res = await client.call_tool(LIVE_CONTEXT, {})
+                return parse_live_context(_text(res))
         except Exception as err:
             raise self._unreachable(err) from None
 
@@ -191,102 +270,112 @@ class HomeAssistant:
         never lifts a forbidden call."""
         if user and user.role == "guest":
             raise Refused(policy.NOT_ALLOWED)
-
+        base = policy.base_tool(tool)
+        if base not in OFFERED:
+            raise Refused("I can't do that through Home Assistant.")
+        tool = FULL_NAME[base]
         arguments = arguments or {}
         stop: Exception | None = None
-        context_result: str | None = None
         result = None
+        targets: list[LiveEntity] = []
 
         try:
             async with self._open() as client:
-                if tool == "GetLiveContext":
-                    res = await client.call_tool("GetLiveContext", {})
-                    raw_text = "\n".join(c.text for c in res.content if getattr(c, "text", None))
-                    if not user:
-                        context_result = raw_text
+                if base == "GetLiveContext":
+                    asked = {
+                        k: arguments[k] for k in ("name", "domain", "area") if arguments.get(k)
+                    }
+                    res = await client.call_tool(tool, asked)
+                    entities = [] if res.is_error else parse_live_context(_text(res))
+                    visible = [e for e in entities if await self.may_control(user, e)]
+                    if not visible:  # nothing exposed, or nothing this person may see: same answer
+                        stop = ConnectorError("I don't have a device like that.")
                     else:
-                        entities = parse_live_context(raw_text)
-                        visible = []
-                        for e in entities:
-                            if await self._can_see_entity(user, e):
-                                visible.append(e)
-                        lines = []
-                        for e in visible:
-                            entry = f"- names: {e.name}\n  domain: {e.domain}\n  state: {e.state}"
-                            if e.area:
-                                entry += f"\n  area: {e.area}"
-                            lines.append(entry)
-                        context_result = "\n".join(lines)
+                        result = ToolResult(
+                            "\n".join([HEADER, *(e.block for e in visible)]), self.fake
+                        )
                 else:
-                    entity = await self._find_entity(client, arguments)
-                    if user and entity and not (await self._can_control_entity(user, entity)):
-                        stop = Refused(policy.NOT_ALLOWED)
-                    else:
-                        domain = entity.domain if entity else None
-                        stop = self._stop(tool, arguments, domain, approved)
-                        if stop is None:
-                            if self._delay:
-                                await asyncio.sleep(self._delay)
-                            result = await client.call_tool(tool, arguments)
+                    targets, stop = await self._targets(client, arguments)
+                    stop = stop or await self._stop(base, tool, arguments, targets, user, approved)
+                    if stop is None:
+                        if self._delay:
+                            await asyncio.sleep(self._delay)
+                        result = await client.call_tool(tool, arguments)
         except Exception as err:  # boundary, as above
             raise self._unreachable(err) from None
 
         if stop is not None:  # raised out here: the MCP client wraps what is raised inside it
             raise stop
-        if context_result is not None:
-            return ToolResult(context_result, fake=self.fake)
-        text = "\n".join(c.text for c in result.content if getattr(c, "text", None))
-        if result.is_error:
-            raise ConnectorError(text or "Home Assistant refused that")
+        if isinstance(result, ToolResult):
+            return result
         if self.fake:
             log.info("home-assistant: %s answered from fake data", tool)
-        return ToolResult(text, fake=self.fake)
+        text = _text(result)
+        done = None if result.is_error else confirmed(text)
+        if done is None:  # Home Assistant didn't say it did it: neither do we
+            log.info("home-assistant: %s not confirmed (%s)", tool, text[:200])
+            raise ConnectorError(
+                "Home Assistant didn't confirm that, so I can't say it's done."
+                if not result.is_error
+                else "Home Assistant couldn't do that."
+            )
+        service = SERVICE.get((base, targets[0].domain), base)
+        past = words(base, targets[0].domain, service)[1]
+        return ToolResult(f"{past} {', '.join(done)}", self.fake)
 
-    async def _find_entity(self, client: Client, arguments: dict) -> LiveEntity | None:
+    async def _targets(
+        self, client: Client, arguments: dict
+    ) -> tuple[list[LiveEntity], Exception | None]:
+        """The devices a call would reach, as Home Assistant itself names them. A call that names
+        no device, area or domain, or that goes by floor, can't be classified and is refused."""
+        asked = {k: arguments[k] for k in ("name", "area", "domain") if arguments.get(k)}
+        if not asked or arguments.get("floor"):
+            return [], Refused("Tell me which device.")
+        res = await client.call_tool(LIVE_CONTEXT, asked)
+        found = [] if res.is_error else parse_live_context(_text(res))
         name = arguments.get("name")
-        if not isinstance(name, str):
-            return None
-        context = await client.call_tool("GetLiveContext", {})
-        text = "\n".join(c.text for c in context.content if getattr(c, "text", None))
-        return entities_in(text).get(name.strip().lower())
+        if isinstance(name, str) and (exact := [e for e in found if e.called(name)]):
+            return exact, None  # otherwise every device it might be, to be safe
+        return found, None
 
-    async def _can_see_entity(self, user: "User", entity: LiveEntity) -> bool:
-        if user.role == "guest":
+    async def may_control(self, user: "User | None", entity: LiveEntity) -> bool:
+        if user is None:  # an approved action, or the service itself
+            return True
+        if user.role == "guest" or not role_may(user.role, entity):
             return False
         if entity.area and self.room_store:
             room = await self.room_store.get_by_area_id(entity.area)
-            if room and room.private_to is not None and room.private_to != user.id:
+            if room and not await self.room_store.allows(room, user.id):
                 return False
         return True
 
-    async def _can_control_entity(self, user: "User", entity: LiveEntity) -> bool:
-        return await self._can_see_entity(user, entity)
-
-    @staticmethod
-    async def _domain(client: Client, tool: str, arguments: dict) -> str | None:
-        """The entity domain of the device a call names. None for reads and unknown devices: Home
-        Assistant itself refuses a device it doesn't expose. ponytail: a device that Device control
-        resolves by an alias `GetLiveContext` doesn't list passes unclassified."""
-        name = arguments.get("name")
-        if tool.startswith("Get") or not isinstance(name, str):
-            return None
-        context = await client.call_tool("GetLiveContext", {})
-        text = "\n".join(c.text for c in context.content if getattr(c, "text", None))
-        return domains_in(text).get(name.strip().lower())
-
-    @staticmethod
-    def _stop(
-        tool: str, arguments: dict, domain: str | None, approved: bool
-    ) -> Refused | NeedsApproval | None:
-        if domain is None:
-            return None
-        service = SERVICE.get((tool, domain), tool)
-        risk = policy.home_risk(domain, service, str(arguments.get("name", "")))
-        if risk == Risk.FORBIDDEN:
+    async def _stop(
+        self,
+        base: str,
+        tool: str,
+        arguments: dict,
+        targets: list[LiveEntity],
+        user: "User | None",
+        approved: bool,
+    ) -> Exception | None:
+        if not targets:  # not exposed to Assist: Home Assistant doesn't offer it, so neither do we
+            return ConnectorError("I don't have a device like that.")
+        for e in targets:
+            if not await self.may_control(user, e):
+                return Refused(policy.NOT_ALLOWED)
+        risks = {
+            e.name: policy.home_risk(
+                e.domain, SERVICE.get((base, e.domain), base), e.name, e.device_class
+            )
+            for e in targets
+        }
+        if Risk.FORBIDDEN in risks.values():
             return Refused(policy.NEVER)
-        if risk == Risk.SENSITIVE and not approved:
+        if Risk.SENSITIVE in risks.values() and not approved:
+            asking = [e for e in targets if risks[e.name] == Risk.SENSITIVE]
+            to_do = words(base, asking[0].domain, SERVICE.get((base, asking[0].domain), base))[0]
             return NeedsApproval(
-                f"Home Assistant: {tool} {json.dumps(arguments)}",
+                f"{to_do} {', '.join(e.name for e in asking)}",
                 {"server": "home-assistant", "tool": tool, "input": arguments},
             )
         return None
@@ -297,3 +386,15 @@ class HomeAssistant:
             "home-assistant call failed (%s)", type(err).__name__
         )  # no message: it could echo a URL
         return ConnectorError("I can't reach Home Assistant right now.")
+
+
+def _type(schema: dict) -> str:
+    """A parameter's type for the model: its own, or the first non-null one of an `anyOf`."""
+    if "type" in schema:
+        return schema["type"]
+    kinds = [_type(o) for o in schema.get("anyOf", []) if o.get("type") != "null"]
+    return kinds[0] if kinds else "any"
+
+
+def _text(result) -> str:
+    return "\n".join(c.text for c in result.content if getattr(c, "text", None))
