@@ -135,3 +135,13 @@ test("People lists who is waiting to be deleted, and Undo restores them", async 
   await userEvent.click(screen.getByRole("button", { name: "Undo removing Sam" }));
   await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.url === "/v1/people/p9/restore")).toBe(true));
 });
+
+test("a finished media request shows a notice that is dismissed with no call to core", async () => {
+  await signInAs(/Marco/);
+  await screen.findByLabelText("Message");
+  act(() => push({ type: "media.available", request_id: 9, kind: "movie", title: "The Matrix" }));
+  expect(await screen.findByText("The Matrix is ready")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+  expect(screen.queryByText("The Matrix is ready")).not.toBeInTheDocument();
+  expect(calls.some((c) => c.method === "PATCH")).toBe(false);
+});

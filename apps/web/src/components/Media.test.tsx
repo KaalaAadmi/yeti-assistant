@@ -1,0 +1,106 @@
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { Media } from "./Media";
+
+const DUNE = [
+  { kind: "movie", ref: "movie:438631", title: "Dune", year: 2021, overview: "Arrakis.", image: "", in_library: false, display: "Dune (2021)" },
+  { kind: "movie", ref: "movie:841", title: "Dune", year: 1984, overview: "Lynch.", image: "", in_library: true, display: "Dune (1984)" },
+];
+const BOOK = [{ kind: "book", ref: "book:dune", title: "Dune", year: 1965, overview: "", image: "", in_library: false, display: "Dune (1965)" }];
+const SPACE = {
+  total_bytes: 1e12, used_bytes: 5e10, free_bytes: 9.5e11, fake: true,
+  people: [{ requested_by_name: "Priya", items: 1, bytes: 8e9 }],
+  delete_first: [
+    { id: 1, kind: "movie", title: "Inception", year: 2010, status: "available", is_owner: false, size_bytes: 8e9 },
+    { id: 3, kind: "series", title: "Severance", year: 2022, status: "available", is_owner: true, size_bytes: 4e10 },
+  ],
+};
+
+type Call = { url: string; method: string; body?: any };
+let calls: Call[];
+let results: unknown[];
+
+function respond(request: Request) {
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  const { pathname } = new URL(request.url);
+  if (pathname === "/v1/media/search") return json({ results });
+  if (pathname === "/v1/media/requests" && request.method === "POST") return json({ request: { id: 9 }, fake: true }, 201);
+  if (pathname === "/v1/media/requests") return json({ requests: [{ id: 9, kind: "movie", title: "The Matrix", year: 1999, status: "requested" }], fake: true });
+  if (pathname === "/v1/media/downloads") return json({ downloads: [{ app: "sonarr", title: "Arcane", progress: 42, eta: "00:12:30" }] });
+  if (pathname === "/v1/media/space") return json(SPACE);
+  return json({}, 404);
+}
+
+beforeEach(() => {
+  calls = [];
+  results = DUNE;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = input instanceof Request ? input : new Request(input, init);
+    const text = await request.clone().text();
+    calls.push({ url: new URL(request.url).pathname, method: request.method, body: text ? JSON.parse(text) : undefined });
+    return respond(request);
+  });
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const priya = { name: "Priya", role: "partner" };
+const arnav = { name: "Arnav", role: "owner" };
+
+async function search(text: string) {
+  await userEvent.type(screen.getByLabelText("Search"), text);
+  await userEvent.click(screen.getByRole("button", { name: "Search" }));
+}
+
+describe("Media", () => {
+  it("shows my requests and the downloads", async () => {
+    render(<Media me={priya} />);
+    expect(await screen.findByText(/The Matrix \(1999\): requested/)).toBeInTheDocument();
+    expect(await screen.findByText(/Arcane: 42%/)).toBeInTheDocument();
+  });
+
+  it("searches, requests a film and says so", async () => {
+    render(<Media me={priya} />);
+    await search("dune");
+    await userEvent.click(await screen.findByRole("button", { name: "Request Dune (2021)" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "POST")?.body).toEqual({ kind: "movie", ref: "movie:438631", query: "dune" }));
+    expect(await screen.findByText("Requested Dune (2021).")).toBeInTheDocument();
+  });
+
+  it("does not offer a request for something already requested", async () => {
+    render(<Media me={priya} />);
+    await search("dune");
+    await screen.findByText("Dune (1984)");
+    expect(screen.queryByRole("button", { name: "Request Dune (1984)" })).not.toBeInTheDocument();
+    expect(screen.getByText("Already requested")).toBeInTheDocument();
+  });
+
+  it("asks ebook or audiobook before it requests a book", async () => {
+    results = BOOK;
+    render(<Media me={priya} />);
+    await userEvent.selectOptions(screen.getByLabelText("Kind"), "book");
+    await search("dune");
+    await userEvent.click(await screen.findByRole("button", { name: "Request Dune (1965)" }));
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+    expect(screen.getByText(/Ebook or audiobook\?/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Audiobook" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "POST")?.body.format).toBe("audiobook"));
+  });
+
+  it("shows the space report to Arnav only", async () => {
+    const { unmount } = render(<Media me={arnav} />);
+    expect(await screen.findByLabelText("Space")).toBeInTheDocument();
+    expect(screen.getByText("Inception (8 GB)")).toBeInTheDocument();
+    expect(screen.queryByText(/Severance \(/)).not.toBeInTheDocument(); // his own are not "delete first"
+    unmount();
+    calls = [];
+    render(<Media me={priya} />);
+    await screen.findByText(/The Matrix/);
+    expect(screen.queryByLabelText("Space")).not.toBeInTheDocument();
+    expect(calls.some((c) => c.url === "/v1/media/space")).toBe(false);
+  });
+});

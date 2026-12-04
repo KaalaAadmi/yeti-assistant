@@ -8,7 +8,7 @@ import type { Me } from "@/session";
 
 import { CHANGED } from "./Reminders";
 
-type Toast = { key: string; reminder_id: string; kind: "due" | "timer" | "request"; text: string };
+type Toast = { key: string; reminder_id: string; kind: "due" | "timer" | "request" | "media"; text: string };
 
 // A reminder that goes off, a timer that finishes, or a request to accept one. Always on screen,
 // so it works on any page. Snooze and Done act on the reminder; a timer only needs dismissing.
@@ -22,6 +22,10 @@ export function Toasts({ me }: { me: Me }) {
         const key = crypto.randomUUID();
         if (e.type === "reminder.due") setToasts((t) => [...t, { key, reminder_id: e.reminder_id, kind: "due", text: e.text }]);
         if (e.type === "timer.done") setToasts((t) => [...t, { key, reminder_id: e.reminder_id, kind: "timer", text: e.text }]);
+        if (e.type === "media.available") {
+          setToasts((t) => [...t, { key, reminder_id: "", kind: "media", text: `${e.title} is ready` }]);
+          window.dispatchEvent(new Event("yeti:media"));
+        }
         if (e.type === "reminder.requested")
           setToasts((t) => [...t, { key, reminder_id: e.reminder_id, kind: "request", text: `${e.from} asks you to accept a reminder` }]);
       }),
@@ -39,11 +43,11 @@ export function Toasts({ me }: { me: Me }) {
 
   if (toasts.length === 0 && !problem) return null;
   return (
-    <aside className="toasts" aria-label="Reminders going off">
+    <aside className="toasts" aria-label="Reminders and notices">
       {problem && <p role="alert">{problem}</p>}
       {toasts.map((t) => (
         <div key={t.key} role="status">
-          <strong>{t.kind === "timer" ? "Timer done" : t.kind === "request" ? "Reminder request" : "Reminder"}</strong> {t.text}{" "}
+          <strong>{{ timer: "Timer done", request: "Reminder request", media: "Media", due: "Reminder" }[t.kind]}</strong> {t.text}{" "}
           {t.kind === "due" && (
             <>
               <button onClick={() => void act(t, { action: "snooze" })}>Snooze</button>
@@ -56,7 +60,7 @@ export function Toasts({ me }: { me: Me }) {
               <button onClick={() => void act(t, { action: "decline" })}>Decline</button>
             </>
           )}
-          {t.kind === "timer" && <button onClick={() => dismiss(t)}>Dismiss</button>}
+          {(t.kind === "timer" || t.kind === "media") && <button onClick={() => dismiss(t)}>Dismiss</button>}
         </div>
       ))}
     </aside>
