@@ -1,8 +1,13 @@
 """Turn a resolved mode into an implementation. The only place that picks fake or live."""
 
+import httpx2
+
+from yeti.connectors.base import Risk
 from yeti.connectors.email import Email, EmailStore, FakeTransport, SmtpTransport
+from yeti.connectors.fake_sherpa import FakeSherpa
 from yeti.connectors.home_assistant import HomeAssistant
 from yeti.connectors.registry import Mode, Registry
+from yeti.connectors.sherpa import Sherpa
 from yeti.credentials import Credentials
 from yeti.settings import Settings
 
@@ -42,6 +47,36 @@ def email(
                 store,
                 require_approval=require_approval,
                 dev_redirect_to=settings.dev_email_to if settings.is_dev else None,
+            )
+        case _:
+            return None
+
+
+FAKE_SHERPA_TOKEN = "fake-sherpa-token"  # ponytail: the fake and its client share it, no vault
+
+
+def sherpa(
+    registry: Registry, creds: Credentials, settings: Settings, fake: FakeSherpa | None = None
+) -> Sherpa | None:
+    """`fake` is the app's one fake Sherpa, so a request survives until "my requests"."""
+    owner = settings.discord_owner_id
+    match registry.mode("sherpa"):
+        case Mode.FAKE:
+            house = fake or FakeSherpa(FAKE_SHERPA_TOKEN)
+            return Sherpa(
+                lambda: httpx2.AsyncClient(
+                    transport=httpx2.ASGITransport(app=house.asgi),
+                    base_url="http://sherpa.fake",
+                    headers={"Authorization": f"Bearer {house.token}"},
+                ),
+                fake=True,
+                owner_discord_id=owner,
+            )
+        case Mode.LIVE | Mode.LIVE_READ_ONLY:
+            return Sherpa.live(
+                creds.get("sherpa"),  # type: ignore[arg-type]
+                can_request=registry.offers("sherpa", Risk.WRITE),
+                owner_discord_id=owner,
             )
         case _:
             return None
