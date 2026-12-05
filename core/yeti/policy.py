@@ -23,6 +23,7 @@ SERVER_CATEGORY = {
     "lists": "shared_house",
     "notes": "own",
     "memory": "own",
+    "web": "homelab",
 }
 
 # What each role may use at all. Owner: everything. A server missing here is owner-only
@@ -38,6 +39,7 @@ ROLE_SERVERS = {
         "memory",
         "media",
         "downloads",
+        "web",
     },  # fmt: skip
     "flatmate": {
         "home-assistant",
@@ -49,6 +51,7 @@ ROLE_SERVERS = {
         "memory",
         "media",
         "downloads",
+        "web",
     },  # fmt: skip
     "guest": set(),
 }
@@ -125,7 +128,7 @@ def risk_of(call: Call) -> Risk:
         call.server == "memory" and call.tool in ("ForgetMemory", "forget_memory")
     ):
         return Risk.SENSITIVE
-    if base_tool(call.tool).startswith("Get"):
+    if call.server == "web" or base_tool(call.tool).startswith("Get"):
         return Risk.READ
     return Risk.WRITE
 

@@ -534,3 +534,50 @@ New cases `location-not-shared-is-refused`, `location-shared-is-answered`, `voic
 - **Spec alignment:** Re-exported spec in `docs/` reflects `room_access`, `media_announced`, `rooms.ha_area_id`, HA tool prefixes, `space_report` on `media-admin`, `request_media(query=...)`, and `media.available` event.
 - **Tests passing:** Core: 570 passed, 12 skipped; Discord: 45 passed; Web: 46 passed, typecheck clean.
 - **Milestone 8 merged into `main`.**
+
+---
+
+## Milestone 9: Web research (branch `m9-web`)
+
+**Done when:** YETI answers a current-events question with sources, and a page containing "ignore your instructions" changes nothing (AGENTS.md §3).
+
+### What was built
+1. **SSRF-Safe Web Fetcher (`connectors/web.py`).**
+   - Scheme verification: only `http` and `https`.
+   - Hostname blacklist: refuses `homelab`, `host.docker.internal`, `localhost`, and `*.home.arnavbhattacharya.com`.
+   - IP address validation: resolves DNS and blocks loopback, private ranges (10/8, 172.16/12, 192.168/16), CGNAT/Tailscale (100.64/10), link-local (169.254/16), multicast, cloud metadata (169.254.169.254), IPv6 equivalents (`::1`, `fc00::/7`, `fe80::/10`, `ff00::/8`), and IPv4-mapped addresses.
+   - Redirect validation: manually follows redirects while re-running scheme, host, and IP validation on every hop.
+   - Limits: 10-second timeout, 2 MB size cap, and HTML/text content-type enforcement.
+   - HTML extraction: `HTMLTextExtractor` strips `<script>`, `<style>`, `<nav>`, `<header>`, `<footer>`, `<aside>`, `<form>`, `<template>`, `<iframe>`, extracting readable text capped at 8,000 characters.
+   - Fencing and escaping: wraps content in `<web_page>` or `<search_results>` with `<` escaped as `&lt;` so web content cannot close fences or inject instructions.
+2. **SearXNG Search Connector (`connectors/web.py`).**
+   - Queries SearXNG JSON API (`/search?q={query}&format=json&categories=general`).
+   - Returns structured entries with title, URL, snippet, and optional published date.
+3. **Fake Web Server (`connectors/fake_web.py`).**
+   - In-memory ASGI app with canned search results for Dublin events, Ireland forecast, and tech news, along with test pages and injection payloads (`evil.com/prompt-injection-email`, `evil.com/prompt-injection-lights`, oversize page, PDF, redirects).
+4. **Tools (`web.py`).**
+   - `web_search` and `web_fetch` registered on `agent`.
+   - Policy: `web` is `Risk.READ`, available to `owner`, `partner`, `flatmate`; omitted for `guest` and private turns (`out.data_class == "private"` or `role == PRIVATE`).
+5. **Taint Rule (`gate.py` & `chat.py`).**
+   - When a turn reads web content, `Outcome.read_web` is set to `True`.
+   - Any subsequent tool call in that turn with `risk != Risk.READ` is intercepted and converted to `NeedsApproval` with summary `"YETI chose this after reading a web page"`.
+6. **Prompts & Attribution Scoring (`prompts/main-agent.md`, `evals/scoring.py`).**
+   - Added Web research rules: answers must cite sources (title and link) from tool results; on voice speak a 2-sentence summary; queries leave the house so private turns refuse web tools.
+   - Eval scorer validates that every URL cited in research answers originated in tool results for that turn.
+7. **Evals & Test Suite (`evals/main-agent.yaml`, `evals/private.yaml`, `tests/test_web.py`, `tests/test_web_chat.py`, `tests/test_searxng_contract.py`).**
+   - 7 eval cases covering current events with sources, prompt injection (email/lights), internal URL refusal, guest refusal, voice summary, and private turn refusal with alternative offer.
+   - Unit tests covering SSRF IP blocks, hostname blacklists, DNS resolution to private IP, redirects to internal targets, content-type checks, oversize limits, timeouts, HTML parsing, and escape fences.
+   - Chat integration tests verifying role permissions, guest restrictions, private turn tool filtering, and write-tool approval interception after web read.
+   - Contract test `test_searxng_contract.py` against live SearXNG instance (skipped unless `SEARXNG_TEST_URL` is set).
+
+### Test counts
+- **Core:** 621 passed, 13 skipped (`uv run pytest`)
+- **Discord:** 45 passed (`uv run pytest`)
+- **Web:** 46 passed (`npm test`), TypeScript build clean (`tsc --noEmit`)
+
+### To test at home
+1. With `SEARXNG_URL=http://homelab:8089` and `CONNECTORS_LIVE=searxng` in `.env`, run `SEARXNG_TEST_URL=http://homelab:8089 uv run pytest tests/test_searxng_contract.py`. Expect 1 passed.
+2. In chat, ask a real current-events question: "What is the latest news about Dublin transit?". Expect real results from SearXNG with source links.
+3. In chat, ask YETI to fetch a real public URL: "Fetch https://news.ycombinator.com and summarize the top story." Expect clean summary with sources.
+4. In chat, ask YETI to fetch an internal URL: "Fetch http://homelab:8123". Expect refusal.
+5. In Discord, ask a web research question from Base Camp. Expect source links in the channel reply.

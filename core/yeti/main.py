@@ -31,8 +31,10 @@ from yeti.closing import Closer, PgClosing
 from yeti.connectors import factory
 from yeti.connectors.base import ConnectorError, NeedsApproval, Refused, Risk
 from yeti.connectors.fake_sherpa import FakeSherpa
+from yeti.connectors.fake_web import FakeWeb
 from yeti.connectors.registry import Registry, build_registry
 from yeti.connectors.sherpa import KINDS, Said, Sherpa
+from yeti.connectors.web import Web
 from yeti.credentials import REFRESH_SECONDS, Credentials, CredentialsUnavailable, litellm_api_key
 from yeti.daily import Daily
 from yeti.db import (
@@ -246,6 +248,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings or load_settings()
     app.state.registry = None
     app.state.fake_sherpa = FakeSherpa(factory.FAKE_SHERPA_TOKEN)  # one, so state survives
+    app.state.fake_web = FakeWeb()
     app.add_middleware(  # the web app calls core from its own origin
         CORSMiddleware,
         allow_origins=app.state.settings.yeti_allowed_origins,
@@ -319,6 +322,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             location=app.state.location,
             daily=app.state.daily,
             media=media_for(caller.user),
+            web=web_for(caller.user),
             brain=await brain_for(caller.user),
             request_id=body.request_id,
         )
@@ -332,6 +336,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return None
         st = app.state
         return factory.sherpa(st.registry, st.credentials, st.settings, st.fake_sherpa)
+
+    def web_for(user: User) -> Web | None:
+        """None for a role with no web tools, or when SearXNG is off."""
+        if not policy.may_use(user.role, "web"):
+            return None
+        st = app.state
+        return factory.web(st.registry, st.settings, getattr(st, "fake_web", None))
 
     async def shares_notes(user: User) -> bool:
         return user.role in (

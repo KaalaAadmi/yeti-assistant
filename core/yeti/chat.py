@@ -33,6 +33,7 @@ from yeti.connectors.email import Email
 from yeti.connectors.home_assistant import HomeAssistant
 from yeti.connectors.registry import Registry
 from yeti.connectors.sherpa import Sherpa
+from yeti.connectors.web import Web
 from yeti.daily import Daily, register
 from yeti.gate import Gate, Pending
 from yeti.live import Live, MemoryBus, RequestStatus, StatusStore
@@ -41,6 +42,7 @@ from yeti.media import register as register_media
 from yeti.models import FAST, PRIVATE, failure_reply, role_for
 from yeti.policy import Call
 from yeti.prompts import Prompts, allowed, default_prompts
+from yeti.web import register as register_web
 
 if TYPE_CHECKING:  # notes imports db, and db imports this module
     from yeti.memory import Memory
@@ -91,6 +93,8 @@ class Outcome:
     tokens_out: int | None = None
     spoken: str | None = None  # what is said aloud on voice; the full `reply` goes to the app
     read_a_result: bool = False  # a tool answered earlier this turn: its text may hold an order
+    read_web: bool = False  # web content was read this turn (searched or fetched)
+    web_sources: list[dict[str, str]] = field(default_factory=list)  # {title, url} from tools
     prompt_versions: dict[str, str] = field(default_factory=dict)  # prompt file -> short hash
     error: Exception | None = None  # why a turn failed, for the eval runner; never stored or shown
 
@@ -206,6 +210,7 @@ class ChatService:
         daily: Daily | None = None,
         channel: str = "web",
         media: Sherpa | None = None,
+        web: Web | None = None,
     ) -> Agent:
         agent = Agent(self.models.model(role), instructions=instructions)  # type: ignore[union-attr]
 
@@ -215,7 +220,12 @@ class ChatService:
             await status.tool_started(read)
             try:
                 result = await self.gate.run(
-                    user, turn_id, call, connector_call, after_read=out.read_a_result
+                    user,
+                    turn_id,
+                    call,
+                    connector_call,
+                    after_read=out.read_a_result,
+                    after_web=out.read_web,
                 )
             except Pending as wait:
                 log.info("Turn %s stopped for approval", turn_id)  # the summary names people
@@ -233,7 +243,10 @@ class ChatService:
                 out.touch("private")
                 if out.role != PRIVATE:
                     raise Escalate
-            out.touch("personal")  # both connectors hold personal data
+            if call.server == "web":
+                out.read_web = True
+            else:
+                out.touch("personal")
             out.read_a_result = True
             out.used_fake_data |= result.fake
             return result.render()  # the model sees "(demo data)" and the prompt says what to do
@@ -309,6 +322,14 @@ class ChatService:
                 requests=registry.offers("sherpa", Risk.WRITE),
                 admin=policy.may_use(user.role, "media-admin"),
             )  # fmt: skip
+        if (
+            web
+            and registry.offers("searxng", Risk.READ)
+            and out.data_class != "private"
+            and role != PRIVATE
+            and user.role != "guest"
+        ):
+            register_web(agent, web, user, through)
         if brain and brain.vault:
             self._vault_tools(agent, brain.vault, through)
         if brain and brain.notes:
@@ -422,6 +443,7 @@ class ChatService:
         brain: Brain | None = None,
         daily: Daily | None = None,
         media: Sherpa | None = None,
+        web: Web | None = None,
         private: bool = False,
         request_id: UUID | None = None,
         room: str = "unknown",
@@ -485,6 +507,17 @@ class ChatService:
                         offered.append("media-admin")
                 else:
                     media = None
+                if (
+                    web
+                    and policy.may_use(user.role, "web")
+                    and registry.offers("searxng", Risk.READ)
+                    and not private
+                    and out.data_class != "private"
+                    and user.role != "guest"
+                ):
+                    offered.append("web")
+                else:
+                    web = None
                 if brain:
                     brain = replace(
                         brain,
@@ -532,6 +565,7 @@ class ChatService:
                         daily,
                         channel,
                         media,
+                        web,
                     )
                     try:
                         async with agent.run_stream_events(message, message_history=history) as evs:

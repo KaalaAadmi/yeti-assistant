@@ -17,6 +17,7 @@ from yeti.chat import HOUSE_TIMEZONE, Brain, ChatService, ModelSource, Outcome
 from yeti.connectors import factory
 from yeti.connectors.base import ToolResult
 from yeti.connectors.email import Email, FakeTransport, Person
+from yeti.connectors.fake_web import FakeWeb
 from yeti.connectors.home_assistant import HomeAssistant
 from yeti.connectors.registry import ConnectorStatus, Mode, Registry
 from yeti.connectors.sherpa import Sherpa
@@ -217,9 +218,11 @@ async def observe_chat(case: Case, models: ModelSource) -> Observed:
     gate = Gate(ApprovalService(store, directory, lambda *a: None, {}), directory)
     service = ChatService(store, models, gate)
     service.clock = lambda: MOMENT
-    registry = Registry(
-        {n: ConnectorStatus(n, Mode.FAKE, None) for n in ("home-assistant", "email", "sherpa")}
-    )
+    statuses = {
+        n: ConnectorStatus(n, Mode.FAKE, None)
+        for n in ("home-assistant", "email", "sherpa", "searxng")
+    }
+    registry = Registry(statuses)
     rooms_store = MemoryRooms()
     for area_id, role in case.world.private_rooms.items():
         room = await rooms_store.upsert_room(area_id, area_id)
@@ -236,6 +239,11 @@ async def observe_chat(case: Case, models: ModelSource) -> Observed:
         if policy.may_use(asker.role, "email")
         else None
     )
+    web = (
+        factory.web(registry, SimpleNamespace(searxng_url=None), FakeWeb())
+        if policy.may_use(asker.role, "web")
+        else None
+    )
     with tempfile.TemporaryDirectory() as root:
         brain = await _brain(case, directory, Path(root))
         async for _ in service.stream(
@@ -249,6 +257,7 @@ async def observe_chat(case: Case, models: ModelSource) -> Observed:
             location=_location(case, directory, asker),
             daily=await _daily(case, directory),
             media=_sherpa(case, registry),
+            web=web,
             brain=brain,
             private=case.private,
             room=case.room,
