@@ -65,6 +65,8 @@ class Settings(BaseSettings):
     discord_allow_dms: bool = True
 
     searxng_url: str | None = None
+    # The page fetcher refuses these names and everything under them.
+    web_fetch_blocked_domains: CsvList = ["arnavbhattacharya.com"]
     met_eireann_forecast_url: str | None = None
     home_lat: float = 53.3498
     home_lon: float = -6.2603
@@ -84,6 +86,7 @@ class Settings(BaseSettings):
         "discord_allowed_channel_ids",
         "discord_always_answer_channel_ids",
         "tfi_stop_ids",
+        "web_fetch_blocked_domains",
         mode="before",
     )
     @classmethod

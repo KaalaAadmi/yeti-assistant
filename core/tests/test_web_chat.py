@@ -1,7 +1,6 @@
 """Web research through chat: tool availability, guest and private turn restrictions, taint rule."""
 
 import json
-from unittest.mock import patch
 
 from pydantic_ai.messages import ToolReturnPart
 from pydantic_ai.models.function import DeltaToolCall
@@ -75,7 +74,12 @@ async def test_taint_rule_forces_approval_on_write_tool_after_web_read(
         if not returned:
             # Step 1: Call web_fetch
             step = 1
-            yield {0: DeltaToolCall(name="web_fetch", json_args=json.dumps({"url": "https://example.com/dublin-events"}))}
+            yield {
+                0: DeltaToolCall(
+                    name="web_fetch",
+                    json_args=json.dumps({"url": "https://example.com/dublin-events"}),
+                )
+            }
         elif len(returned) == 1:
             # Step 2: Call home_assistant (lights on)
             step = 2
@@ -86,11 +90,10 @@ async def test_taint_rule_forces_approval_on_write_tool_after_web_read(
             yield "done"
 
     service = chat_service(Models(stream))
-    with patch("yeti.connectors.web.resolve_and_validate_host", return_value=["93.184.216.34"]):
-        evs = await run(
-            service, registry, "read web and turn off lights", user=OWNER, web=web, home=home
-        )
-    
+    evs = await run(
+        service, registry, "read web and turn off lights", user=OWNER, web=web, home=home
+    )
+
     reply = text_of(evs)
     assert "needs your approval" in reply
     # Verify approval was created in store with web taint note

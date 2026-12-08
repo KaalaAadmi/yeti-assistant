@@ -1,67 +1,49 @@
-"""Web research: SearXNG search and SSRF-safe page fetcher.
+"""Web research: SearXNG search and an SSRF-safe page fetcher.
 
-Searches go through SearXNG JSON API. Fetches are secured at the network boundary:
-- Only http and https
-- IP resolution check: blocked loopback, RFC1918 private, link-local, multicast,
-  Carrier-Grade NAT (100.64.0.0/10), cloud metadata, and IPv6 equivalents
-- Blocked homelab hostnames (*.home.arnavbhattacharya.com, homelab, host.docker.internal, localhost)
-- Redirection validation: every redirect target is validated against the same IP/host checks
-- 10-second timeout and 2 MB response size cap
-- HTML/plain-text content-type verification
-- HTML readable text extraction
-- Content is fenced and `<` escaped so pages cannot close fences or inject instructions
+Fetch boundary, in order, for every hop (the first URL and each redirect):
+- Only http and https. The host is lowercased, the trailing dot is dropped, and legacy IPv4
+  spellings (`2130706433`, `0x7f.1`, `127.1`) are normalised before any check.
+- Names under `WEB_FETCH_BLOCKED_DOMAINS` (default arnavbhattacharya.com) and the bare internal
+  names (localhost, homelab, host.docker.internal) are refused.
+- One rule for addresses: `is_public` allows only `is_global` and not multicast, after unwrapping
+  IPv4 hidden in IPv6 (::ffff:0:0/96, NAT64 64:ff9b::/96, 6to4 2002::/16). Every answer must pass.
+- The name is resolved once. The connection is then pinned to the first checked address by a
+  network backend, so a second DNS answer cannot redirect it. The URL keeps the real host name,
+  so TLS still sends it as SNI and verifies the certificate against it.
+- The client ignores proxy and netrc environment settings, is new for every hop (no shared
+  cookies), and sends no auth headers.
+- One 10 second deadline covers every hop. At most 5 redirects. The 2 MB cap counts decoded bytes.
+- HTML and plain text only. The text is fenced, and attribute values are html-escaped.
 """
 
+# ruff: noqa: ASYNC109  (httpcore2 fixes the `timeout` name on backend methods)
 import asyncio
+import html
 import ipaddress
 import logging
 import re
 import socket
+from collections.abc import Awaitable, Callable, Iterable
 from html.parser import HTMLParser
 from typing import Any
 from urllib.parse import urljoin, urlparse
 
+import httpcore2
 import httpx2
 
 from yeti.connectors.base import ConnectorError, Refused, ToolResult
 
 log = logging.getLogger(__name__)
 
-MAX_PAGE_BYTES = 2 * 1024 * 1024  # 2 MB limit
-PAGE_TIMEOUT_SECONDS = 10.0
+MAX_PAGE_BYTES = 2 * 1024 * 1024  # 2 MB, counted after decompression
+PAGE_DEADLINE_SECONDS = 10.0  # one deadline for the whole fetch, redirects included
 MAX_REDIRECTS = 5
 MAX_EXTRACTED_CHARS = 8000
+USER_AGENT = "YETI/1.0 (+https://github.com/KaalaAadmi/yeti)"
+REDIRECTS = (301, 302, 303, 307, 308)
 
-# Forbidden hostnames and suffixes
-BLOCKED_HOST_SUFFIXES = (
-    ".home.arnavbhattacharya.com",
-    "home.arnavbhattacharya.com",
-    "homelab",
-    "host.docker.internal",
-    "localhost",
-)
-
-# Private/special networks to block
-BLOCKED_NETWORKS = [
-    ipaddress.ip_network("0.0.0.0/8"),
-    ipaddress.ip_network("10.0.0.0/8"),
-    ipaddress.ip_network("100.64.0.0/10"),  # Carrier-grade NAT / Tailscale
-    ipaddress.ip_network("127.0.0.0/8"),  # Loopback
-    ipaddress.ip_network("169.254.0.0/16"),  # Link-local / Cloud metadata (169.254.169.254)
-    ipaddress.ip_network("172.16.0.0/12"),  # Private
-    ipaddress.ip_network("192.168.0.0/16"),  # Private
-    ipaddress.ip_network("224.0.0.0/4"),  # Multicast
-    ipaddress.ip_network("240.0.0.0/4"),  # Reserved
-    ipaddress.ip_network("255.255.255.255/32"),  # Broadcast
-    # IPv6
-    ipaddress.ip_network("::/128"),  # Unspecified
-    ipaddress.ip_network("::1/128"),  # Loopback
-    ipaddress.ip_network("::ffff:0:0/96"),  # IPv4-mapped (sub-checked below)
-    ipaddress.ip_network("100::/64"),  # Discard prefix
-    ipaddress.ip_network("fc00::/7"),  # Unique local address (ULA)
-    ipaddress.ip_network("fe80::/10"),  # Link-local
-    ipaddress.ip_network("ff00::/8"),  # Multicast
-]
+DEFAULT_BLOCKED_DOMAINS = ("arnavbhattacharya.com",)
+INTERNAL_NAMES = ("localhost", "homelab", "host.docker.internal")
 
 ALLOWED_CONTENT_TYPES = (
     "text/html",
@@ -72,76 +54,134 @@ ALLOWED_CONTENT_TYPES = (
     "application/xml",
 )
 
-
-def is_ip_blocked(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
-    """Check if an IP address belongs to any blocked / internal / private range."""
-    if (
-        ip.is_loopback
-        or ip.is_private
-        or ip.is_link_local
-        or ip.is_multicast
-        or ip.is_reserved
-        or ip.is_unspecified
-    ):
-        return True
-    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
-        if is_ip_blocked(ip.ipv4_mapped):
-            return True
-    for net in BLOCKED_NETWORKS:
-        if ip in net:
-            return True
-    return False
+Resolver = Callable[[str, int], Awaitable[list[str]]]
+_LEGACY_IPV4 = re.compile(r"^(0x[0-9a-f]+|\d+)(\.(0x[0-9a-f]+|\d+)){0,3}$", re.IGNORECASE)
 
 
-async def resolve_and_validate_host(hostname: str, port: int) -> list[str]:
-    """Resolve hostname and ensure all resulting IPs are public/safe."""
-    lower_host = hostname.lower().strip(".")
-    if not lower_host:
-        raise Refused("Host cannot be empty.")
-
-    # Check hostname blacklists
-    if lower_host in ("homelab", "host.docker.internal", "localhost") or lower_host.endswith(
-        BLOCKED_HOST_SUFFIXES
-    ):
-        raise Refused(f"Refused to fetch internal host: {hostname}")
-
-    # Check if host is a literal IP
-    try:
-        ip = ipaddress.ip_address(lower_host)
-        if is_ip_blocked(ip):
-            raise Refused(f"Refused to fetch internal IP address: {hostname}")
-        return [str(ip)]
-    except ValueError:
-        pass  # It's a domain name, resolve via DNS
-
-    try:
-        addrinfo = await asyncio.to_thread(
-            socket.getaddrinfo, lower_host, port, proto=socket.IPPROTO_TCP
-        )
-    except socket.gaierror as err:
-        raise Refused(f"Could not resolve host {hostname}: {err}") from err
-
-    resolved_ips: list[str] = []
-    for entry in addrinfo:
-        sockaddr = entry[4]
-        ip_str = sockaddr[0]
+def normalize_host(host: str) -> str:
+    """Lowercase, drop the trailing dot, and turn legacy IPv4 spellings into dotted quads."""
+    host = host.strip().lower().rstrip(".")
+    if _LEGACY_IPV4.match(host):
         try:
-            ip = ipaddress.ip_address(ip_str)
-            if is_ip_blocked(ip):
-                raise Refused(f"Host {hostname} resolved to internal/blocked IP: {ip_str}")
-            resolved_ips.append(ip_str)
+            return socket.inet_ntoa(socket.inet_aton(host))
+        except OSError:
+            return host
+    return host
+
+
+def _embedded_ipv4(ip: ipaddress.IPv6Address) -> ipaddress.IPv4Address | None:
+    if ip.ipv4_mapped:
+        return ip.ipv4_mapped
+    if ip in ipaddress.ip_network("64:ff9b::/96"):
+        return ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+    if ip in ipaddress.ip_network("2002::/16"):
+        return ipaddress.IPv4Address((int(ip) >> 80) & 0xFFFFFFFF)
+    return None
+
+
+def is_public(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    """The one address rule: global, not multicast, after unwrapping IPv4 hidden in IPv6."""
+    if isinstance(ip, ipaddress.IPv6Address):
+        inner = _embedded_ipv4(ip)
+        if inner is not None:
+            return is_public(inner)
+    return ip.is_global and not ip.is_multicast
+
+
+async def system_resolver(host: str, port: int) -> list[str]:
+    infos = await asyncio.get_running_loop().getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    return [info[4][0] for info in infos]
+
+
+async def resolve_public(
+    host: str, port: int, resolver: Resolver = system_resolver, blocked_domains: Iterable[str] = ()
+) -> list[str]:
+    """Checked addresses for a host. Raises Refused unless every address is public."""
+    name = normalize_host(host)
+    if not name:
+        raise Refused("Host cannot be empty.")
+    if name in INTERNAL_NAMES or any(
+        name == d or name.endswith("." + d) for d in (b.lower().strip(".") for b in blocked_domains)
+    ):
+        raise Refused(f"Refused to fetch internal host: {host}")
+    try:
+        ipaddress.ip_address(name)
+        answers = [name]
+    except ValueError:
+        try:
+            answers = await resolver(name, port)
+        except OSError as err:
+            raise Refused(f"Could not resolve host {host}: {err}") from err
+    if not answers:
+        raise Refused(f"Host {host} resolved to no addresses.")
+    for answer in answers:
+        try:
+            ip = ipaddress.ip_address(answer)
         except ValueError as err:
-            raise Refused(f"Invalid resolved IP address: {ip_str}") from err
+            raise Refused(f"Invalid resolved IP address: {answer}") from err
+        if not is_public(ip):
+            raise Refused(f"Host {host} is not a public address: {answer}")
+    return answers
 
-    if not resolved_ips:
-        raise Refused(f"Host {hostname} resolved to no addresses.")
 
-    return resolved_ips
+class PinnedBackend(httpcore2.AsyncNetworkBackend):
+    """Connects to one already-checked IP whatever host the pool asks for.
+
+    The pool still gets the real host name from the URL, so TLS SNI and certificate
+    verification use the name and never the IP.
+    """
+
+    def __init__(self, ip: str, inner: httpcore2.AsyncNetworkBackend | None = None):
+        self._ip = ip
+        self._inner = inner or httpcore2.AnyIOBackend()
+
+    # The parameter names below are httpcore2's backend signature.
+    async def connect_tcp(
+        self,
+        host,
+        port,
+        timeout=None,
+        local_address=None,
+        socket_options=None,  # noqa: ASYNC109
+    ):
+        return await self._inner.connect_tcp(self._ip, port, timeout, local_address, socket_options)
+
+    async def connect_unix_socket(
+        self,
+        path,
+        timeout=None,
+        socket_options=None,  # noqa: ASYNC109
+    ):
+        raise Refused("Unix sockets are not allowed.")
+
+    async def sleep(self, seconds: float) -> None:
+        await self._inner.sleep(seconds)
+
+
+class PinnedTransport(httpx2.AsyncHTTPTransport):
+    def __init__(self, ip: str, backend: httpcore2.AsyncNetworkBackend | None = None):
+        super().__init__(trust_env=False)
+        # httpx2 does not expose the network backend, so swap in a pool that has one.
+        self._pool = httpcore2.AsyncConnectionPool(
+            ssl_context=httpx2.create_ssl_context(trust_env=False),  # verifies certs and host names
+            network_backend=PinnedBackend(ip, backend),
+        )
+
+
+def pinned_client(
+    ip: str, backend: httpcore2.AsyncNetworkBackend | None = None
+) -> httpx2.AsyncClient:
+    return httpx2.AsyncClient(transport=PinnedTransport(ip, backend), trust_env=False)
 
 
 def escape_fence(text: str) -> str:
     """Escape '<' so untrusted web text cannot break out of XML-like tags."""
     return text.replace("<", "&lt;")
+
+
+def attr(text: str) -> str:
+    """Escape a value placed inside a fence attribute."""
+    return html.escape(text, quote=True)
 
 
 BLOCK_TAGS = ("p", "div", "br", "h1", "h2", "h3", "h4", "h5", "h6", "li", "tr", "article")
@@ -215,10 +255,20 @@ class Web:
         open_http: Any,
         searxng_url: str | None = None,
         fake: bool = False,
+        resolver: Resolver = system_resolver,
+        blocked_domains: Iterable[str] = DEFAULT_BLOCKED_DOMAINS,
+        backend: httpcore2.AsyncNetworkBackend | None = None,
     ):
         self._open_http = open_http
         self.searxng_url = searxng_url
         self.fake = fake
+        self._resolver = resolver
+        self._blocked = tuple(blocked_domains)
+        self._backend = backend
+
+    def _fetch_client(self, ip: str) -> httpx2.AsyncClient:
+        """Fake mode talks to the in-process fake. Live mode is pinned to the checked address."""
+        return self._open_http() if self.fake else pinned_client(ip, self._backend)
 
     async def search(self, query: str, limit: int = 5) -> ToolResult:
         """Search the web via SearXNG."""
@@ -255,17 +305,16 @@ class Web:
 
         results = data.get("results", [])[:limit]
         if not results:
-            escaped_q = escape_fence(clean_q)
-            msg = f'<search_results query="{escaped_q}">\nNo results found.\n</search_results>'
+            msg = f'<search_results query="{attr(clean_q)}">\nNo results found.\n</search_results>'
             return ToolResult(text=msg, fake=self.fake)
 
-        lines = [f'<search_results query="{escape_fence(clean_q)}">']
+        lines = [f'<search_results query="{attr(clean_q)}">']
         for r in results:
-            title = escape_fence(str(r.get("title", "Untitled")).strip())
-            r_url = escape_fence(str(r.get("url", "")).strip())
+            title = attr(str(r.get("title", "Untitled")).strip())
+            r_url = attr(str(r.get("url", "")).strip())
             snippet = escape_fence(str(r.get("content", "")).strip())
             date_str = str(r.get("publishedDate", "")).strip()
-            date_attr = f' date="{escape_fence(date_str)}"' if date_str else ""
+            date_attr = f' date="{attr(date_str)}"' if date_str else ""
             lines.append(
                 f'  <result title="{title}" url="{r_url}"{date_attr}>\n    {snippet}\n  </result>'
             )
@@ -274,80 +323,73 @@ class Web:
         return ToolResult(text="\n".join(lines), fake=self.fake)
 
     async def fetch(self, url: str) -> ToolResult:
-        """Fetch and extract readable text from a public web page with strict SSRF defenses."""
-        current_url = url.strip()
-        redirect_count = 0
+        """Fetch and extract readable text from a public page. One deadline covers every hop."""
+        try:
+            async with asyncio.timeout(PAGE_DEADLINE_SECONDS):
+                return await self._fetch(url.strip())
+        except TimeoutError as err:
+            raise Refused("Page fetch timed out after 10 seconds.") from err
 
-        while True:
+    async def _hop(self, url: str, ip: str) -> tuple[httpx2.Response, bytes]:
+        """One request. Redirects come back unread. Other bodies are read up to the decoded cap."""
+        try:
+            async with self._fetch_client(ip) as client:
+                req = client.build_request("GET", url, headers={"User-Agent": USER_AGENT})
+                resp = await client.send(req, stream=True, follow_redirects=False)
+                try:
+                    if resp.status_code in REDIRECTS:
+                        return resp, b""
+                    if resp.status_code != 200:
+                        raise Refused(f"Page returned HTTP {resp.status_code}")
+                    kind = resp.headers.get("content-type", "").split(";")[0].strip().lower()
+                    if kind and not kind.startswith(ALLOWED_CONTENT_TYPES):
+                        raise Refused(f"Unsupported content type '{kind}': HTML and text only.")
+                    length = resp.headers.get("content-length", "")
+                    if length.isdigit() and int(length) > MAX_PAGE_BYTES:
+                        raise Refused(f"Page size ({length} bytes) exceeds 2 MB limit.")
+                    body = bytearray()
+                    async for chunk in resp.aiter_bytes():  # decoded, so a gzip bomb counts
+                        body += chunk
+                        if len(body) > MAX_PAGE_BYTES:
+                            raise Refused("Page size exceeds 2 MB limit.")
+                    return resp, bytes(body)
+                finally:
+                    await resp.aclose()
+        except httpx2.TimeoutException as err:
+            raise Refused("Page fetch timed out after 10 seconds.") from err
+        except httpx2.HTTPError as err:
+            raise ConnectorError(f"Page fetch failed: {err}") from err
+
+    async def _fetch(self, url: str) -> ToolResult:
+        current_url = url
+        for _ in range(MAX_REDIRECTS + 1):
             parsed = urlparse(current_url)
             scheme = parsed.scheme.lower()
             if scheme not in ("http", "https"):
                 raise Refused(f"Only http and https URLs are allowed, not '{scheme}'")
-
-            hostname = parsed.hostname
-            if not hostname:
+            if not parsed.hostname:
                 raise Refused(f"Invalid URL (no hostname): {current_url}")
-
             port = parsed.port or (443 if scheme == "https" else 80)
 
-            # SSRF check: validate host and resolved IPs
-            await resolve_and_validate_host(hostname, port)
+            # Resolve once, check every answer, and connect to the first. Nothing resolves again.
+            ips = await resolve_public(parsed.hostname, port, self._resolver, self._blocked)
+            resp, body = await self._hop(current_url, ips[0])
+            if resp.status_code not in REDIRECTS:
+                break
+            location = resp.headers.get("location")
+            if not location:
+                raise Refused("Redirect missing Location header.")
+            current_url = urljoin(current_url, location)
+        else:
+            raise Refused("Too many redirects.")
 
-            try:
-                async with self._open_http() as client:
-                    # Explicitly disable automatic redirect following so every hop is checked
-                    resp = await client.get(
-                        current_url,
-                        timeout=PAGE_TIMEOUT_SECONDS,
-                        headers={"User-Agent": "YETI/1.0 (+https://github.com/KaalaAadmi/yeti)"},
-                        follow_redirects=False,
-                    )
-            except httpx2.TimeoutException as err:
-                raise Refused("Page fetch timed out after 10 seconds.") from err
-            except httpx2.HTTPError as err:
-                raise ConnectorError(f"Page fetch failed: {err}") from err
-
-            # Handle redirects
-            if resp.status_code in (301, 302, 303, 307, 308):
-                location = resp.headers.get("location")
-                if not location:
-                    raise Refused("Redirect missing Location header.")
-                redirect_count += 1
-                if redirect_count > MAX_REDIRECTS:
-                    raise Refused("Too many redirects.")
-                current_url = urljoin(current_url, location)
-                continue
-
-            if resp.status_code != 200:
-                raise Refused(f"Page returned HTTP {resp.status_code}")
-
-            # Validate Content-Type
-            content_type = resp.headers.get("content-type", "").lower()
-            main_type = content_type.split(";")[0].strip()
-            if main_type and not any(
-                main_type == a or main_type.startswith(a) for a in ALLOWED_CONTENT_TYPES
-            ):
-                raise Refused(f"Unsupported content type '{main_type}': HTML and text only.")
-
-            # Validate size limit
-            content_length = resp.headers.get("content-length")
-            if content_length and int(content_length) > MAX_PAGE_BYTES:
-                raise Refused(f"Page size ({content_length} bytes) exceeds 2 MB limit.")
-
-            body_bytes = resp.content
-            if len(body_bytes) > MAX_PAGE_BYTES:
-                raise Refused(f"Page size ({len(body_bytes)} bytes) exceeds 2 MB limit.")
-
-            break
-
-        # Decode content
+        main_type = resp.headers.get("content-type", "").split(";")[0].strip().lower()
         encoding = resp.encoding or "utf-8"
         try:
-            body_text = body_bytes.decode(encoding, errors="replace")
-        except Exception:
-            body_text = body_bytes.decode("utf-8", errors="replace")
+            body_text = body.decode(encoding, errors="replace")
+        except LookupError:
+            body_text = body.decode("utf-8", errors="replace")
 
-        # Extract readable text
         if "html" in main_type:
             extractor = HTMLTextExtractor()
             extractor.feed(body_text)
@@ -360,9 +402,8 @@ class Web:
         if len(text) > MAX_EXTRACTED_CHARS:
             text = text[:MAX_EXTRACTED_CHARS] + "\n... [truncated]"
 
-        safe_title = escape_fence(title)
-        safe_url = escape_fence(current_url)
-        safe_text = escape_fence(text)
-
-        output = f'<web_page url="{safe_url}" title="{safe_title}">\n{safe_text}\n</web_page>'
+        output = (
+            f'<web_page url="{attr(current_url)}" title="{attr(title)}">\n'
+            f"{escape_fence(text)}\n</web_page>"
+        )
         return ToolResult(text=output, fake=self.fake)

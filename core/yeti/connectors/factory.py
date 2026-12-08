@@ -9,7 +9,7 @@ from yeti.connectors.fake_web import FakeWeb
 from yeti.connectors.home_assistant import HomeAssistant
 from yeti.connectors.registry import Mode, Registry
 from yeti.connectors.sherpa import Sherpa
-from yeti.connectors.web import Web
+from yeti.connectors.web import DEFAULT_BLOCKED_DOMAINS, Web
 from yeti.credentials import Credentials
 from yeti.settings import Settings
 
@@ -54,9 +54,15 @@ def email(
             return None
 
 
-def web(
-    registry: Registry, settings: Settings, fake: FakeWeb | None = None
-) -> Web | None:
+async def _fake_public_dns(host: str, port: int) -> list[str]:
+    return ["93.184.216.34"]  # fake mode never touches DNS
+
+
+def _blocked(settings: Settings) -> tuple[str, ...]:
+    return tuple(getattr(settings, "web_fetch_blocked_domains", DEFAULT_BLOCKED_DOMAINS))
+
+
+def web(registry: Registry, settings: Settings, fake: FakeWeb | None = None) -> Web | None:
     match registry.mode("searxng"):
         case Mode.FAKE:
             fw = fake or FakeWeb()
@@ -66,12 +72,15 @@ def web(
                     base_url="http://searxng.fake",
                 ),
                 fake=True,
+                resolver=_fake_public_dns,
+                blocked_domains=_blocked(settings),
             )
         case Mode.LIVE | Mode.LIVE_READ_ONLY:
             return Web(
-                lambda: httpx2.AsyncClient(),
+                lambda: httpx2.AsyncClient(trust_env=False),
                 searxng_url=settings.searxng_url,
                 fake=False,
+                blocked_domains=_blocked(settings),
             )
         case _:
             return None

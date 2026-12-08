@@ -22,6 +22,7 @@ homelab is a bug. Rows marked ⚠️ also change behaviour. (The full table is i
 | `LITELLM_API_KEY` | local gateway key | local gateway key | empty ⚠️ read from the vault item `litellm` |
 | `DISCORD_*` IDs | YETI Dev bot's server | Base Camp | Base Camp |
 | `SEARXNG_URL` | empty: fake | `http://homelab:8089` | `http://searxng:8080` |
+| `WEB_FETCH_BLOCKED_DOMAINS` | `arnavbhattacharya.com` | same | same |
 | `OBSIDIAN_VAULT_PATH` | `./dev-data/vault` | `./dev-data/vault` | the real vault, mounted |
 | `CONNECTORS_LIVE` | your choice | your choice | ignored ⚠️ |
 | `DEV_EMAIL_TO` | your address | your address | ignored ⚠️ |
