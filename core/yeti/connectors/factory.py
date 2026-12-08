@@ -2,13 +2,17 @@
 
 import httpx2
 
+from yeti.clock import system_clock
 from yeti.connectors.base import Risk
 from yeti.connectors.email import Email, EmailStore, FakeTransport, SmtpTransport
+from yeti.connectors.events import FakeCalendar
 from yeti.connectors.fake_sherpa import FakeSherpa
 from yeti.connectors.fake_web import FakeWeb
 from yeti.connectors.home_assistant import HomeAssistant
+from yeti.connectors.news import News, fake_news
 from yeti.connectors.registry import Mode, Registry
 from yeti.connectors.sherpa import Sherpa
+from yeti.connectors.weather import Weather, fake_weather
 from yeti.connectors.web import DEFAULT_BLOCKED_DOMAINS, Web
 from yeti.credentials import Credentials
 from yeti.settings import Settings
@@ -114,3 +118,38 @@ def sherpa(
             )
         case _:
             return None
+
+
+def weather(registry: Registry, settings: Settings, clock=None) -> Weather | None:
+    clock = clock or system_clock
+    match registry.mode("weather"):
+        case Mode.FAKE:
+            return fake_weather(clock, lat=settings.home_lat, lon=settings.home_lon)
+        case Mode.LIVE | Mode.LIVE_READ_ONLY:
+            return Weather(
+                lambda: httpx2.AsyncClient(trust_env=False, timeout=15),
+                forecast_url=settings.met_eireann_forecast_url or "",
+                warnings_url=settings.met_eireann_warnings_url,
+                lat=settings.home_lat,
+                lon=settings.home_lon,
+                clock=clock,
+            )
+        case _:
+            return None
+
+
+def news(registry: Registry, creds: Credentials, fake: News | None = None) -> News | None:
+    """Live only at home, where the `miniflux` item exists."""
+    match registry.mode("miniflux"):
+        case Mode.FAKE:
+            return fake or fake_news()
+        case Mode.LIVE | Mode.LIVE_READ_ONLY:
+            item = creds.get("miniflux")
+            return News.live(item.base_url or "", item.secret) if item else None
+        case _:
+            return None
+
+
+def calendar(fake: FakeCalendar | None = None) -> FakeCalendar:
+    """The household's shared calendar. Google arrives in session 2; until then it is the fake."""
+    return fake or FakeCalendar()

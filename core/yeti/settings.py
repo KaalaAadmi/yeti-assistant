@@ -68,6 +68,9 @@ class Settings(BaseSettings):
     # The page fetcher refuses these names and everything under them.
     web_fetch_blocked_domains: CsvList = ["arnavbhattacharya.com"]
     met_eireann_forecast_url: str | None = None
+    met_eireann_warnings_url: str = "https://www.met.ie/Open_Data/json/warning_IRELAND.json"
+    tfi_realtime_url: str = "https://api.nationaltransport.ie/gtfsr/v2/TripUpdates"
+    tfi_static_url: str = "https://www.transportforireland.ie/transitData/Data/GTFS_Realtime.zip"
     home_lat: float = 53.3498
     home_lon: float = -6.2603
     tfi_stop_ids: CsvList = []
