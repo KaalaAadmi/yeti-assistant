@@ -629,3 +629,56 @@ Arnav ran the M9 home steps: tests pass, nothing failed. These are the fixes the
 9. Run migration 16 on the dev database, then `uv run pytest tests/test_closing.py`. Expect the Postgres test to run, not skip.
 
 **Tests.** Core: 656 passed, 14 skipped. Ruff clean.
+
+## Milestone 10: Mornings and office days (branch `m10-mornings`, plan in `docs/21-m10-plan.md`)
+
+**Done when:** a dev run of each routine does the right thing on fake data, and the brief never names an event or a time that is not in its data. Google Calendar (the prompt's step 9) is session 2 and is not built.
+
+### What was built
+1. **Clock and routines.** `clock.py` has one Dublin clock (`FixedClock` for tests), both daylight-saving changes tested. `routines.py` stores each person's routines and config. `runner.py` fires a routine once per person and day, using a unique `(routine, for_day)` row, so two workers or a restart never send twice. Migration 17 covers all of M10.
+2. **Office days.** `office_days.py`: planned and actual per day, week Monday to Sunday in Dublin time, `off` is not counted, bank holidays are written as `off` for 14 days.
+3. **Connectors.** `weather` (Met Eireann, with warnings), `news` (Miniflux, fenced as data), `events` (fake calendar, dev only), `tfi` (weekly GTFS load, GTFS-R decoder, 60 second cache) and `commute.plan` (leave-by, with timetable and estimate fallbacks). Each has a fake.
+4. **Wake state.** `wake.py` and `mornings.py`: five states moved by the charger, Sleep Focus, "I'm up" and a first message. The home Wi-Fi is a yes or no and its name is never stored or accepted. `POST /v1/webhooks/ha/phone` takes the signals.
+5. **Routines.** `night.py` (21:30 question, 19:00 check), `leave.py` (leave-by every 2 minutes in the 90 minute window, reminders at minus 10 and 0, re-wake on office days only, running late), `brief.py` (data first, model writes it, template if the model is down or names anything not in the data) and `outbox.py` (Discord DMs). Three new jobs: `routine_tick`, `leave_check`, `load_timetable`.
+6. **Chat tools.** New server `office`: `plan_day`, `office_week` and `leave_by`, own data only, no guests. A person asking about another person is refused with the standard text.
+7. **Discord.** The bot polls the outbox every 15 seconds, sends by DM only and acks after a send.
+8. **Web.** A Today screen, a Mornings section in Settings and a `routine.notice` toast with the answer buttons.
+9. **Evals.** Five chat cases in `evals/main-agent.yaml` (night-before answer, when to leave, office count, Marco refused, headline injection). The brief itself is built by code from data, so its rules are unit tests (`faithful`, template, demo mark), not a model eval. `World.office_done` seeds the week, and `_daily` now gives the eval agent the office tools.
+
+**Tests.** Core: 762 passed, 14 skipped. Discord: 48 passed. Web: 48 passed, `tsc` clean. Ruff clean in core and discord. 35 tests are new in `tests/test_day.py`, plus `test_mornings.py`, `test_commute.py`, `test_wake.py`, `test_world.py` and the Discord and web ones.
+
+**Not built.**
+- Google Calendar (OAuth with PKCE, `calendar.readonly`, tokens encrypted in `connector_accounts`, a picker in Settings, the `google-oauth` vault item). Session 2. Until then a real brief says "Nothing in the calendar."
+- `GET /v1/dev/tfi` (the Luas live count). Use the home step 6 below instead.
+- Evals against the real model. The gateway at `LITELLM_BASE_URL` is not reachable from here, the same as milestone 9. Home step 3.
+
+**Spec checks, what differs.**
+- **Spec changes to make.**
+  - `routines.name UNIQUE` is now `UNIQUE (user_id, name)`.
+  - `office_days` allows `off`.
+  - New tables: `tfi_stops`, `tfi_trips`, `tfi_services`, `tfi_loaded`, `outbox`. `routine_runs.for_day` is new.
+  - New routes: `/v1/routines`, `/v1/office-days`, `/v1/dev/routines/{name}/run`, `/v1/webhooks/ha/phone`, `/v1/discord/outbox`, `/v1/discord/outbox/{id}/ack`, `/v1/today`, `/v1/today/brief`.
+  - The wake-state names are not in the exported text (Q40).
+  - New settings: `met_eireann_warnings_url`, `tfi_realtime_url`, `tfi_static_url`.
+  - New SSE event `routine.notice`, with `{kind, day, text, buttons}`.
+  - New tool server `office` (`plan_day`, `office_week`, `leave_by`).
+  - `routine_runs` rows are also the once-only claims for `leave_in_10`, `leave_now`, `rewake` and `running_late`.
+  - The `routine` chat channel holds the stored brief turn. The conversations CHECK already allowed it.
+  - The `morning` routine is also the brief.
+  - The Discord outbox (Q39).
+
+**Test at work** (a work laptop, no home network, everything fake)
+1. `cd core && uv run pytest`. Expect 762 passed. `cd discord && uv run pytest`. Expect 48 passed. `cd apps/web && npm test`. Expect 48 passed.
+2. Start core, the worker and the web app. Run each routine: `curl -H 'X-Dev-User: owner' -X POST localhost:8000/v1/dev/routines/<name>/run` for `night_checkin`, `evening_check` and `morning`. Expect a toast in the app each time, and "(demo data)" in the brief.
+3. Open Today. Expect the brief, leave-by and the week's count. Press Office on the night-before toast and watch Today change.
+4. Set `CONNECTORS_LIVE=weather` and run `morning`. Expect real weather and no "(demo data)" on that line, with the rest still fake.
+5. Set `CONNECTORS_LIVE=tfi` with the `tfi` item in the test vault and run `load_timetable`. Expect a count of stops kept, and the leave-by to say "(timetable, not live)" outside the window.
+
+**To test at home.**
+1. Add the two automations in the README (Mornings and office days) to Home Assistant. Charge, unplug, turn Sleep Focus on and off. Expect the state in Today to follow, and no Wi-Fi name in the core log.
+2. Walk into the office zone and open Today. Expect today's actual to be `office`.
+3. With the gateway up, `cd core && uv run python -m yeti.evals --only main-agent --delay 3`, and put the five new rows in this file.
+4. Answer a real night-before question from Discord ("home tomorrow"). Expect the day to change to home, and the answer to come as a DM, not in a channel.
+5. A real morning on an office day. Expect the brief on Up, a reminder at leave-by minus 10, and a re-wake if you stay in bed.
+6. Read how many Luas trips the live feed has (`TFI_REALTIME_URL`). The prompt asked to report if Luas has no live updates. If it has none, leave-by uses the timetable for the Luas and the feed for the bus, and says so.
+7. Google Calendar: session 2.

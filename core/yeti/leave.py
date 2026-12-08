@@ -42,6 +42,14 @@ async def plan_for(st, cfg: dict, day: date, now: datetime):
     return plan, luas, bus, fake
 
 
+async def leave_answer(st, user: User, day: date) -> str:
+    """The chat answer to "when should I leave?". Says how far to trust it."""
+    cfg = (await st.routines.get(user, "morning"))["config"]
+    plan, _, _, fake = await plan_for(st, cfg, day, st.clock())
+    text = f"Leave by {hhmm(plan.leave_by)} on {day:%A %d %B}."
+    return " ".join(x for x in (text, plan.label, DEMO if fake else "") if x)
+
+
 async def at_home(st, user: User, now: datetime) -> bool:
     """Not yet out of the door. No location event at all counts as home, so a phone that has never
     reported never silences a reminder."""

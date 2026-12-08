@@ -77,6 +77,23 @@ def register(agent: Agent, daily, user: User, through: Through, clock) -> None:
             call, lambda: plan_day(office, user, day_of(when, today), kind, person)
         )
 
+    if daily.leave:
+
+        @agent.tool_plain(
+            name="leave_by",
+            description=(
+                "When the asker should leave home to reach the office on time. `when` is today, "
+                "tomorrow or a date like 2026-03-30."
+            ),
+        )
+        async def leave(when: str = "today") -> str:
+            day = day_of(when, clk.today(clock()))
+
+            async def run() -> ToolResult:
+                return ToolResult(await daily.leave(user, day), False)
+
+            return await through(Call("office", "GetLeaveBy", {}), run)
+
     @agent.tool_plain(
         name="office_week",
         description="How many office days the asker has done this week, and how many are planned.",

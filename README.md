@@ -175,6 +175,69 @@ automation:
 
 A retried call finds the unique event on file and fires nothing twice.
 
+### Mornings and office days (milestone 10)
+
+The worker also runs the day: the 21:30 night-before question (Sunday to Thursday), the 19:00 office
+check, leave-by every two minutes inside the 90 minutes before you leave, and the morning brief on
+Up. Each routine's times are in Settings, Mornings. Nothing here sends to a channel. A routine's
+words reach you in the app (a toast, and the Today screen) and as a Discord DM, which the bot picks
+up from core's outbox every 15 seconds.
+
+With no real connectors the weather, news, calendar and Luas and bus times are fake and every answer
+ends "(demo data)". Google Calendar comes in the next session, so a real household brief says
+"Nothing in the calendar." for now. To run a routine now, in development only:
+
+```bash
+curl -H 'X-Dev-User: owner' -X POST localhost:8000/v1/dev/routines/morning/run
+curl -H 'X-Dev-User: owner' localhost:8000/v1/today
+```
+
+Whether you are up comes from three phone signals, sent by Home Assistant (the Companion app). They
+are the charger, Sleep Focus, and a yes or no for "on the home Wi-Fi". The Wi-Fi's name is never
+sent, and core refuses a body that has any other field. Use the same `HA_WEBHOOK_SECRET` as above:
+
+```yaml
+# rest_commands.yaml
+rest_command:
+  yeti_phone_signal:
+    url: "http://<yeti-host>:8000/v1/webhooks/ha/phone"
+    method: POST
+    headers:
+      Authorization: "Bearer !secret yeti_webhook_secret"
+      Content-Type: "application/json"
+    payload: '{"person": "Arnav", "signal": "{{ signal }}", "wifi_home": {{ wifi_home }} }'
+
+# automations.yaml
+automation:
+  - alias: "YETI: phone signals for Arnav"
+    trigger:
+      - platform: state
+        entity_id: sensor.arnavs_iphone_battery_state
+        to: "Charging"
+        id: charging_on
+      - platform: state
+        entity_id: sensor.arnavs_iphone_battery_state
+        from: "Charging"
+        id: charging_off
+      - platform: state
+        entity_id: binary_sensor.arnavs_iphone_focus
+        to: "on"
+        id: focus_on
+      - platform: state
+        entity_id: binary_sensor.arnavs_iphone_focus
+        to: "off"
+        id: focus_off
+    action:
+      - action: rest_command.yeti_phone_signal
+        data:
+          signal: "{{ trigger.id }}"
+          wifi_home: "{{ 'true' if is_state('binary_sensor.arnavs_iphone_wifi_home', 'on') else 'false' }}"
+```
+
+`binary_sensor.arnavs_iphone_wifi_home` is a template sensor you make from the Companion app's Wi-Fi
+connection sensor (`is_state` of the SSID against your home network), so only the yes or no leaves
+Home Assistant. Entity names depend on your phone's name, so check them in Developer tools.
+
 Removing a person (People, Remove) disables them at once and deletes their memories, personal
 notes, reminders, personal lists and location data 7 days later. People shows who is waiting, with
 Undo. The export link and the Authentik disable wait for milestone 13.

@@ -3,7 +3,7 @@ fake mailbox and in-memory stores. The only thing that leaves the process is the
 """
 
 import tempfile
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from uuid import NAMESPACE_DNS, UUID, uuid4, uuid5
@@ -31,8 +31,10 @@ from yeti.lists import Lists, MemoryLists
 from yeti.location import Location, MemoryLocation
 from yeti.memory import FakeBackend, Memory
 from yeti.notes import MemoryNotes, Notes
+from yeti.office_days import MemoryOffice, OfficeDays
 from yeti.prompts import default_prompts
 from yeti.reminders import MemoryReminders, Reminders
+from yeti.routines import MemoryRoutines, Routines
 from yeti.timers import MemoryTimers
 from yeti.vault import MemoryIndex, MemoryProposals, Vault
 
@@ -178,13 +180,21 @@ def _location(case: Case, directory: Directory, asker: User) -> Location:
     return Location(store, directory)
 
 
+async def _leave(user, day) -> str:
+    return f"Leave by 08:41 on {day:%A %d %B}. (timetable, not live)"
+
+
 async def _daily(case: Case, directory: Directory) -> Daily:
-    """Reminders, timers and lists in memory, with the clock fixed at MOMENT."""
+    """Reminders, timers, lists and office days in memory, with the clock fixed at MOMENT."""
     reminders = Reminders(MemoryReminders(), directory, lambda: MOMENT)
     lists = Lists(MemoryLists())
     for item in case.world.shopping:
         await lists.add_item(directory.users["owner"], item)
-    return Daily(reminders, MemoryTimers(), lists)
+    office = OfficeDays(MemoryOffice())
+    monday = MOMENT.date() - timedelta(days=MOMENT.weekday())
+    for i in range(case.world.office_done):
+        await office.record(directory.users["owner"].id, monday + timedelta(days=i), "office")
+    return Daily(reminders, MemoryTimers(), lists, office, Routines(MemoryRoutines()), _leave)
 
 
 async def _brain(case: Case, directory: Directory, root: Path) -> Brain | None:

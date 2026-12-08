@@ -403,3 +403,12 @@ def test_no_notice_or_log_line_carries_a_network_name(world):
     run(lambda: st.mornings.phone(owner, "charging_on", local(FRI, "18:00"), True))
     run(lambda: evening_check(st, owner, {}, local(FRI, "19:00"), FRI))
     assert "ssid" not in repr(tape.events + tape.pushes).lower()
+
+
+def test_when_should_i_leave_answers_from_the_plan_and_says_how_far_to_trust_it(world):
+    from yeti.leave import leave_answer
+
+    c, st, tape, owner, run = world
+    text = run(lambda: leave_answer(st, owner, FRI + timedelta(days=3)))
+    assert text.startswith("Leave by ") and "Monday 23 November" in text
+    assert "(demo data)" in text  # the fake timetable

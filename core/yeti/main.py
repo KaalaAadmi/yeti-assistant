@@ -5,6 +5,7 @@ import logging
 from contextlib import asynccontextmanager
 from dataclasses import asdict, replace
 from datetime import UTC, datetime
+from functools import partial
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
@@ -53,6 +54,7 @@ from yeti.embed import GatewayEmbedder, LateEmbedder
 from yeti.executor import build_email, make_executor
 from yeti.gate import Gate, waiting_reply
 from yeti.home import HomeService, PgRooms, make_private
+from yeti.leave import leave_answer
 from yeti.lists import Lists, PgLists
 from yeti.live import Live, ValkeyBus, current, running, visible_to
 from yeti.location import Location, PgLocation, event_of
@@ -208,7 +210,9 @@ async def build_daily(app: FastAPI, pool, live: Live) -> None:
     st.wake = WakeService(live.bus, PgTransitions(pool))
     st.mornings = Mornings(st.routines, st.office, st.wake, st.clock)
     st.outbox = Outbox(PgOutbox(pool), st.users, st.clock)
-    st.daily = Daily(st.reminders, st.timers, st.lists, st.office, st.routines)
+    st.daily = Daily(
+        st.reminders, st.timers, st.lists, st.office, st.routines, partial(leave_answer, st)
+    )
     day_routines.install(st)
 
 

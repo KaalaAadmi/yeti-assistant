@@ -101,8 +101,8 @@ TOOL_LINES = {
         "If you were not told which, ask: Just for you, or for the house?"
     ),
     "office": (
-        "Office days: plan a day as office, home or off, and say how many office days this "
-        "week. Only the asker's own."
+        "Office days: plan a day as office, home or off, say how many office days this "
+        "week, and when to leave home for the office. Only the asker's own."
     ),
     "web": (
         "Web: search the public web and fetch pages. "

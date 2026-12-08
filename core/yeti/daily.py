@@ -28,6 +28,7 @@ class Daily:
     lists: Lists
     office: object = None  # `OfficeDays`, for the office-day tools
     routines: object = None  # `Routines`
+    leave: object = None  # async `(user, day) -> str`: when to leave home for the office
 
 
 def when_of(text: str | None) -> datetime | None:
