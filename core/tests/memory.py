@@ -33,6 +33,7 @@ from yeti.reminders import MemoryReminders
 from yeti.routines import MemoryRoutines
 from yeti.runner import MemoryRuns
 from yeti.timers import MemoryTimers
+from yeti.wake import MemoryTransitions
 
 
 def b64(raw: bytes) -> str:
@@ -360,6 +361,8 @@ def boot(make_settings, monkeypatch, chat=None, models=None, **overrides):
     monkeypatch.setattr("yeti.main.PgRoutines", lambda p: MemoryRoutines())
     monkeypatch.setattr("yeti.main.PgOffice", lambda p: MemoryOffice())
     monkeypatch.setattr("yeti.main.PgRuns", lambda p: MemoryRuns())
+    access.transitions = MemoryTransitions()
+    monkeypatch.setattr("yeti.main.PgTransitions", lambda p: access.transitions)
     monkeypatch.setattr("yeti.main.refresh", refresh)
     access.where = where
     access.backend = backend

@@ -60,6 +60,7 @@ from yeti.media_ready import PgAnnounced
 from yeti.memory import HindsightBackend, Memory
 from yeti.memory_sync import PgLinks, VaultMemory
 from yeti.models import Gateway
+from yeti.mornings import Mornings
 from yeti.mornings_api import make_router
 from yeti.notes import Notes, PgNotes
 from yeti.office_days import OfficeDays, PgOffice
@@ -95,6 +96,7 @@ from yeti.schemas import (
     PersonIn,
     PersonOut,
     PersonPatch,
+    PhoneSignal,
     ProposalDecision,
     ProposalOut,
     Reloaded,
@@ -118,6 +120,7 @@ from yeti.settings import Settings, load_settings
 from yeti.timers import ValkeyTimers, new_timer
 from yeti.triage import should_reply
 from yeti.vault import Conflict, Gone, PgIndex, PgProposals, Vault
+from yeti.wake import PgTransitions, WakeService
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("yeti")
@@ -201,6 +204,8 @@ async def build_daily(app: FastAPI, pool, live: Live) -> None:
     st.routines = Routines(PgRoutines(pool))
     st.office = OfficeDays(PgOffice(pool))
     st.runner = Runner(st.routines, PgRuns(pool), st.users)
+    st.wake = WakeService(live.bus, PgTransitions(pool))
+    st.mornings = Mornings(st.routines, st.office, st.wake, st.clock)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -307,6 +312,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except LookupError:
             raise HTTPException(404, "No such conversation") from None
         creds, registry = app.state.credentials, app.state.registry
+        if caller.user.id and caller.user.role != "guest":
+            try:
+                await app.state.mornings.first_message(caller.user, app.state.clock())
+            except Exception:  # boundary: the wake state never stops a chat
+                log.exception("Could not record the first message")
         role = caller.user.role  # offer only what this role may use; the gate checks again
         home = (
             factory.home_assistant(
@@ -964,7 +974,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if new:  # a retried webhook finds the row there and fires nothing
             now = app.state.reminders.clock()
             fired = await app.state.delivery.place(who.id, zone, event_of(event) or "", now)
+            await app.state.mornings.zone(who, zone, event_of(event) or "", now)
         return ZoneOut(recorded=new, fired=fired)
+
+    def check_ha_secret(authorization: str | None) -> None:
+        expected = app.state.settings.ha_webhook_secret
+        if not expected:
+            raise HTTPException(404, "Not found")
+        given = (authorization or "").removeprefix("Bearer ")
+        if not hmac.compare_digest(given.encode(), expected.encode()):
+            raise HTTPException(401, "Wrong secret")
 
     @app.post("/v1/webhooks/ha")
     async def ha_webhook(
@@ -972,13 +991,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ) -> ZoneOut:
         """Home Assistant's `rest_command`. Off until HA_WEBHOOK_SECRET is set. A shared secret in
         the Authorization header, the way the Discord service token is."""
-        expected = app.state.settings.ha_webhook_secret
-        if not expected:
-            raise HTTPException(404, "Not found")
-        given = (authorization or "").removeprefix("Bearer ")
-        if not hmac.compare_digest(given.encode(), expected.encode()):
-            raise HTTPException(401, "Wrong secret")
+        check_ha_secret(authorization)
         return await zone_changed(body.person, body.zone, body.event, body.at, "ha_companion")
+
+    @app.post("/v1/webhooks/ha/phone")
+    async def phone_webhook(
+        body: PhoneSignal, authorization: Annotated[str | None, Header()] = None
+    ) -> dict:
+        """A phone signal from the Companion app: the charger, Sleep Focus, and whether the phone is
+        on the home Wi-Fi (yes or no). The Wi-Fi's name is never sent, and a body that carries any
+        field not listed here is refused."""
+        check_ha_secret(authorization)
+        who = await app.state.location._known(body.person)  # noqa: SLF001
+        if who is None:
+            raise HTTPException(404, "Unknown person")
+        now = body.at or app.state.clock()
+        got = await app.state.mornings.phone(who, body.signal, now, body.wifi_home)
+        return {"state": got.state if got else None}
 
     @app.post("/v1/dev/zone")
     async def dev_zone(

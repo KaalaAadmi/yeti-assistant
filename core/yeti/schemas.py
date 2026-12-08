@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 
 class DevUser(BaseModel):
@@ -310,6 +310,17 @@ class ZoneIn(BaseModel):
     person: Annotated[str, Field(min_length=1, max_length=80)]
     zone: Annotated[str, Field(min_length=1, max_length=60)]
     event: Annotated[str, Field(min_length=1, max_length=20)]
+    at: datetime | None = None
+
+
+class PhoneSignal(BaseModel):
+    """What the Companion app reports. No field for a Wi-Fi name: `extra=forbid` refuses one."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    person: Annotated[str, Field(min_length=1, max_length=80)]
+    signal: Literal["charging_on", "charging_off", "focus_on", "focus_off"]
+    wifi_home: bool | None = None  # on the home Wi-Fi, yes or no
     at: datetime | None = None
 
 
