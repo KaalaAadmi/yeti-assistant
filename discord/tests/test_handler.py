@@ -442,3 +442,70 @@ async def test_the_client_reads_events_from_a_real_socket_with_the_ticket():
         got = [e async for e in CoreClient(f"http://127.0.0.1:{port}", "tok", http).watch("42")]
     assert seen["path"] == "/v1/events?ticket=tk9"
     assert [e["type"] for e in got] == ["ready", "request.status"]
+
+
+# --- the outbox ---------------------------------------------------------------------------
+
+
+async def test_the_client_reads_the_outbox_and_acks_with_the_token_alone():
+    seen = []
+
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        seen.append((request.method, request.url.path, dict(request.headers)))
+        if request.method == "GET":
+            return httpx2.Response(200, json=[{"id": "o1", "discord_id": "42", "body": "hi"}])
+        return httpx2.Response(200, json={"sent": True})
+
+    http = httpx2.AsyncClient(base_url="http://core", transport=httpx2.MockTransport(respond))
+    client = CoreClient("http://core", "tok", http)
+    assert [r["id"] for r in await client.outbox()] == ["o1"]
+    assert await client.ack("o1") is True
+    assert [(m, p) for m, p, _ in seen] == [
+        ("GET", "/v1/discord/outbox"),
+        ("POST", "/v1/discord/outbox/o1/ack"),
+    ]
+    assert all(
+        h["authorization"] == "Bearer tok" and "x-discord-user-id" not in h for _, _, h in seen
+    )
+
+
+class OutboxCore:
+    def __init__(self, rows):
+        self.rows, self.acked = rows, []
+
+    async def outbox(self):
+        return self.rows
+
+    async def ack(self, outbox_id):
+        self.acked.append(outbox_id)
+        return True
+
+
+async def test_each_queued_message_is_a_direct_message_and_acked_after_it_is_sent():
+    from yeti_discord.handler import deliver_outbox
+
+    core = OutboxCore(
+        [{"id": "a", "discord_id": "1", "body": "x"}, {"id": "b", "discord_id": "2", "body": "y"}]
+    )
+    sent = []
+
+    async def send_dm(discord_id, body):
+        sent.append((discord_id, body))
+
+    assert await deliver_outbox(core, send_dm) == 2
+    assert sent == [("1", "x"), ("2", "y")] and core.acked == ["a", "b"]
+
+
+async def test_a_message_whose_dm_is_closed_is_not_acked_and_does_not_stop_the_rest():
+    from yeti_discord.handler import deliver_outbox
+
+    core = OutboxCore(
+        [{"id": "a", "discord_id": "1", "body": "x"}, {"id": "b", "discord_id": "2", "body": "y"}]
+    )
+
+    async def send_dm(discord_id, body):
+        if discord_id == "1":
+            raise DmClosed
+
+    assert await deliver_outbox(core, send_dm) == 1
+    assert core.acked == ["b"]

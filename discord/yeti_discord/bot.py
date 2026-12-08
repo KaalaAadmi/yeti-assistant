@@ -4,12 +4,13 @@ The decisions live in rules.py and handler.py, which are tested without Discord.
 thin on purpose. It is checked against the real YETI Dev bot (see the README), not in unit tests.
 """
 
+import asyncio
 import logging
 from contextlib import AbstractAsyncContextManager
 
 import discord
 
-from yeti_discord.handler import DmClosed, Handler
+from yeti_discord.handler import DmClosed, Handler, deliver_outbox
 from yeti_discord.rules import MUTE_REACTION, Incoming, Rules, Seen
 
 log = logging.getLogger(__name__)
@@ -98,8 +99,30 @@ def incoming(message: discord.Message, bot_user: discord.abc.User) -> Incoming:
     )
 
 
+OUTBOX_SECONDS = 15
+
+
+async def poll_outbox(bot: discord.Client, core) -> None:
+    """Send core's queued direct messages (the morning brief, the night-before question)."""
+
+    async def send_dm(discord_id: str, body: str) -> None:
+        try:
+            person = await bot.fetch_user(int(discord_id))
+            await person.send(body, allowed_mentions=discord.AllowedMentions.none())
+        except (discord.Forbidden, discord.NotFound) as exc:
+            raise DmClosed from exc
+
+    while True:
+        try:
+            await deliver_outbox(core, send_dm)
+        except Exception:  # boundary: core being down never stops the bot; the next round retries
+            log.warning("Outbox poll failed", exc_info=True)
+        await asyncio.sleep(OUTBOX_SECONDS)
+
+
 def build(handler: Handler, rules: Rules) -> discord.Client:
     bot = discord.Client(intents=intents())
+    polling: list[asyncio.Task] = []
 
     @bot.event
     async def on_ready() -> None:
@@ -108,6 +131,8 @@ def build(handler: Handler, rules: Rules) -> discord.Client:
             if str(guild.id) != rules.config.guild_id:
                 log.warning("Leaving a guild that is not the configured one")
                 await guild.leave()
+        if not polling:  # on_ready runs again after a reconnect
+            polling.append(asyncio.create_task(poll_outbox(bot, handler.core)))
 
     @bot.event
     async def on_guild_join(guild: discord.Guild) -> None:

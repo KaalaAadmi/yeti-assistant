@@ -26,6 +26,17 @@ class CoreClient:
     def _headers(self, discord_user_id: str) -> dict[str, str]:
         return {**self._auth, "X-Discord-User-Id": discord_user_id}
 
+    async def outbox(self) -> list[dict]:
+        """Direct messages core wants sent: `{id, discord_id, body}`. The token alone, no person."""
+        reply = await self._http.get("/v1/discord/outbox", headers=self._auth)
+        reply.raise_for_status()
+        return reply.json()
+
+    async def ack(self, outbox_id: str) -> bool:
+        reply = await self._http.post(f"/v1/discord/outbox/{outbox_id}/ack", headers=self._auth)
+        reply.raise_for_status()
+        return reply.json()["sent"]
+
     async def linked(self, discord_user_id: str) -> bool:
         reply = await self._http.get("/v1/discord/linked", headers=self._headers(discord_user_id))
         reply.raise_for_status()
