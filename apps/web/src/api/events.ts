@@ -7,6 +7,7 @@
 //   {"type": "timer.done", reminder_id, text, status}     a timer finished (text is its label)
 //   {"type": "reminder.requested", reminder_id, from}     someone asks you to accept a reminder
 //   {"type": "media.available", request_id, kind, title}  a media request you made is ready
+//   {"type": "routine.notice", kind, day, text, buttons: [{label, value}]}  a morning or evening notice
 // Other event types (owner-only ones) are ignored here. POST /v1/chat is unchanged.
 // A socket can't send our sign-in header, so a one-use ticket from an authenticated POST opens it.
 import { CORE_URL } from "./client";
@@ -48,9 +49,10 @@ export type LiveEvent =
   | { type: "reminder.due"; reminder_id: string; text: string }
   | { type: "timer.done"; reminder_id: string; text: string }
   | { type: "reminder.requested"; reminder_id: string; from: string }
-  | { type: "media.available"; request_id: number; kind: string; title: string };
+  | { type: "media.available"; request_id: number; kind: string; title: string }
+  | { type: "routine.notice"; kind: string; day: string; text: string; buttons: { label: string; value: "office" | "home" | "off" }[] };
 
-const NOT_REQUESTS = ["approval.created", "approval.decided", "reminder.due", "timer.done", "reminder.requested", "media.available"];
+const NOT_REQUESTS = ["approval.created", "approval.decided", "reminder.due", "timer.done", "reminder.requested", "media.available", "routine.notice"];
 
 const blank = (turn_id: string): Request => ({ turn_id, status: "queued", outcome: null, agents: [] });
 

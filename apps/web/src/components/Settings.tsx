@@ -6,6 +6,7 @@ import { api } from "@/api/client";
 import type { Me } from "@/session";
 
 import { Location } from "./Location";
+import { Mornings } from "./Mornings";
 
 type Style = "composed" | "tired";
 
@@ -50,6 +51,7 @@ export function Settings({ me }: { me: Me }) {
         <button type="submit">Save</button>
       </form>
       <Location me={me} />
+      <Mornings me={me} />
     </section>
   );
 }

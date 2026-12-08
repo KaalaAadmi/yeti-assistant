@@ -19,8 +19,9 @@ import { Proposals } from "./Proposals";
 import { Reminders } from "./Reminders";
 import { Settings } from "./Settings";
 import { Toasts } from "./Toasts";
+import { TodayScreen } from "./Today";
 
-type Page = "chat" | "home" | "media" | "approvals" | "history" | "people" | "connectors" | "settings" | "notes" | "reminders" | "lists" | "memory" | "proposals";
+type Page = "chat" | "today" | "home" | "media" | "approvals" | "history" | "people" | "connectors" | "settings" | "notes" | "reminders" | "lists" | "memory" | "proposals";
 
 export function Shell() {
   const [me, setMeState] = useState<Me | null>(null);
@@ -40,6 +41,9 @@ export function Shell() {
         <strong>YETI</strong>
         <nav>
           <button onClick={() => setPage("chat")} aria-current={page === "chat"}>Chat</button>
+          {me.role !== "guest" && (
+            <button onClick={() => setPage("today")} aria-current={page === "today"}>Today</button>
+          )}
           {me.role !== "guest" && (
             <button onClick={() => setPage("home")} aria-current={page === "home"}>Home</button>
           )}
@@ -76,6 +80,7 @@ export function Shell() {
       </header>
       {me.role !== "guest" && <Toasts me={me} />}
       {page === "chat" && <Chat me={me} />}
+      {page === "today" && <TodayScreen me={me} />}
       {page === "home" && <Home me={me} />}
       {page === "media" && <Media me={me} />}
       {page === "approvals" && <Approvals me={me} />}

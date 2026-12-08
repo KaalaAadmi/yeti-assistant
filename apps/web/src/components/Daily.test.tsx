@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach } from "vitest";
 
@@ -41,6 +41,7 @@ async function respond(request: Request): Promise<Response> {
   if (pathname === "/v1/lists") return json([LIST]);
   if (pathname === "/v1/lists/l1/items") return json({ ok: true }, 201);
   if (pathname === "/v1/lists/items/i1") return json({ ok: true });
+  if (pathname.startsWith("/v1/office-days/")) return json({ day: "2026-11-20", planned: "home", actual: null });
   if (pathname === "/v1/people") return json([]);
   if (pathname === "/v1/people/removed") return json([GONE]);
   if (pathname === "/v1/people/p9/restore") return json({ id: "p9", display_name: "Sam", email: null, role: "flatmate", grants: [] });
@@ -144,4 +145,26 @@ test("a finished media request shows a notice that is dismissed with no call to 
   await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
   expect(screen.queryByText("The Matrix is ready")).not.toBeInTheDocument();
   expect(calls.some((c) => c.method === "PATCH")).toBe(false);
+});
+
+const body = (method: string) => calls.find((c) => c.method === method && c.url.startsWith("/v1/office-days/"));
+
+test("the night-before question is answered with a button that plans tomorrow", async () => {
+  await signInAs(/Arnav/);
+  await screen.findByLabelText("Message");
+  act(() => push({ type: "routine.notice", kind: "night_checkin", day: "2026-11-20", text: "Office or home tomorrow, sir?", buttons: [{ label: "Office", value: "office" }, { label: "Home", value: "home" }] }));
+  expect(await screen.findByText(/Office or home tomorrow/)).toBeInTheDocument();
+  await userEvent.click(within(screen.getByLabelText("Reminders and notices")).getByRole("button", { name: "Home" }));
+  await waitFor(() => expect(body("PUT")).toBeTruthy());
+  expect(body("PUT")!.url).toBe("/v1/office-days/2026-11-20");
+  expect(body("PUT")!.body).toEqual({ planned: "home" });
+});
+
+test("the 19:00 question records what happened, not a plan", async () => {
+  await signInAs(/Arnav/);
+  await screen.findByLabelText("Message");
+  act(() => push({ type: "routine.notice", kind: "evening_check", day: "2026-11-20", text: "Office today, sir?", buttons: [{ label: "Off", value: "off" }] }));
+  await userEvent.click(await screen.findByRole("button", { name: "Off" }));
+  await waitFor(() => expect(body("PUT")).toBeTruthy());
+  expect(body("PUT")!.body).toEqual({ actual: "off" });
 });
