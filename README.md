@@ -372,10 +372,10 @@ requests work with no setup. Its answers say "(demo data)". The `sherpa` item ab
 
 To use the real one at home:
 
-1. Apply the Sherpa patch once, in the **homelab** repo (`KaalaAadmi/HomeLab`, Sherpa is `apps/sherpa`),
+1. Apply the Sherpa patch once, in the **homelab** repo (`KaalaAadmi/homelab-new`, Sherpa is `apps/sherpa`),
    not in YETI: `git am` it there, push, then rebuild the Sherpa container on the box. The patch file
    is in YETI's history (`git show eff49ca:docs/0001-Sherpa-API-record-a-YETI-person-without-Discord-unde.patch`).
-   Check `curl http://homelab:8320/health`.
+   Check `curl http://homelab:8320/health`. Done on 8 December 2026 (homelab commit `52365a8`).
 2. In Vaultwarden, set the `sherpa` item: password = Sherpa's API token, URI `http://homelab:8320`
    (`http://host.docker.internal:8320` when core runs in a container on the box).
 3. Set `CONNECTORS_LIVE=sherpa`. Search, lists and the space report then work for real, read-only.
