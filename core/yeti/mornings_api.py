@@ -1,0 +1,125 @@
+"""The mornings routes: routine settings, office days, and the development-only routine runner.
+
+Every route reads or writes the signed-in person's own rows. There is no way to name another
+person, so there is nothing to refuse.
+"""
+
+from datetime import date
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
+from pydantic import BaseModel
+
+from yeti import clock as clk
+from yeti.auth import User, current_user
+from yeti.office_days import Bad
+from yeti.routines import DEFAULTS, Invalid
+
+
+class RoutineOut(BaseModel):
+    name: str
+    enabled: bool
+    config: dict[str, Any]
+
+
+class RoutinePatch(BaseModel):
+    enabled: bool | None = None
+    config: dict[str, Any] | None = None
+
+
+class OfficeDayIn(BaseModel):
+    planned: str | None = None
+    actual: str | None = None
+
+
+class DevRun(BaseModel):
+    at: str | None = None  # an ISO moment, "2026-03-29T08:00:00+01:00"
+    day: date | None = None
+
+
+def member(user: Annotated[User, Depends(current_user)]) -> User:
+    if user.role == "guest" or user.id is None:
+        raise HTTPException(403, "Guests have no routines")
+    return user
+
+
+def make_router(app) -> APIRouter:
+    r = APIRouter()
+    st = app.state
+
+    @r.get("/v1/routines")
+    async def routines(user: Annotated[User, Depends(member)]) -> list[RoutineOut]:
+        return [RoutineOut(**row) for row in await st.routines.mine(user)]
+
+    @r.patch("/v1/routines/{name}")
+    async def change_routine(
+        name: str, body: RoutinePatch, user: Annotated[User, Depends(member)]
+    ) -> RoutineOut:
+        if name not in DEFAULTS:
+            raise HTTPException(404, "No such routine")
+        try:
+            row = await st.routines.change(user, name, enabled=body.enabled, config=body.config)
+        except Invalid as err:
+            raise HTTPException(422, str(err)) from err
+        return RoutineOut(**row)
+
+    def parse_day(text: str) -> date:
+        try:
+            return date.fromisoformat(text)
+        except ValueError as err:
+            raise HTTPException(422, "A date looks like 2026-03-29") from err
+
+    @r.get("/v1/office-days")
+    async def office_week(
+        user: Annotated[User, Depends(member)],
+        week: Annotated[str | None, Query(description="any date in the week")] = None,
+    ) -> dict:
+        day = parse_day(week) if week else clk.today(st.clock())
+        target = (await st.routines.get(user, "morning"))["config"]["weekly_target"]
+        return await st.office.week(user.id, day, target)
+
+    @r.put("/v1/office-days/{day}")
+    async def put_office_day(
+        day: str, body: OfficeDayIn, user: Annotated[User, Depends(member)]
+    ) -> dict:
+        when = parse_day(day)
+        if body.planned is None and body.actual is None:
+            raise HTTPException(422, "Send planned, actual or both")
+        try:
+            row = None
+            if body.planned is not None:
+                row = await st.office.plan(user.id, when, body.planned)
+            if body.actual is not None:
+                row = await st.office.record(user.id, when, body.actual)
+        except Bad as err:
+            raise HTTPException(422, str(err)) from err
+        return {"day": when.isoformat(), "planned": row["planned"], "actual": row["actual"]}
+
+    @r.post("/v1/dev/routines/{name}/run")
+    async def dev_run(
+        name: str,
+        request: Request,
+        body: DevRun | None = None,
+        x_dev_user: Annotated[str | None, Header()] = None,
+    ) -> dict:
+        """Development only: run a routine now, for the signed-in person, as if it were `at`. It
+        is the same function the worker calls. It does not exist in production."""
+        if not st.settings.dev_login_enabled:
+            raise HTTPException(404, "Not found")
+        user = await current_user(request, x_dev_user)
+        body = body or DevRun()
+        now = clk.system_clock()
+        if body.at:
+            try:
+                from datetime import datetime
+
+                now = datetime.fromisoformat(body.at)
+            except ValueError as err:
+                raise HTTPException(422, "at must be an ISO time with an offset") from err
+            if now.tzinfo is None:
+                raise HTTPException(422, "at must be an ISO time with an offset")
+        if name not in st.runner.names:
+            raise HTTPException(404, "No such routine")
+        return await st.runner.run(name, user, now, body.day)
+
+    return r

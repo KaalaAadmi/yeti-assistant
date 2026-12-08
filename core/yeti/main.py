@@ -22,6 +22,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
+from yeti import clock as clk
 from yeti import policy
 from yeti.access import PgAccess
 from yeti.approvals import ApprovalError, ApprovalService
@@ -59,12 +60,16 @@ from yeti.media_ready import PgAnnounced
 from yeti.memory import HindsightBackend, Memory
 from yeti.memory_sync import PgLinks, VaultMemory
 from yeti.models import Gateway
+from yeti.mornings_api import make_router
 from yeti.notes import Notes, PgNotes
+from yeti.office_days import OfficeDays, PgOffice
 from yeti.passkeys import Passkeys
 from yeti.policy import Call
 from yeti.prompts import default_prompts
 from yeti.reminders import PgReminders, Reminder, Reminders
 from yeti.removal import Removal, export_link
+from yeti.routines import PgRoutines, Routines
+from yeti.runner import PgRuns, Runner
 from yeti.schemas import (
     ApprovalOut,
     Candidate,
@@ -192,6 +197,10 @@ async def build_daily(app: FastAPI, pool, live: Live) -> None:
     st.delivery = Delivery(st.reminders, st.timers, st.users, live, open_items=st.lists.open_texts)
     st.removal = Removal(st.access, st.memory, st.notes, st.reminders, st.lists, st.location)
     st.announced = PgAnnounced(pool)
+    st.clock = clk.system_clock
+    st.routines = Routines(PgRoutines(pool))
+    st.office = OfficeDays(PgOffice(pool))
+    st.runner = Runner(st.routines, PgRuns(pool), st.users)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -1075,6 +1084,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         creds = app.state.credentials
         return Reloaded(source=creds.source, items=list(creds.names))
 
+    app.include_router(make_router(app))
     return app
 
 

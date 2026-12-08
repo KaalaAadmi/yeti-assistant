@@ -27,8 +27,11 @@ from yeti.lists import MemoryLists
 from yeti.live import MemoryBus
 from yeti.location import MemoryLocation
 from yeti.main import create_app
+from yeti.office_days import MemoryOffice
 from yeti.passkeys import Passkey
 from yeti.reminders import MemoryReminders
+from yeti.routines import MemoryRoutines
+from yeti.runner import MemoryRuns
 from yeti.timers import MemoryTimers
 
 
@@ -354,6 +357,9 @@ def boot(make_settings, monkeypatch, chat=None, models=None, **overrides):
     monkeypatch.setattr("yeti.main.PgLists", lambda p: access.list_rows)
     monkeypatch.setattr("yeti.main.ValkeyTimers", lambda url: access.timer_rows)
     monkeypatch.setattr("yeti.main.ValkeyBus", lambda url: MemoryBus())
+    monkeypatch.setattr("yeti.main.PgRoutines", lambda p: MemoryRoutines())
+    monkeypatch.setattr("yeti.main.PgOffice", lambda p: MemoryOffice())
+    monkeypatch.setattr("yeti.main.PgRuns", lambda p: MemoryRuns())
     monkeypatch.setattr("yeti.main.refresh", refresh)
     access.where = where
     access.backend = backend
