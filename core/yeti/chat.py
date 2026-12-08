@@ -33,6 +33,7 @@ from yeti.connectors.email import Email
 from yeti.connectors.home_assistant import HomeAssistant
 from yeti.connectors.registry import Registry
 from yeti.connectors.sherpa import Sherpa
+from yeti.connectors.web import Web, strip_links, urls_in
 from yeti.daily import Daily, register
 from yeti.gate import Gate, Pending
 from yeti.live import Live, MemoryBus, RequestStatus, StatusStore
@@ -41,6 +42,7 @@ from yeti.media import register as register_media
 from yeti.models import FAST, PRIVATE, failure_reply, role_for
 from yeti.policy import Call
 from yeti.prompts import Prompts, allowed, default_prompts
+from yeti.web import register as register_web
 
 if TYPE_CHECKING:  # notes imports db, and db imports this module
     from yeti.memory import Memory
@@ -61,6 +63,7 @@ class StoredTurn:
     reply_text: str | None
     used_fake_data: bool
     created_at: datetime
+    read_web: bool = False  # the turn read web content, so its reply may carry some
 
 
 class ChatStore(StatusStore, Protocol):
@@ -91,6 +94,11 @@ class Outcome:
     tokens_out: int | None = None
     spoken: str | None = None  # what is said aloud on voice; the full `reply` goes to the app
     read_a_result: bool = False  # a tool answered earlier this turn: its text may hold an order
+    read_web: bool = False  # web content was read this turn (searched or fetched)
+    web_in_input: bool = False  # an earlier turn the model still sees read web content
+    web_used: dict[str, int] = field(default_factory=dict)  # this turn's searches and fetches
+    links: set[str] = field(default_factory=set)  # addresses the answer may carry (see `release`)
+    sent: int = 0  # how much of `reply` the client has already been sent
     prompt_versions: dict[str, str] = field(default_factory=dict)  # prompt file -> short hash
     error: Exception | None = None  # why a turn failed, for the eval runner; never stored or shown
 
@@ -119,6 +127,16 @@ def sse(event: str, data: dict) -> str:
 def now_text(moment: datetime) -> str:
     """`Friday 20 November 2026, 18:42 (Europe/Dublin)`, as the prompts README shows it."""
     return f"{moment:%A} {moment.day} {moment:%B %Y, %H:%M} (Europe/Dublin)"
+
+
+def release(out: Outcome) -> str:
+    """The text held back since a web read, with every address that no tool result or message of
+    this turn contained removed. It replaces the held text in `out.reply`, so what is stored and
+    said aloud is the same as what the app shows."""
+    clean = strip_links(out.reply[out.sent :], out.links)
+    out.reply = out.reply[: out.sent] + clean
+    out.sent = len(out.reply)
+    return clean
 
 
 def _history(turns: list[StoredTurn]) -> list[ModelMessage]:
@@ -206,16 +224,27 @@ class ChatService:
         daily: Daily | None = None,
         channel: str = "web",
         media: Sherpa | None = None,
+        web: Web | None = None,
     ) -> Agent:
         agent = Agent(self.models.model(role), instructions=instructions)  # type: ignore[union-attr]
 
-        async def through(call: Call, connector_call: Callable[[], Awaitable[ToolResult]]) -> str:
+        async def through(
+            call: Call,
+            connector_call: Callable[[], Awaitable[ToolResult]],
+            precheck: Callable[[], Awaitable[None]] | None = None,
+        ) -> str:
             started = time.monotonic()
             read = policy.risk_of(call) == Risk.READ
             await status.tool_started(read)
             try:
                 result = await self.gate.run(
-                    user, turn_id, call, connector_call, after_read=out.read_a_result
+                    user,
+                    turn_id,
+                    call,
+                    connector_call,
+                    after_read=out.read_a_result,
+                    after_web=out.read_web or out.web_in_input,
+                    precheck=precheck,
                 )
             except Pending as wait:
                 log.info("Turn %s stopped for approval", turn_id)  # the summary names people
@@ -233,8 +262,12 @@ class ChatService:
                 out.touch("private")
                 if out.role != PRIVATE:
                     raise Escalate
-            out.touch("personal")  # both connectors hold personal data
+            if call.server == "web":
+                out.read_web = True
+            else:
+                out.touch("personal")
             out.read_a_result = True
+            out.links |= urls_in(result.text)
             out.used_fake_data |= result.fake
             return result.render()  # the model sees "(demo data)" and the prompt says what to do
 
@@ -250,7 +283,11 @@ class ChatService:
             )
             async def home_assistant(tool: str, arguments: dict | None = None) -> str:
                 call = Call("home-assistant", tool, arguments or {})
-                return await through(call, lambda: home.call(tool, arguments, user=user))
+                return await through(
+                    call,
+                    lambda: home.call(tool, arguments, user=user),
+                    precheck=lambda: home.check(tool, arguments, user=user),
+                )
 
         if email and registry.offers("email", Risk.SENSITIVE):
 
@@ -309,6 +346,14 @@ class ChatService:
                 requests=registry.offers("sherpa", Risk.WRITE),
                 admin=policy.may_use(user.role, "media-admin"),
             )  # fmt: skip
+        if (
+            web
+            and registry.offers("searxng", Risk.READ)
+            and out.data_class != "private"
+            and role != PRIVATE
+            and user.role != "guest"
+        ):
+            register_web(agent, web, user, through, out.web_used)
         if brain and brain.vault:
             self._vault_tools(agent, brain.vault, through)
         if brain and brain.notes:
@@ -422,6 +467,7 @@ class ChatService:
         brain: Brain | None = None,
         daily: Daily | None = None,
         media: Sherpa | None = None,
+        web: Web | None = None,
         private: bool = False,
         request_id: UUID | None = None,
         room: str = "unknown",
@@ -432,7 +478,7 @@ class ChatService:
         turn_id = request_id or uuid4()
         if brain and brain.memory:  # a cloud turn recalls `personal` facts only (Q30)
             memories = await brain.memory.recall_text(user, message, private=private)
-        out = Outcome(role=role_for(FAST, private=private))
+        out = Outcome(role=role_for(FAST, private=private), links=urls_in(message))
         if private:
             out.touch("private")
         await self.store.begin_turn(turn_id, conversation_id, user, channel, message)
@@ -453,11 +499,15 @@ class ChatService:
         try:
             if notice := await self.gate.approvals.notices(user):  # expired or didn't run
                 out.reply = notice
+                out.sent = len(notice)
                 yield sse("text", {"text": notice})
             if self.models is None:
                 out.reply, out.status, failed = NOT_SET_UP_REPLY, "error", True
             else:
-                history = _history(await self.store.recent_turns(conversation_id, HISTORY_TURNS))
+                recent = await self.store.recent_turns(conversation_id, HISTORY_TURNS)
+                # The replies in `history` may paraphrase a page, so the taint outlives the turn.
+                out.web_in_input = any(t.read_web for t in recent)
+                history = _history(recent)
                 home_tools = []
                 if home and registry.offers("home-assistant", Risk.WRITE):
                     try:
@@ -485,6 +535,17 @@ class ChatService:
                         offered.append("media-admin")
                 else:
                     media = None
+                if (
+                    web
+                    and policy.may_use(user.role, "web")
+                    and registry.offers("searxng", Risk.READ)
+                    and not private
+                    and out.data_class != "private"
+                    and user.role != "guest"
+                ):
+                    offered.append("web")
+                else:
+                    web = None
                 if brain:
                     brain = replace(
                         brain,
@@ -532,6 +593,7 @@ class ChatService:
                         daily,
                         channel,
                         media,
+                        web,
                     )
                     try:
                         async with agent.run_stream_events(message, message_history=history) as evs:
@@ -552,7 +614,11 @@ class ChatService:
                                 if chunk:
                                     await status.set("writing")
                                     out.reply += chunk
-                                    yield sse("text", {"text": chunk})
+                                    if not out.read_web:  # after a web read the text is held
+                                        out.sent = len(out.reply)
+                                        yield sse("text", {"text": chunk})
+                        if out.read_web and (held := release(out)):
+                            yield sse("text", {"text": held})
                         break
                     except Escalate:
                         out.touch("private")
@@ -561,10 +627,12 @@ class ChatService:
                             brain and brain.memory
                         ):  # now on yeti-private, so private facts may come in
                             memories = await brain.memory.recall_text(user, message, private=True)
-                        out.reply = ""
+                        out.reply, out.sent = "", 0
                         await status.agent(status.main, role=PRIVATE, data_class="private")
                 out.status = "ok"
         except ApprovalStop as stop:
+            if out.read_web and (held := release(out)):
+                yield sse("text", {"text": held})
             chunk = ("\n\n" if out.reply else "") + stop.reply
             out.reply, out.status = out.reply + chunk, "awaiting_approval"
             approval = stop.spoken

@@ -44,6 +44,13 @@ def waiting_spoken(asker: User, approver: User) -> str:
 # can carry an instruction (a web page, a note, an email), so the approver is told the request is
 # YETI's, not necessarily the person's.
 AFTER_READ = " (YETI chose this after reading a tool result; it may not be what the person asked)"
+AFTER_WEB_SUMMARY = "YETI chose this after reading a web page"
+# A held call is replayed from the action stored with the approval. Only these servers' tool inputs
+# hold everything the executor needs, so a write on any other is refused after a web read.
+REPLAYABLE = frozenset({"home-assistant", "email"})
+AFTER_WEB_REFUSAL = (
+    "I read a web page just now, so I won't do that in the same breath. Ask me again on its own."
+)
 
 
 class Gate:
@@ -57,22 +64,48 @@ class Gate:
         call: Call,
         connector_call: Callable[[], Awaitable[ToolResult]],
         after_read: bool = False,
+        after_web: bool = False,
+        precheck: Callable[[], Awaitable[None]] | None = None,
     ) -> ToolResult:
+        """`precheck` raises Refused for a call the connector would never run. It is used only
+        when the web taint rule holds a call, so a forbidden call stays refused."""
         store = self.approvals.store
         risk = policy.risk_of(call)
         verdict = policy.decide(user, call, risk)
         if verdict.verdict == "deny":
             await store.log_call(turn_id, call, risk, "denied", verdict.reason, 0, None)
             raise Denied(verdict.reason)
+
         started = time.monotonic()
 
         def ms() -> int:
             return int((time.monotonic() - started) * 1000)
 
+        # The taint rule: once a turn has read web content, every tool call after it that isn't
+        # a read becomes an approval, even ones that are normally just write.
+        if after_web and risk != Risk.READ:
+            if call.server not in REPLAYABLE:
+                await store.log_call(turn_id, call, risk, "denied", AFTER_WEB_REFUSAL, ms(), None)
+                raise Denied(AFTER_WEB_REFUSAL)
+            if precheck:
+                try:
+                    await precheck()
+                except ConnectorError as err:
+                    await store.log_call(turn_id, call, risk, "denied", str(err), ms(), None)
+                    raise
+            action = {"server": call.server, "tool": call.tool, "input": call.input}
+            need = NeedsApproval(
+                summary=AFTER_WEB_SUMMARY, action=action, own=policy.is_own(user, call)
+            )
+            await self._ask(user, turn_id, call, need, ms(), after_read=False, after_web=True)
+            raise  # not reached: _ask always raises
+
         try:
             result = await connector_call()
         except NeedsApproval as need:
-            await self._ask(user, turn_id, call, need, ms(), after_read)
+            await self._ask(
+                user, turn_id, call, need, ms(), after_read=after_read, after_web=after_web
+            )
             raise  # not reached: _ask always raises
         except Refused as err:
             await store.log_call(turn_id, call, risk, "denied", str(err), ms(), None)
@@ -92,6 +125,7 @@ class Gate:
         need: NeedsApproval,
         ms: int,
         after_read: bool = False,
+        after_web: bool = False,
     ):
         store = self.approvals.store
         ask = policy.decide(user, call, Risk.SENSITIVE, own=need.own)
@@ -101,11 +135,17 @@ class Gate:
             await store.log_call(turn_id, call, Risk.SENSITIVE, "denied", reason, ms, None)
             raise Denied(reason)
         approver = policy.approver_of(user, owner, ask.category)
-        summary = need.summary + AFTER_READ if after_read else None
+        if after_web:
+            summary = AFTER_WEB_SUMMARY
+        elif after_read:
+            summary = need.summary + AFTER_READ
+        else:
+            summary = None
         approval = await self.approvals.request(
             user, approver, ask.category, turn_id, need, area=ask.area, summary=summary
         )
+        log_summary = (summary or need.summary)[:500]
         await store.log_call(
-            turn_id, call, Risk.SENSITIVE, "pending_approval", need.summary[:500], ms, approval.id
+            turn_id, call, Risk.SENSITIVE, "pending_approval", log_summary, ms, approval.id
         )
         raise Pending(waiting_reply(user, approver), waiting_spoken(user, approver))

@@ -43,6 +43,12 @@ Then, once results are in, the final answer for the person (plain text, channel 
 
 ## Model notes
 
-- Qwen3.8-Flash-Next: thinking on for planning, off for the final answer.
+- Qwen4-35B-A3B, the same loaded model as yeti-fast (Qwen3.8-Flash-Next is dropped): this role asks
+  for `reasoning_effort` high, which is thinking on. It is set per role by LiteLLM, never by a
+  `/think` switch in the prompt. The final answer comes from yeti-fast with thinking off.
+- gpt-oss-120b on demand only if Qwen4 loses the planning test set.
+- Sampling for this role is the thinking-on set (set in LiteLLM, not here): temperature 1.0,
+  top_p 0.95, top_k 20, presence_penalty 0.
 - Until the AI box: this role runs on free cloud models that must not see personal data, so core
   only sends it public parts. Personal and private parts are planned by yeti-fast or yeti-private.
+

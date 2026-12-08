@@ -8,7 +8,7 @@ Phases 0 and 1 need no new hardware. Phase 2 starts when the Voice PE and sensor
 
 ### Phase 0 build progress
 
-The coding agent's milestones (`AGENTS.md` in the YETI repo), in order. Details of each session are in the repo's `docs/PROGRESS.md`. *Updated 3 Dec 2026: milestones 0 and 2 to 8 are built, merged and tested on the work laptop (7 also against a real Home Assistant demo). Milestone 1 and every home test are still to run.*
+The coding agent's milestones (`AGENTS.md` in the YETI repo), in order. Details of each session are in the repo's `docs/PROGRESS.md`. *Updated 5 Dec 2026: milestones 0 and 2 to 8 are built, merged and tested on the work laptop (7 also against a real Home Assistant demo); milestone 9 is built and closing. Sherpa's YETI patch is on the box. Milestone 1 and the other home tests are still to run.*
 
 - [x] 0\. Foundations*: LiteLLM roles; dev login with four fake users; chat API; the web app with text chat; the real Discord bot*
 - [ ] 1\. Prompt 2 checked against the real Vaultwarden (`python -m yeti.credentials --check`)

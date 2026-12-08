@@ -23,6 +23,7 @@ SERVER_CATEGORY = {
     "lists": "shared_house",
     "notes": "own",
     "memory": "own",
+    "web": "homelab",
 }
 
 # What each role may use at all. Owner: everything. A server missing here is owner-only
@@ -38,6 +39,7 @@ ROLE_SERVERS = {
         "memory",
         "media",
         "downloads",
+        "web",
     },  # fmt: skip
     "flatmate": {
         "home-assistant",
@@ -49,6 +51,7 @@ ROLE_SERVERS = {
         "memory",
         "media",
         "downloads",
+        "web",
     },  # fmt: skip
     "guest": set(),
 }
@@ -125,9 +128,19 @@ def risk_of(call: Call) -> Risk:
         call.server == "memory" and call.tool in ("ForgetMemory", "forget_memory")
     ):
         return Risk.SENSITIVE
-    if base_tool(call.tool).startswith("Get"):
+    if call.server == "web" or base_tool(call.tool).startswith("Get"):
         return Risk.READ
     return Risk.WRITE
+
+
+def is_own(user: User, call: Call) -> bool:
+    """The call touches only the asker's own things, so the asker approves it. The gate asks this
+    when it holds a call the connector never saw (the web taint rule). Email is the one connector
+    that decides this itself: a name that is not the asker's own is Arnav's to approve."""
+    return call.server == "email" and str(call.input.get("person", "")).strip().lower() in (
+        user.display_name.lower(),
+        user.called.lower(),
+    )
 
 
 def category_of(server: str) -> str:

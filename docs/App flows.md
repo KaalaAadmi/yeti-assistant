@@ -24,6 +24,8 @@ Example: a flatmate in the living room says "Hey Yeti, turn off the lights".
 
 On a home day, Back asleep simply waits until Arnav gets up again. The state lives in Valkey, every change is logged, and each morning's outcome is checked against Fitbit's sleep data to tune the thresholds.
 
+**Before the sensors arrive (Phase 0, milestone 10).** The same five states run on the signals the phone already gives through the Home Assistant Companion app: charging stopped, Sleep Focus off, and the home Wi-Fi. A reply such as "I'm up", or the first message of the day in any channel, also counts. Stirring becomes Up after 15 minutes without the phone going back on charge or Sleep Focus coming back on. If that happens within 90 minutes of Up, the state is Back asleep. Bed, radar and ensuite signals plug into the same machine later. Office days may also be marked off (leave or a bank holiday): an off day isn't counted and isn't asked about.
+
 ## Morning and office-day flow
 
 **The night before (around 21:30).**

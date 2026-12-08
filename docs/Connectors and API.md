@@ -23,8 +23,8 @@ Where YETI acts for the house it has its own credential, usually a non-admin `ye
 | Mealie | REST API at http://mealie:9000/api | API token of a yeti user in the household group | Search recipes, read and add to the meal plan, import a recipe from a link, read ingredients; never delete | Personal |
 | Miniflux | REST API | API token | Read feeds and entries | Public |
 | SearXNG | JSON search API on the K8 Plus | None (internal only) | Search the web | Public |
-| Met Éireann | Public forecast API | None | Read forecasts and warnings | Public |
-| TFI real-time (GTFS-R) | NTA developer API | API key | Read live Luas and bus times | Public |
+| Met Éireann | Public forecast API (point forecast XML at openaccess.pf.api.met.ie, warnings JSON at met.ie/Open\_Data), cached 30 minutes, credited to Met Éireann | None | Read forecasts and warnings | Public |
+| TFI real-time (GTFS-R) | NTA developer API: GTFS-R v2 TripUpdates (Dublin Bus, Go-Ahead, Bus Éireann, Luas, Irish Rail), polled at most once a minute and only around the commute; plus the static GTFS\_Realtime.zip timetable, downloaded weekly and filtered to the configured stops | API key | Read live Luas and bus times; work out the leave-by time (the tfi item in the YETI collection holds the key; the work laptop may use it live, since it is a public API) | Public |
 | Google Maps travel time | Home Assistant integration | Google Maps key in HA | Read transit journey times | Personal |
 | Discord | yeti-discord bot, a client of core's app API (separate from Sherpa) | Its own bot token; Message Content intent on; no Administrator | Read every channel it can see, reply, DM, react and open threads; never approves anything | Personal |
 | GitHub | REST API and `gh` in the sandbox | Fine-grained token: create repos, write to repos it created; pull requests elsewhere | Coding jobs only | Personal |
@@ -136,7 +136,7 @@ Each server lives in `mcp/<name>/`, declares a risk level and data class per too
 | `transport` | `next_departures`, `journey_time`, `leave_by` | read |
 | `weather` | `forecast`, `warnings` | read |
 | `news` | `headlines`, `read_entry` | read |
-| `web` | `search`, `fetch` | read |
+| `web` | `web_search`, `web_fetch` (never in a private turn or for a guest; fetch refuses internal addresses and every arnavbhattacharya.com name; after either, any non-read call in the turn becomes a marked approval) | read |
 | `homelab` | `service_status`, `recent_logs`, `restart_service`, `last_backup` | read, sensitive (restart) |
 | `coding` | `start_job`, `job_status`, `handoff_to_claude_code` | sensitive |
 | `notify` | `push`, `speak_in_room` | write |

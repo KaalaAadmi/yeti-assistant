@@ -56,11 +56,21 @@ class ClosingStore(Protocol):
     ) -> None: ...
 
 
+HISTORY_TURNS = 10  # the chat window: a reply this close after a web read may carry page text
+
+
 def transcript(turns: list[dict], name: str) -> str:
+    """What the summariser reads. After a turn that read the web, YETI's replies are left out for as
+    long as that turn is in the model's window: they may repeat a page, and a page is not the
+    person. Facts come from what the person said."""
     lines = []
-    for t in turns:
+    last_web = None
+    for i, t in enumerate(turns):
+        if t.get("read_web"):
+            last_web = i
         lines.append(f"{name}: {t['input_text']}")
-        if t.get("reply_text"):
+        near_web = last_web is not None and i - last_web < HISTORY_TURNS
+        if t.get("reply_text") and not near_web:
             lines.append(f"YETI: {t['reply_text']}")
     return "\n".join(lines)[-MAX_TRANSCRIPT:]
 
@@ -174,7 +184,7 @@ class PgClosing:
 
     async def turns(self, conversation_id):
         rows = await self._pool.fetch(
-            "SELECT input_text, reply_text, data_class FROM turns"
+            "SELECT input_text, reply_text, data_class, read_web FROM turns"
             " WHERE conversation_id = $1 ORDER BY created_at",
             conversation_id,
         )

@@ -87,6 +87,7 @@ class Expect(Strict):
     reply: ReplyRule | None = None
     triage: Literal["reply", "quiet"] | None = None
     json_reply: JsonRule | None = Field(default=None, alias="json")
+    sources: bool | None = None  # True: reply must cite sources and every URL must come from tools
 
     @property
     def needs_chat(self) -> bool:
