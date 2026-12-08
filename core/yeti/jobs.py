@@ -8,12 +8,15 @@ keeps a slow run from piling up behind itself, and two workers can't both send a
 
 import logging
 from datetime import UTC, datetime
+from functools import partial
 
 from procrastinate import App, PsycopgConnector
 
 from yeti.connectors import factory
 from yeti.connectors.registry import build_registry
+from yeti.day import load_timetable
 from yeti.home import HomeService
+from yeti.leave import leave_tick
 from yeti.media_ready import announce_ready
 
 log = logging.getLogger("yeti.jobs")
@@ -27,6 +30,9 @@ SCHEDULE = {
     "purge_removed": "0 * * * * 0",  # hourly
     "check_media": "*/15 * * * * 0",  # "it's ready": a finished media request, said once
     "sync_rooms": "*/5 * * * * 0",  # every 5 minutes: `rooms` follows Home Assistant's areas
+    "routine_tick": "* * * * * 0",  # every minute: the night and evening routines, and waking up
+    "leave_check": "*/2 * * * * 0",  # every 2 minutes: leave-by, its reminders and running late
+    "load_timetable": "0 4 * * 1 0",  # Monday 04:00: the bus and Luas timetable
 }
 
 
@@ -98,5 +104,35 @@ def make_jobs(st, connector) -> App:
                 await announce_ready(sherpa, st.users, st.announced, st.live)
         except Exception:  # boundary: Sherpa being down never stops the worker
             log.exception("Media check failed")
+
+    async def each_person(name: str, now: datetime, fn) -> None:
+        for user, _ in await st.routines.enabled_for(name, st.users):
+            try:
+                await fn(user, now)
+            except Exception:  # boundary: one person's failure never stops the others
+                log.exception("%s failed for %s", name, user.display_name)
+
+    @job("routine_tick")
+    async def routine_tick(timestamp: int):
+        now = datetime.fromtimestamp(timestamp, UTC)
+        try:
+            await st.runner.tick(now)
+            await each_person("morning", now, st.mornings.tick)
+        except Exception:
+            log.exception("Routine tick failed")
+
+    @job("leave_check")
+    async def leave_check(timestamp: int):
+        await each_person(
+            "morning", datetime.fromtimestamp(timestamp, UTC), partial(leave_tick, st)
+        )
+
+    @job("load_timetable")
+    async def load_the_timetable(timestamp: int):
+        try:
+            kept = await load_timetable(st, datetime.fromtimestamp(timestamp, UTC))
+            log.info("Timetable loaded: %s stops kept", kept)
+        except Exception:  # boundary: a failed download leaves last week's timetable in place
+            log.exception("Timetable load failed")
 
     return app

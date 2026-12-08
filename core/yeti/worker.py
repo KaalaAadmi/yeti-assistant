@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 from yeti.access import PgAccess
 from yeti.credentials import REFRESH_SECONDS, Credentials
-from yeti.db import PgCacheStore, PgUserStore, connect, run_migrations
+from yeti.db import PgCacheStore, PgChatStore, PgUserStore, connect, run_migrations
 from yeti.home import PgRooms
 from yeti.jobs import connector_for, make_jobs
 from yeti.live import Live, ValkeyBus
@@ -36,6 +36,7 @@ async def build_state(settings) -> SimpleNamespace:
     st.bus = ValkeyBus(settings.valkey_url)
     st.live = live = Live(st.bus)
     st.chat = SimpleNamespace(models=None)  # the closer reads the gateway from here
+    st.chat_store = PgChatStore(pool)  # the brief is stored as a turn
     await build_brain(app, pool, live)
     await build_daily(app, pool, live)
     st.removal = Removal(st.access, st.memory, st.notes, st.reminders, st.lists, st.location)

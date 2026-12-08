@@ -40,6 +40,7 @@ from yeti.live import Live, MemoryBus, RequestStatus, StatusStore
 from yeti.location import Location
 from yeti.media import register as register_media
 from yeti.models import FAST, PRIVATE, failure_reply, role_for
+from yeti.office_tools import register as register_office
 from yeti.policy import Call
 from yeti.prompts import Prompts, allowed, default_prompts
 from yeti.web import register as register_web
@@ -340,6 +341,8 @@ class ChatService:
                 reminders=policy.may_use(user.role, "reminders"),
                 lists=policy.may_use(user.role, "lists"),
             )  # fmt: skip
+        if daily and daily.office and policy.may_use(user.role, "office"):
+            register_office(agent, daily, user, through, self.clock)
         if media:
             register_media(
                 agent, media, user, through,
@@ -527,7 +530,9 @@ class ChatService:
                 else:
                     location = None
                 offered += [
-                    s for s in ("reminders", "lists") if daily and policy.may_use(user.role, s)
+                    s
+                    for s in ("reminders", "lists", "office")
+                    if daily and policy.may_use(user.role, s) and (s != "office" or daily.office)
                 ]
                 if media and policy.may_use(user.role, "media"):
                     offered += ["media", "downloads"]

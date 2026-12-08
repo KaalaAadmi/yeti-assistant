@@ -24,6 +24,7 @@ SERVER_CATEGORY = {
     "notes": "own",
     "memory": "own",
     "web": "homelab",
+    "office": "own",
 }
 
 # What each role may use at all. Owner: everything. A server missing here is owner-only
@@ -36,6 +37,7 @@ ROLE_SERVERS = {
         "notes",
         "lists",
         "reminders",
+        "office",
         "memory",
         "media",
         "downloads",
@@ -48,6 +50,7 @@ ROLE_SERVERS = {
         "notes",
         "lists",
         "reminders",
+        "office",
         "memory",
         "media",
         "downloads",

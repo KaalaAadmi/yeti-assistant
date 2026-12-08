@@ -28,6 +28,7 @@ from yeti.live import MemoryBus
 from yeti.location import MemoryLocation
 from yeti.main import create_app
 from yeti.office_days import MemoryOffice
+from yeti.outbox import MemoryOutbox
 from yeti.passkeys import Passkey
 from yeti.reminders import MemoryReminders
 from yeti.routines import MemoryRoutines
@@ -361,6 +362,7 @@ def boot(make_settings, monkeypatch, chat=None, models=None, **overrides):
     monkeypatch.setattr("yeti.main.PgRoutines", lambda p: MemoryRoutines())
     monkeypatch.setattr("yeti.main.PgOffice", lambda p: MemoryOffice())
     monkeypatch.setattr("yeti.main.PgRuns", lambda p: MemoryRuns())
+    monkeypatch.setattr("yeti.main.PgOutbox", lambda p: MemoryOutbox())
     access.transitions = MemoryTransitions()
     monkeypatch.setattr("yeti.main.PgTransitions", lambda p: access.transitions)
     monkeypatch.setattr("yeti.main.refresh", refresh)

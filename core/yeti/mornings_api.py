@@ -4,14 +4,15 @@ Every route reads or writes the signed-in person's own rows. There is no way to 
 person, so there is nothing to refuse.
 """
 
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated, Any
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel
 
 from yeti import clock as clk
-from yeti.auth import User, current_user
+from yeti.auth import User, _service_token_ok, current_user
 from yeti.office_days import Bad
 from yeti.routines import DEFAULTS, Invalid
 
@@ -30,6 +31,16 @@ class RoutinePatch(BaseModel):
 class OfficeDayIn(BaseModel):
     planned: str | None = None
     actual: str | None = None
+
+
+class TodayOut(BaseModel):
+    brief: (
+        dict | None
+    )  # the stored brief: text, how it was written, whether any of it was demo data
+    leave_by: str | None
+    office_week: dict
+    reminders: list[str]
+    shopping_open: int
 
 
 class DevRun(BaseModel):
@@ -95,6 +106,62 @@ def make_router(app) -> APIRouter:
             raise HTTPException(422, str(err)) from err
         return {"day": when.isoformat(), "planned": row["planned"], "actual": row["actual"]}
 
+    async def today_of(user: User) -> TodayOut:
+        now = st.clock()
+        day = clk.today(now)
+        cfg = (await st.routines.get(user, "morning"))["config"]
+        brief = await st.runner.runs.output(user.id, "morning", day)
+        held = await st.wake.held.get(f"leave_by:{user.id}:{day}")
+        mine = [x for x in await st.reminders.for_user(user) if x.status == "scheduled"]
+        shopping = await st.lists._find(user, None)  # noqa: SLF001
+        return TodayOut(
+            brief=brief,
+            leave_by=clk.local(datetime.fromisoformat(held)).strftime("%H:%M")
+            if held
+            else (brief or {}).get("leave_by") or None,
+            office_week=await st.office.week(user.id, day, cfg["weekly_target"]),
+            reminders=[x.text for x in mine if x.due_at and clk.today(x.due_at) == day][:10],
+            shopping_open=len(await st.lists.open_texts(shopping.id)) if shopping else 0,
+        )
+
+    @r.get("/v1/today")
+    async def today(user: Annotated[User, Depends(member)]) -> TodayOut:
+        """Reading never makes the brief: it only returns the one stored for today."""
+        return await today_of(user)
+
+    @r.post("/v1/today/brief")
+    async def make_brief(user: Annotated[User, Depends(member)]) -> TodayOut:
+        """ "Brief me": make today's brief once. A second call returns the stored one."""
+        await st.runner.run("morning", user, st.clock(), force=False)
+        return await today_of(user)
+
+    class OutboxRow(BaseModel):
+        id: str
+        discord_id: str
+        body: str
+
+    @r.get("/v1/discord/outbox")
+    async def outbox(
+        request: Request, authorization: Annotated[str | None, Header()] = None
+    ) -> list[OutboxRow]:
+        """Direct messages waiting for the Discord bot. The bot's service token only."""
+        if not _service_token_ok(request, authorization):
+            raise HTTPException(401, "Sign in first")
+        rows = await st.outbox.pending(st.settings.discord_owner_id)
+        return [OutboxRow(**row) for row in rows]
+
+    @r.post("/v1/discord/outbox/{outbox_id}/ack")
+    async def outbox_ack(
+        outbox_id: str, request: Request, authorization: Annotated[str | None, Header()] = None
+    ) -> dict:
+        if not _service_token_ok(request, authorization):
+            raise HTTPException(401, "Sign in first")
+        try:
+            row_id = UUID(outbox_id)
+        except ValueError as err:
+            raise HTTPException(422, "Not a message id") from err
+        return {"sent": await st.outbox.ack(row_id)}
+
     @r.post("/v1/dev/routines/{name}/run")
     async def dev_run(
         name: str,
@@ -111,8 +178,6 @@ def make_router(app) -> APIRouter:
         now = clk.system_clock()
         if body.at:
             try:
-                from datetime import datetime
-
                 now = datetime.fromisoformat(body.at)
             except ValueError as err:
                 raise HTTPException(422, "at must be an ISO time with an offset") from err

@@ -16,9 +16,18 @@ HOME_ZONE = "home"
 OFFICE_ZONE = "office"
 
 
+WIFI_SECONDS = 12 * 3600  # how long "on the home Wi-Fi: yes or no" is believed
+
+
 class Mornings:
     def __init__(self, routines, office, wake: WakeService, clock: clk.Clock):
         self.routines, self.office, self.wake, self.clock = routines, office, wake, clock
+        self.on_up = None  # async (user, now): set by `build_daily`, so Up starts the brief
+
+    async def _moved(self, user: User, got: Wake | None, now: datetime) -> Wake | None:
+        if got and got.state == "up" and self.on_up:
+            await self.on_up(user, now)
+        return got
 
     async def _cfg(self, user: User) -> dict:
         return (await self.routines.get(user, "morning"))["config"]
@@ -26,7 +35,19 @@ class Mornings:
     async def phone(
         self, user: User, signal: str, now: datetime, wifi_home: bool | None
     ) -> Wake | None:
-        return await self.wake.signal(user.id, signal, now, await self._cfg(user), wifi_home)
+        if wifi_home is not None:  # a yes or no, never the network's name
+            await self.wake.held.set(f"wifi:{user.id}", "1" if wifi_home else "0", WIFI_SECONDS)
+        got = await self.wake.signal(user.id, signal, now, await self._cfg(user), wifi_home)
+        return await self._moved(user, got, now)
+
+    async def tick(self, user: User, now: datetime) -> Wake | None:
+        """Time alone: Stirring becomes Up after the quiet minutes."""
+        return await self._moved(
+            user, await self.wake.tick(user.id, now, await self._cfg(user)), now
+        )
+
+    async def on_home_wifi(self, user_id: UUID) -> bool:
+        return await self.wake.held.get(f"wifi:{user_id}") == "1"
 
     async def said_up(self, user: User, now: datetime) -> Wake | None:
         return await self.phone(user, "im_up", now, None)

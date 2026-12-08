@@ -57,6 +57,7 @@ VARIABLES: dict[str, frozenset[str]] = {
     "summariser": frozenset({"person.name", "conversation", "memories"}),
     "memory-check": frozenset({"changed_note.path", "changed_note.content", "related_notes"}),
     "voice-summary": frozenset({"reply"}),
+    "morning-brief": frozenset({"personality", "facts"}),
     "skill-drafter": frozenset({"observation", "examples", "tool_catalogue"}),
     "browser": frozenset({"task", "max_steps", "max_seconds"}),
 }
@@ -98,6 +99,10 @@ TOOL_LINES = {
     "notes": (
         "Notes: save one for this person or for the whole house, search them, list the house's. "
         "If you were not told which, ask: Just for you, or for the house?"
+    ),
+    "office": (
+        "Office days: plan a day as office, home or off, and say how many office days this "
+        "week. Only the asker's own."
     ),
     "web": (
         "Web: search the public web and fetch pages. "

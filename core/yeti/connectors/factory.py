@@ -12,6 +12,7 @@ from yeti.connectors.home_assistant import HomeAssistant
 from yeti.connectors.news import News, fake_news
 from yeti.connectors.registry import Mode, Registry
 from yeti.connectors.sherpa import Sherpa
+from yeti.connectors.tfi import Tfi, fake_tfi, live_getter
 from yeti.connectors.weather import Weather, fake_weather
 from yeti.connectors.web import DEFAULT_BLOCKED_DOMAINS, Web
 from yeti.credentials import Credentials
@@ -153,3 +154,19 @@ def news(registry: Registry, creds: Credentials, fake: News | None = None) -> Ne
 def calendar(fake: FakeCalendar | None = None) -> FakeCalendar:
     """The household's shared calendar. Google arrives in session 2; until then it is the fake."""
     return fake or FakeCalendar()
+
+
+async def tfi(registry: Registry, creds: Credentials, settings: Settings, table, day, clock=None):
+    """Bus and Luas times. Live needs the `tfi` item (its secret is the API key) and a timetable
+    store. A fake has its own tiny timetable for `day` and a live feed that tests can bend."""
+    clock = clock or system_clock
+    match registry.mode("tfi"):
+        case Mode.FAKE:
+            return (await fake_tfi(day, clock))[0]
+        case Mode.LIVE | Mode.LIVE_READ_ONLY:
+            item = creds.get("tfi")
+            if item is None or table is None:
+                return None
+            return Tfi(table, live_getter(settings.tfi_realtime_url, item.secret), clock=clock)
+        case _:
+            return None

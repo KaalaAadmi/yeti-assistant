@@ -26,6 +26,8 @@ class Daily:
     reminders: Reminders
     timers: TimerStore
     lists: Lists
+    office: object = None  # `OfficeDays`, for the office-day tools
+    routines: object = None  # `Routines`
 
 
 def when_of(text: str | None) -> datetime | None:

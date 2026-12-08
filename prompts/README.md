@@ -67,6 +67,7 @@ YETI is answering.
 | --- | --- |
 | `discord-triage` | `author`, `channel_name`, `message`, `recent`, `already_replied` |
 | `voice-summary` | `reply` |
+| `morning-brief` | `personality` (the person's voice rules), `facts` (fenced data) |
 | `coder` | `brief`, `repo`, `repo_mode`, `time_limit`, `budget_eur`, `phase` (plan or build), `tickets` |
 | `sub-agent` | `task`, `tools`, `data_class`, `max_steps`, `max_seconds` |
 | `planner` | `person.*`, `now`, `channel` |

@@ -37,6 +37,9 @@ def test_the_worker_runs_these_seven_jobs_on_these_schedules():
         "purge_removed",
         "sync_rooms",
         "check_media",
+        "routine_tick",
+        "leave_check",
+        "load_timetable",
     }
 
 
