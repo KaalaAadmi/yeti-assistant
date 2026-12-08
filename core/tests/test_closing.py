@@ -201,6 +201,10 @@ async def test_the_postgres_close_sets_closed_at_and_a_new_message_reopens_it():
             "SELECT 1 FROM information_schema.columns WHERE column_name = 'closed_at'"
         ):
             pytest.skip("closed_at is not migrated")
+        if not await pool.fetchval(
+            "SELECT 1 FROM information_schema.columns WHERE column_name = 'read_web'"
+        ):
+            pytest.skip("read_web is not migrated (run migration 16 on the dev database)")
         await pool.execute(
             "INSERT INTO users (id, display_name, role) VALUES ($1, 'Closer', 'flatmate')", uid
         )

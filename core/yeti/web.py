@@ -10,8 +10,23 @@ from yeti.connectors.web import Web
 from yeti.daily import Through
 from yeti.policy import Call
 
+MAX_PER_TURN = 5  # searches, and separately fetches
+LIMIT_REACHED = (
+    "Limit reached: at most {n} web {what} in one turn. Answer from what you already have, "
+    "or tell the person you could not look further."
+)
 
-def register(agent: Agent, web: Web, user: User, through: Through) -> None:
+
+def register(agent: Agent, web: Web, user: User, through: Through, used: dict[str, int]) -> None:
+    """`used` counts this turn's calls by kind. It lives on the turn's Outcome, so an agent that is
+    rebuilt for the private retry keeps the count."""
+
+    def allowed(kind: str) -> bool:
+        if used.get(kind, 0) >= MAX_PER_TURN:
+            return False
+        used[kind] = used.get(kind, 0) + 1
+        return True
+
     @agent.tool_plain(
         name="web_search",
         description=(
@@ -21,6 +36,8 @@ def register(agent: Agent, web: Web, user: User, through: Through) -> None:
         ),
     )
     async def web_search(query: str) -> str:
+        if not allowed("search"):
+            return LIMIT_REACHED.format(n=MAX_PER_TURN, what="searches")
         call = Call("web", "search", {"query": query})
         return await through(call, lambda: web.search(query))
 
@@ -33,5 +50,7 @@ def register(agent: Agent, web: Web, user: User, through: Through) -> None:
         ),
     )
     async def web_fetch(url: str) -> str:
+        if not allowed("fetch"):
+            return LIMIT_REACHED.format(n=MAX_PER_TURN, what="page fetches")
         call = Call("web", "fetch", {"url": url})
         return await through(call, lambda: web.fetch(url))

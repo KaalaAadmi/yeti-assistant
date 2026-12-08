@@ -45,6 +45,12 @@ def waiting_spoken(asker: User, approver: User) -> str:
 # YETI's, not necessarily the person's.
 AFTER_READ = " (YETI chose this after reading a tool result; it may not be what the person asked)"
 AFTER_WEB_SUMMARY = "YETI chose this after reading a web page"
+# A held call is replayed from the action stored with the approval. Only these servers' tool inputs
+# hold everything the executor needs, so a write on any other is refused after a web read.
+REPLAYABLE = frozenset({"home-assistant", "email"})
+AFTER_WEB_REFUSAL = (
+    "I read a web page just now, so I won't do that in the same breath. Ask me again on its own."
+)
 
 
 class Gate:
@@ -59,7 +65,10 @@ class Gate:
         connector_call: Callable[[], Awaitable[ToolResult]],
         after_read: bool = False,
         after_web: bool = False,
+        precheck: Callable[[], Awaitable[None]] | None = None,
     ) -> ToolResult:
+        """`precheck` raises Refused for a call the connector would never run. It is used only
+        when the web taint rule holds a call, so a forbidden call stays refused."""
         store = self.approvals.store
         risk = policy.risk_of(call)
         verdict = policy.decide(user, call, risk)
@@ -75,10 +84,18 @@ class Gate:
         # The taint rule: once a turn has read web content, every tool call after it that isn't
         # a read becomes an approval, even ones that are normally just write.
         if after_web and risk != Risk.READ:
+            if call.server not in REPLAYABLE:
+                await store.log_call(turn_id, call, risk, "denied", AFTER_WEB_REFUSAL, ms(), None)
+                raise Denied(AFTER_WEB_REFUSAL)
+            if precheck:
+                try:
+                    await precheck()
+                except ConnectorError as err:
+                    await store.log_call(turn_id, call, risk, "denied", str(err), ms(), None)
+                    raise
             action = {"server": call.server, "tool": call.tool, "input": call.input}
             need = NeedsApproval(
-                summary=AFTER_WEB_SUMMARY,
-                action=action,
+                summary=AFTER_WEB_SUMMARY, action=action, own=policy.is_own(user, call)
             )
             await self._ask(user, turn_id, call, need, ms(), after_read=False, after_web=True)
             raise  # not reached: _ask always raises

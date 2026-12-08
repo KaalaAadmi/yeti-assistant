@@ -204,7 +204,7 @@ class PgChatStore:
 
     async def recent_turns(self, conversation_id: UUID, limit: int) -> list[StoredTurn]:
         rows = await self._pool.fetch(
-            "SELECT input_text, reply_text, used_fake_data, created_at FROM turns"
+            "SELECT input_text, reply_text, used_fake_data, created_at, read_web FROM turns"
             " WHERE conversation_id = $1 ORDER BY created_at DESC LIMIT $2",
             conversation_id,
             limit,
@@ -233,7 +233,7 @@ class PgChatStore:
         await self._pool.execute(
             "UPDATE turns SET reply_text = $2, model_role = $3, data_class = $4, status = $5,"
             " used_fake_data = $6, timings_ms = $7::jsonb, tokens_in = $8, tokens_out = $9,"
-            " prompt_versions = $10::jsonb WHERE id = $1",
+            " prompt_versions = $10::jsonb, read_web = $11 WHERE id = $1",
             turn_id,
             outcome.reply,
             outcome.role,
@@ -244,6 +244,7 @@ class PgChatStore:
             outcome.tokens_in,
             outcome.tokens_out,
             json.dumps(outcome.prompt_versions),
+            outcome.read_web,
         )
 
     # --- live status (yeti.live.StatusStore and RunningStore) ---

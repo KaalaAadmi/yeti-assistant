@@ -323,6 +323,27 @@ class HomeAssistant:
         past = words(base, targets[0].domain, service)[1]
         return ToolResult(f"{past} {', '.join(done)}", self.fake)
 
+    async def check(self, tool: str, arguments: dict | None = None, *, user: "User | None" = None):
+        """Raises when the call is forbidden or not allowed for this person. Never acts. The gate
+        asks this before it turns a call into an approval, so a forbidden call is refused and
+        never put in front of anyone."""
+        base = policy.base_tool(tool)
+        if base not in OFFERED:
+            raise Refused("I can't do that through Home Assistant.")
+        if base == "GetLiveContext":
+            return
+        arguments = arguments or {}
+        try:
+            async with self._open() as client:
+                targets, stop = await self._targets(client, arguments)
+                stop = stop or await self._stop(
+                    base, FULL_NAME[base], arguments, targets, user, False
+                )
+        except Exception as err:  # boundary, as in `call`
+            raise self._unreachable(err) from None
+        if isinstance(stop, ConnectorError):  # a NeedsApproval is fine: that is where it is going
+            raise stop
+
     async def _targets(
         self, client: Client, arguments: dict
     ) -> tuple[list[LiveEntity], Exception | None]:

@@ -179,6 +179,29 @@ def escape_fence(text: str) -> str:
     return text.replace("<", "&lt;")
 
 
+_URL = re.compile(r"https?://[^\s<>\"'\]\[]+", re.IGNORECASE)
+LINK_REMOVED = "[link removed]"
+
+
+def _clean_url(url: str) -> str:
+    return url.rstrip(".,;:!?)*_").rstrip("/").lower()
+
+
+def urls_in(text: str) -> set[str]:
+    """Every http(s) address in some text, normalised for comparing. Tool text is unescaped first,
+    because the fence escapes attribute values."""
+    return {_clean_url(u) for u in _URL.findall(html.unescape(text))}
+
+
+def strip_links(text: str, allowed: set[str]) -> str:
+    """Replaces each address not in `allowed`. Run on a turn's answer after it used the web."""
+
+    def check(match: re.Match) -> str:
+        return match.group(0) if _clean_url(match.group(0)) in allowed else LINK_REMOVED
+
+    return _URL.sub(check, text)
+
+
 def attr(text: str) -> str:
     """Escape a value placed inside a fence attribute."""
     return html.escape(text, quote=True)

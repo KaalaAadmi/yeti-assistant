@@ -133,6 +133,16 @@ def risk_of(call: Call) -> Risk:
     return Risk.WRITE
 
 
+def is_own(user: User, call: Call) -> bool:
+    """The call touches only the asker's own things, so the asker approves it. The gate asks this
+    when it holds a call the connector never saw (the web taint rule). Email is the one connector
+    that decides this itself: a name that is not the asker's own is Arnav's to approve."""
+    return call.server == "email" and str(call.input.get("person", "")).strip().lower() in (
+        user.display_name.lower(),
+        user.called.lower(),
+    )
+
+
 def category_of(server: str) -> str:
     return SERVER_CATEGORY.get(server, "homelab")
 

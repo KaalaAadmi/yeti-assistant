@@ -12,7 +12,7 @@ from tests.memory import MemoryAccess
 from tests.test_models import FakeGateway
 from yeti.approvals import ApprovalService
 from yeti.auth import User
-from yeti.chat import NOT_SET_UP_REPLY, ChatService
+from yeti.chat import NOT_SET_UP_REPLY, ChatService, StoredTurn
 from yeti.connectors.base import NeedsApproval
 from yeti.connectors.email import Email, FakeTransport, Person
 from yeti.connectors.home_assistant import HomeAssistant
@@ -68,7 +68,18 @@ class MemoryChat:
         return cid
 
     async def recent_turns(self, conversation_id, limit):
-        return []
+        mine = [
+            StoredTurn(
+                t["input_text"],
+                t["reply_text"],
+                t["used_fake_data"],
+                t["created_at"],
+                t["read_web"],
+            )
+            for t in self.turns.values()
+            if t["conversation_id"] == conversation_id
+        ]
+        return sorted(mine, key=lambda t: t.created_at)[-limit:]
 
     async def begin_turn(self, turn_id, conversation_id, user, channel, text):
         self.turns[turn_id] = dict(
@@ -80,6 +91,7 @@ class MemoryChat:
             reply_text=None,
             data_class=None,
             used_fake_data=False,
+            read_web=False,
             created_at=datetime.now(UTC),
         )
 
@@ -90,6 +102,7 @@ class MemoryChat:
             model_role=outcome.role,
             data_class=outcome.data_class,
             used_fake_data=outcome.used_fake_data,
+            read_web=outcome.read_web,
             prompt_versions=outcome.prompt_versions,
         )
 
