@@ -156,6 +156,10 @@ Skills:
 
 ## Model notes
 
-- Qwen3.6-35B-A3B: thinking off for voice and simple commands (`/no_think`); thinking allowed in
-  the app when the planner isn't used. Keep tool calls in the model's native format.
+- Qwen4-35B-A3B (replaces Qwen3.6-35B-A3B; that stays as the fallback): thinking is set by
+  `reasoning_effort`, which LiteLLM sends per role. Off for yeti-fast and voice. Do not rely on
+  `/think` or `/no_think` in the prompt. Keep tool calls in the model's native format.
+- Sampling (set in LiteLLM, not here): thinking off: temperature 0.7, top_p 0.8, top_k 20,
+  presence_penalty 1.5. Thinking on: temperature 1.0, top_p 0.95, top_k 20, presence_penalty 0.
 - Groq gpt-oss-120b (until the AI box): reasoning effort low for voice, medium for the app.
+
