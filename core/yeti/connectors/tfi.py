@@ -470,3 +470,94 @@ async def fake_tfi(day: date, clock: clk.Clock = clk.system_clock) -> tuple[Tfi,
     table, feed = MemoryTimetable(), FakeFeed(clock)
     await table.replace(fake_timetable(day), datetime.now(UTC))
     return Tfi(table, feed, clock=clock, fake=True), feed
+
+
+# --- `python -m yeti.connectors.tfi --summary` -------------------------------------------------
+
+ROUTE_TYPES = {"0": "tram", "3": "bus", "2": "rail"}
+
+
+def summarise(raw: bytes, route_types: dict[str, str], stops: set[str]) -> dict:
+    """What the live feed holds: trips by route type, trips touching `stops`, and its timestamp.
+    `route_types` maps trip_id to a GTFS route_type, since the feed itself does not carry one."""
+    msg = pb.FeedMessage()
+    try:
+        msg.ParseFromString(raw)
+    except Exception as err:  # protobuf raises its own DecodeError
+        raise ConnectorError("The live transport feed was not readable.") from err
+    by_type: Counter[str] = Counter()
+    serving = 0
+    for e in msg.entity:
+        if not e.HasField("trip_update"):
+            continue
+        tu = e.trip_update
+        by_type[ROUTE_TYPES.get(route_types.get(tu.trip.trip_id, ""), "unknown")] += 1
+        serving += any(s.stop_id in stops for s in tu.stop_time_update)
+    stamp = datetime.fromtimestamp(msg.header.timestamp, UTC) if msg.header.timestamp else None
+    return {"at": stamp, "trips": dict(by_type), "serving_stops": serving}
+
+
+def index_zip(source, names: list[str], extra_ids: list[str]) -> tuple[dict[str, str], set[str]]:
+    """From the timetable zip, each trip's route_type and the ids of the configured stops."""
+    wanted = {base_name(n) for n in names}
+    with zipfile.ZipFile(source) as z:
+
+        def table(name: str):
+            with z.open(name) as raw:
+                yield from csv.DictReader(io.TextIOWrapper(raw, encoding="utf-8-sig"))
+
+        stops = {
+            s["stop_id"]
+            for s in table("stops.txt")
+            if s["stop_id"] in extra_ids or any(w and w in s["stop_name"].lower() for w in wanted)
+        }
+        types = {r["route_id"]: r["route_type"] for r in table("routes.txt")}
+        return {t["trip_id"]: types.get(t["route_id"], "") for t in table("trips.txt")}, stops
+
+
+async def _summary() -> int:
+    import os
+    import tempfile
+    from pathlib import Path
+
+    from yeti.credentials import fetch_items
+    from yeti.routines import DEFAULTS
+    from yeti.settings import load_settings
+
+    settings = load_settings()
+    key = os.environ.get("TFI_API_KEY")
+    if not key:  # the same item the app uses
+        item = next((c for c in await fetch_items(settings) if c.name == "tfi"), None)
+        key = item.secret if item else None
+    if not key:
+        print("No TFI key: set TFI_API_KEY, or put it in the `tfi` vault item.")
+        return 1
+    legs = DEFAULTS["morning"][
+        "commute"
+    ]  # ponytail: the stops in the defaults, not the saved config
+    with tempfile.TemporaryDirectory() as tmp:
+        zip_path = Path(tmp) / "gtfs.zip"
+        await fetch_zip(settings.tfi_static_url, zip_path)
+        types, stops = index_zip(
+            zip_path, [legs["board"], legs["change"], legs["alight"]], list(settings.tfi_stop_ids)
+        )
+    got = summarise(await live_getter(settings.tfi_realtime_url, key)(), types, stops)
+    print(f"Feed timestamp: {got['at'] or 'none'}")
+    for kind, n in sorted(got["trips"].items()):
+        print(f"  {kind:<8} {n}")
+    print(f"Trips at your {len(stops)} configured stop(s): {got['serving_stops']}")
+    return 0
+
+
+if __name__ == "__main__":
+    import asyncio
+    import sys
+
+    if "--summary" not in sys.argv[1:]:
+        raise SystemExit("usage: python -m yeti.connectors.tfi --summary")
+    from yeti.credentials import CredentialsUnavailable
+
+    try:
+        raise SystemExit(asyncio.run(_summary()))
+    except (ConnectorError, CredentialsUnavailable) as err:
+        raise SystemExit(str(err)) from None

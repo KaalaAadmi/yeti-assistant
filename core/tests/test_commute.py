@@ -4,6 +4,8 @@ import io
 import zipfile
 from datetime import UTC, date, datetime, timedelta
 
+from google.transit import gtfs_realtime_pb2 as pb
+
 from yeti import clock as clk
 from yeti.commute import Ride, arrive_if_leaving, plan
 from yeti.connectors.tfi import (
@@ -13,7 +15,9 @@ from yeti.connectors.tfi import (
     decode,
     fake_tfi,
     feed_bytes,
+    index_zip,
     load_zip,
+    summarise,
 )
 from yeti.routines import DEFAULTS
 
@@ -166,3 +170,15 @@ async def test_the_loader_keeps_only_the_commute_and_the_days_a_service_runs():
     pairs = await table.pairs(date(2026, 11, 20), "bus", ["38"], start, end)
     assert [(p["trip"], p["board"], p["alight"]) for p in pairs] == [("B1", 31200, 33900)]
     assert await table.pairs(date(2026, 11, 22), "bus", ["38"], start, end) == []
+
+
+def test_the_summary_counts_trips_by_type_and_at_my_stops():
+    types, stops = index_zip(gtfs(), ["Goldenbridge (Red Line)", "Damastown IBM"], [])
+    assert stops == {"G", "D"} and types["L1"] == "0" and types["B1"] == "3"
+    got = summarise(feed_bytes(NOW, {"L1": 60, "B1": 0, "B9": 0, "NEW": 5}), types, stops)
+    assert got["trips"] == {"tram": 1, "bus": 2, "unknown": 1}
+    msg = pb.FeedMessage.FromString(feed_bytes(NOW, {"L1": 60, "B9": 0}))
+    msg.entity[0].trip_update.stop_time_update[0].stop_id = "G"
+    got = summarise(msg.SerializeToString(), types, stops)
+    assert got["serving_stops"] == 1  # only L1 touches a configured stop
+    assert got["at"] == NOW.replace(microsecond=0)
