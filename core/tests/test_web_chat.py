@@ -232,6 +232,122 @@ async def test_a_tool_the_executor_cannot_replay_is_refused_after_a_web_read(
     assert not service.access.approvals
 
 
+OWN_WRITES = {
+    "add_item": ({"text": "milk"}, "lists"),
+    "set_reminder": ({"text": "ring mum", "when": "2026-03-01T09:00"}, "reminders"),
+    "plan_day": ({"kind": "home", "when": "2026-03-02"}, "office"),
+}
+
+
+async def test_an_own_write_after_a_web_read_waits_for_its_asker_and_then_runs(
+    registry,  # noqa: F811
+    make_settings,
+):
+    """`lists`, `reminders` and `office` are held, not refused, and run as stored once approved."""
+    from types import SimpleNamespace
+
+    from tests.memory import Clock
+    from yeti.daily import Daily
+    from yeti.executor import make_executor
+    from yeti.lists import Lists, MemoryLists
+    from yeti.office_days import MemoryOffice, OfficeDays
+    from yeti.reminders import MemoryReminders, Reminders
+    from yeti.timers import MemoryTimers
+
+    web = web_for(registry, make_settings)
+    for tool, (args, server) in OWN_WRITES.items():
+        service = chat_service(Models(script(FETCH_LIGHTS, (tool, args), "done")))
+        users = service.access.users
+        lists, office = Lists(MemoryLists()), OfficeDays(MemoryOffice())
+        reminders = Reminders(MemoryReminders(), users, Clock())
+        daily = Daily(reminders, MemoryTimers(), lists, office)
+        evs = await run(service, registry, "hi", user=FLATMATE, web=web, daily=daily)
+
+        assert "needs your approval" in text_of(evs)  # held, where it used to be refused
+        (waiting,) = service.access.approvals.values()
+        assert (waiting.category, waiting.approver_id) == ("own", FLATMATE.id)  # Marco's own tap
+        assert waiting.summary == "YETI chose this after reading a web page"
+        assert waiting.action["server"] == server
+        assert [c["result"] for c in service.access.calls if c["tool"] != "web_fetch"][-1] in (
+            "pending_approval"
+        )
+        assert not await lists.store.lists_for(FLATMATE.id)  # nothing happened yet
+        assert not office.store.rows and not reminders.store.rows
+
+        app = SimpleNamespace(
+            state=SimpleNamespace(
+                users=users, lists=lists, daily=daily, office=office, reminders=reminders
+            )
+        )
+        done = await make_executor(app, None)(waiting.action, waiting.id, waiting.turn_id)
+        assert done.text
+        if tool == "add_item":
+            (shopping,) = await lists.store.lists_for(FLATMATE.id)
+            assert [i.text for i in await lists.store.items(shopping.id)] == ["milk"]
+        elif tool == "set_reminder":
+            (made,) = [r for r in reminders.store.rows.values() if r.text == "ring mum"]
+            assert made.owner_id == FLATMATE.id
+        else:
+            from datetime import date
+
+            assert await office.planned(FLATMATE.id, date(2026, 3, 2)) == "home"
+
+
+async def test_a_tomorrow_that_waited_for_approval_still_means_the_day_it_was_asked(
+    registry,  # noqa: F811
+    make_settings,
+):
+    from datetime import timedelta
+    from types import SimpleNamespace
+
+    from tests.memory import Clock
+    from yeti.daily import Daily
+    from yeti.executor import make_executor
+    from yeti.lists import Lists, MemoryLists
+    from yeti.office_days import MemoryOffice, OfficeDays
+    from yeti.reminders import MemoryReminders, Reminders
+    from yeti.timers import MemoryTimers
+
+    service = chat_service(
+        Models(script(FETCH_LIGHTS, ("plan_day", {"kind": "off", "when": "tomorrow"}), "done"))
+    )
+    clock, office = Clock(), OfficeDays(MemoryOffice())
+    reminders = Reminders(MemoryReminders(), service.access.users, clock)
+    daily = Daily(reminders, MemoryTimers(), Lists(MemoryLists()), office)
+    service.clock = clock
+    await run(
+        service, registry, "hi", user=OWNER, web=web_for(registry, make_settings), daily=daily
+    )
+    (waiting,) = service.access.approvals.values()
+    asked_on = clock.now.date()
+    clock.advance(days=3)  # approved three days later
+    app = SimpleNamespace(state=SimpleNamespace(users=service.access.users, office=office))
+    await make_executor(app, None)(waiting.action, waiting.id, waiting.turn_id)
+    assert await office.planned(OWNER.id, asked_on + timedelta(days=1)) == "off"
+    assert await office.planned(OWNER.id, asked_on + timedelta(days=4)) is None
+
+
+async def test_another_persons_reminder_after_a_web_read_goes_to_arnav_not_the_asker(
+    registry,  # noqa: F811
+    make_settings,
+):
+    from tests.memory import Clock
+    from yeti.daily import Daily
+    from yeti.lists import Lists, MemoryLists
+    from yeti.reminders import MemoryReminders, Reminders
+    from yeti.timers import MemoryTimers
+
+    ask = ("set_reminder", {"text": "x", "when": "2026-03-01T09:00", "person": "Priya"})
+    service = chat_service(Models(script(FETCH_LIGHTS, ask, "done")))
+    reminders = Reminders(MemoryReminders(), service.access.users, Clock())
+    daily = Daily(reminders, MemoryTimers(), Lists(MemoryLists()))
+    await run(
+        service, registry, "hi", user=FLATMATE, web=web_for(registry, make_settings), daily=daily
+    )
+    (waiting,) = service.access.approvals.values()
+    assert waiting.approver_id == OWNER.id and waiting.category == "homelab"
+
+
 async def test_the_taint_holds_in_the_next_turn_while_the_reply_is_in_history(
     registry,  # noqa: F811
     make_settings,

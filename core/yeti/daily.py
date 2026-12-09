@@ -120,7 +120,9 @@ def register(
             args = dict(
                 when=when, repeat=repeat, place=place, event=event, person=person, list=list
             )
-            call = Call("reminders", "SetReminder", {"kind": "place" if place else "time"})
+            # The whole request, so an approval after a web read can replay it as it was said.
+            full = {"kind": "place" if place else "time", "text": text, **args}
+            call = Call("reminders", "SetReminder", {**full, "user_id": str(user.id)})
             return await through(call, lambda: set_reminder(daily, user, text, args, quiet))
 
         @agent.tool_plain(
@@ -196,9 +198,9 @@ def _list_tools(agent: Agent, daily: Daily, user: User, through: Through, quiet:
         ),
     )
     async def add_item(text: str, list: str | None = None, personal: bool = False) -> str:  # noqa: A002
-        return await through(
-            Call("lists", "AddItem"), lambda: ls.add_item(user, text, list, personal)
-        )
+        full = {"text": text, "list": list, "personal": personal, "user_id": str(user.id)}
+        call = Call("lists", "AddItem", full)
+        return await through(call, lambda: ls.add_item(user, text, list, personal))
 
     @agent.tool_plain(name="list_items", description="Read what is still open on a list.")
     async def list_items(list: str | None = None) -> str:  # noqa: A002

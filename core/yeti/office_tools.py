@@ -71,8 +71,19 @@ def register(agent: Agent, daily, user: User, through: Through, clock) -> None:
     async def plan(kind: str, when: str = "tomorrow", person: str | None = None) -> str:
         if kind not in KINDS:
             return "A day is office, home or off."
-        call = Call("office", "PlanDay", {"kind": kind, "person": person or ""})
         today = clk.today(clock())
+        # `today` is kept so "tomorrow" means the same day when an approval replays it later.
+        call = Call(
+            "office",
+            "PlanDay",
+            {
+                "kind": kind,
+                "person": person or "",
+                "when": when,
+                "today": today.isoformat(),
+                "user_id": str(user.id),
+            },
+        )
         return await through(
             call, lambda: plan_day(office, user, day_of(when, today), kind, person)
         )

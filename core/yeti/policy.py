@@ -136,14 +136,23 @@ def risk_of(call: Call) -> Risk:
     return Risk.WRITE
 
 
+# Held after a web read and run later from the stored input alone. These three tools carry all they
+# need (the text, the list, the time, the day and the asker's id), and none of them is destructive.
+REPLAYABLE_TOOLS = frozenset(
+    {("lists", "AddItem"), ("reminders", "SetReminder"), ("office", "PlanDay")}
+)
+
+
 def is_own(user: User, call: Call) -> bool:
     """The call touches only the asker's own things, so the asker approves it. The gate asks this
-    when it holds a call the connector never saw (the web taint rule). Email is the one connector
-    that decides this itself: a name that is not the asker's own is Arnav's to approve."""
-    return call.server == "email" and str(call.input.get("person", "")).strip().lower() in (
-        user.display_name.lower(),
-        user.called.lower(),
-    )
+    when it holds a call the connector never saw (the web taint rule). A name that is not the
+    asker's own is Arnav's to approve. Email needs a name. A reminder or an office day with no
+    name is the asker's, and so is a list item."""
+    person = str(call.input.get("person") or "").strip().lower()
+    mine = (user.display_name.lower(), user.called.lower())
+    if call.server == "email":
+        return person in mine
+    return (call.server, call.tool) in REPLAYABLE_TOOLS and person in ("", "me", *mine)
 
 
 def category_of(server: str) -> str:

@@ -1,13 +1,44 @@
 """Run an approved action exactly as stored. Only the approval service calls this, after the gate's
 own policy check. The home and email connectors are told the action is approved."""
 
+from datetime import date
 from uuid import UUID
 
 from fastapi import FastAPI
 
 from yeti.connectors import factory
 from yeti.connectors.base import ConnectorError, Refused, ToolResult, TurnContext
-from yeti.policy import NOT_ALLOWED
+from yeti.daily import set_reminder
+from yeti.office_tools import day_of, plan_day
+from yeti.policy import NOT_ALLOWED, REPLAYABLE_TOOLS
+
+REMINDER_ARGS = ("when", "repeat", "place", "event", "person", "list")
+
+
+async def replay_own(app: FastAPI, tool: str, given: dict) -> ToolResult:
+    """The three writes a person asks for in their own words. A web page may have steered the
+    model into asking, which is why they wait for an approval. Replayed as the asker, from the
+    stored input alone."""
+    asker = await app.state.users.by_id(UUID(given["user_id"]))
+    if asker is None:
+        return ToolResult("No such user.", False)
+    match tool:
+        case "AddItem":
+            return await app.state.lists.add_item(
+                asker, given["text"], given.get("list"), bool(given.get("personal"))
+            )
+        case "SetReminder":
+            args = {k: given.get(k) for k in REMINDER_ARGS}
+            return await set_reminder(app.state.daily, asker, given["text"], args, quiet=False)
+        case _:
+            today = date.fromisoformat(given["today"])  # "tomorrow" means the day it was asked
+            return await plan_day(
+                app.state.office,
+                asker,
+                day_of(given["when"], today),
+                given["kind"],
+                given.get("person"),
+            )
 
 
 async def build_email(app: FastAPI, email_store):
@@ -50,6 +81,8 @@ def make_executor(app: FastAPI, email_store):
                 return await app.state.location.grant_approved(
                     UUID(given["owner_id"]), UUID(given["viewer_id"])
                 )
+            case _ if (server, tool) in REPLAYABLE_TOOLS:
+                return await replay_own(app, tool, given)
             case "lists":
                 return await app.state.lists.approved(tool, given)
             case "notes" if tool == "DeleteNote":
