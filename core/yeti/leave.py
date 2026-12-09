@@ -111,7 +111,7 @@ async def leave_tick(st, user: User, now: datetime) -> dict:
     got = arrive_if_leaving(ready, bus, luas, cfg["commute"])
     arrive = got.arrive if got else ready + timedelta(minutes=cfg["commute"]["typical_minutes"])
     if arrive and arrive > target:
-        events, _ = await events_of(st, day)
+        events = [e for e in (await events_of(st, user, day))[0] if not e.all_day]
         ask = (
             f"Go in and join the {hhmm(events[0].start)} from the bus, or work from home?"
             if events

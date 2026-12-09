@@ -28,6 +28,7 @@ from pydantic_ai.messages import (
 
 from yeti import policy, voice
 from yeti.auth import User
+from yeti.calendar_tools import register as register_calendar
 from yeti.connectors.base import ConnectorError, Risk, ToolResult, TurnContext
 from yeti.connectors.email import Email
 from yeti.connectors.home_assistant import HomeAssistant
@@ -267,6 +268,7 @@ class ChatService:
                 out.read_web = True
             else:
                 out.touch("personal")
+                out.read_web |= result.outside  # an invite's words are as untrusted as a page's
             out.read_a_result = True
             out.links |= urls_in(result.text)
             out.used_fake_data |= result.fake
@@ -343,6 +345,8 @@ class ChatService:
             )  # fmt: skip
         if daily and daily.office and policy.may_use(user.role, "office"):
             register_office(agent, daily, user, through, self.clock)
+        if daily and daily.calendar and policy.may_use(user.role, "calendar"):
+            register_calendar(agent, daily, user, through, self.clock)
         if media:
             register_media(
                 agent, media, user, through,
@@ -531,8 +535,11 @@ class ChatService:
                     location = None
                 offered += [
                     s
-                    for s in ("reminders", "lists", "office")
-                    if daily and policy.may_use(user.role, s) and (s != "office" or daily.office)
+                    for s in ("reminders", "lists", "office", "calendar")
+                    if daily
+                    and policy.may_use(user.role, s)
+                    and (s != "office" or daily.office)
+                    and (s != "calendar" or daily.calendar)
                 ]
                 if media and policy.may_use(user.role, "media"):
                     offered += ["media", "downloads"]

@@ -3,9 +3,10 @@
 At once: `users.removed_at` is set. Every user query hides a removed person, so they cannot sign in,
 chat or be recalled, and the reminder sweep skips them. Nothing is deleted, so undo works.
 After seven days `purge_due` deletes the memory bank, personal notes, reminders, personal lists,
-location events and shares, then devices and grants, and last it anonymises the row and sets
-`purged_at`. Every step can be repeated. If one fails, `purged_at` stays empty and the next hourly
-run starts again, so a Hindsight outage never leaves a half-forgotten person marked as done.
+location events, the Google sign-in (revoked at Google first) and shares, then devices and grants,
+and last it anonymises the row and sets `purged_at`. Every step can be repeated. If one fails,
+`purged_at` stays empty and the next hourly run starts again. A Hindsight outage never leaves a
+half-forgotten person marked as done.
 """
 
 import logging
@@ -28,10 +29,13 @@ def export_link(person: dict) -> str | None:
 
 
 class Removal:
-    def __init__(self, access, memory, notes, reminders, lists, location, clock: Callable = None):
+    def __init__(
+        self, access, memory, notes, reminders, lists, location, clock: Callable = None, google=None
+    ):
         self.access, self.memory, self.notes = access, memory, notes
         self.reminders, self.lists, self.location = reminders, lists, location
         self.clock = clock or (lambda: datetime.now(UTC))
+        self.google = google
 
     async def waiting(self) -> list[dict]:
         return [
@@ -62,4 +66,6 @@ class Removal:
         await self.reminders.store.delete_of(user_id)
         await self.lists.store.delete_of(user_id)
         await self.location.store.delete_of(user_id)
+        if self.google:  # revoke at Google first: if it is down the whole step is tried again
+            await self.google.disconnect(user_id)
         await self.access.purge_person(user_id)

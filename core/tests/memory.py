@@ -22,6 +22,7 @@ from yeti.approvals import Approval
 from yeti.auth import User
 from yeti.connectors.registry import build_registry
 from yeti.credentials import Credentials
+from yeti.google_store import MemoryGoogleStore
 from yeti.home import MemoryRooms
 from yeti.lists import MemoryLists
 from yeti.live import MemoryBus
@@ -363,6 +364,7 @@ def boot(make_settings, monkeypatch, chat=None, models=None, **overrides):
     monkeypatch.setattr("yeti.main.PgOffice", lambda p: MemoryOffice())
     monkeypatch.setattr("yeti.main.PgRuns", lambda p: MemoryRuns())
     monkeypatch.setattr("yeti.main.PgOutbox", lambda p: MemoryOutbox())
+    monkeypatch.setattr("yeti.main.PgGoogleStore", lambda p: MemoryGoogleStore())
     access.transitions = MemoryTransitions()
     monkeypatch.setattr("yeti.main.PgTransitions", lambda p: access.transitions)
     monkeypatch.setattr("yeti.main.refresh", refresh)

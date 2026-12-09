@@ -38,6 +38,7 @@ class ToolResult:
     fake: bool  # built from fake data: shown as "(demo data)" and logged as fake
     private: bool = False  # the text holds `private` data: the turn moves to yeti-private first
     logged: str | None = None  # what the command log keeps instead of the text (private results)
+    outside: bool = False  # the text holds words someone outside the house wrote (an invite)
 
     def render(self) -> str:
         return f"{self.text} (demo data)" if self.fake else self.text

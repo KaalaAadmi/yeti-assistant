@@ -12,6 +12,7 @@ from functools import partial
 
 from yeti import clock as clk
 from yeti.connectors import factory
+from yeti.connectors.base import ConnectorError
 from yeti.connectors.registry import Mode, build_registry
 from yeti.connectors.tfi import PgTimetable, Tfi
 from yeti.runner import tomorrow
@@ -55,9 +56,15 @@ class Sources:
     async def news(self):
         return factory.news(await self.registry(), self.st.credentials)
 
-    def calendar(self):
-        """Google comes in session 2. Until then only a development run has a calendar, a fake one:
-        a real household never sees invented events."""
+    async def calendar(self, user):
+        """Where Google is live (at home) a person's own calendar, or None if they have not
+        connected it. Everywhere else only a development run has one, a fake: a real household
+        never sees invented events."""
+        google = getattr(self.st, "google", None)
+        if google and google.configured():
+            if user and (await google.status(user.id))["connected"]:
+                return google.calendar(user.id)
+            return None
         return factory.calendar() if self.st.settings.is_dev else None
 
     async def tfi(self, day: date) -> Tfi | None:
@@ -75,15 +82,21 @@ class Sources:
         return self._tfi[key]
 
 
-async def events_of(st, day: date) -> tuple[list, bool]:
-    """The calendar's events for a Dublin day, and whether they are fake."""
-    cal = st.sources.calendar()
+async def events_of(st, user, day: date) -> tuple[list, bool]:
+    """The person's events for a Dublin day, and whether they are fake. Google being down or
+    needing a reconnect leaves the list empty: a day routine never fails over a calendar."""
+    cal = await st.sources.calendar(user)
     if cal is None:
         return [], False
     start = clk.at_local(day, clk.parse_time("00:00"))
-    return await cal.list_events(
-        start, clk.at_local(day + timedelta(days=1), clk.parse_time("00:00"))
-    ), bool(getattr(cal, "fake", False))
+    try:
+        found = await cal.list_events(
+            start, clk.at_local(day + timedelta(days=1), clk.parse_time("00:00"))
+        )
+    except ConnectorError as err:
+        log.info("The calendar was unavailable: %s", err)
+        return [], False
+    return found, bool(getattr(cal, "fake", False))
 
 
 async def notify(
@@ -113,6 +126,15 @@ async def notify(
     await st.delivery.notifier.push(user.id, kind, day.isoformat())  # a log line, no text
     if dm:
         await st.outbox.dm(user.id, dm, dm_ttl)
+
+
+async def calendar_lost(st, user_id) -> None:
+    """Google took the sign-in back. Tell the person once, never with a token in the words."""
+    user = await st.users.by_id(user_id)
+    if user is None:
+        return
+    text = "Google Calendar needs reconnecting. Open Settings and connect it again."
+    await notify(st, user, "calendar_lost", text=text, day=clk.today(st.clock()), dm=text)
 
 
 async def once(st, user, name: str, day: date, fn: Callable[[], Awaitable[dict | None]]):

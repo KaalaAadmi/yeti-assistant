@@ -56,6 +56,7 @@ CATALOGUE: dict[str, ConnectorSpec] = {
         _item("speedtest-tracker"),
         _item("sherpa"),
         _item("tfi"),
+        _item("google-oauth"),
         _item("scrutiny", reachable_from_mac=False),
         _item("prometheus", reachable_from_mac=False),
         ConnectorSpec("searxng", "settings_url"),

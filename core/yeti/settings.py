@@ -58,6 +58,9 @@ class Settings(BaseSettings):
         None  # off (404) until set; Home Assistant's rest_command sends it
     )
     yeti_core_url: str = "http://127.0.0.1:8000"
+    google_redirect_uri: str = (
+        "http://localhost:8000/v1/connect/google/callback"  # as in Google Cloud
+    )
     discord_guild_id: str | None = None
     discord_owner_id: str | None = None
     discord_allowed_channel_ids: CsvList = []

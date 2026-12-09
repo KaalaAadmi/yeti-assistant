@@ -29,6 +29,7 @@ log = logging.getLogger("yeti.brief")
 
 TIME = re.compile(r"\b\d{1,2}:\d{2}\b")
 MARKED = re.compile(r"\[\[(.+?)\]\]")
+WHOLE_DAY = "all day"
 ASK_DAY = "Are you in the office today, or at home?"
 
 
@@ -37,7 +38,7 @@ class BriefData:
     day: str
     weather: str = ""
     warning: str = ""
-    events: list[dict] = field(default_factory=list)  # {title, time}
+    events: list[dict] = field(default_factory=list)  # {title, time, outside}
     plan: str = ""  # office, home, off or ""
     away: bool = False  # an office day, but not leaving from home: no leave-by
     leave_by: str = ""
@@ -59,15 +60,17 @@ def warning_line(o) -> str:
     return f"{top.level} {top.kind} warning" if top else ""
 
 
+def slot(e: dict) -> str:
+    return "all day" if e["time"] == WHOLE_DAY else f"at {e['time']}"
+
+
 def template(d: BriefData, name: str) -> str:
     """The brief as plain text. Always correct, and used when the model's version is not."""
     parts = [f"Good morning, {name}."]
     if d.weather:
         parts.append(f"Today is {d.weather}." + (f" There is a {d.warning}." if d.warning else ""))
     if d.events:
-        parts.append(
-            "Calendar: " + "; ".join(f"{e['title']} at {e['time']}" for e in d.events) + "."
-        )
+        parts.append("Calendar: " + "; ".join(f"{e['title']} {slot(e)}" for e in d.events) + ".")
     else:
         parts.append("Nothing in the calendar.")
     if d.plan == "office" and d.away:
@@ -114,7 +117,10 @@ def facts_text(d: BriefData) -> str:
     rows = [f"day: {d.day}"]
     if d.weather:
         rows.append(f"weather: {d.weather}" + (f"; warning: {d.warning}" if d.warning else ""))
-    rows += [f"event: [[{e['title']}]] at {e['time']}" for e in d.events] or ["no events"]
+    if d.events:  # invite titles come from outside: fenced like headlines, titles still marked
+        rows += ["<events>", *(f"event: [[{e['title']}]] {slot(e)}" for e in d.events), "</events>"]
+    else:
+        rows.append("no events")
     if d.plan:
         rows.append(f"plan today: {d.plan}")
     if d.away:
@@ -169,8 +175,15 @@ async def gather(st, user: User, now: datetime, day: date, cfg: dict) -> BriefDa
             d.weather, d.warning, d.fake = weather_line(o), warning_line(o), d.fake or o.fake
 
     async def events():
-        found, fake = await events_of(st, day)
-        d.events = [{"title": e.title, "time": hhmm(e.start)} for e in found]
+        found, fake = await events_of(st, user, day)
+        d.events = [
+            {
+                "title": e.title,
+                "time": WHOLE_DAY if e.all_day else hhmm(e.start),
+                "outside": e.outside,
+            }
+            for e in found
+        ]
         d.fake = d.fake or fake
 
     async def news():
@@ -218,8 +231,8 @@ async def morning_brief(st, user: User, cfg: dict, now: datetime, day: date) -> 
 
 
 async def store_turn(st, user: User, text: str, d: BriefData) -> None:
-    """The brief is a turn the person can follow up on. Headlines are outside text, so a brief
-    that carried them is marked as having read the web."""
+    """The brief is a turn the person can follow up on. Headlines and invites someone else sent
+    are outside text, so a brief that carried them is marked as having read the web."""
     from yeti.chat import Outcome
 
     store = st.chat_store
@@ -229,7 +242,7 @@ async def store_turn(st, user: User, text: str, d: BriefData) -> None:
     await store.finish_turn(
         turn,
         Outcome(reply=text, status="ok", data_class="personal", used_fake_data=d.fake,
-                read_web=bool(d.headlines)),
+                read_web=bool(d.headlines) or any(e["outside"] for e in d.events)),
     )  # fmt: skip
 
 

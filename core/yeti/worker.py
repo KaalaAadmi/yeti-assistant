@@ -39,7 +39,9 @@ async def build_state(settings) -> SimpleNamespace:
     st.chat_store = PgChatStore(pool)  # the brief is stored as a turn
     await build_brain(app, pool, live)
     await build_daily(app, pool, live)
-    st.removal = Removal(st.access, st.memory, st.notes, st.reminders, st.lists, st.location)
+    st.removal = Removal(
+        st.access, st.memory, st.notes, st.reminders, st.lists, st.location, google=st.google
+    )
     st.credentials = Credentials(settings, PgCacheStore(pool))
     await st.credentials.load()
     refresh_models(app)

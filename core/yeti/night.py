@@ -37,11 +37,12 @@ async def night_checkin(st, user: User, cfg: dict, now: datetime, day: date) -> 
         return {"skipped": "tomorrow is planned, off, a weekend or a bank holiday"}
     morning = (await st.routines.get(user, "morning"))["config"]
     week = await st.office.week(user.id, day, morning["weekly_target"])
-    events, fake = await events_of(st, day)
+    events, fake = await events_of(st, user, day)
     parts = [f"{week['done']} of {week['target']} office days done this week."]
     if events:
-        first = events[0]
-        parts.append(f"Tomorrow has {first.title} at {hhmm(first.start)}.")
+        first = next((e for e in events if not e.all_day), events[0])
+        slot = "all day" if first.all_day else f"at {hhmm(first.start)}"
+        parts.append(f"Tomorrow has {first.title} {slot}.")
     parts.append(f"Office or home tomorrow, {user.called}?")
     text = " ".join(parts) + (f" {DEMO}" if fake else "")
     await notify(

@@ -29,6 +29,7 @@ class Daily:
     office: object = None  # `OfficeDays`, for the office-day tools
     routines: object = None  # `Routines`
     leave: object = None  # async `(user, day) -> str`: when to leave home for the office
+    calendar: object = None  # async `(user) -> calendar or None`: the asker's own events
 
 
 def when_of(text: str | None) -> datetime | None:

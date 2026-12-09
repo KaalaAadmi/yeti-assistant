@@ -9,6 +9,7 @@ from functools import partial
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
+import httpx2
 from fastapi import (
     Depends,
     FastAPI,
@@ -35,6 +36,7 @@ from yeti.connectors import factory
 from yeti.connectors.base import ConnectorError, NeedsApproval, Refused, Risk
 from yeti.connectors.fake_sherpa import FakeSherpa
 from yeti.connectors.fake_web import FakeWeb
+from yeti.connectors.google import Google
 from yeti.connectors.registry import Registry, build_registry
 from yeti.connectors.sherpa import KINDS, Said, Sherpa
 from yeti.connectors.web import Web
@@ -53,6 +55,8 @@ from yeti.dev_seed import seed_dev_users
 from yeti.embed import GatewayEmbedder, LateEmbedder
 from yeti.executor import build_email, make_executor
 from yeti.gate import Gate, waiting_reply
+from yeti.google_api import make_router as google_router
+from yeti.google_store import PgGoogleStore
 from yeti.home import HomeService, PgRooms, make_private
 from yeti.leave import leave_answer
 from yeti.lists import Lists, PgLists
@@ -193,6 +197,18 @@ async def build_brain(app: FastAPI, pool, live: Live) -> None:
     )
 
 
+def open_google() -> httpx2.AsyncClient:
+    return httpx2.AsyncClient(trust_env=False, timeout=15)
+
+
+def google_item(st):
+    """The `google-oauth` item, but in development only when CONNECTORS_LIVE names it: a work
+    laptop never talks to the real Google by accident."""
+    if st.settings.is_dev and "google-oauth" not in st.settings.connectors_live:
+        return None
+    return st.credentials.get("google-oauth") if getattr(st, "credentials", None) else None
+
+
 async def build_daily(app: FastAPI, pool, live: Live) -> None:
     """Reminders, timers and lists, and the delivery that the worker runs. Core and the worker
     build the same thing over the same Postgres and Valkey."""
@@ -201,9 +217,16 @@ async def build_daily(app: FastAPI, pool, live: Live) -> None:
     st.timers = ValkeyTimers(st.settings.valkey_url)
     st.lists = Lists(PgLists(pool))
     st.delivery = Delivery(st.reminders, st.timers, st.users, live, open_items=st.lists.open_texts)
-    st.removal = Removal(st.access, st.memory, st.notes, st.reminders, st.lists, st.location)
     st.announced = PgAnnounced(pool)
     st.clock = clk.system_clock
+    st.google = Google(
+        PgGoogleStore(pool), live.bus, partial(google_item, st), st.settings.yeti_secret_key,
+        st.clock, open_google, st.settings.google_redirect_uri,
+        on_lost=partial(day_routines.calendar_lost, st),
+    )  # fmt: skip
+    st.removal = Removal(
+        st.access, st.memory, st.notes, st.reminders, st.lists, st.location, google=st.google
+    )
     st.routines = Routines(PgRoutines(pool))
     st.office = OfficeDays(PgOffice(pool))
     st.runner = Runner(st.routines, PgRuns(pool), st.users)
@@ -211,8 +234,9 @@ async def build_daily(app: FastAPI, pool, live: Live) -> None:
     st.mornings = Mornings(st.routines, st.office, st.wake, st.clock)
     st.outbox = Outbox(PgOutbox(pool), st.users, st.clock, live.bus)
     st.daily = Daily(
-        st.reminders, st.timers, st.lists, st.office, st.routines, partial(leave_answer, st)
-    )
+        st.reminders, st.timers, st.lists, st.office, st.routines, partial(leave_answer, st),
+        lambda user: st.sources.calendar(user),
+    )  # fmt: skip
     day_routines.install(st)
 
 
@@ -1122,6 +1146,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return Reloaded(source=creds.source, items=list(creds.names))
 
     app.include_router(make_router(app))
+    app.include_router(google_router(app))
     return app
 
 
