@@ -1,58 +1,133 @@
 """Messages core wants the Discord bot to send, one row each.
 
-The bot polls `unsent`, sends, then `ack`s. An ack is compare-and-set on `sent_at IS NULL`, so two
-bots, or a retry, send a message once. The text is private to its person, so a row is only ever
-a direct message to that person, never a channel post.
+The bot asks `GET /v1/discord/outbox`, which waits up to 25 seconds for a row (a long poll, woken by
+Valkey pub/sub), sends each message, then `ack`s it. Four rules keep a message from being lost,
+doubled or late:
+
+- A row is handed to the bot with a claim. An ack is compare-and-set on `sent_at IS NULL`, so two
+  bots, or a retry, send a message once. A claim not acked within two minutes lapses and the row
+  goes out again.
+- A row may carry `expires_at`. A "leave now" reminder is worthless later, so an expired row is
+  never handed out.
+- A DM that Discord refuses (closed DMs) is marked failed. The caller falls back to the web toast
+  and the push log line.
+- Rows that finished (sent, failed or expired) are deleted after seven days.
+
+The text is private to its person, so a row is only ever a direct message to that person, never a
+channel post.
 """
 
-from datetime import datetime
+import asyncio
+import contextlib
+from datetime import datetime, timedelta
 from typing import Protocol
 from uuid import UUID, uuid4
 
 from yeti import clock as clk
 
+CHANNEL = "outbox:new"
+WAIT_SECONDS = 25
+RECLAIM = timedelta(minutes=2)
+KEEP = timedelta(days=7)
+
 
 class OutboxStore(Protocol):
-    async def add(self, user_id: UUID, body: str, at: datetime) -> UUID: ...
+    async def add(
+        self, user_id: UUID, body: str, at: datetime, expires_at: datetime | None = None
+    ) -> UUID: ...
     async def unsent(self, limit: int) -> list[dict]: ...
+    async def due(self, limit: int, now: datetime) -> list[dict]: ...
+    async def claim(self, outbox_id: UUID, now: datetime) -> bool: ...
     async def ack(self, outbox_id: UUID, at: datetime) -> bool: ...
+    async def fail(self, outbox_id: UUID, at: datetime) -> dict | None: ...
+    async def purge(self, cutoff: datetime) -> int: ...
     async def delete_of(self, user_id: UUID) -> None: ...
 
 
 class Outbox:
-    def __init__(self, store: OutboxStore, users, clock: clk.Clock):
-        self.store, self.users, self.clock = store, users, clock
+    def __init__(self, store: OutboxStore, users, clock: clk.Clock, bus=None):
+        self.store, self.users, self.clock, self.bus = store, users, clock, bus
+        self.wait_seconds = WAIT_SECONDS
 
-    async def dm(self, user_id: UUID, body: str) -> UUID:
-        return await self.store.add(user_id, body, self.clock())
+    async def dm(self, user_id: UUID, body: str, ttl: timedelta | None = None) -> UUID:
+        now = self.clock()
+        row_id = await self.store.add(user_id, body, now, now + ttl if ttl else None)
+        if self.bus:
+            await self.bus.publish(CHANNEL, "new")  # wakes a waiting long poll, in any process
+        return row_id
 
     async def pending(self, owner_discord_id: str | None, limit: int = 20) -> list[dict]:
-        """Unsent messages with the Discord id to send each to. A person with no Discord id (not
-        linked) has nothing to send to, so their row is left for when they link."""
-        out = []
-        for row in await self.store.unsent(limit):
+        """Messages to send now, each claimed for this bot, with the Discord id to send it to. A
+        person with no Discord id (not linked) has nothing to send to, so their row is left for when
+        they link."""
+        out, now = [], self.clock()
+        for row in await self.store.due(limit, now):
             user = await self.users.by_id(row["user_id"])
             discord_id = owner_discord_id if user and user.role == "owner" else None
             discord_id = discord_id or (user.discord_id if user else None)
-            if discord_id:
+            if discord_id and await self.store.claim(row["id"], now):
                 out.append({"id": str(row["id"]), "discord_id": discord_id, "body": row["body"]})
         return out
 
+    async def poll(self, owner_discord_id: str | None) -> list[dict]:
+        """`pending`, waiting up to `wait_seconds` for a row to arrive. Subscribes first and looks
+        second, so a row added between the two is not missed."""
+        if not self.bus:
+            return await self.pending(owner_discord_id)
+        async with self.bus.subscribe(CHANNEL) as messages:
+            if rows := await self.pending(owner_discord_id):
+                return rows
+            with contextlib.suppress(TimeoutError):
+                async with asyncio.timeout(self.wait_seconds):
+                    async for _ in messages:
+                        if rows := await self.pending(owner_discord_id):
+                            return rows
+        return []
+
     async def ack(self, outbox_id: UUID) -> bool:
         return await self.store.ack(outbox_id, self.clock())
+
+    async def fail(self, outbox_id: UUID) -> dict | None:
+        """Discord refused it. The row (to say who and what) if it was still open, else None."""
+        return await self.store.fail(outbox_id, self.clock())
+
+    async def purge(self, now: datetime) -> int:
+        return await self.store.purge(now - KEEP)
+
+
+def _open(row: dict) -> bool:
+    return row["sent_at"] is None and row["failed_at"] is None
+
+
+def _due(row: dict, now: datetime) -> bool:
+    lapsed = row["claimed_at"] is None or now - row["claimed_at"] >= RECLAIM
+    return _open(row) and lapsed and (row["expires_at"] is None or row["expires_at"] > now)
 
 
 class MemoryOutbox:
     def __init__(self):
         self.rows: list[dict] = []
 
-    async def add(self, user_id, body, at):
-        row = {"id": uuid4(), "user_id": user_id, "body": body, "created_at": at, "sent_at": None}
+    async def add(self, user_id, body, at, expires_at=None):
+        row = {
+            "id": uuid4(), "user_id": user_id, "body": body, "created_at": at, "sent_at": None,
+            "claimed_at": None, "expires_at": expires_at, "failed_at": None,
+        }  # fmt: skip
         self.rows.append(row)
         return row["id"]
 
     async def unsent(self, limit):
-        return [dict(r) for r in self.rows if r["sent_at"] is None][:limit]
+        return [dict(r) for r in self.rows if _open(r)][:limit]
+
+    async def due(self, limit, now):
+        return [dict(r) for r in self.rows if _due(r, now)][:limit]
+
+    async def claim(self, outbox_id, now):
+        for row in self.rows:
+            if row["id"] == outbox_id and _due(row, now):
+                row["claimed_at"] = now
+                return True
+        return False
 
     async def ack(self, outbox_id, at):
         for row in self.rows:
@@ -60,6 +135,21 @@ class MemoryOutbox:
                 row["sent_at"] = at
                 return True
         return False
+
+    async def fail(self, outbox_id, at):
+        for row in self.rows:
+            if row["id"] == outbox_id and _open(row):
+                row["failed_at"] = at
+                return dict(row)
+        return None
+
+    async def purge(self, cutoff):
+        keep = [
+            r for r in self.rows
+            if (r["sent_at"] or r["failed_at"] or r["expires_at"] or cutoff) >= cutoff
+        ]  # fmt: skip
+        gone, self.rows = len(self.rows) - len(keep), keep
+        return gone
 
     async def delete_of(self, user_id):
         self.rows = [r for r in self.rows if r["user_id"] != user_id]
@@ -69,23 +159,47 @@ class PgOutbox:
     def __init__(self, pool):
         self._pool = pool
 
-    async def add(self, user_id, body, at):
+    async def add(self, user_id, body, at, expires_at=None):
         return await self._pool.fetchval(
-            "INSERT INTO outbox (id, user_id, kind, body, created_at)"
-            " VALUES ($1, $2, 'discord_dm', $3, $4) RETURNING id",
+            "INSERT INTO outbox (id, user_id, kind, body, created_at, expires_at)"
+            " VALUES ($1, $2, 'discord_dm', $3, $4, $5) RETURNING id",
             uuid4(),
             user_id,
             body,
             at,
+            expires_at,
         )
 
     async def unsent(self, limit):
         rows = await self._pool.fetch(
-            "SELECT id, user_id, body, created_at FROM outbox WHERE sent_at IS NULL"
-            " ORDER BY created_at LIMIT $1",
+            "SELECT id, user_id, body, created_at FROM outbox"
+            " WHERE sent_at IS NULL AND failed_at IS NULL ORDER BY created_at LIMIT $1",
             limit,
         )
         return [dict(r) for r in rows]
+
+    _DUE = (
+        "sent_at IS NULL AND failed_at IS NULL"
+        " AND (claimed_at IS NULL OR claimed_at <= $1 - interval '2 minutes')"
+        " AND (expires_at IS NULL OR expires_at > $1)"
+    )
+
+    async def due(self, limit, now):
+        rows = await self._pool.fetch(
+            f"SELECT id, user_id, body, created_at FROM outbox WHERE {self._DUE}"
+            " ORDER BY created_at LIMIT $2",
+            now,
+            limit,
+        )
+        return [dict(r) for r in rows]
+
+    async def claim(self, outbox_id, now):
+        got = await self._pool.fetchval(
+            f"UPDATE outbox SET claimed_at = $1 WHERE id = $2 AND {self._DUE} RETURNING id",
+            now,
+            outbox_id,
+        )
+        return got is not None
 
     async def ack(self, outbox_id, at):
         got = await self._pool.fetchval(
@@ -94,6 +208,21 @@ class PgOutbox:
             at,
         )
         return got is not None
+
+    async def fail(self, outbox_id, at):
+        row = await self._pool.fetchrow(
+            "UPDATE outbox SET failed_at = $2 WHERE id = $1 AND sent_at IS NULL"
+            " AND failed_at IS NULL RETURNING id, user_id, body",
+            outbox_id,
+            at,
+        )
+        return dict(row) if row else None
+
+    async def purge(self, cutoff):
+        done = await self._pool.execute(
+            "DELETE FROM outbox WHERE COALESCE(sent_at, failed_at, expires_at) < $1", cutoff
+        )
+        return int(done.split()[-1])
 
     async def delete_of(self, user_id):
         await self._pool.execute("DELETE FROM outbox WHERE user_id = $1", user_id)

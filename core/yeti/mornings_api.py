@@ -144,11 +144,34 @@ def make_router(app) -> APIRouter:
     async def outbox(
         request: Request, authorization: Annotated[str | None, Header()] = None
     ) -> list[OutboxRow]:
-        """Direct messages waiting for the Discord bot. The bot's service token only."""
+        """Direct messages for the Discord bot, each claimed for it. A long poll: it waits up to 25
+        seconds and returns as soon as one is ready (an empty list means none came). A message not
+        acked within 2 minutes is handed out again. The bot's service token only."""
         if not _service_token_ok(request, authorization):
             raise HTTPException(401, "Sign in first")
-        rows = await st.outbox.pending(st.settings.discord_owner_id)
+        rows = await st.outbox.poll(st.settings.discord_owner_id)
         return [OutboxRow(**row) for row in rows]
+
+    @r.post("/v1/discord/outbox/{outbox_id}/fail")
+    async def outbox_fail(
+        outbox_id: str, request: Request, authorization: Annotated[str | None, Header()] = None
+    ) -> dict:
+        """Discord refused the DM (closed DMs). The message is marked failed and the person gets it
+        as a web notice and a push log line instead."""
+        if not _service_token_ok(request, authorization):
+            raise HTTPException(401, "Sign in first")
+        try:
+            row_id = UUID(outbox_id)
+        except ValueError as err:
+            raise HTTPException(422, "Not a message id") from err
+        row = await st.outbox.fail(row_id)
+        if row:
+            await st.live.emit(
+                [row["user_id"]],
+                {"type": "routine.notice", "kind": "dm_failed", "text": row["body"], "buttons": []},
+            )
+            await st.delivery.notifier.push(row["user_id"], "dm_failed", str(row_id))
+        return {"failed": row is not None}
 
     @r.post("/v1/discord/outbox/{outbox_id}/ack")
     async def outbox_ack(

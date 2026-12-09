@@ -87,10 +87,19 @@ async def events_of(st, day: date) -> tuple[list, bool]:
 
 
 async def notify(
-    st, user, kind: str, *, text: str, day: date, buttons: list | tuple = (), dm: str | None = None
+    st,
+    user,
+    kind: str,
+    *,
+    text: str,
+    day: date,
+    buttons: list | tuple = (),
+    dm: str | None = None,
+    dm_ttl: timedelta | None = None,
 ) -> None:
     """A `routine.notice` for the web app, a log line for push, and, when `dm` is given, a direct
-    message through the outbox. Never a channel post: the text is private to the person."""
+    message through the outbox. Never a channel post: the text is private to the person. `dm_ttl`:
+    a message that is stale after that long is dropped unsent."""
     await st.live.emit(
         [user.id],
         {
@@ -103,7 +112,7 @@ async def notify(
     )
     await st.delivery.notifier.push(user.id, kind, day.isoformat())  # a log line, no text
     if dm:
-        await st.outbox.dm(user.id, dm)
+        await st.outbox.dm(user.id, dm, dm_ttl)
 
 
 async def once(st, user, name: str, day: date, fn: Callable[[], Awaitable[dict | None]]):

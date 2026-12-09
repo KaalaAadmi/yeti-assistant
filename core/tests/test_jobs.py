@@ -25,7 +25,7 @@ def state(**over):
     return SimpleNamespace(reminders=reminders, delivery=delivery, tape=tape, clock=clock, **over)
 
 
-def test_the_worker_runs_these_seven_jobs_on_these_schedules():
+def test_the_worker_runs_these_jobs_on_these_schedules():
     app = make_jobs(state(), InMemoryConnector())
     got = {pt.task.name: pt.cron for pt in app.periodic_registry.periodic_tasks.values()}
     assert got == SCHEDULE
@@ -40,6 +40,7 @@ def test_the_worker_runs_these_seven_jobs_on_these_schedules():
         "routine_tick",
         "leave_check",
         "load_timetable",
+        "purge_outbox",
     }
 
 

@@ -27,10 +27,16 @@ class CoreClient:
         return {**self._auth, "X-Discord-User-Id": discord_user_id}
 
     async def outbox(self) -> list[dict]:
-        """Direct messages core wants sent: `{id, discord_id, body}`. The token alone, no person."""
+        """Direct messages core wants sent: `{id, discord_id, body}`. The token alone, no person.
+        Core holds the request open up to 25 seconds when nothing is queued (a long poll)."""
         reply = await self._http.get("/v1/discord/outbox", headers=self._auth)
         reply.raise_for_status()
         return reply.json()
+
+    async def fail(self, outbox_id: str) -> None:
+        """The message could not be delivered (DMs closed). Core stops retrying and tells them."""
+        reply = await self._http.post(f"/v1/discord/outbox/{outbox_id}/fail", headers=self._auth)
+        reply.raise_for_status()
 
     async def ack(self, outbox_id: str) -> bool:
         reply = await self._http.post(f"/v1/discord/outbox/{outbox_id}/ack", headers=self._auth)

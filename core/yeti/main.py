@@ -209,7 +209,7 @@ async def build_daily(app: FastAPI, pool, live: Live) -> None:
     st.runner = Runner(st.routines, PgRuns(pool), st.users)
     st.wake = WakeService(live.bus, PgTransitions(pool))
     st.mornings = Mornings(st.routines, st.office, st.wake, st.clock)
-    st.outbox = Outbox(PgOutbox(pool), st.users, st.clock)
+    st.outbox = Outbox(PgOutbox(pool), st.users, st.clock, live.bus)
     st.daily = Daily(
         st.reminders, st.timers, st.lists, st.office, st.routines, partial(leave_answer, st)
     )

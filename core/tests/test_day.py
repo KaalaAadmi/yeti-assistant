@@ -1,7 +1,10 @@
 """The evening and morning routines: the night-before question, the 19:00 check, leave-by and its
 nudges, the brief, the Discord outbox and the office-day tools."""
 
+import asyncio
 from datetime import date, datetime, timedelta
+from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 
@@ -47,6 +50,8 @@ def world(make_settings, monkeypatch):
     with c:
         st = c.app.state
         st.clock = clk.FixedClock(local(FRI, "07:00"))  # the routes read it when they run
+        st.outbox.clock = st.clock
+        st.outbox.wait_seconds = 0.05  # the long poll must not stall an empty-queue test
         st.chat.models = None  # no model: the brief is its template
         tape = Tape()
         st.live.emit = tape.emit
@@ -448,6 +453,76 @@ def test_a_person_with_no_discord_link_keeps_their_message_for_later(world):
     run(lambda: st.outbox.dm(partner.id, "later"))
     assert c.get("/v1/discord/outbox", headers=BOT).json() == []
     assert len(run(lambda: st.outbox.store.unsent(10))) == 1
+
+
+def test_a_claimed_message_that_is_never_acked_goes_out_again_after_two_minutes(world):
+    c, st, tape, owner, run = world
+    c.app.state.settings.discord_owner_id = "42"
+    run(lambda: st.outbox.dm(owner.id, "hello"))
+    first = c.get("/v1/discord/outbox", headers=BOT).json()
+    assert len(first) == 1
+    assert c.get("/v1/discord/outbox", headers=BOT).json() == []  # claimed, so not handed out twice
+    st.clock.advance(minutes=2)
+    again = c.get("/v1/discord/outbox", headers=BOT).json()
+    assert [r["id"] for r in again] == [first[0]["id"]]
+
+
+def test_an_expired_message_is_never_handed_out(world):
+    c, st, tape, owner, run = world
+    c.app.state.settings.discord_owner_id = "42"
+    run(lambda: st.outbox.dm(owner.id, "leave now", ttl=timedelta(minutes=10)))
+    st.clock.advance(minutes=11)
+    assert c.get("/v1/discord/outbox", headers=BOT).json() == []
+    assert run(lambda: st.outbox.store.unsent(10))[0]["body"] == "leave now"  # kept until purged
+
+
+def test_a_dm_discord_refused_is_failed_once_and_the_person_is_told_another_way(world):
+    c, st, tape, owner, run = world
+    c.app.state.settings.discord_owner_id = "42"
+    run(lambda: st.outbox.dm(owner.id, "hello"))
+    row = c.get("/v1/discord/outbox", headers=BOT).json()[0]
+    assert c.post(f"/v1/discord/outbox/{row['id']}/fail", headers=ARNAV).status_code == 401
+    assert c.post(f"/v1/discord/outbox/{row['id']}/fail", headers=BOT).json() == {"failed": True}
+    assert tape.kinds() == ["dm_failed"] and tape.pushes == [("dm_failed", row["id"])]
+    assert c.post(f"/v1/discord/outbox/{row['id']}/fail", headers=BOT).json() == {"failed": False}
+    st.clock.advance(minutes=5)
+    assert c.get("/v1/discord/outbox", headers=BOT).json() == []  # never retried
+    assert run(lambda: st.outbox.store.unsent(10)) == []
+
+
+async def test_the_long_poll_returns_the_moment_a_message_arrives():
+    from yeti.live import MemoryBus
+    from yeti.outbox import MemoryOutbox, Outbox
+
+    class Users:
+        async def by_id(self, user_id):
+            return SimpleNamespace(role="partner", discord_id="7")
+
+    outbox = Outbox(MemoryOutbox(), Users(), clk.FixedClock(local(FRI, "07:00")), MemoryBus())
+    outbox.wait_seconds = 5
+    waiting = asyncio.create_task(outbox.poll(None))
+    await asyncio.sleep(0.05)
+    assert not waiting.done()
+    await outbox.dm(uuid4(), "now")
+    rows = await asyncio.wait_for(waiting, 1)
+    assert [(r["discord_id"], r["body"]) for r in rows] == [("7", "now")]
+
+
+def test_finished_messages_are_deleted_after_seven_days_and_open_ones_stay(world):
+    c, st, tape, owner, run = world
+    c.app.state.settings.discord_owner_id = "42"
+    run(lambda: st.outbox.dm(owner.id, "sent"))
+    run(lambda: st.outbox.dm(owner.id, "failed"))
+    run(lambda: st.outbox.dm(owner.id, "open"))
+    rows = c.get("/v1/discord/outbox", headers=BOT).json()
+    by_body = {r["body"]: r["id"] for r in rows}
+    c.post(f"/v1/discord/outbox/{by_body['sent']}/ack", headers=BOT)
+    c.post(f"/v1/discord/outbox/{by_body['failed']}/fail", headers=BOT)
+    st.clock.advance(days=6)
+    assert run(lambda: st.outbox.purge(st.clock())) == 0
+    st.clock.advance(days=2)
+    assert run(lambda: st.outbox.purge(st.clock())) == 2
+    assert [r["body"] for r in run(lambda: st.outbox.store.unsent(10))] == ["open"]
 
 
 # today, routines and the tools

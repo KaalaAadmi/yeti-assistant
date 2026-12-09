@@ -28,6 +28,7 @@ SCHEDULE = {
     "close_conversations": "* * * * * 0",  # every minute, at second 0
     "purge_location": "30 3 * * * 0",  # 03:30 daily
     "purge_removed": "0 * * * * 0",  # hourly
+    "purge_outbox": "45 3 * * * 0",  # 03:45 daily: sent, failed and expired messages after 7 days
     "check_media": "*/15 * * * * 0",  # "it's ready": a finished media request, said once
     "sync_rooms": "*/5 * * * * 0",  # every 5 minutes: `rooms` follows Home Assistant's areas
     "routine_tick": "* * * * * 0",  # every minute: the night and evening routines, and waking up
@@ -80,6 +81,11 @@ def make_jobs(st, connector) -> App:
     @job("purge_removed")
     async def purge_removed(timestamp: int):
         await st.removal.purge_due()
+
+    @job("purge_outbox")
+    async def purge_outbox(timestamp: int):
+        gone = await st.outbox.purge(datetime.fromtimestamp(timestamp, UTC))
+        log.info("Outbox messages past 7 days deleted: %s", gone)
 
     @job("sync_rooms")
     async def sync_rooms(timestamp: int):

@@ -99,7 +99,7 @@ def incoming(message: discord.Message, bot_user: discord.abc.User) -> Incoming:
     )
 
 
-OUTBOX_SECONDS = 15
+OUTBOX_RETRY_SECONDS = 5  # only after an error; core's long poll already waits when idle
 
 
 async def poll_outbox(bot: discord.Client, core) -> None:
@@ -117,7 +117,7 @@ async def poll_outbox(bot: discord.Client, core) -> None:
             await deliver_outbox(core, send_dm)
         except Exception:  # boundary: core being down never stops the bot; the next round retries
             log.warning("Outbox poll failed", exc_info=True)
-        await asyncio.sleep(OUTBOX_SECONDS)
+            await asyncio.sleep(OUTBOX_RETRY_SECONDS)
 
 
 def build(handler: Handler, rules: Rules) -> discord.Client:

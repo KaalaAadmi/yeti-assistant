@@ -274,13 +274,15 @@ class Handler:
 async def deliver_outbox(core, send_dm) -> int:
     """Send what core has queued, each as a direct message to one person, never a channel post.
     Core hands a message to one bot at a time: it is acked after it was sent, and a message that
-    could not be sent (DMs closed) stays queued for the next round. Returns how many were sent."""
+    could not be sent (DMs closed) is reported failed so core can tell the person another way.
+    Returns how many were sent."""
     sent = 0
     for row in await core.outbox():
         try:
             await send_dm(row["discord_id"], row["body"])
         except DmClosed:
-            log.warning("Outbox: a direct message could not be delivered, will retry")
+            log.warning("Outbox: a direct message could not be delivered, reporting it failed")
+            await core.fail(row["id"])
             continue
         if await core.ack(row["id"]):
             sent += 1

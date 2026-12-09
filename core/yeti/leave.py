@@ -17,6 +17,7 @@ from yeti.day import events_of, hhmm, notify, once
 from yeti.voice import DEMO
 
 WINDOW = timedelta(minutes=90)
+STALE = timedelta(minutes=10)  # a leave reminder sent by DM is dropped unsent after this long
 HELD_SECONDS = 20 * 3600
 BUTTONS_LATE = [{"label": "Go in", "value": "office"}, {"label": "Work from home", "value": "home"}]
 
@@ -82,9 +83,13 @@ async def leave_tick(st, user: User, now: datetime) -> dict:
         return out
     tail = (f" {plan.label}" if plan.label else "") + (f" {DEMO}" if fake else "")
 
-    async def send(name: str, text: str, buttons=()) -> None:
+    async def send(name: str, text: str, buttons=(), *, dm_ttl: timedelta | None = None) -> None:
         async def go():
-            await notify(st, user, name, text=text + tail, day=day, buttons=buttons)
+            full = text + tail
+            await notify(
+                st, user, name, text=full, day=day, buttons=buttons,
+                dm=full if dm_ttl else None, dm_ttl=dm_ttl,
+            )  # fmt: skip
             return {"sent": name}
 
         if await once(st, user, name, day, go) is not None:
@@ -92,9 +97,9 @@ async def leave_tick(st, user: User, now: datetime) -> dict:
 
     leave = plan.leave_by
     if leave - timedelta(minutes=10) <= now < leave:
-        await send("leave_in_10", f"Leave in 10 minutes, at {hhmm(leave)}.")
+        await send("leave_in_10", f"Leave in 10 minutes, at {hhmm(leave)}.", dm_ttl=STALE)
     if leave <= now < leave + timedelta(minutes=5):
-        await send("leave_now", f"Time to leave, {user.called}.")
+        await send("leave_now", f"Time to leave, {user.called}.", dm_ttl=STALE)
     state = await st.mornings.state_of(user.id, now)
     if (
         state.state != "up"

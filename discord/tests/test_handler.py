@@ -447,7 +447,7 @@ async def test_the_client_reads_events_from_a_real_socket_with_the_ticket():
 # --- the outbox ---------------------------------------------------------------------------
 
 
-async def test_the_client_reads_the_outbox_and_acks_with_the_token_alone():
+async def test_the_client_reads_the_outbox_acks_and_fails_with_the_token_alone():
     seen = []
 
     def respond(request: httpx2.Request) -> httpx2.Response:
@@ -460,9 +460,11 @@ async def test_the_client_reads_the_outbox_and_acks_with_the_token_alone():
     client = CoreClient("http://core", "tok", http)
     assert [r["id"] for r in await client.outbox()] == ["o1"]
     assert await client.ack("o1") is True
+    await client.fail("o2")
     assert [(m, p) for m, p, _ in seen] == [
         ("GET", "/v1/discord/outbox"),
         ("POST", "/v1/discord/outbox/o1/ack"),
+        ("POST", "/v1/discord/outbox/o2/fail"),
     ]
     assert all(
         h["authorization"] == "Bearer tok" and "x-discord-user-id" not in h for _, _, h in seen
@@ -471,7 +473,10 @@ async def test_the_client_reads_the_outbox_and_acks_with_the_token_alone():
 
 class OutboxCore:
     def __init__(self, rows):
-        self.rows, self.acked = rows, []
+        self.rows, self.acked, self.failed = rows, [], []
+
+    async def fail(self, outbox_id):
+        self.failed.append(outbox_id)
 
     async def outbox(self):
         return self.rows
@@ -496,7 +501,7 @@ async def test_each_queued_message_is_a_direct_message_and_acked_after_it_is_sen
     assert sent == [("1", "x"), ("2", "y")] and core.acked == ["a", "b"]
 
 
-async def test_a_message_whose_dm_is_closed_is_not_acked_and_does_not_stop_the_rest():
+async def test_a_message_whose_dm_is_closed_is_reported_failed_and_does_not_stop_the_rest():
     from yeti_discord.handler import deliver_outbox
 
     core = OutboxCore(
@@ -508,4 +513,4 @@ async def test_a_message_whose_dm_is_closed_is_not_acked_and_does_not_stop_the_r
             raise DmClosed
 
     assert await deliver_outbox(core, send_dm) == 1
-    assert core.acked == ["b"]
+    assert core.acked == ["b"] and core.failed == ["a"]
