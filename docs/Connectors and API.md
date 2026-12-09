@@ -134,6 +134,7 @@ Each server lives in `mcp/<name>/`, declares a risk level and data class per too
 | `finance` | `spend_summary`, `upcoming_bills` | read (private) |
 | `health` | `sleep_last_night`, `readiness`, `recent_workouts` | read (private) |
 | `transport` | `next_departures`, `journey_time`, `leave_by` | read |
+| `office` | plan\_day(date, office\|home\|off), office\_week, leave\_by | read, write (own days only; no guests) |
 | `weather` | `forecast`, `warnings` | read |
 | `news` | `headlines`, `read_entry` | read |
 | `web` | `web_search`, `web_fetch` (never in a private turn or for a guest; fetch refuses internal addresses and every arnavbhattacharya.com name; after either, any non-read call in the turn becomes a marked approval) | read |
@@ -169,6 +170,10 @@ Service callers (`yeti-discord`, Home Assistant, the alert sources) each have th
 | `POST /v1/converse` | Voice turn from Home Assistant (text, area, pipeline run ID) | Home Assistant only (shared secret) |
 | `GET /v1/conversations`, `GET /v1/conversations/{id}` | Conversation list and history | Own; Arnav all |
 | `GET /v1/today` | Brief, leave-by time, office-week count, reminders | Everyone (own) |
+| GET/PATCH /v1/routines, GET /v1/office-days, PUT /v1/office-days/{date}, POST /v1/today/brief | Mornings settings, office days, "brief me" (runs once a day, then returns the stored brief) | Own only |
+| POST /v1/webhooks/ha/phone | Phone signals for the wake state: charging, Sleep Focus, home Wi-Fi yes/no (never the network's name) | Home Assistant only (HA\_WEBHOOK\_SECRET) |
+| GET /v1/discord/outbox, POST /v1/discord/outbox/{id}/ack | DMs for the bot to send (long-poll: the request waits up to 25 s for a new message) | The Discord bot's service token |
+| POST /v1/dev/routines/{name}/run | Run a routine now, optionally as of a given time | Development only (404 in production) |
 | `GET /v1/approvals`, `POST /v1/approvals/{id}/decision` | Waiting approvals for you; approve or reject from your registered device | Own; Arnav all |
 | `GET /v1/proposals`, `POST /v1/proposals/{id}/decision` | Memory and skill proposals | Arnav |
 | `GET /v1/home/rooms`, `POST /v1/home/actions` | Devices the person may control; run an action | Everyone (by level) |

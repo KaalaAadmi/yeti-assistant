@@ -26,6 +26,15 @@ On a home day, Back asleep simply waits until Arnav gets up again. The state liv
 
 **Before the sensors arrive (Phase 0, milestone 10).** The same five states run on the signals the phone already gives through the Home Assistant Companion app: charging stopped, Sleep Focus off, and the home Wi-Fi. A reply such as "I'm up", or the first message of the day in any channel, also counts. Stirring becomes Up after 15 minutes without the phone going back on charge or Sleep Focus coming back on. If that happens within 90 minutes of Up, the state is Back asleep. Bed, radar and ensuite signals plug into the same machine later. Office days may also be marked off (leave or a bank holiday): an off day isn't counted and isn't asked about.
 
+**The five states, in words** (the diagram above shows the same, so this text exports with the spec): `asleep`, `stirring`, `up`, `back_asleep` and `rewake`.
+
+- **Into `stirring`:** from `asleep` or `back_asleep`, when charging stops or Sleep Focus goes off.
+- **Straight to `up`:** when the person says they're up, or sends their first message of the day.
+- **Into `back_asleep`:** within 90 minutes of `up`, if the phone goes back on charge or Sleep Focus comes back on.
+- **Into `rewake`** (office days only): if the person isn't `up` by leave-by minus 30 minutes. A voice prompt comes later; until then it's a notice.
+- **When it listens:** only in a morning window, by default 05:00 to 12:00. Signals outside it are ignored, so a late-night message never starts tomorrow's brief.
+- **Away from home** isn't a wake state. Signals still count anywhere. Location (the Home zone) decides only whether leave-by uses the home commute and whether the leave reminders go out.
+
 ## Morning and office-day flow
 
 **The night before (around 21:30).**

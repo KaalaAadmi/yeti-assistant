@@ -574,6 +574,34 @@ CREATE TABLE media_announced (
 );
 ```
 
+**As built in milestones 9 and 10**, accepted:
+
+```sql
+-- A turn that read web or feed text taints the next turns while it is in the chat window
+ALTER TABLE turns ADD COLUMN read_web boolean NOT NULL DEFAULT false;
+
+-- One row per person and routine (the schema above said name UNIQUE, which allows one person only)
+--   routines: UNIQUE (user_id, name) instead of UNIQUE (name)
+-- Fire once per routine and day, across workers and restarts; also the once-only claim for
+-- leave_in_10, leave_now, rewake and running_late (marked in output)
+ALTER TABLE routine_runs ADD COLUMN for_day date;
+CREATE UNIQUE INDEX routine_runs_once ON routine_runs (routine_id, for_day) WHERE for_day IS NOT NULL;
+-- office_days.planned and .actual also allow 'off' (leave, bank holiday): not counted, not asked
+
+-- The commute timetable, filtered to the configured stops, reloaded weekly
+--   tfi_stops, tfi_trips, tfi_services, tfi_loaded
+
+-- Messages for the Discord bot to send as DMs (core cannot call the bot)
+CREATE TABLE outbox (
+  id         uuid PRIMARY KEY,
+  user_id    uuid NOT NULL REFERENCES users ON DELETE CASCADE,
+  kind       text NOT NULL,                  -- discord_dm
+  body       jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  sent_at    timestamptz
+);
+```
+
 **Credentials and email.** Service credentials are read from the Vaultwarden `YETI` collection and cached here encrypted, so YETI starts even when Vaultwarden is down. `connector_configs.source` becomes `vaultwarden` or `app`; `.env` no longer holds service secrets.
 
 ```sql

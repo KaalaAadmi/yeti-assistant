@@ -8,7 +8,7 @@ Phases 0 and 1 need no new hardware. Phase 2 starts when the Voice PE and sensor
 
 ### Phase 0 build progress
 
-The coding agent's milestones (`AGENTS.md` in the YETI repo), in order. Details of each session are in the repo's `docs/PROGRESS.md`. *Updated 5 Dec 2026: milestones 0 and 2 to 8 are built, merged and tested on the work laptop (7 also against a real Home Assistant demo); milestone 9 is built and closing. Sherpa's YETI patch is on the box. Milestone 1 and the other home tests are still to run.*
+The coding agent's milestones (`AGENTS.md` in the YETI repo), in order. Details of each session are in the repo's `docs/PROGRESS.md`. *Updated 8 Dec 2026: milestones 0 and 2 to 9 are built, merged and tested on the work laptop (7 also against a real Home Assistant demo). Milestone 10 is built except Google Calendar, which comes in its second session. Sherpa's YETI patch is on the box. The AI box has arrived. Milestone 1 and the other home tests are still to run.*
 
 - [x] 0\. Foundations*: LiteLLM roles; dev login with four fake users; chat API; the web app with text chat; the real Discord bot*
 - [ ] 1\. Prompt 2 checked against the real Vaultwarden (`python -m yeti.credentials --check`)
@@ -19,7 +19,7 @@ The coding agent's milestones (`AGENTS.md` in the YETI repo), in order. Details 
 - [x] 6\. Reminders, timers and shopping lists
 - [x] 7\. Home control through Home Assistant's Device control URL
 - [x] 8\. Media requests through Sherpa, who requested what
-- [ ] 9\. Web research (SearXNG and page reading)
+- [x] 9\. Web research (SearXNG and page reading)
 - [ ] 10\. Mornings and office days: morning brief, night-before check-in, Luas and bus times, office-day tracking
 - [ ] 11\. Discord finished, including `/link`
 - [ ] 12\. The phone app (Expo): iOS first, then Android; chat, request status, approvals on the device, push
@@ -75,7 +75,7 @@ Nothing here blocks Phase 0 except the first three items under Accounts and keys
 
 **Hardware (all available in Ireland)**
 
-- [ ] Minisforum MS-S1 Max, 128GB / 2TB (Minisforum EU store)
+- [x] Minisforum MS-S1 Max, 128GB / 2TB (Minisforum EU store)
 - [ ] Home Assistant Voice PE, a Marshall Acton III as the room speaker (about €229–269 in Ireland; buy from an Irish or EU seller to avoid UK import charges), a 3.5 mm to 3.5 mm cable, and a 5V 3A USB-C power supply with cable (the Voice PE comes without one)
 - [ ] ZBT-2 Zigbee dongle, Aqara FP2 (or ESP32 + LD2450), IKEA VALLHORN motion sensor
 - [ ] Bed load cells: 4 × 100–200 kg cells with an HX711 board and an ESP32
