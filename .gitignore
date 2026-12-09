@@ -13,3 +13,4 @@ dev-data/vault/YETI/
 # Home Assistant runtime state (tokens, database, logs). Only configuration.yaml is tracked.
 dev/homeassistant/config/*
 !dev/homeassistant/config/configuration.yaml
+client_secret*.json
