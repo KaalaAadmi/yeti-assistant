@@ -632,7 +632,7 @@ Arnav ran the M9 home steps: tests pass, nothing failed. These are the fixes the
 
 ## Milestone 10: Mornings and office days (branch `m10-mornings`, plan in `docs/21-m10-plan.md`)
 
-**Done when:** a dev run of each routine does the right thing on fake data, and the brief never names an event or a time that is not in its data. Google Calendar (the prompt's step 9) is session 2 and is not built.
+**Done when:** a dev run of each routine does the right thing on fake data, and the brief never names an event or a time that is not in its data. Google Calendar was session 2 (below).
 
 ### What was built
 1. **Clock and routines.** `clock.py` has one Dublin clock (`FixedClock` for tests), both daylight-saving changes tested. `routines.py` stores each person's routines and config. `runner.py` fires a routine once per person and day, using a unique `(routine, for_day)` row, so two workers or a restart never send twice. Migration 17 covers all of M10.
@@ -648,7 +648,7 @@ Arnav ran the M9 home steps: tests pass, nothing failed. These are the fixes the
 **Tests.** Core: 762 passed, 14 skipped. Discord: 48 passed. Web: 48 passed, `tsc` clean. Ruff clean in core and discord. 35 tests are new in `tests/test_day.py`, plus `test_mornings.py`, `test_commute.py`, `test_wake.py`, `test_world.py` and the Discord and web ones.
 
 **Not built.**
-- Google Calendar (OAuth with PKCE, `calendar.readonly`, tokens encrypted in `connector_accounts`, a picker in Settings, the `google-oauth` vault item). Session 2. Until then a real brief says "Nothing in the calendar."
+- Google Calendar. Built in session 2 (below).
 - `GET /v1/dev/tfi` (the Luas live count). Use the home step 6 below instead.
 - Evals against the real model. The gateway at `LITELLM_BASE_URL` is not reachable from here, the same as milestone 9. Home step 3.
 
@@ -681,4 +681,45 @@ Arnav ran the M9 home steps: tests pass, nothing failed. These are the fixes the
 4. Answer a real night-before question from Discord ("home tomorrow"). Expect the day to change to home, and the answer to come as a DM, not in a channel.
 5. A real morning on an office day. Expect the brief on Up, a reminder at leave-by minus 10, and a re-wake if you stay in bed.
 6. Read how many Luas trips the live feed has (`TFI_REALTIME_URL`). The prompt asked to report if Luas has no live updates. If it has none, leave-by uses the timetable for the Luas and the feed for the bus, and says so.
-7. Google Calendar: session 2.
+7. Google Calendar: see session 2 below.
+
+### Session 2: Google Calendar and fixes (milestone 10 closed)
+
+**Done when:** a connected person's brief, night-before question and chat read their real calendar, and disconnecting revokes the token at Google. Tests prove this against a fake Google.
+
+#### What was built
+1. **Part A, ten fixes.** Wake rework. Outbox long poll (25 s) with claims, expiry and failed DMs (migration 18). Own writes replayed after a web read. `SERVER_CATEGORY` for `web`. `tfi --summary`. Prompt notes.
+2. **Google connector** (`connectors/google.py`, migration 19). OAuth with PKCE and a one-use `state` bound to the person. Tokens are Fernet-encrypted in `connector_accounts` (HKDF key, own info string). Refresh two minutes early. `invalid_grant` marks the account lost and sends one "needs reconnecting" notice. Disconnect revokes at Google first, and keeps the row if Google is unreachable.
+3. **Reading.** `calendarList`, then `events` for each ticked calendar with `singleEvents`. Declined and cancelled events are dropped. The description is never requested. Five minute cache. Titles are cleaned and fenced as data.
+4. **Use.** The brief, night-before question and leave-by use real events. All-day events say "all day" and do not drive leave-by. Chat has a read-only `calendar_events` tool for partner and flatmate. An event from a shared calendar (organiser is not the person) counts as outside content, so a later write needs approval.
+5. **Removal.** Purging a person revokes their Google token.
+6. **Routes.** `GET /v1/connect/google`, `.../start`, `.../callback`, `PATCH .../calendars`, `DELETE /v1/connect/google`.
+7. **Web.** Settings, Calendars: Connect, tick, Disconnect, and the result note.
+8. **Fake Google** (`fake_google.py`): checks PKCE, single-use codes, refresh, revoke, `lose_access()` and `reachable=False`.
+
+**Tests.** Core: 845 passed, 14 skipped. Discord: 48 passed. Web: 49 passed, `tsc` clean. Ruff clean in core and discord.
+
+**Not built.**
+- Calendar writes (`create_event`, `move_event`) and incremental consent. Read only for now.
+- An eval case for `calendar_events`. Evals need the gateway.
+- Real Google behaviour is inferred from the fake, not measured.
+
+**Spec changes to make.**
+- `connector_accounts` gets `disconnected_at timestamptz`. New table `calendar_ticks(user_id, calendar_id, summary)`.
+- The spec calendar tools (`list_events`, `create_event`, `move_event`) differ from the built read-only `calendar_events`.
+- New routes `/v1/connect/google*`, `POST /v1/discord/outbox/{id}/fail`, and outbox columns `claimed_at`, `expires_at`, `failed_at`, `body`. Q39 and Q40 are answered.
+- `docs/19-m9-plan.md` says `public` for `web` in `SERVER_CATEGORY`. The code keeps `homelab`, since `public` is a data class and not one of the five approval categories.
+- The fake timetable puts a 09:30 ready time past 10:15 (arrive 10:55).
+- `tfi --summary` uses the default stops plus `TFI_STOP_IDS`, not the saved config.
+
+**Test at work** (fake Google only, never the real client)
+1. Run the three suites. Expect 845, 48 and 49 passed.
+2. Start the stack and open Settings. With `google-oauth` not live, Calendars is hidden and the brief uses the fake calendar.
+
+**To test at home.**
+1. Add `google-oauth` to the vault (client ID, secret) and to `CONNECTORS_LIVE`. Connect your Google account in Settings, Calendars. Expect the "unverified app" warning, then a connected note.
+2. Tick the shared calendar. Expect its events in the brief.
+3. Run `morning`. Expect today's real events, with no "(demo data)" on the calendar line.
+4. Run `night_checkin`. Expect the question to mention tomorrow's real events.
+5. Disconnect. Open Google's Third-party connections page. Expect YETI to be gone.
+

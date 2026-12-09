@@ -184,8 +184,32 @@ words reach you in the app (a toast, and the Today screen) and as a Discord DM, 
 up from core's outbox every 15 seconds.
 
 With no real connectors the weather, news, calendar and Luas and bus times are fake and every answer
-ends "(demo data)". Google Calendar comes in the next session, so a real household brief says
-"Nothing in the calendar." for now. To run a routine now, in development only:
+ends "(demo data)". Real calendars come from Google, set up below.
+
+The Discord bot waits on core's outbox with a 25 second long poll, so a DM arrives within a second or
+two. A message nobody picks up expires, and a DM that cannot be sent is marked failed and shown in the
+app. The wake state (up, asleep, away) comes from the phone signals below.
+
+#### Google Calendar (milestone 10)
+
+Read-only. YETI shows today's events in the brief and can look up events in chat. It never writes.
+
+1. In Google Cloud, create a project and enable the Google Calendar API.
+2. OAuth consent screen: user type External, then publish it to production. In Testing mode Google
+   expires the tokens after 7 days.
+3. Under Data Access, add `calendar.events.readonly` and `calendar.calendarlist.readonly`.
+4. Create an OAuth client of type Web application. Add the redirect URI
+   `http://localhost:8000/v1/connect/google/callback` (or your real address, and set
+   `GOOGLE_REDIRECT_URI` to match).
+5. Save the client ID and secret as the `google-oauth` item in the YETI vault collection (username =
+   client ID, password = client secret). Never commit the downloaded `client_secret_*.json`.
+6. In development add `google-oauth` to `CONNECTORS_LIVE`. Tests always use a fake Google.
+7. Open Settings, Calendars, Connect, and tick the calendars to use.
+
+Google shows an "unverified app" warning. That is fine for a private app. Disconnect revokes the
+token at Google. Check myaccount.google.com, Security, Third-party connections.
+
+To run a routine now, in development only:
 
 ```bash
 curl -H 'X-Dev-User: owner' -X POST localhost:8000/v1/dev/routines/morning/run
