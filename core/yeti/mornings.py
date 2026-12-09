@@ -1,8 +1,9 @@
 """What the phone and the person tell us in the morning, and where it goes.
 
 A zone change from Home Assistant, a phone signal (charger, Sleep Focus, home Wi-Fi yes or no), "I'm
-up" and the first message of the day all arrive here. They move the wake state and, for the office
-zone, mark the day. Nothing here stores a time of arrival or a Wi-Fi name.
+up" and the first message of the day all arrive here. Phone signals and messages move the wake
+state. A zone change is a location fact: it never moves the wake state, and the office zone marks
+the day. Nothing here stores a time of arrival or a Wi-Fi name.
 """
 
 from datetime import datetime
@@ -12,7 +13,6 @@ from yeti import clock as clk
 from yeti.auth import User
 from yeti.wake import Wake, WakeService
 
-HOME_ZONE = "home"
 OFFICE_ZONE = "office"
 
 
@@ -37,8 +37,12 @@ class Mornings:
     ) -> Wake | None:
         if wifi_home is not None:  # a yes or no, never the network's name
             await self.wake.held.set(f"wifi:{user.id}", "1" if wifi_home else "0", WIFI_SECONDS)
-        got = await self.wake.signal(user.id, signal, now, await self._cfg(user), wifi_home)
+        got = await self.wake.signal(user.id, signal, now, await self._cfg(user))
         return await self._moved(user, got, now)
+
+    async def rewake_due(self, user: User, now: datetime) -> Wake | None:
+        """An office day and not up by leave-by minus the re-wake minutes."""
+        return await self.phone(user, "rewake_due", now, None)
 
     async def tick(self, user: User, now: datetime) -> Wake | None:
         """Time alone: Stirring becomes Up after the quiet minutes."""
@@ -49,6 +53,11 @@ class Mornings:
     async def on_home_wifi(self, user_id: UUID) -> bool:
         return await self.wake.held.get(f"wifi:{user_id}") == "1"
 
+    async def wifi_known(self, user_id: UUID) -> bool | None:
+        """Yes or no from the last phone signal, or None if it never said."""
+        got = await self.wake.held.get(f"wifi:{user_id}")
+        return None if got is None else got == "1"
+
     async def said_up(self, user: User, now: datetime) -> Wake | None:
         return await self.phone(user, "im_up", now, None)
 
@@ -57,10 +66,9 @@ class Mornings:
         return await self.phone(user, "first_message", now, None)
 
     async def zone(self, user: User, zone: str, event: str, now: datetime) -> None:
-        """Leaving Home ends the morning at home. Arriving at the office makes it an office day."""
+        """Arriving at the office makes it an office day. Leaving Home is a location fact only (the
+        route has recorded it): the wake state does not change."""
         name = " ".join(zone.split()).lower()
-        if name == HOME_ZONE and event == "leave":
-            await self.phone(user, "left_home", now, None)
         if name == OFFICE_ZONE and event == "arrive":
             await self.office.record(user.id, clk.today(now), "office")
 

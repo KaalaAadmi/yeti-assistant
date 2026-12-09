@@ -1,6 +1,6 @@
 """The wake state: every signal, the quiet minutes, Back asleep, and the phone webhook."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -9,7 +9,7 @@ from tests.memory import boot
 from yeti import clock as clk
 from yeti.live import MemoryBus
 from yeti.routines import DEFAULTS
-from yeti.wake import MemoryTransitions, Wake, WakeService, step, tick
+from yeti.wake import STATES, MemoryTransitions, Wake, WakeService, step, tick
 
 CFG = DEFAULTS["morning"]
 T0 = datetime(2026, 11, 20, 6, 30, tzinfo=UTC)
@@ -61,20 +61,47 @@ def test_a_back_asleep_person_stirs_again_when_the_phone_moves():
     assert step(w, "im_up", at(60), CFG)[0].state == "up"
 
 
-def test_a_signal_from_a_phone_that_is_not_on_the_home_wifi_is_ignored():
-    w = Wake("asleep", T0)
-    assert step(w, "charging_off", at(1), CFG, wifi_home=False) is None
-    got = step(w, "charging_off", at(1), CFG, wifi_home=True)
-    assert got and got[1] == ["charging_off", "wifi_home"]
+def test_the_five_states_are_the_spec_names_and_away_is_not_one():
+    assert STATES == ("asleep", "stirring", "up", "back_asleep", "rewake")
 
 
-def test_leaving_home_is_away_and_a_new_day_starts_asleep():
-    got = step(Wake("up", T0, T0), "left_home", at(90), CFG)
-    assert got and got[0].state == "away"
-    assert step(got[0], "left_home", at(91), CFG) is None
-    tomorrow = datetime(2026, 11, 21, 0, 5, tzinfo=UTC)
-    assert tick(got[0], tomorrow, CFG)[0].state == "asleep"
-    assert tick(Wake("up", T0, T0), at(60), CFG) is None  # the same day
+def test_the_phone_signals_count_wherever_the_phone_is():
+    # nothing about Wi-Fi reaches `step`: a charger signal from anywhere stirs a sleeper
+    got = step(Wake("asleep", T0), "charging_off", at(1), CFG)
+    assert got and got[1] == ["charging_off"]
+
+
+@pytest.mark.parametrize("hhmm", ["00:30", "04:50", "12:00", "23:00"])
+@pytest.mark.parametrize("signal", ["charging_off", "focus_off", "im_up", "first_message"])
+def test_a_signal_outside_the_morning_window_changes_nothing(hhmm, signal):
+    w = Wake("asleep", clk.at_local(date(2026, 11, 20), clk.parse_time("00:10")))
+    assert step(w, signal, clk.at_local(date(2026, 11, 20), clk.parse_time(hhmm)), CFG) is None
+
+
+def test_the_window_opening_starts_the_morning_asleep_and_midnight_does_not():
+    yesterday_up = Wake("up", at(-24 * 60), at(-24 * 60))
+    midnight = datetime(2026, 11, 20, 0, 5, tzinfo=UTC)
+    assert tick(yesterday_up, midnight, CFG) is None  # no reset at midnight
+    opens = clk.at_local(date(2026, 11, 20), clk.parse_time("05:00"))
+    got = tick(yesterday_up, opens, CFG)
+    assert got and got[0].state == "asleep" and got[1] == ["window_open"]
+    assert tick(Wake("up", T0, T0), at(60), CFG) is None  # the same morning
+    # and a signal in the morning is read against a fresh asleep, not yesterday's up
+    assert step(yesterday_up, "charging_off", at(1), CFG)[0].state == "stirring"
+
+
+def test_the_window_comes_from_the_routine_config():
+    late = {**CFG, "wake_window_start": "07:00"}
+    assert step(Wake("asleep", T0), "charging_off", at(1), late) is None  # 06:31 is too early now
+
+
+def test_rewake_is_entered_by_the_clock_and_left_by_the_same_signals():
+    got = step(Wake("asleep", T0), "rewake_due", at(100), CFG)
+    assert got and got[0].state == "rewake"
+    assert step(Wake("up", T0, T0), "rewake_due", at(100), CFG) is None
+    assert step(got[0], "rewake_due", at(101), CFG) is None
+    assert step(got[0], "charging_off", at(102), CFG)[0].state == "stirring"
+    assert step(got[0], "im_up", at(102), CFG)[0].state == "up"
 
 
 def test_a_signal_that_changes_nothing_is_not_a_transition():
@@ -86,14 +113,14 @@ async def test_every_change_is_one_row_that_names_signals_and_nothing_else():
     log = MemoryTransitions()
     svc = WakeService(MemoryBus(), log)
     who = uuid4()
-    await svc.signal(who, "charging_off", at(0), CFG, wifi_home=True)
+    await svc.signal(who, "charging_off", at(0), CFG)
     await svc.tick(who, at(16), CFG)
-    await svc.signal(who, "charging_on", at(40), CFG, wifi_home=True)
+    await svc.signal(who, "charging_on", at(40), CFG)
     rows = await log.of(who)
     assert [(r["from"], r["to"]) for r in rows] == [
         ("asleep", "stirring"), ("stirring", "up"), ("up", "back_asleep"),
     ]  # fmt: skip
-    assert rows[0]["reason"] == ["charging_off", "wifi_home"] and rows[1]["reason"] == ["quiet"]
+    assert rows[0]["reason"] == ["charging_off"] and rows[1]["reason"] == ["quiet"]
     assert (await svc.state(who, at(41))).state == "back_asleep"
     await svc.signal(who, "charging_on", at(41), CFG)  # nothing changes
     assert len(await log.of(who)) == 3
@@ -164,6 +191,7 @@ def test_the_phone_webhook_is_off_until_the_secret_is_set(make_settings, monkeyp
 
 
 def test_the_first_message_of_the_day_moves_a_sleeper_to_up(client):
+    client.app.state.clock = clk.FixedClock(T0)  # inside the morning window
     client.post("/v1/chat", json={"message": "morning"}, headers=ARNAV)
     rows = client.access.transitions.rows
     assert [(r["from"], r["to"], r["reason"]) for r in rows] == [
@@ -171,9 +199,9 @@ def test_the_first_message_of_the_day_moves_a_sleeper_to_up(client):
     ]
 
 
-def test_arriving_at_the_office_marks_the_day_and_leaving_home_ends_the_morning(client):
+def test_arriving_at_the_office_marks_the_day_and_leaving_home_leaves_the_wake_state_alone(client):
     client.post("/v1/dev/zone", json={"zone": "Home", "event": "leave"}, headers=ARNAV)
-    assert client.access.transitions.rows[-1]["to"] == "away"
+    assert client.access.transitions.rows == []
     client.post("/v1/dev/zone", json={"zone": "Office", "event": "arrive"}, headers=ARNAV)
     today = clk.today(datetime.now(UTC)).isoformat()
     week = client.get(f"/v1/office-days?week={today}", headers=ARNAV).json()

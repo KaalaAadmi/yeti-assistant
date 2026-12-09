@@ -51,12 +51,20 @@ async def leave_answer(st, user: User, day: date) -> str:
 
 
 async def at_home(st, user: User, now: datetime) -> bool:
-    """Not yet out of the door. No location event at all counts as home, so a phone that has never
-    reported never silences a reminder."""
-    if (await st.mornings.state_of(user.id, now)).state == "away":
-        return False
+    """Leaving from home today. The Home zone decides first, the home Wi-Fi second. A phone that
+    has never reported either counts as home, so it never silences a reminder."""
     seen = await st.location.store.latest(user.id)
-    return not seen or (seen["zone"].lower() == "home" and seen["event"] == "arrive")
+    if seen:
+        return seen["zone"].lower() == "home" and seen["event"] == "arrive"
+    wifi = await st.mornings.wifi_known(user.id)
+    return wifi is None or wifi
+
+
+def ready_at(state, now: datetime, get_ready_minutes: int) -> datetime:
+    """When the person could be out of the door. Up: the wake time plus the get-ready minutes. Not
+    up yet: now plus the get-ready minutes (an hour from now if still in bed)."""
+    base = state.up_at if state.state == "up" and state.up_at else now
+    return max(base + timedelta(minutes=get_ready_minutes), now)
 
 
 async def leave_tick(st, user: User, now: datetime) -> dict:
@@ -92,10 +100,9 @@ async def leave_tick(st, user: User, now: datetime) -> dict:
         state.state != "up"
         and leave - timedelta(minutes=cfg["rewake_before_leave_by_minutes"]) <= now < leave
     ):
+        await st.mornings.rewake_due(user, now)
         await send("rewake", f"You are not up yet, {user.called}. Leave-by is {hhmm(leave)}.")
-    # Running late: ready an hour after getting up (or an hour from now if still in bed).
-    base = state.up_at if state.state == "up" and state.up_at else now
-    ready = max(base + timedelta(minutes=cfg["get_ready_minutes"]), now)
+    ready = ready_at(state, now, cfg["get_ready_minutes"])
     got = arrive_if_leaving(ready, bus, luas, cfg["commute"])
     arrive = got.arrive if got else ready + timedelta(minutes=cfg["commute"]["typical_minutes"])
     if arrive and arrive > target:

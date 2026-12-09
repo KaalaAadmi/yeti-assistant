@@ -29,6 +29,8 @@ DEFAULTS: dict[str, dict[str, Any]] = {
         "weekly_target": 3,
         "news": False,
         "news_categories": [],
+        "wake_window_start": "05:00",  # wake signals count only from here...
+        "wake_window_end": "12:00",  # ...to here, Dublin time
         "stirring_to_up_minutes": 15,
         "back_asleep_window_minutes": 90,
         "rewake_before_leave_by_minutes": 30,
@@ -46,7 +48,7 @@ DEFAULTS: dict[str, dict[str, Any]] = {
 }
 
 # What a person may change, and the kind of value each takes. Anything else is refused.
-HHMM_KEYS = {"at", "give_up", "target_arrival"}
+HHMM_KEYS = {"at", "give_up", "target_arrival", "wake_window_start", "wake_window_end"}
 INT_KEYS = {
     "get_ready_minutes": (0, 240),
     "buffer_minutes": (0, 60),
@@ -129,6 +131,8 @@ def merge(name: str, current: dict, patch: dict) -> dict:
             if not isinstance(value, dict):
                 raise Invalid("commute must be an object.")
             out[key] = _commute(value, out.get(key, base[key]))
+    if "wake_window_start" in base and out["wake_window_start"] >= out["wake_window_end"]:
+        raise Invalid("wake_window_start must be before wake_window_end.")
     return out
 
 

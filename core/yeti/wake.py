@@ -1,9 +1,13 @@
-"""The wake state (Phase 0): is the person asleep, stirring, up, back asleep or out of the house.
+"""The wake state (Phase 0): is the person asleep, stirring, up, back asleep or due a re-wake.
 
 `step` and `tick` are pure. They are given the state, a signal or the time, and the thresholds, and
 return the next state and the signal names that caused it, or None for no change. The service keeps
 the state in Valkey (`wake:<user>`) and writes each change to `state_transitions`. A reason is a
-list of signal names, never a value, and never a Wi-Fi name: core is told "home Wi-Fi: yes or no".
+list of signal names, never a value, and never a Wi-Fi name.
+
+Where the person is is not a wake state. Signals count anywhere, but only inside the morning window
+(05:00 to 12:00 by default), so a late message never starts tomorrow's brief. Each morning starts
+at `asleep` when the window opens.
 """
 
 import json
@@ -14,17 +18,18 @@ from uuid import UUID, uuid4
 
 from yeti import clock as clk
 
-# The five names are not in the exported spec text (its diagram is not), so they live in one place.
-STATES = ("asleep", "stirring", "up", "back_asleep", "away")
+# The five names are in the spec text (App flows, "The five states, in words").
+STATES = ("asleep", "stirring", "up", "back_asleep", "rewake")
 SIGNALS = (
-    "charging_on", "charging_off", "focus_on", "focus_off", "im_up", "first_message", "left_home",
+    "charging_on", "charging_off", "focus_on", "focus_off", "im_up", "first_message", "rewake_due",
 )  # fmt: skip
 Signal = Literal[
-    "charging_on", "charging_off", "focus_on", "focus_off", "im_up", "first_message", "left_home"
+    "charging_on", "charging_off", "focus_on", "focus_off", "im_up", "first_message", "rewake_due"
 ]
 WAKING = {"charging_off", "focus_off"}  # the phone left the charger, or Sleep Focus ended
 SETTLING = {"charging_on", "focus_on"}  # it went back on, or Sleep Focus came back
 SAID = {"im_up", "first_message"}  # the person told us
+SLEEPERS = ("asleep", "back_asleep", "rewake")  # states a waking signal stirs
 KEEP_SECONDS = 36 * 3600
 
 
@@ -39,24 +44,35 @@ def fresh(now: datetime) -> Wake:
     return Wake("asleep", now)
 
 
-def step(
-    w: Wake, signal: str, now: datetime, cfg: dict, *, wifi_home: bool | None = None
-) -> tuple[Wake, list[str]] | None:
-    """What a phone signal or a message does. A charger or Focus signal from a phone that is not on
-    the home Wi-Fi is somewhere else, so it is ignored."""
+def morning_window(now: datetime, cfg: dict) -> tuple[datetime, datetime]:
+    """The morning window of the Dublin day `now` falls on, as two moments."""
+    day = clk.today(now)
+    return (
+        clk.at_local(day, clk.parse_time(cfg["wake_window_start"])),
+        clk.at_local(day, clk.parse_time(cfg["wake_window_end"])),
+    )
+
+
+def step(w: Wake, signal: str, now: datetime, cfg: dict) -> tuple[Wake, list[str]] | None:
+    """What a phone signal or a message does. A wake signal counts only inside the morning window,
+    wherever the person is. `rewake_due` is the clock's, not a wake signal, so the window does not
+    gate it."""
     reason = [signal]
-    if signal in WAKING | SETTLING and wifi_home is not None:
-        reason.append("wifi_home" if wifi_home else "wifi_away")
-        if not wifi_home:
-            return None
-    if signal == "left_home":
-        return (Wake("away", now), reason) if w.state != "away" else None
-    if signal in SAID:
+    if signal == "rewake_due":
         if w.state in ("asleep", "stirring", "back_asleep"):
+            return Wake("rewake", now), reason
+        return None
+    start, end = morning_window(now, cfg)
+    if not start <= now < end:
+        return None
+    if w.since < start:  # yesterday's state: this morning starts asleep
+        w = Wake("asleep", now)
+    if signal in SAID:
+        if w.state in ("asleep", "stirring", "back_asleep", "rewake"):
             return Wake("up", now, now), reason
         return None
     if signal in WAKING:
-        if w.state in ("asleep", "back_asleep"):
+        if w.state in SLEEPERS:
             return Wake("stirring", now), reason
         return None
     if signal in SETTLING:
@@ -69,13 +85,14 @@ def step(
 
 
 def tick(w: Wake, now: datetime, cfg: dict) -> tuple[Wake, list[str]] | None:
-    """What time alone does: Stirring becomes Up after the quiet minutes, and a new Dublin day
-    puts yesterday's Up or Away back to asleep. It is called with `now`, so a restart loses
+    """What time alone does: when the morning window opens, yesterday's state goes back to asleep.
+    Stirring becomes Up after the quiet minutes. It is called with `now`, so a restart loses
     nothing."""
+    start, _ = morning_window(now, cfg)
+    if now >= start and w.since < start and w.state != "asleep":
+        return Wake("asleep", now), ["window_open"]
     if w.state == "stirring" and now - w.since >= timedelta(minutes=cfg["stirring_to_up_minutes"]):
         return Wake("up", now, now), ["quiet"]
-    if w.state in ("up", "away") and clk.today(now) > clk.today(w.since):
-        return Wake("asleep", now), ["midnight"]
     return None
 
 
@@ -98,7 +115,7 @@ def _dump(w: Wake) -> str:
 def _load(raw: str) -> Wake:
     d = json.loads(raw)
     return Wake(
-        d["state"],
+        d["state"] if d["state"] in STATES else "asleep",  # a held `away` from before the rename
         datetime.fromisoformat(d["since"]),
         datetime.fromisoformat(d["up_at"]) if d["up_at"] else None,
     )
@@ -120,14 +137,10 @@ class WakeService:
         await self.transitions.add(user_id, before.state, after.state, reason, now)
         return after
 
-    async def signal(
-        self, user_id: UUID, name: str, now: datetime, cfg: dict, wifi_home: bool | None = None
-    ) -> Wake | None:
+    async def signal(self, user_id: UUID, name: str, now: datetime, cfg: dict) -> Wake | None:
         """The new state if the signal changed it, else None."""
         before = await self.state(user_id, now)
-        return await self._move(
-            user_id, before, step(before, name, now, cfg, wifi_home=wifi_home), now
-        )
+        return await self._move(user_id, before, step(before, name, now, cfg), now)
 
     async def tick(self, user_id: UUID, now: datetime, cfg: dict) -> Wake | None:
         before = await self.state(user_id, now)

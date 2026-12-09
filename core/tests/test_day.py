@@ -10,9 +10,10 @@ from yeti import clock as clk
 from yeti.brief import BriefData, faithful, template
 from yeti.connectors.base import Refused
 from yeti.connectors.news import Headline
-from yeti.leave import leave_tick
+from yeti.leave import at_home, leave_tick, plan_for, ready_at
 from yeti.night import evening_check, night_checkin
 from yeti.office_tools import office_week, plan_day
+from yeti.wake import Wake
 
 ARNAV = {"X-Dev-User": "owner"}
 MARCO = {"X-Dev-User": "flatmate"}
@@ -193,6 +194,7 @@ def test_the_re_wake_is_for_office_days_only_and_goes_once(world):
     run(lambda: st.office.plan(owner.id, FRI, "home"))
     run(lambda: leave_tick(st, owner, local(FRI, "08:30")))
     assert not tape.events  # a home day: nothing
+    assert run(lambda: st.mornings.state_of(owner.id, local(FRI, "08:30"))).state == "asleep"
     office_day(st, owner, run)
     leave = datetime.fromisoformat(
         run(lambda: leave_tick(st, owner, local(FRI, "06:00")))["leave_by"]
@@ -200,6 +202,89 @@ def test_the_re_wake_is_for_office_days_only_and_goes_once(world):
     for minutes in (-35, -30, -26, -20):
         run(lambda m=minutes: leave_tick(st, owner, leave + timedelta(minutes=m)))
     assert tape.kinds().count("rewake") == 1
+    assert run(lambda: st.mornings.state_of(owner.id, leave)).state == "rewake"
+
+
+def test_leaving_home_does_not_move_the_wake_state_but_stops_the_leave_reminders(world):
+    c, st, tape, owner, run = world
+    office_day(st, owner, run)
+    run(lambda: st.mornings.said_up(owner, local(FRI, "07:00")))
+    run(lambda: st.mornings.zone(owner, "Home", "leave", local(FRI, "07:30")))
+    run(lambda: st.location.store.record(owner.id, "Home", "leave", local(FRI, "07:30"), "t"))
+    assert run(lambda: st.mornings.state_of(owner.id, local(FRI, "07:31"))).state == "up"
+    assert not run(lambda: at_home(st, owner, local(FRI, "07:31")))
+
+
+def test_at_home_uses_the_home_zone_first_and_the_wifi_second(world):
+    c, st, tape, owner, run = world
+    now = local(FRI, "07:00")
+    assert run(lambda: at_home(st, owner, now))  # never reported: counts as home
+    run(lambda: st.mornings.phone(owner, "charging_on", now, False))
+    assert not run(lambda: at_home(st, owner, now))  # no zone event, Wi-Fi says away
+    run(lambda: st.mornings.phone(owner, "charging_on", now, True))
+    assert run(lambda: at_home(st, owner, now))
+    run(lambda: st.location.store.record(owner.id, "Home", "leave", now, "t"))
+    assert not run(lambda: at_home(st, owner, now))  # the zone wins over the Wi-Fi
+
+
+def test_a_charger_signal_away_from_the_home_wifi_still_wakes_the_person(world):
+    c, st, tape, owner, run = world
+    got = run(lambda: st.mornings.phone(owner, "charging_off", local(FRI, "06:30"), False))
+    assert got and got.state == "stirring"
+
+
+def test_the_brief_says_there_is_no_leave_by_when_not_leaving_from_home(world):
+    c, st, tape, owner, run = world
+    office_day(st, owner, run)
+    run(lambda: st.location.store.record(owner.id, "Home", "leave", local(FRI, "06:50"), "t"))
+    text = c.post("/v1/today/brief", headers=ARNAV).json()["brief"]["text"]
+    assert "Not leaving from home, so no leave-by today" in text
+    assert "leave by" not in text.lower().replace("no leave-by", "")
+    assert "of 3" not in text or "office day" not in text  # the rest of the brief is still there
+    assert "Team standup" in text
+
+
+def test_a_message_at_half_past_midnight_or_charging_off_at_ten_to_five_does_nothing(world):
+    c, st, tape, owner, run = world
+    assert run(lambda: st.mornings.first_message(owner, local(FRI, "00:30"))) is None
+    assert run(lambda: st.mornings.phone(owner, "charging_off", local(FRI, "04:50"), True)) is None
+    assert run(lambda: st.mornings.state_of(owner.id, local(FRI, "04:51"))).state == "asleep"
+    assert tape.kinds() == []  # no brief
+    got = run(lambda: st.mornings.first_message(owner, local(FRI, "05:00")))
+    assert got and got.state == "up" and tape.kinds() == ["brief"]
+
+
+def test_ready_time_is_wake_time_plus_an_hour_when_up_and_now_plus_an_hour_when_not():
+    up = Wake("up", local(FRI, "08:30"), local(FRI, "08:30"))
+    assert ready_at(up, local(FRI, "08:40"), 60) == local(FRI, "09:30")
+    asleep = Wake("asleep", local(FRI, "05:00"))
+    assert ready_at(asleep, local(FRI, "09:00"), 60) == local(FRI, "10:00")
+    # an hour after getting up can already be in the past: never ready before now
+    assert ready_at(up, local(FRI, "10:00"), 60) == local(FRI, "10:00")
+
+
+def test_ready_plus_the_journey_is_compared_with_the_target_arrival(world):
+    from yeti.commute import arrive_if_leaving
+
+    c, st, tape, owner, run = world
+    cfg = office_day(st, owner, run)
+    target = local(FRI, "10:15")
+    plan, luas, bus, _ = run(lambda: plan_for(st, cfg, FRI, local(FRI, "08:00")))
+
+    def arrives(ready):
+        got = arrive_if_leaving(ready, bus, luas, cfg["commute"])
+        return got.arrive if got else ready + timedelta(minutes=cfg["commute"]["typical_minutes"])
+
+    early = Wake("up", local(FRI, "07:00"), local(FRI, "07:00"))
+    up = Wake("up", local(FRI, "08:30"), local(FRI, "08:30"))
+    asleep = Wake("asleep", local(FRI, "05:00"))
+    on_time = arrives(ready_at(early, local(FRI, "07:01"), 60))  # ready 08:00
+    late_up = arrives(ready_at(up, local(FRI, "08:31"), 60))  # ready 09:30
+    late_bed = arrives(ready_at(asleep, local(FRI, "09:00"), 60))  # ready 10:00
+    assert on_time <= target < late_up < late_bed
+    assert late_bed - late_up == timedelta(minutes=30)  # the half hour between 09:30 and 10:00
+    run(lambda: leave_tick(st, owner, local(FRI, "09:00")))  # still asleep at 09:00
+    assert [e["kind"] for e in tape.events].count("running_late") == 1
 
 
 def test_running_late_asks_once_with_two_buttons(world):

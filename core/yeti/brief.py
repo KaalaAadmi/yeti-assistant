@@ -21,7 +21,7 @@ from yeti.auth import User
 from yeti.connectors.base import ConnectorError
 from yeti.connectors.news import fence
 from yeti.day import events_of, hhmm, notify
-from yeti.leave import plan_for
+from yeti.leave import at_home, plan_for
 from yeti.prompts import default_prompts
 from yeti.voice import DEMO
 
@@ -39,6 +39,7 @@ class BriefData:
     warning: str = ""
     events: list[dict] = field(default_factory=list)  # {title, time}
     plan: str = ""  # office, home, off or ""
+    away: bool = False  # an office day, but not leaving from home: no leave-by
     leave_by: str = ""
     leave_label: str = ""
     week: dict | None = None  # {done, target}
@@ -69,7 +70,9 @@ def template(d: BriefData, name: str) -> str:
         )
     else:
         parts.append("Nothing in the calendar.")
-    if d.plan == "office" and d.leave_by:
+    if d.plan == "office" and d.away:
+        parts.append("Office today. Not leaving from home, so no leave-by today.")
+    elif d.plan == "office" and d.leave_by:
         count = f" That is office day {d.week['done'] + 1} of {d.week['target']}." if d.week else ""
         label = f" {d.leave_label}" if d.leave_label else ""
         parts.append(f"Office today, leave by {d.leave_by}.{label}{count}")
@@ -114,6 +117,8 @@ def facts_text(d: BriefData) -> str:
     rows += [f"event: [[{e['title']}]] at {e['time']}" for e in d.events] or ["no events"]
     if d.plan:
         rows.append(f"plan today: {d.plan}")
+    if d.away:
+        rows.append("not leaving from home, so no leave-by today: say exactly that")
     if d.leave_by:
         rows.append(f"leave by: {d.leave_by} {d.leave_label}".strip())
     if d.week:
@@ -183,9 +188,12 @@ async def gather(st, user: User, now: datetime, day: date, cfg: dict) -> BriefDa
     async def office():
         d.plan = await st.office.planned(user.id, day) or ""
         if d.plan == "office":
+            d.week = await st.office.week(user.id, day, cfg["weekly_target"])
+            if not await at_home(st, user, now):
+                d.away = True
+                return
             plan, _, _, fake = await plan_for(st, cfg, day, now)
             d.leave_by, d.leave_label, d.fake = hhmm(plan.leave_by), plan.label, d.fake or fake
-            d.week = await st.office.week(user.id, day, cfg["weekly_target"])
         elif not d.plan and not (day.weekday() >= 5):
             d.ask = ASK_DAY
 
