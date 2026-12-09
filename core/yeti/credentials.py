@@ -183,10 +183,9 @@ class CacheStore(Protocol):
     async def replace(self, rows: list[CachedRow]) -> None: ...
 
 
-def _fernet(secret_key: str) -> Fernet:
-    key = HKDF(hashes.SHA256(), 32, salt=None, info=b"yeti-credential-cache").derive(
-        secret_key.encode()
-    )
+def _fernet(secret_key: str, info: bytes = b"yeti-credential-cache") -> Fernet:
+    """One key per purpose: the same secret with a different `info` gives an unrelated key."""
+    key = HKDF(hashes.SHA256(), 32, salt=None, info=info).derive(secret_key.encode())
     return Fernet(base64.urlsafe_b64encode(key))
 
 
