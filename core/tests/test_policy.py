@@ -46,6 +46,19 @@ def test_a_sensitive_call_asks_the_owner_of_that_data():
     assert policy.category_of("something-new") == "homelab"
 
 
+def test_web_is_read_only_for_the_house_and_its_category_is_a_real_one():
+    search, fetch = Call("web", "web_search"), Call("web", "web_fetch")
+    assert policy.risk_of(search) == policy.risk_of(fetch) == Risk.READ
+    for user in (OWNER, PARTNER, FLATMATE):  # partners and flatmates keep web search
+        assert policy.may_use(user.role, "web")
+        assert policy.decide(user, search, Risk.READ) == Decision("allow")
+    assert policy.decide(GUEST, search, Risk.READ).verdict == "deny"
+    # `public` is a data class. An approval category is one of five, and web is Arnav's (homelab).
+    assert "public" not in policy.CATEGORIES
+    assert set(policy.SERVER_CATEGORY.values()) <= set(policy.CATEGORIES)
+    assert policy.category_of("web") == "homelab"
+
+
 def test_sensitive_still_checks_the_role_first():
     assert policy.decide(GUEST, LIGHTS, Risk.SENSITIVE).verdict == "deny"
 

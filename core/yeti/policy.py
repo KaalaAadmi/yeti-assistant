@@ -17,6 +17,9 @@ GRANTABLE = ("shared_calendar", "shared_lists", "shared_notes", "house_routines"
 DEVICES_AREA = "house_devices"
 
 # Whose data a server holds. A server missing here counts as the homelab (Arnav's). Q19.
+# This only picks who approves a SENSITIVE `ask`. A read-only server is never asked about, so it
+# is not consulted for `web` (every call is a read, and the taint rule holds the calls after it).
+# `public` is a data class, not an approval category, so the M9 plan's `public` cannot be used here.
 SERVER_CATEGORY = {
     "home-assistant": "shared_house",
     "email": "homelab",
