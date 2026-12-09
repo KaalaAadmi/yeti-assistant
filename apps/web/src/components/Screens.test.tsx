@@ -22,6 +22,11 @@ type Call = { url: string; method: string; headers: Record<string, string>; body
 let calls: Call[];
 let passkeys = 1;
 let sharing = false;
+let google = false;
+const CALENDARS = [
+  { id: "primary", summary: "Marco", ticked: false },
+  { id: "house", summary: "House", ticked: false },
+];
 
 async function respond(request: Request): Promise<Response> {
   const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
@@ -46,6 +51,17 @@ async function respond(request: Request): Promise<Response> {
     return json(sharing ? { shared_with: [priya], could_share_with: [] } : { shared_with: [], could_share_with: [{ id: "p2", display_name: "Priya" }] });
   }
   if (pathname === "/v1/location/people") return json([{ person_id: "p3", person: "Arnav", zone: "Office", since: null, changes: [{ zone: "Office", event: "arrive", at: "2030-01-01T09:52:00Z" }] }]);
+  if (pathname === "/v1/connect/google/start") return json({ url: "https://accounts.example/auth?state=s1" });
+  if (pathname === "/v1/connect/google/calendars") {
+    const ids = (JSON.parse(await request.clone().text()) as { ids: string[] }).ids;
+    return json(CALENDARS.map((c) => ({ ...c, ticked: ids.includes(c.id) })));
+  }
+  if (pathname === "/v1/connect/google" && m === "DELETE") {
+    google = false;
+    return new Response(null, { status: 204 });
+  }
+  if (pathname === "/v1/connect/google")
+    return json({ configured: true, connected: google, needs_reconnect: false, unreachable: false, calendars: google ? CALENDARS : [] });
   if (pathname === "/v1/people/removed") return json([]);
   if (pathname === "/v1/people") return json(m === "POST" ? { ...PERSON, display_name: "Sam" } : [PERSON]);
   if (pathname === "/v1/notes") return json([{ id: "n1", scope: "personal", title: null, body: "Buy oat milk", mine: true, created_at: "2030-01-01T00:00:00Z", updated_at: "2030-01-01T00:00:00Z" }]);
@@ -195,4 +211,26 @@ test("proposals: the owner sees the diff and approves; nothing is applied by loa
   expect(calls.some((c) => c.method === "POST" && c.url.includes("decision"))).toBe(false);
   await userEvent.click(screen.getByRole("button", { name: "Approve Home/Wifi.md" }));
   await waitFor(() => expect(calls.find((c) => c.url === "/v1/proposals/q1/decision")!.body).toEqual({ decision: "approve" }));
+});
+
+test("calendar: connect sends you to Google, then you tick calendars and can disconnect", async () => {
+  const assign = vi.fn();
+  vi.stubGlobal("location", { ...window.location, assign, search: "", pathname: "/" });
+  await signInAs(/Marco/);
+  await userEvent.click(await screen.findByRole("button", { name: "Settings" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Connect Google" }));
+  await waitFor(() => expect(assign).toHaveBeenCalledWith("https://accounts.example/auth?state=s1"));
+  cleanup();
+  window.sessionStorage.clear();
+
+  google = true;
+  await signInAs(/Marco/);
+  await userEvent.click(await screen.findByRole("button", { name: "Settings" }));
+  await userEvent.click(await screen.findByRole("checkbox", { name: "House" }));
+  await waitFor(() => expect(calls.find((c) => c.method === "PATCH" && c.url === "/v1/connect/google/calendars")!.body).toEqual({ ids: ["house"] }));
+  expect(await screen.findByRole("checkbox", { name: "House" })).toBeChecked();
+  await userEvent.click(screen.getByRole("button", { name: "Disconnect Google" }));
+  await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.url === "/v1/connect/google")).toBe(true));
+  expect(await screen.findByRole("button", { name: "Connect Google" })).toBeInTheDocument();
+  vi.unstubAllGlobals();
 });

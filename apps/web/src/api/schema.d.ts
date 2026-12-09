@@ -119,6 +119,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/connect/google": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Connection */
+        get: operations["connection_v1_connect_google_get"];
+        put?: never;
+        post?: never;
+        /** Disconnect */
+        delete: operations["disconnect_v1_connect_google_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/connect/google/calendars": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Tick */
+        patch: operations["tick_v1_connect_google_calendars_patch"];
+        trace?: never;
+    };
+    "/v1/connect/google/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Start */
+        get: operations["start_v1_connect_google_start_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/conversations": {
         parameters: {
             query?: never;
@@ -244,7 +296,9 @@ export interface paths {
         };
         /**
          * Outbox
-         * @description Direct messages waiting for the Discord bot. The bot's service token only.
+         * @description Direct messages for the Discord bot, each claimed for it. A long poll: it waits up to 25
+         *     seconds and returns as soon as one is ready (an empty list means none came). A message not
+         *     acked within 2 minutes is handed out again. The bot's service token only.
          */
         get: operations["outbox_v1_discord_outbox_get"];
         put?: never;
@@ -266,6 +320,27 @@ export interface paths {
         put?: never;
         /** Outbox Ack */
         post: operations["outbox_ack_v1_discord_outbox__outbox_id__ack_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/discord/outbox/{outbox_id}/fail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Outbox Fail
+         * @description Discord refused the DM (closed DMs). The message is marked failed and the person gets it
+         *     as a web notice and a push log line instead.
+         */
+        post: operations["outbox_fail_v1_discord_outbox__outbox_id__fail_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1164,6 +1239,15 @@ export interface components {
             /** Summary */
             summary: string;
         };
+        /** CalendarOut */
+        CalendarOut: {
+            /** Id */
+            id: string;
+            /** Summary */
+            summary: string;
+            /** Ticked */
+            ticked: boolean;
+        };
         /** Candidate */
         Candidate: {
             /** Display Name */
@@ -1182,6 +1266,25 @@ export interface components {
             message: string;
             /** Request Id */
             request_id?: string | null;
+        };
+        /** ConnectionOut */
+        ConnectionOut: {
+            /**
+             * Calendars
+             * @default []
+             */
+            calendars: components["schemas"]["CalendarOut"][];
+            /** Configured */
+            configured: boolean;
+            /** Connected */
+            connected: boolean;
+            /** Needs Reconnect */
+            needs_reconnect: boolean;
+            /**
+             * Unreachable
+             * @default false
+             */
+            unreachable: boolean;
         };
         /** ConnectorState */
         ConnectorState: {
@@ -1762,10 +1865,20 @@ export interface components {
             /** Shared With */
             shared_with: components["schemas"]["ShareOut"][];
         };
+        /** StartOut */
+        StartOut: {
+            /** Url */
+            url: string;
+        };
         /** Ticket */
         Ticket: {
             /** Ticket */
             ticket: string;
+        };
+        /** TicksIn */
+        TicksIn: {
+            /** Ids */
+            ids: string[];
         };
         /** TimerIn */
         TimerIn: {
@@ -2131,6 +2244,132 @@ export interface operations {
             };
         };
     };
+    connection_v1_connect_google_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    disconnect_v1_connect_google_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tick_v1_connect_google_calendars_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TicksIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_v1_connect_google_start_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     conversations_v1_conversations_get: {
         parameters: {
             query?: never;
@@ -2353,6 +2592,41 @@ export interface operations {
         };
     };
     outbox_ack_v1_discord_outbox__outbox_id__ack_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                outbox_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    outbox_fail_v1_discord_outbox__outbox_id__fail_post: {
         parameters: {
             query?: never;
             header?: {

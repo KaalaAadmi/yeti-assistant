@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/api/client";
 import type { Me } from "@/session";
 
+import { Calendars } from "./Calendars";
 import { Location } from "./Location";
 import { Mornings } from "./Mornings";
 
@@ -51,6 +52,7 @@ export function Settings({ me }: { me: Me }) {
         <button type="submit">Save</button>
       </form>
       <Location me={me} />
+      <Calendars me={me} />
       <Mornings me={me} />
     </section>
   );
