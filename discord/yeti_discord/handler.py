@@ -293,6 +293,35 @@ class Handler:
                 await status.finish(DM_SENT)
 
 
+BUTTON_PREFIX = "office"
+PRESSED = "Got it."
+PRESS_FAILED = "That didn't save. Reply with what you meant, like office or home."
+
+
+def button_id(says: str, day: str, value: str) -> str:
+    """`office:<says>:<day>:<value>`: all a press needs, and under Discord's 100 characters."""
+    return f"{BUTTON_PREFIX}:{says}:{day}:{value}"
+
+
+def split_button_id(custom_id: str) -> tuple[str, str, str] | None:
+    parts = custom_id.split(":")
+    return (parts[1], parts[2], parts[3]) if len(parts) == 4 and parts[0] == BUTTON_PREFIX else None
+
+
+async def press(core, presser_id: str, recipient_id: str | None, custom_id: str) -> str | None:
+    """Someone pressed a button. It counts only in a DM, and only from the person the DM is with
+    (`recipient_id`, None outside a DM): anyone else gets no answer and core hears nothing.
+    Returns the words to show, or None to ignore."""
+    parsed = split_button_id(custom_id)
+    if parsed is None or recipient_id is None or presser_id != recipient_id:
+        return None
+    try:
+        saved = await core.office_day(presser_id, *parsed)
+    except httpx2.HTTPError:
+        return PRESS_FAILED
+    return PRESSED if saved else PRESS_FAILED
+
+
 async def deliver_outbox(core, send_dm, send_reply=None) -> int:
     """Send what core has queued: a direct message to one person, or a short reply under the
     message a request was made in (the outcome of an approval). Never a channel post.
@@ -307,7 +336,7 @@ async def deliver_outbox(core, send_dm, send_reply=None) -> int:
                     raise Undeliverable
                 await send_reply(row["channel_id"], row["reply_to_id"], row["body"])
             else:
-                await send_dm(row["discord_id"], row["body"])
+                await send_dm(row["discord_id"], row["body"], row.get("buttons"))
         except Undeliverable:
             log.warning("Outbox: a message could not be delivered, reporting it failed")
             await core.fail(row["id"])

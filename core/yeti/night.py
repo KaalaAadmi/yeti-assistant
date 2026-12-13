@@ -66,6 +66,6 @@ async def evening_check(st, user: User, cfg: dict, now: datetime, day: date) -> 
         return {"recorded": "home"}
     await notify(
         st, user, "evening_check", text=f"Office today, {user.called}?", day=day,
-        buttons=[OFFICE, HOME, OFF],
+        buttons=[OFFICE, HOME, OFF], dm=f"Office today, {user.called}? Reply office, home or off.",
     )  # fmt: skip
     return {"asked": day.isoformat()}

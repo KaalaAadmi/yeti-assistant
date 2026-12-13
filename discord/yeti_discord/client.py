@@ -66,6 +66,14 @@ class CoreClient:
         )
         reply.raise_for_status()
 
+    async def office_day(self, discord_user_id: str, says: str, day: str, value: str) -> bool:
+        """A button pressed under a DM, as the person who pressed. False: core refused it."""
+        body = {"says": says, "day": day, "value": value}
+        reply = await self._http.post(
+            "/v1/discord/office-day", json=body, headers=self._headers(discord_user_id)
+        )
+        return reply.is_success
+
     async def triage(
         self,
         discord_user_id: str,

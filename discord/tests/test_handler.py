@@ -46,6 +46,7 @@ class FakeCore:
         self.chatting = asyncio.Event()  # set once the chat call has started
         self.triaged: list[dict] = []  # what each triage call was given
         self.origins: list[tuple] = []  # where waiting requests were made
+        self.saves = True  # whether core accepts a button press
 
     async def linked(self, user_id):
         self.calls.append(("linked", user_id))
@@ -54,6 +55,10 @@ class FakeCore:
     async def origin(self, user_id, turn_id, channel_id, message_id, dm):
         self.calls.append(("origin", user_id, channel_id, message_id, dm))
         self.origins.append((user_id, turn_id, channel_id, message_id, dm))
+
+    async def office_day(self, user_id, says, day, value):
+        self.calls.append(("office_day", user_id, says, day, value))
+        return self.saves
 
     async def triage(self, user_id, message, channel_name="unknown", recent=(), already=False):
         self.calls.append(("triage", user_id, message))
@@ -572,7 +577,7 @@ async def test_each_queued_message_is_a_direct_message_and_acked_after_it_is_sen
     )
     sent = []
 
-    async def send_dm(discord_id, body):
+    async def send_dm(discord_id, body, buttons=None):
         sent.append((discord_id, body))
 
     assert await deliver_outbox(core, send_dm) == 2
@@ -586,7 +591,7 @@ async def test_a_message_whose_dm_is_closed_is_reported_failed_and_does_not_stop
         [{"id": "a", "discord_id": "1", "body": "x"}, {"id": "b", "discord_id": "2", "body": "y"}]
     )
 
-    async def send_dm(discord_id, body):
+    async def send_dm(discord_id, body, buttons=None):
         if discord_id == "1":
             raise DmClosed
 
@@ -614,7 +619,7 @@ async def test_an_approval_outcome_is_a_reply_under_the_message_never_a_channel_
     async def send_reply(channel_id, message_id, body):
         replies.append((channel_id, message_id, body))
 
-    async def send_dm(discord_id, body):
+    async def send_dm(discord_id, body, buttons=None):
         dms.append(body)
 
     assert await deliver_outbox(core, send_dm, send_reply) == 1
@@ -632,3 +637,73 @@ async def test_a_reply_to_a_message_that_is_gone_is_reported_failed():
 
     assert await deliver_outbox(core, None, gone) == 0
     assert core.failed == ["a"] and core.acked == []
+
+
+# --- buttons ------------------------------------------------------------------------------
+
+ASK = {
+    "says": "night_checkin",
+    "day": "2026-11-20",
+    "options": [{"label": "Office", "value": "office"}, {"label": "Home", "value": "home"}],
+}
+
+
+async def test_a_dm_with_buttons_is_sent_with_them():
+    from yeti_discord.handler import deliver_outbox
+
+    core = OutboxCore([{"id": "a", "discord_id": "1", "body": "Office or home?", "buttons": ASK}])
+    seen = []
+
+    async def send_dm(discord_id, body, buttons=None):
+        seen.append(buttons)
+
+    await deliver_outbox(core, send_dm)
+    assert seen == [ASK]
+
+
+async def test_a_button_press_goes_to_core_as_the_person_who_pressed_it():
+    from yeti_discord.handler import PRESSED, button_id, press
+
+    core = FakeCore()
+    custom = button_id("night_checkin", "2026-11-20", "home")
+    assert len(custom) < 100
+    assert await press(core, "u1", "u1", custom) == PRESSED
+    assert core.calls == [("office_day", "u1", "night_checkin", "2026-11-20", "home")]
+
+
+async def test_a_press_by_someone_else_or_outside_a_dm_is_ignored_and_core_hears_nothing():
+    from yeti_discord.handler import button_id, press
+
+    core = FakeCore()
+    custom = button_id("night_checkin", "2026-11-20", "home")
+    assert await press(core, "intruder", "u1", custom) is None  # not the person the DM is with
+    assert await press(core, "u1", None, custom) is None  # a channel, not a DM
+    assert await press(core, "u1", "u1", "something:else") is None  # not one of ours
+    assert core.calls == []
+
+
+async def test_a_refused_or_failed_press_says_so_and_how_to_answer_instead():
+    from yeti_discord.handler import PRESS_FAILED, button_id, press
+
+    custom = button_id("evening_check", "2026-11-20", "office")
+    core = FakeCore()
+    core.saves = False
+    assert await press(core, "u1", "u1", custom) == PRESS_FAILED
+
+    class Down(FakeCore):
+        async def office_day(self, *a):
+            raise httpx2.ConnectError("down")
+
+    assert await press(Down(), "u1", "u1", custom) == PRESS_FAILED
+
+
+async def test_the_client_posts_a_press_as_the_person():
+    seen = {}
+
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        seen.update(user=request.headers["x-discord-user-id"], body=json.loads(request.content))
+        return httpx2.Response(200, json={})
+
+    http = httpx2.AsyncClient(base_url="http://core", transport=httpx2.MockTransport(respond))
+    assert await CoreClient("http://core", "tok", http).office_day("42", "x", "2026-11-20", "home")
+    assert seen == {"user": "42", "body": {"says": "x", "day": "2026-11-20", "value": "home"}}

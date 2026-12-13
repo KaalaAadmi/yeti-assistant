@@ -10,7 +10,14 @@ from contextlib import AbstractAsyncContextManager
 
 import discord
 
-from yeti_discord.handler import DmClosed, Handler, Undeliverable, deliver_outbox
+from yeti_discord.handler import (
+    DmClosed,
+    Handler,
+    Undeliverable,
+    button_id,
+    deliver_outbox,
+    press,
+)
 from yeti_discord.rules import MUTE_REACTION, Incoming, Rules, Seen
 
 log = logging.getLogger(__name__)
@@ -100,16 +107,34 @@ def incoming(message: discord.Message, bot_user: discord.abc.User) -> Incoming:
     )
 
 
+def button_view(buttons: dict | None) -> discord.ui.View | None:
+    """The choices under a DM. No callbacks here: a press is an interaction that the bot reads in
+    `on_interaction`, so it still works after a restart (the custom id carries everything)."""
+    if not buttons:
+        return None
+    view = discord.ui.View(timeout=None)
+    for option in buttons["options"][:5]:
+        view.add_item(
+            discord.ui.Button(
+                label=option["label"],
+                custom_id=button_id(buttons["says"], buttons["day"], option["value"]),
+            )
+        )
+    return view
+
+
 OUTBOX_RETRY_SECONDS = 5  # only after an error; core's long poll already waits when idle
 
 
 async def poll_outbox(bot: discord.Client, core) -> None:
     """Send core's queued direct messages (the morning brief, the night-before question)."""
 
-    async def send_dm(discord_id: str, body: str) -> None:
+    async def send_dm(discord_id: str, body: str, buttons: dict | None = None) -> None:
         try:
             person = await bot.fetch_user(int(discord_id))
-            await person.send(body, allowed_mentions=discord.AllowedMentions.none())
+            await person.send(
+                body, view=button_view(buttons), allowed_mentions=discord.AllowedMentions.none()
+            )
         except (discord.Forbidden, discord.NotFound) as exc:
             raise DmClosed from exc
 
@@ -155,6 +180,21 @@ def build(handler: Handler, rules: Rules) -> discord.Client:
         if bot.user is None or message.author == bot.user:
             return
         await handler.handle(incoming(message, bot.user), MessageSender(message, bot))
+
+    @bot.event
+    async def on_interaction(interaction: discord.Interaction) -> None:
+        if interaction.type is not discord.InteractionType.component:
+            return
+        me = str(interaction.user.id)
+        # A DM has no guild, and only its two people can see it. Core acts as `me` either way.
+        words = await press(
+            handler.core,
+            me,
+            me if interaction.guild_id is None else None,
+            interaction.data["custom_id"],
+        )
+        if words:
+            await interaction.response.send_message(words, ephemeral=True)
 
     @bot.event
     async def on_raw_reaction_add(event: discord.RawReactionActionEvent) -> None:
