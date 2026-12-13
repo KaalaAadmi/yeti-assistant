@@ -60,4 +60,26 @@ Tests listed under each step. Eval cases with `channel: discord` go to `evals/ma
 
 ## Feature matrix
 
-Filled from `core/tests/test_discord_matrix.py` (core, real routes, scripted model) and the bot tests. See the table at the end of this file once the test has run.
+Every row is run by `core/tests/test_discord_matrix.py` (real routes, scripted model, in-memory stores) as a linked partner and a linked flatmate, unless the last column says otherwise. "Web app" is how the person does it there.
+
+| Feature (milestone) | Web app | Discord today | Gap | Fix |
+| --- | --- | --- | --- | --- |
+| Chat (2) | Chat page | Mention, reply or DM | None | None |
+| Permissions, a guest has no tools (3) | Role on the person | Unlinked account is a guest | None | `test_discord_entry.py`, B3 tests |
+| Approval request (3) | Approvals page, passkey | "Waiting for your approval in the app" | None | Tested as `awaiting_approval` for email and the front door |
+| **Approval outcome (3)** | Toast and Approvals page | Nothing came back | **Yes** | B1.1: a short reply under the message, or a DM if private or asked in a DM; also for expiry |
+| Memory and notes: add and search (5, 6) | Notes page | Tools `add_note`, `search_notes` | None | Matrix rows |
+| Vault and space report (owner only) | Owner pages | Owner only, as in the web app | None | Partner and flatmate are not offered them |
+| Reminders: by time, by place (7) | Reminders page | `set_reminder`, `list_reminders` | None | Matrix rows |
+| **Reminder due and timer done (7)** | Toast | Nothing reached Discord | **Yes** | B1.3: also queued as a DM for a linked person |
+| Timers (7) | Reminders page | `start_timer` | None | Matrix row |
+| Lists (7) | Lists page | `add_item`, `list_items` | None | Matrix rows, and one message adds what the next reads |
+| Home control (8) | Home page | `home_assistant`, risky ones wait | None | Matrix row; private rooms in `test_home_discord.py` |
+| Media search and requests (9) | Media page | `search_media`, `my_requests`, `queue_status` | None | Matrix rows. `request_media` needs the dev setting for a live Sherpa and is covered in `test_media_chat.py` |
+| Calendar read (10) | Today page | `calendar_events` | None | Matrix row |
+| Office days: plan, week (10) | Today page | `plan_day`, `office_week` | None | Matrix rows |
+| **Night, evening and running-late questions (10)** | Toast with buttons | DM with no buttons | **Yes** | B1.2: DM buttons, core route `POST /v1/discord/office-day`, identity check on the press |
+| Morning brief (10) | Today page and toast | DM | None | `test_day.py` |
+| Web research (4) | Chat | `web_search`, `web_fetch` | None | Matrix row |
+| Location (7) | Chat | `location`, `share_location` | None | Private answers go by DM (B3 tests) |
+| Link and unlink Discord (11) | Settings, People | Not possible | **Yes** | B2 |
