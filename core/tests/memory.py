@@ -80,6 +80,12 @@ class MemoryAccess:
         if a.status == "pending":
             self.approvals[approval_id] = replace(a, status="expired")
 
+    async def lapse(self, now):
+        gone = [a for a in self.approvals.values() if a.status == "pending" and a.expires_at <= now]
+        for a in gone:
+            self.approvals[a.id] = replace(a, status="expired")
+        return [self.approvals[a.id] for a in gone]
+
     async def set_outcome(self, approval_id, outcome, result):
         self.approvals[approval_id] = replace(
             self.approvals[approval_id], outcome=outcome, result=result

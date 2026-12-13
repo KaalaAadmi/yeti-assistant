@@ -61,6 +61,10 @@ class ApprovalStore(Protocol):
         ...
 
     async def expire(self, approval_id: UUID) -> None: ...
+    async def lapse(self, now: datetime) -> list[Approval]:
+        """Pending approvals past their time, settled as expired. Each is returned once."""
+        ...
+
     async def set_outcome(self, approval_id: UUID, outcome: str, result: str) -> None: ...
     async def interrupt_unfinished(self) -> int:
         """Approved but never finished, so never to run again. Returns how many."""
@@ -128,6 +132,8 @@ class ApprovalService:
         self.store, self.users, self._execute = store, users, execute
         self.verifiers, self.now = verifiers, now
         self.live = live or Live(MemoryBus())
+        # told when an approval ends, whoever ended it (`discord_out.Outcomes.closed`)
+        self.on_closed: Callable[[Approval], Awaitable] | None = None
 
     async def request(
         self,
@@ -183,11 +189,24 @@ class ApprovalService:
             return ""
         lines = []
         for a in await self.store.announce(asker.id, self.now()):
+            await self._closed(a)
             if a.outcome == "interrupted":
                 lines.append(f"That didn't run; ask again if you still want it. ({a.summary})")
             else:
                 lines.append(f"The approval for “{a.summary}” expired, so I didn't do it.")
         return "\n".join(lines)
+
+    async def expire_lapsed(self) -> int:
+        """The worker, every minute: approvals nobody decided in time end as expired, and the
+        place they were asked from is told."""
+        done = await self.store.lapse(self.now())
+        for a in done:
+            await self._closed(a)
+        return len(done)
+
+    async def _closed(self, a: Approval) -> None:
+        if self.on_closed:
+            await self.on_closed(a)
 
     async def waiting(self, user: User) -> list[Approval]:
         if user.id is None:
@@ -222,6 +241,7 @@ class ApprovalService:
         if approval.status == "pending" and approval.expires_at <= self.now():
             await self.store.expire(approval.id)
             approval = replace(approval, status="expired")
+            await self._closed(approval)
         if approval.status != "pending":
             return Decided(approval, ran=False)  # decided already: the first result stands
 
@@ -239,11 +259,13 @@ class ApprovalService:
             return Decided(await self.store.get_approval(approval.id) or approval, ran=False)
         if status == "rejected":
             await self._decided(won, decider)
+            await self._closed(won)
             return Decided(won, ran=False)
         outcome, text = await self._run(won)
         await self.store.set_outcome(won.id, outcome, text)
         won = replace(won, outcome=outcome, result=text)
         await self._decided(won, decider)
+        await self._closed(won)
         return Decided(won, ran=True)
 
     async def _decided(self, a: Approval, decider: User) -> None:

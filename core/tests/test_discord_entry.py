@@ -1,3 +1,4 @@
+import asyncio
 import json
 from uuid import uuid4
 
@@ -10,7 +11,9 @@ from tests.test_chat import MemoryChat, Models, _say, events, text_of
 from yeti.auth import User
 from yeti.connectors.registry import build_registry
 from yeti.credentials import Credentials
+from yeti.discord_out import MemoryOrigins
 from yeti.main import create_app
+from yeti.outbox import MemoryOutbox
 from yeti.triage import recent_block, should_reply, verdict
 
 TOKEN = "discord-service-token-0123456789"
@@ -53,6 +56,8 @@ def world(make_settings, monkeypatch):
     monkeypatch.setattr("yeti.main.PgCacheStore", lambda p: MemoryCache())
     monkeypatch.setattr("yeti.main.PgEmailStore", lambda p: None)
     monkeypatch.setattr("yeti.main.PgAccess", lambda p: MemoryAccess(users))
+    monkeypatch.setattr("yeti.main.PgOrigins", lambda p: MemoryOrigins())
+    monkeypatch.setattr("yeti.main.PgOutbox", lambda p: MemoryOutbox())
     monkeypatch.setattr("yeti.main.refresh", refresh)
     with TestClient(create_app(settings)) as client:
         yield client, chat
@@ -234,3 +239,59 @@ async def test_a_short_message_never_reaches_the_model():
     model = Answers(reply(True, 0.99))
     assert await should_reply("lol that was", model) is False
     assert model.asked == []
+
+
+# ---- where a waiting request was made (milestone 11) ----
+
+
+def chat_as(client, discord_id, text="hi"):
+    reply = client.post("/v1/chat", json={"message": text}, headers=bot(discord_id))
+    done = [d for n, d in events(reply.text) if n == "done"][0]
+    return done["turn_id"]
+
+
+def origin(turn, **kw):
+    return {"turn_id": turn, "channel_id": "9001", "message_id": "7001", **kw}
+
+
+def test_the_bot_can_say_where_a_request_was_made_only_for_the_callers_own_turn(world):
+    client, chat = world
+    mine = chat_as(client, "222")
+    assert (
+        client.post("/v1/discord/origin", json=origin(mine), headers=bot("222")).status_code == 204
+    )
+    # someone else's turn, the same turn from another account, and a guest all get a plain 404
+    for who in ("111", "999"):
+        got = client.post("/v1/discord/origin", json=origin(mine), headers=bot(who))
+        assert got.status_code == 404
+
+
+def test_the_origin_route_needs_the_service_token_and_a_known_turn(world):
+    client, _ = world
+    turn = chat_as(client, "222")
+    assert client.post("/v1/discord/origin", json=origin(turn)).status_code == 401
+    bad = client.post("/v1/discord/origin", json=origin(turn), headers=bot("222", token="nope"))
+    assert bad.status_code == 401
+    unknown = client.post("/v1/discord/origin", json=origin(str(uuid4())), headers=bot("222"))
+    assert unknown.status_code == 404
+
+
+def test_the_outbox_route_returns_replies_with_no_person_and_acks_them(world):
+    client, _ = world
+    app = client.app
+
+    async def queue():
+        await app.state.outbox.store.add(
+            SAM.id, "That's approved and done.", app.state.clock(),
+            kind="discord_reply", channel_id="9001", reply_to_id="7001",
+        )  # fmt: skip
+
+    asyncio.run(queue())  # straight into the store: the bus belongs to the client's own loop
+    app.state.outbox.bus = None
+    (row,) = client.get("/v1/discord/outbox", headers=bot("111")).json()
+    assert row["kind"] == "discord_reply" and row["discord_id"] is None
+    assert (row["channel_id"], row["reply_to_id"]) == ("9001", "7001")
+    assert client.post(f"/v1/discord/outbox/{row['id']}/ack", headers=bot("111")).json() == {
+        "sent": True
+    }
+    assert client.get("/v1/discord/outbox", headers=bot("111")).json() == []

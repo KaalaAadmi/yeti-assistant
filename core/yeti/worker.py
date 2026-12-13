@@ -9,6 +9,7 @@ import logging
 from types import SimpleNamespace
 
 from yeti.access import PgAccess
+from yeti.approvals import ApprovalService
 from yeti.credentials import REFRESH_SECONDS, Credentials
 from yeti.db import PgCacheStore, PgChatStore, PgUserStore, connect, run_migrations
 from yeti.home import PgRooms
@@ -38,6 +39,9 @@ async def build_state(settings) -> SimpleNamespace:
     st.chat = SimpleNamespace(models=None)  # the closer reads the gateway from here
     st.chat_store = PgChatStore(pool)  # the brief is stored as a turn
     await build_brain(app, pool, live)
+    # ponytail: the worker only expires approvals. It never decides one, so it has no executor and
+    # no verifiers.
+    st.approvals = ApprovalService(st.access, st.users, None, {}, live=live)
     await build_daily(app, pool, live)
     st.removal = Removal(
         st.access, st.memory, st.notes, st.reminders, st.lists, st.location, google=st.google

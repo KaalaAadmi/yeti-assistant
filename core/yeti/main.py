@@ -52,6 +52,7 @@ from yeti.db import (
 )
 from yeti.delivery import Delivery
 from yeti.dev_seed import seed_dev_users
+from yeti.discord_out import Outcomes, PgOrigins
 from yeti.embed import GatewayEmbedder, LateEmbedder
 from yeti.executor import build_email, make_executor
 from yeti.gate import Gate, waiting_reply
@@ -222,6 +223,9 @@ async def build_daily(app: FastAPI, pool, live: Live) -> None:
         st.reminders, st.timers, st.users, live, open_items=st.lists.open_texts,
         dm=st.outbox.dm_linked,
     )  # fmt: skip
+    st.outcomes = Outcomes(PgOrigins(pool), st.outbox, st.clock)
+    if getattr(st, "approvals", None):  # core has it; the worker makes one for the expiry sweep
+        st.approvals.on_closed = st.outcomes.closed
     st.announced = PgAnnounced(pool)
     st.google = Google(
         PgGoogleStore(pool), live.bus, partial(google_item, st), st.settings.yeti_secret_key,
@@ -513,6 +517,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def linked(caller: Annotated[Caller, Depends(discord_caller)]) -> Linked:
         """Is the Discord user in the header the owner or a linked account? For the bot only."""
         return Linked(linked=caller.user.id is not None)  # a guest has no row
+
+    class OriginIn(BaseModel):
+        turn_id: UUID
+        channel_id: str = Field(min_length=1, max_length=32)
+        message_id: str = Field(min_length=1, max_length=32)
+        dm: bool = False
+
+    @app.post("/v1/discord/origin", status_code=204)
+    async def discord_origin(
+        body: OriginIn, caller: Annotated[Caller, Depends(discord_caller)]
+    ) -> None:
+        """The bot says where it told someone their request is waiting for approval, so the
+        outcome can be posted there. Only for the caller's own request."""
+        user = caller.user
+        turn = await app.state.chat_store.request_of(body.turn_id)
+        if user.id is None or turn is None or turn["user_id"] != str(user.id):
+            raise HTTPException(404, "No such request")  # a guest, or someone else's request
+        await app.state.outcomes.remember(
+            body.turn_id, user.id, body.channel_id, body.message_id, body.dm
+        )
 
     @app.get("/v1/conversations")
     async def conversations(

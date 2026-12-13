@@ -137,8 +137,12 @@ def make_router(app) -> APIRouter:
 
     class OutboxRow(BaseModel):
         id: str
-        discord_id: str
+        kind: str  # discord_dm (to one person) or discord_reply (under a message in a channel)
+        discord_id: str | None  # who, for a DM; None for a reply
         body: str
+        channel_id: str | None = None
+        reply_to_id: str | None = None
+        buttons: dict | None = None  # {says, day, options: [{label, value}]}
 
     @r.get("/v1/discord/outbox")
     async def outbox(
@@ -165,7 +169,7 @@ def make_router(app) -> APIRouter:
         except ValueError as err:
             raise HTTPException(422, "Not a message id") from err
         row = await st.outbox.fail(row_id)
-        if row:
+        if row and row["kind"] == "discord_dm":  # a reply has no one to toast: it was only a note
             await st.live.emit(
                 [row["user_id"]],
                 {"type": "routine.notice", "kind": "dm_failed", "text": row["body"], "buttons": []},

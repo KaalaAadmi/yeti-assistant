@@ -41,6 +41,7 @@ def test_the_worker_runs_these_jobs_on_these_schedules():
         "leave_check",
         "load_timetable",
         "purge_outbox",
+        "expire_approvals",
     }
 
 
