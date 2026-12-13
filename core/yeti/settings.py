@@ -45,6 +45,13 @@ class Settings(BaseSettings):
 
     litellm_base_url: str
     litellm_api_key: str | None = None  # required in development; production reads the vault
+    # Seconds each role may take before core gives up. Thinking roles need minutes.
+    model_timeout_fast: Annotated[float, Field(gt=0)] = 30
+    model_timeout_private: Annotated[float, Field(gt=0)] = 30
+    model_timeout_deep: Annotated[float, Field(gt=0)] = 300
+    model_timeout_coder: Annotated[float, Field(gt=0)] = 300
+    model_timeout_writer: Annotated[float, Field(gt=0)] = 300
+    model_timeout_vision: Annotated[float, Field(gt=0)] = 120
 
     oidc_issuer_url: str | None = None
     oidc_client_id: str | None = None
@@ -137,6 +144,20 @@ class Settings(BaseSettings):
     def ignored_in_production(self) -> list[str]:
         """Development-only settings that were set but are ignored here. Core warns about them."""
         return list(self._ignored_in_production)
+
+    @property
+    def model_timeouts(self) -> dict[str, float]:
+        return {
+            role: getattr(self, f"model_timeout_{role.removeprefix('yeti-')}")
+            for role in (
+                "yeti-fast",
+                "yeti-private",
+                "yeti-deep",
+                "yeti-coder",
+                "yeti-writer",
+                "yeti-vision",
+            )
+        }
 
     @property
     def hindsight_role(self) -> str:

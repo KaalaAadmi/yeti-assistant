@@ -146,7 +146,7 @@ def refresh_models(app) -> None:
     s = app.state.settings
     try:
         key = litellm_api_key(s, app.state.credentials)
-        app.state.chat.models = Gateway(s.litellm_base_url, key)
+        app.state.chat.models = Gateway(s.litellm_base_url, key, timeouts=s.model_timeouts)
         app.state.embedder.inner = GatewayEmbedder(s.litellm_base_url, key)
     except CredentialsUnavailable:
         app.state.chat.models = None  # chat answers "not set up yet" instead of failing

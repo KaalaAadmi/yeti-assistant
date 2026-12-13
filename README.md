@@ -335,6 +335,12 @@ export GROQ_API_KEY=...        # in your shell only, never in a file in this rep
 export LITELLM_MASTER_KEY=$(grep '^LITELLM_API_KEY=' .env | cut -d= -f2-)
 uvx --from 'litellm[proxy]' litellm --config dev/litellm.yaml --host 127.0.0.1 --port 4000
 ```
+YETI sends LiteLLM the role name and the prompt, nothing else. LiteLLM decides how each role
+thinks and how long it may write, so core sets no thinking flag and no `max_tokens`. Core waits
+30 s for `yeti-fast` and `yeti-private`, 120 s for `yeti-vision` and 300 s for `yeti-deep`,
+`yeti-coder` and `yeti-writer`. Change one with `MODEL_TIMEOUT_<ROLE>` in `.env` (seconds).
+
+
 
 ### Memory (Hindsight)
 
