@@ -157,6 +157,20 @@ class PgUserStore:
         )
         return _user(row) if row else None
 
+    async def set_discord(self, user_id: UUID, discord_id: str | None) -> None:
+        """Link (or with None, unlink) a Discord account. One account belongs to one person, so
+        whoever held it before loses it and becomes a guest on Discord."""
+        async with self._pool.acquire() as conn, conn.transaction():
+            if discord_id is not None:
+                await conn.execute(
+                    "UPDATE users SET discord_id = NULL WHERE discord_id = $1 AND id <> $2",
+                    discord_id,
+                    user_id,
+                )
+            await conn.execute(
+                "UPDATE users SET discord_id = $2 WHERE id = $1", user_id, discord_id
+            )
+
     async def set_settings(self, user_id: UUID, personality: str, address: str | None) -> None:
         await self._pool.execute(
             "UPDATE users SET personality = $2, address = $3 WHERE id = $1",

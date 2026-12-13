@@ -190,7 +190,9 @@ def make_router(app) -> APIRouter:
         except ValueError as err:
             raise HTTPException(422, "Not a message id") from err
         row = await st.outbox.fail(row_id)
-        if row and row["kind"] == "discord_dm":  # a reply has no one to toast: it was only a note
+        if (
+            row and row["kind"] == "discord_dm" and row["user_id"]
+        ):  # a reply or an account has no one to toast
             await st.live.emit(
                 [row["user_id"]],
                 {"type": "routine.notice", "kind": "dm_failed", "text": row["body"], "buttons": []},

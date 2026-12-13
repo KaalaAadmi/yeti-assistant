@@ -92,6 +92,7 @@ def make_jobs(st, connector) -> App:
     async def expire_approvals(timestamp: int):
         try:
             await st.approvals.expire_lapsed()
+            await st.links.expire()
             await st.outcomes.purge(datetime.fromtimestamp(timestamp, UTC))
         except Exception:  # boundary: one bad round never stops the worker
             log.exception("Expiring approvals failed")
