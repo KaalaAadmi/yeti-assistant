@@ -602,6 +602,27 @@ CREATE TABLE outbox (
 );
 ```
 
+**As built in milestone 10, session 2** (Google Calendar and the outbox long poll), accepted:
+
+```sql
+-- Google Calendar: a disconnected account keeps its row until the revoke at Google succeeds
+ALTER TABLE connector_accounts ADD COLUMN disconnected_at timestamptz;
+
+-- Which of a person's calendars count (brief, night-before question, leave-by, chat)
+CREATE TABLE calendar_ticks (
+  user_id     uuid NOT NULL REFERENCES users ON DELETE CASCADE,
+  calendar_id text NOT NULL,
+  summary     text,                            -- the calendar's name, for the Settings screen
+  PRIMARY KEY (user_id, calendar_id)
+);
+
+-- Outbox: claims, expiry and failed DMs; body is plain text
+ALTER TABLE outbox ADD COLUMN claimed_at timestamptz;   -- handed to the bot; lapses after 2 minutes unacked
+ALTER TABLE outbox ADD COLUMN expires_at timestamptz;   -- never sent after this ("leave now": 10 minutes)
+ALTER TABLE outbox ADD COLUMN failed_at  timestamptz;   -- Discord refused the DM; the web notice went instead
+-- sent, failed and expired rows are deleted after 7 days
+```
+
 **Credentials and email.** Service credentials are read from the Vaultwarden `YETI` collection and cached here encrypted, so YETI starts even when Vaultwarden is down. `connector_configs.source` becomes `vaultwarden` or `app`; `.env` no longer holds service secrets.
 
 ```sql

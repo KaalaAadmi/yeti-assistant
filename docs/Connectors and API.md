@@ -123,7 +123,7 @@ Each server lives in `mcp/<name>/`, declares a risk level and data class per too
 | --- | --- | --- |
 | `home` | `list_rooms`, `get_state`, `lights_on`, `lights_off`, `set_scene`, `vacuum_clean` | read, write |
 | `vault` | `search`, `read_note`, `write_memory`, `propose_change` | read, write (YETI/ only) |
-| `calendar` | `list_events`, `create_event`, `move_event` | read, write |
+| `calendar` | `calendar_events` (read only: the person's ticked calendars, titles and times, built in milestone 10). `create_event` and `move_event` come later, with `calendar.events` added by incremental consent | read, write |
 | `contacts` | `upcoming_birthdays` | read |
 | `lists` | `add_item`, `list_items`, `mark_done` | read, write |
 | reminders | set\_reminder, list\_reminders, cancel\_reminder, snooze\_reminder, start\_timer, cancel\_timer | read, write |
@@ -172,7 +172,8 @@ Service callers (`yeti-discord`, Home Assistant, the alert sources) each have th
 | `GET /v1/today` | Brief, leave-by time, office-week count, reminders | Everyone (own) |
 | GET/PATCH /v1/routines, GET /v1/office-days, PUT /v1/office-days/{date}, POST /v1/today/brief | Mornings settings, office days, "brief me" (runs once a day, then returns the stored brief) | Own only |
 | POST /v1/webhooks/ha/phone | Phone signals for the wake state: charging, Sleep Focus, home Wi-Fi yes/no (never the network's name) | Home Assistant only (HA\_WEBHOOK\_SECRET) |
-| GET /v1/discord/outbox, POST /v1/discord/outbox/{id}/ack | DMs for the bot to send (long-poll: the request waits up to 25 s for a new message) | The Discord bot's service token |
+| GET /v1/discord/outbox, POST /v1/discord/outbox/{id}/ack, POST /v1/discord/outbox/{id}/fail | DMs for the bot to send (long-poll: the request waits up to 25 s for a new message). A row handed out is claimed; a claim not acked within 2 minutes lapses and the row goes out again. A row past its expires\_at is never sent. fail means Discord refused the DM, and core sends the web notice instead | The Discord bot's service token |
+| GET /v1/connect/google, GET /v1/connect/google/start, GET /v1/connect/google/callback, PATCH /v1/connect/google/calendars, DELETE /v1/connect/google | Connect a person's Google Calendar (OAuth with PKCE, read-only scopes), choose which calendars count, and disconnect (revokes the token at Google first) | The signed-in person, for their own account. The callback has no sign-in; its one-use state, kept 10 minutes, names the person |
 | POST /v1/dev/routines/{name}/run | Run a routine now, optionally as of a given time | Development only (404 in production) |
 | `GET /v1/approvals`, `POST /v1/approvals/{id}/decision` | Waiting approvals for you; approve or reject from your registered device | Own; Arnav all |
 | `GET /v1/proposals`, `POST /v1/proposals/{id}/decision` | Memory and skill proposals | Arnav |
