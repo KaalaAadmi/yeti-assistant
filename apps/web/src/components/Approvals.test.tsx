@@ -71,3 +71,17 @@ test("a decided approval loses its buttons when approval.decided arrives", async
   expect(await screen.findByText("Door locked.")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
 });
+
+test("a link request arrives live on link.requested", async () => {
+  await open();
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const { pathname } = new URL((input instanceof Request ? input : new Request(input, init)).url);
+    const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
+    if (pathname === "/v1/discord/link-requests") return json([{ id: "r1", discord_name: "marco#1", expires_at: "2030-01-01T00:00:00Z" }]);
+    if (pathname === "/v1/approvals") return json([]);
+    if (pathname === "/v1/passkeys") return json({ count: 1 });
+    return new Response("{}", { status: 404 });
+  });
+  act(() => FakeSocket.all[0].send({ type: "link.requested" }));
+  expect(await screen.findByText("Link Discord account marco#1 to you?")).toBeInTheDocument();
+});

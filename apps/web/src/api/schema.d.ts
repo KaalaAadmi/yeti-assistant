@@ -267,6 +267,84 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/discord/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Discord Link
+         * @description A Discord account asks to be linked to a person. Nothing changes until that person
+         *     approves it on their own device. For the bot only; the account is the header's.
+         */
+        post: operations["discord_link_v1_discord_link_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/discord/link-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Link Requests
+         * @description Link requests waiting for you to decide. Nobody sees another person's.
+         */
+        get: operations["link_requests_v1_discord_link_requests_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/discord/link-requests/{request_id}/challenge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Link Challenge */
+        get: operations["link_challenge_v1_discord_link_requests__request_id__challenge_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/discord/link-requests/{request_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Link Decision
+         * @description Approve or reject with a signature from your own device. Discord has no way here.
+         */
+        post: operations["link_decision_v1_discord_link_requests__request_id__decision_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/discord/linked": {
         parameters: {
             query?: never;
@@ -281,6 +359,69 @@ export interface paths {
         get: operations["linked_v1_discord_linked_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/discord/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Discord Members
+         * @description The names to pick from when linking: active partners and flatmates. No guests, no
+         *     removed people, and not Arnav (his account is a setting). For the bot only.
+         */
+        get: operations["discord_members_v1_discord_members_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/discord/office-day": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Discord Office Day
+         * @description A button pressed under a DM, as the person who pressed. Like the web toast: the 19:00
+         *     question records what happened (`actual`), the others plan the day. Members only.
+         */
+        post: operations["discord_office_day_v1_discord_office_day_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/discord/origin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Discord Origin
+         * @description The bot says where it told someone their request is waiting for approval, so the
+         *     outcome can be posted there. Only for the caller's own request.
+         */
+        post: operations["discord_origin_v1_discord_origin_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -361,6 +502,26 @@ export interface paths {
          * @description Should the bot join in? For the Discord bot only (its service token).
          */
         post: operations["triage_v1_discord_triage_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/discord/unlink": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Discord Unlink
+         * @description Unlink the account that asks, at once. A guest has nothing to unlink.
+         */
+        post: operations["discord_unlink_v1_discord_unlink_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -660,6 +821,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/discord": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Unlink Me */
+        delete: operations["unlink_me_v1_me_discord_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/settings": {
         parameters: {
             query?: never;
@@ -906,6 +1084,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/people/discord-blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Discord Blocks
+         * @description Discord accounts that were declined three times and can't ask again.
+         */
+        get: operations["discord_blocks_v1_people_discord_blocks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/people/discord-blocks/{discord_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Clear Discord Block */
+        delete: operations["clear_discord_block_v1_people_discord_blocks__discord_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/people/removed": {
         parameters: {
             query?: never;
@@ -942,6 +1157,23 @@ export interface paths {
         head?: never;
         /** Change Person */
         patch: operations["change_person_v1_people__person_id__patch"];
+        trace?: never;
+    };
+    "/v1/people/{person_id}/discord": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Unlink Person */
+        delete: operations["unlink_person_v1_people__person_id__discord_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/people/{person_id}/restore": {
@@ -1356,6 +1588,24 @@ export interface components {
             /** Zone */
             zone: string;
         };
+        /** DiscordBlock */
+        DiscordBlock: {
+            /** Discord Id */
+            discord_id: string;
+            /** Discord Name */
+            discord_name: string;
+            /** Rejections */
+            rejections: number;
+        };
+        /** DiscordOfficeDayIn */
+        DiscordOfficeDayIn: {
+            /** Day */
+            day: string;
+            /** Says */
+            says: string;
+            /** Value */
+            value: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -1423,6 +1673,31 @@ export interface components {
             /** Done */
             done: boolean;
         };
+        /** LinkIn */
+        LinkIn: {
+            /** Discord Name */
+            discord_name: string;
+            /**
+             * Person Id
+             * Format: uuid
+             */
+            person_id: string;
+        };
+        /** LinkRequestOut */
+        LinkRequestOut: {
+            /** Discord Name */
+            discord_name: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
         /** Linked */
         Linked: {
             /** Linked */
@@ -1446,6 +1721,8 @@ export interface components {
         MeOut: {
             /** Address */
             address: string | null;
+            /** Discord Linked */
+            discord_linked: boolean;
             /** Display Name */
             display_name: string;
             /**
@@ -1484,6 +1761,16 @@ export interface components {
             query?: string | null;
             /** Ref */
             ref: string;
+        };
+        /** MemberOut */
+        MemberOut: {
+            /** Display Name */
+            display_name: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
         };
         /** MemoryOut */
         MemoryOut: {
@@ -1560,14 +1847,41 @@ export interface components {
             /** Planned */
             planned?: string | null;
         };
+        /** OriginIn */
+        OriginIn: {
+            /** Channel Id */
+            channel_id: string;
+            /**
+             * Dm
+             * @default false
+             */
+            dm: boolean;
+            /** Message Id */
+            message_id: string;
+            /**
+             * Turn Id
+             * Format: uuid
+             */
+            turn_id: string;
+        };
         /** OutboxRow */
         OutboxRow: {
             /** Body */
             body: string;
+            /** Buttons */
+            buttons?: {
+                [key: string]: unknown;
+            } | null;
+            /** Channel Id */
+            channel_id?: string | null;
             /** Discord Id */
-            discord_id: string;
+            discord_id: string | null;
             /** Id */
             id: string;
+            /** Kind */
+            kind: string;
+            /** Reply To Id */
+            reply_to_id?: string | null;
         };
         /** PasskeyCount */
         PasskeyCount: {
@@ -1600,6 +1914,8 @@ export interface components {
         };
         /** PersonOut */
         PersonOut: {
+            /** Discord Linked */
+            discord_linked: boolean;
             /** Display Name */
             display_name: string;
             /** Email */
@@ -2528,6 +2844,147 @@ export interface operations {
             };
         };
     };
+    discord_link_v1_discord_link_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-discord-user-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkRequestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    link_requests_v1_discord_link_requests_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkRequestOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    link_challenge_v1_discord_link_requests__request_id__challenge_get: {
+        parameters: {
+            query: {
+                decision: string;
+            };
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    link_decision_v1_discord_link_requests__request_id__decision_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkRequestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     linked_v1_discord_linked_get: {
         parameters: {
             query?: never;
@@ -2548,6 +3005,110 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Linked"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discord_members_v1_discord_members_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-discord-user-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discord_office_day_v1_discord_office_day_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-discord-user-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscordOfficeDayIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discord_origin_v1_discord_origin_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-discord-user-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OriginIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -2685,6 +3246,36 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Triage"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discord_unlink_v1_discord_unlink_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-discord-user-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -3306,6 +3897,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["MeOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unlink_me_v1_me_discord_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -3972,6 +4592,68 @@ export interface operations {
             };
         };
     };
+    discord_blocks_v1_people_discord_blocks_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscordBlock"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clear_discord_block_v1_people_discord_blocks__discord_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path: {
+                discord_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     removed_people_v1_people_removed_get: {
         parameters: {
             query?: never;
@@ -4061,6 +4743,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PersonOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unlink_person_v1_people__person_id__discord_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path: {
+                person_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

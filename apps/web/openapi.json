@@ -456,6 +456,52 @@
         "title": "DevZoneIn",
         "type": "object"
       },
+      "DiscordBlock": {
+        "properties": {
+          "discord_id": {
+            "title": "Discord Id",
+            "type": "string"
+          },
+          "discord_name": {
+            "title": "Discord Name",
+            "type": "string"
+          },
+          "rejections": {
+            "title": "Rejections",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "discord_id",
+          "discord_name",
+          "rejections"
+        ],
+        "title": "DiscordBlock",
+        "type": "object"
+      },
+      "DiscordOfficeDayIn": {
+        "properties": {
+          "day": {
+            "title": "Day",
+            "type": "string"
+          },
+          "says": {
+            "title": "Says",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "says",
+          "day",
+          "value"
+        ],
+        "title": "DiscordOfficeDayIn",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -647,6 +693,52 @@
         "title": "ItemPatch",
         "type": "object"
       },
+      "LinkIn": {
+        "properties": {
+          "discord_name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Discord Name",
+            "type": "string"
+          },
+          "person_id": {
+            "format": "uuid",
+            "title": "Person Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "person_id",
+          "discord_name"
+        ],
+        "title": "LinkIn",
+        "type": "object"
+      },
+      "LinkRequestOut": {
+        "properties": {
+          "discord_name": {
+            "title": "Discord Name",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "discord_name",
+          "expires_at"
+        ],
+        "title": "LinkRequestOut",
+        "type": "object"
+      },
       "Linked": {
         "properties": {
           "linked": {
@@ -705,6 +797,10 @@
             ],
             "title": "Address"
           },
+          "discord_linked": {
+            "title": "Discord Linked",
+            "type": "boolean"
+          },
           "display_name": {
             "title": "Display Name",
             "type": "string"
@@ -732,7 +828,8 @@
           "display_name",
           "role",
           "personality",
-          "address"
+          "address",
+          "discord_linked"
         ],
         "title": "MeOut",
         "type": "object"
@@ -821,6 +918,25 @@
           "ref"
         ],
         "title": "MediaRequest",
+        "type": "object"
+      },
+      "MemberOut": {
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "display_name"
+        ],
+        "title": "MemberOut",
         "type": "object"
       },
       "MemoryOut": {
@@ -1028,23 +1144,102 @@
         "title": "OfficeDayIn",
         "type": "object"
       },
+      "OriginIn": {
+        "properties": {
+          "channel_id": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Channel Id",
+            "type": "string"
+          },
+          "dm": {
+            "default": false,
+            "title": "Dm",
+            "type": "boolean"
+          },
+          "message_id": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Message Id",
+            "type": "string"
+          },
+          "turn_id": {
+            "format": "uuid",
+            "title": "Turn Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "turn_id",
+          "channel_id",
+          "message_id"
+        ],
+        "title": "OriginIn",
+        "type": "object"
+      },
       "OutboxRow": {
         "properties": {
           "body": {
             "title": "Body",
             "type": "string"
           },
+          "buttons": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buttons"
+          },
+          "channel_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel Id"
+          },
           "discord_id": {
-            "title": "Discord Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discord Id"
           },
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "reply_to_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reply To Id"
           }
         },
         "required": [
           "id",
+          "kind",
           "discord_id",
           "body"
         ],
@@ -1131,6 +1326,10 @@
       },
       "PersonOut": {
         "properties": {
+          "discord_linked": {
+            "title": "Discord Linked",
+            "type": "boolean"
+          },
           "display_name": {
             "title": "Display Name",
             "type": "string"
@@ -1168,6 +1367,7 @@
           "display_name",
           "role",
           "email",
+          "discord_linked",
           "grants"
         ],
         "title": "PersonOut",
@@ -3141,6 +3341,265 @@
         "summary": "Dev Zone"
       }
     },
+    "/v1/discord/link": {
+      "post": {
+        "description": "A Discord account asks to be linked to a person. Nothing changes until that person\napproves it on their own device. For the bot only; the account is the header's.",
+        "operationId": "discord_link_v1_discord_link_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-discord-user-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Discord-User-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkRequestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Discord Link"
+      }
+    },
+    "/v1/discord/link-requests": {
+      "get": {
+        "description": "Link requests waiting for you to decide. Nobody sees another person's.",
+        "operationId": "link_requests_v1_discord_link_requests_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LinkRequestOut"
+                  },
+                  "title": "Response Link Requests V1 Discord Link Requests Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Link Requests"
+      }
+    },
+    "/v1/discord/link-requests/{request_id}/challenge": {
+      "get": {
+        "operationId": "link_challenge_v1_discord_link_requests__request_id__challenge_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "decision",
+            "required": true,
+            "schema": {
+              "pattern": "^(approve|reject)$",
+              "title": "Decision",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Link Challenge V1 Discord Link Requests  Request Id  Challenge Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Link Challenge"
+      }
+    },
+    "/v1/discord/link-requests/{request_id}/decision": {
+      "post": {
+        "description": "Approve or reject with a signature from your own device. Discord has no way here.",
+        "operationId": "link_decision_v1_discord_link_requests__request_id__decision_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkRequestOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Link Decision"
+      }
+    },
     "/v1/discord/linked": {
       "get": {
         "description": "Is the Discord user in the header the owner or a linked account? For the bot only.",
@@ -3202,6 +3661,214 @@
           }
         },
         "summary": "Linked"
+      }
+    },
+    "/v1/discord/members": {
+      "get": {
+        "description": "The names to pick from when linking: active partners and flatmates. No guests, no\nremoved people, and not Arnav (his account is a setting). For the bot only.",
+        "operationId": "discord_members_v1_discord_members_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-discord-user-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Discord-User-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MemberOut"
+                  },
+                  "title": "Response Discord Members V1 Discord Members Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Discord Members"
+      }
+    },
+    "/v1/discord/office-day": {
+      "post": {
+        "description": "A button pressed under a DM, as the person who pressed. Like the web toast: the 19:00\nquestion records what happened (`actual`), the others plan the day. Members only.",
+        "operationId": "discord_office_day_v1_discord_office_day_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-discord-user-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Discord-User-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscordOfficeDayIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Discord Office Day V1 Discord Office Day Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Discord Office Day"
+      }
+    },
+    "/v1/discord/origin": {
+      "post": {
+        "description": "The bot says where it told someone their request is waiting for approval, so the\noutcome can be posted there. Only for the caller's own request.",
+        "operationId": "discord_origin_v1_discord_origin_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-discord-user-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Discord-User-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OriginIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Discord Origin"
       }
     },
     "/v1/discord/outbox": {
@@ -3441,6 +4108,62 @@
           }
         },
         "summary": "Triage"
+      }
+    },
+    "/v1/discord/unlink": {
+      "post": {
+        "description": "Unlink the account that asks, at once. A guest has nothing to unlink.",
+        "operationId": "discord_unlink_v1_discord_unlink_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-discord-user-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Discord-User-Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Discord Unlink"
       }
     },
     "/v1/events/ticket": {
@@ -4533,6 +5256,45 @@
         "summary": "Me"
       }
     },
+    "/v1/me/discord": {
+      "delete": {
+        "operationId": "unlink_me_v1_me_discord_delete",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unlink Me"
+      }
+    },
     "/v1/me/settings": {
       "patch": {
         "description": "Your own style and form of address, never anyone else's.",
@@ -5601,6 +6363,105 @@
         "summary": "Add Person"
       }
     },
+    "/v1/people/discord-blocks": {
+      "get": {
+        "description": "Discord accounts that were declined three times and can't ask again.",
+        "operationId": "discord_blocks_v1_people_discord_blocks_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DiscordBlock"
+                  },
+                  "title": "Response Discord Blocks V1 People Discord Blocks Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Discord Blocks"
+      }
+    },
+    "/v1/people/discord-blocks/{discord_id}": {
+      "delete": {
+        "operationId": "clear_discord_block_v1_people_discord_blocks__discord_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "discord_id",
+            "required": true,
+            "schema": {
+              "title": "Discord Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Clear Discord Block"
+      }
+    },
     "/v1/people/removed": {
       "get": {
         "operationId": "removed_people_v1_people_removed_get",
@@ -5770,6 +6631,55 @@
           }
         },
         "summary": "Change Person"
+      }
+    },
+    "/v1/people/{person_id}/discord": {
+      "delete": {
+        "operationId": "unlink_person_v1_people__person_id__discord_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Person Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unlink Person"
       }
     },
     "/v1/people/{person_id}/restore": {

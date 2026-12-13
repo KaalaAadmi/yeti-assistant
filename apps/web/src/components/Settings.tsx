@@ -15,6 +15,7 @@ export function Settings({ me }: { me: Me }) {
   const [style, setStyle] = useState<Style>("composed");
   const [address, setAddress] = useState("");
   const [note, setNote] = useState<string | null>(null);
+  const [linked, setLinked] = useState(false);
 
   useEffect(() => {
     void api(me.role)
@@ -23,6 +24,7 @@ export function Settings({ me }: { me: Me }) {
         if (!data) return setNote("Something went wrong on the server. Please try again.");
         setStyle(data.personality);
         setAddress(data.address ?? "");
+        setLinked(data.discord_linked);
       });
   }, [me.role]);
 
@@ -30,6 +32,14 @@ export function Settings({ me }: { me: Me }) {
     e.preventDefault();
     const { data } = await api(me.role).PATCH("/v1/me/settings", { body: { personality: style, address } });
     setNote(data ? "Saved." : "That form of address isn't allowed. Use letters, spaces, ' - or . only, up to 30.");
+  }
+
+  async function unlink() {
+    const { response } = await api(me.role).DELETE("/v1/me/discord");
+    if (response.ok) {
+      setLinked(false);
+      setNote("Unlinked. Discord treats you as a guest until you link again with /link.");
+    } else setNote("That didn't work. Please try again.");
   }
 
   return (
@@ -51,6 +61,18 @@ export function Settings({ me }: { me: Me }) {
         </label>{" "}
         <button type="submit">Save</button>
       </form>
+      {me.role !== "owner" && (
+        <>
+          <h2>Discord</h2>
+          {linked ? (
+            <p>
+              Your Discord account is linked. <button onClick={() => void unlink()}>Unlink Discord</button>
+            </p>
+          ) : (
+            <p className="muted">Not linked. Type /link in the house server to link your account.</p>
+          )}
+        </>
+      )}
       <Location me={me} />
       <Calendars me={me} />
       <Mornings me={me} />
