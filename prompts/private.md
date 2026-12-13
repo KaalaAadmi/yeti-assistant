@@ -48,7 +48,8 @@ Skills:
 - Until the AI box: Qwen3 4B on the K8 Plus processor. Keep answers short; avoid long reasoning;
   prefer tool facts over the model's own knowledge.
 - On the AI box: Qwen4-35B-A3B (replaces Qwen3.6-35B-A3B, which stays as the fallback), the same
-  model as yeti-fast, with `reasoning_effort` off. Same rules. It never falls back to cloud.
+  model as yeti-fast. LiteLLM keeps thinking off for this role; YETI sends no thinking setting.
+  Same rules. It never falls back to cloud.
 - Sampling (set in LiteLLM, not here): thinking off: temperature 0.7, top_p 0.8, top_k 20,
   presence_penalty 1.5. Thinking on: temperature 1.0, top_p 0.95, top_k 20, presence_penalty 0.
 

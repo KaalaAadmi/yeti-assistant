@@ -45,7 +45,8 @@ Return JSON only:
 
 - On the AI box this is Qwen4-35B-A3B itself (it reads images and video, replacing Qwen3.6-35B-A3B),
   which saves loading a separate vision model; keep Qwen3-VL 8B as the fallback only if wardrobe
-  tagging is better there. Use the BF16 vision file. `reasoning_effort` off.
+  tagging is better there. Use the BF16 vision file. LiteLLM keeps thinking off for this role;
+  YETI sends no thinking setting.
 - Sampling (set in LiteLLM, not here): thinking off: temperature 0.7, top_p 0.8, top_k 20,
   presence_penalty 1.5. Thinking on: temperature 1.0, top_p 0.95, top_k 20, presence_penalty 0.
 - Until the AI box: Gemini free tier, test images only.

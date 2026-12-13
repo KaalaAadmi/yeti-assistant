@@ -84,9 +84,9 @@ Open questions / known issues:
 
 ## Model notes
 
-- First choice on the AI box: Qwen4-35B-A3B, the same loaded model, with `reasoning_effort` high
-  (thinking on). Nanbeige4.3-33B or Qwen3.8-27B (dense, loaded on demand) only if one wins the
-  coding test set. Thinking is set by `reasoning_effort` per role, never by `/think` in the prompt.
+- First choice on the AI box: Qwen4-35B-A3B, the same loaded model, with thinking on. Nanbeige4.3-33B
+  or Qwen3.8-27B (dense, loaded on demand) only if one wins the coding test set. LiteLLM sets
+  thinking per role. YETI sends no thinking setting, and the prompt never asks for it with `/think`.
 - Sampling for this role is the thinking-on set (set in LiteLLM, not here): temperature 1.0,
   top_p 0.95, top_k 20, presence_penalty 0.
 - Until the AI box: OpenRouter free models. This role runs in the background only.
