@@ -37,11 +37,10 @@ the old ones: always read the current files.
 ## 2. Where things stand
 
 Read the last entry of `docs/PROGRESS.md` for the details. In short:
-- Done: milestone 0, foundations (prompt 2's credentials, connector modes, Home Assistant client and
-  email connector, the dev login picker, the chat API, the web app, the Discord bot), and milestone 2,
-  permissions, approvals and the command log (branch `m2-permissions`, plan in `docs/05-m2-plan.md`).
-  Milestones 3 (live request status), 4 (system prompts and evals) and 5 (memory and notes) are merged into `main`.
-- Next: milestone 7 (milestone 6 is built on `m6-reminders`, waiting for the home test before it merges). Phone device keys for approvals are milestone 12.
+- Done: milestones 0 and 2 to 10. Milestone 1 (prompt 2 checked against a real Vaultwarden) and the
+  home tests are still open: `docs/HOME-TESTS.md` lists every home step, in the order to run it.
+- The AI box serves the roles at home. LiteLLM sets thinking per role and YETI sends no thinking
+  setting and no `max_tokens`. Phone device keys for approvals are milestone 12.
 - The home laptop's LiteLLM is the box's gateway at `http://homelab:4000`, using the `yeti-dev` key.
 - Development happens on **two machines**, through the same GitHub repo:
   - **Work laptop (where you run):** no Tailscale, no homelab access, and no homelab credential,
@@ -158,6 +157,9 @@ tickets and the rest) wait for Gate 0, even when they look quick.
   8. **To test at home:** what can only be checked on the personal laptop (live connectors, the
      real vault, real devices), as numbered steps with the exact commands and what Arnav should
      see. Add the same list to the `docs/PROGRESS.md` entry; Arnav ticks it off there.
+  9. **For Claude:** one fenced block holding the output of
+     `git diff <starting commit>..HEAD -- docs/PROGRESS.md docs/QUESTIONS.md docs/HOME-TESTS.md AGENTS.md`,
+     so the spec author can read what changed without opening the repo.
 
 ## 5. Rules that are never negotiable
 
