@@ -707,3 +707,19 @@ async def test_the_client_posts_a_press_as_the_person():
     http = httpx2.AsyncClient(base_url="http://core", transport=httpx2.MockTransport(respond))
     assert await CoreClient("http://core", "tok", http).office_day("42", "x", "2026-11-20", "home")
     assert seen == {"user": "42", "body": {"says": "x", "day": "2026-11-20", "value": "home"}}
+
+
+async def test_a_private_request_that_waits_shows_the_channel_nothing_and_the_dm_gets_it_all():
+    core = FakeCore(
+        [("text", {"text": SECRET}), done(status="awaiting_approval", data_class="private")]
+    )
+    send = FakeSender()
+    await handler(core).handle(msg("send it", message_id="m1"), send)
+    assert send.said == [] and SECRET not in " ".join(send.shown)
+    assert send.dms and SECRET in send.dms[0] and send.dms[0].startswith(WAITING)
+
+
+async def test_the_bot_has_no_way_to_decide_an_approval_or_a_link():
+    # the client is the only door to core, and none of its calls decides anything
+    names = {n for n in dir(CoreClient) if not n.startswith("_")}
+    assert not {n for n in names if "approve" in n or "decision" in n or "decide" in n}
