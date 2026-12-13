@@ -168,4 +168,30 @@ replaces every "run the evals" step in milestones 4 to 10 and the Part A leftove
 
 ## 7. Milestone 11 (Discord, finished)
 
-Filled in at the end of this milestone, in the report and in `docs/PROGRESS.md`.
+Needs the real bot, a second Discord account (**[2nd person]**) and the house server. Evals are in section 6.
+
+- [ ] Re-invite the bot with the `applications.commands` scope (README has the URL). Type `/` in the
+  house server and see `/link` and `/unlink` appear for the bot, and only in that server.
+- [ ] Linking. **[2nd person]** From an unlinked account run `/link`, pick your own name from the menu
+  (only you see it). See the request in Approvals in your web app, live and with no reload. Approve it
+  with your passkey and see a DM on the Discord account saying it is linked. Ask the bot something and
+  see it answer as you.
+- [ ] Rejecting and blocking. **[2nd person]** Reject three requests from one account. See the third
+  DM say it can't ask again, and `/link` refuse. As Arnav, People, "Blocked Discord accounts", Allow.
+  See `/link` work again.
+- [ ] Expiry. Ask for a link and leave it for an hour. See the account get a DM saying it ran out.
+- [ ] Unlinking. `/unlink` from a linked account, then ask the bot something and see it treat the
+  account as a guest. Link again, then Settings, Discord, Unlink, and People, Unlink as Arnav.
+- [ ] Guests. From an unlinked account ask for the lights and a reminder. See no action and no
+  household data, in a channel and in a DM.
+- [ ] Approval outcome. As Marco ask in a channel for "lock the front door". See "Waiting for your
+  approval in the app". Approve as Arnav and see a fixed one-line reply under Marco's message, with no
+  device or name in it. Do it again and reject, then again and let it expire (10 minutes).
+- [ ] Private outcome. Ask something private that needs approval. See the outcome by DM only, with the
+  words, and nothing in the channel.
+- [ ] Buttons. Let the night check-in, the evening nudge and a running-late notice arrive as DMs. Tap a
+  button and see the day change in the app. **[2nd person]** Have the other person try to tap yours
+  and see nothing happen.
+- [ ] Reminders and timers. Set a reminder and a timer from Discord. See each arrive as a DM when due.
+- [ ] Discord never approves. Reply "approved" or react with a tick to a waiting request and see
+  nothing happen. The approval stays waiting in the app.
