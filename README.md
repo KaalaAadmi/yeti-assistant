@@ -484,8 +484,15 @@ Requests made from Discord are left to Sherpa's own bot.
 
 1. https://discord.com/developers/applications, New Application, "YETI Dev".
 2. Bot, Reset Token, copy it into the `discord` item above. Turn on **Message Content Intent**.
-3. OAuth2, URL Generator: scope `bot`; permissions View Channels, Send Messages, Read Message
+3. OAuth2, URL Generator: scopes `bot` **and `applications.commands`** (the second is what lets the
+   server show `/link` and `/unlink`); permissions View Channels, Send Messages, Read Message
    History, Add Reactions. Open the URL and add it to your test server (only you in it).
+
+   **A bot added before milestone 11 has no `applications.commands` scope.** Build the URL again
+   with both scopes and open it, choosing the same server. Discord then updates the bot in place:
+   you don't kick it or reset its token, and nothing it remembers is lost. Restart the bot and its
+   log says `2 slash commands registered`. If it says `could not register /link and /unlink`, the
+   scope is missing.
 4. In Discord, Settings, Advanced, Developer Mode. Right-click the server, yourself and each channel
    to copy IDs into `DISCORD_GUILD_ID`, `DISCORD_OWNER_ID`, `DISCORD_ALLOWED_CHANNEL_IDS` and
    `DISCORD_ALWAYS_ANSWER_CHANNEL_IDS` in `.env`.
@@ -496,6 +503,12 @@ Requests made from Discord are left to Sherpa's own bot.
 cd core && uv run uvicorn yeti.main:app --host 127.0.0.1 --port 8000
 cd discord && uv run python -m yeti_discord
 ```
+
+The bot registers `/link` and `/unlink` for the one server in `DISCORD_GUILD_ID` each time it starts
+(not globally, so they show up at once and nowhere else). A flatmate types `/link`, picks their name
+from a menu only they can see, and approves it with a passkey in the YETI web app within the hour;
+the bot then says the result by DM. `/unlink` unlinks at once. You can unlink anyone, and clear a
+block after three declined requests, from People.
 
 The bot answers every message in the always-answer channels, and anywhere else on the list when
 mentioned or replied to. It ignores every other channel and leaves any other server. Private answers

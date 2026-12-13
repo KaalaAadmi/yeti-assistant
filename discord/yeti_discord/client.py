@@ -66,6 +66,34 @@ class CoreClient:
         )
         reply.raise_for_status()
 
+    async def members(self, discord_user_id: str) -> list[dict]:
+        """The household names to pick from when linking: `{id, display_name}`."""
+        reply = await self._http.get("/v1/discord/members", headers=self._headers(discord_user_id))
+        reply.raise_for_status()
+        return reply.json()
+
+    async def link(
+        self, discord_user_id: str, person_id: str, discord_name: str
+    ) -> tuple[bool, str]:
+        """Ask to link this Discord account to a person. `(made, words)`: when it was refused,
+        the words are core's plain reason."""
+        reply = await self._http.post(
+            "/v1/discord/link",
+            json={"person_id": person_id, "discord_name": discord_name},
+            headers=self._headers(discord_user_id),
+        )
+        if reply.is_success:
+            return True, ""
+        detail = reply.json().get("detail") if reply.status_code == 409 else None
+        return False, detail if isinstance(detail, str) else ""
+
+    async def unlink(self, discord_user_id: str) -> tuple[bool, str]:
+        reply = await self._http.post("/v1/discord/unlink", headers=self._headers(discord_user_id))
+        if reply.is_success:
+            return True, ""
+        detail = reply.json().get("detail") if reply.status_code == 409 else None
+        return False, detail if isinstance(detail, str) else ""
+
     async def office_day(self, discord_user_id: str, says: str, day: str, value: str) -> bool:
         """A button pressed under a DM, as the person who pressed. False: core refused it."""
         body = {"says": says, "day": day, "value": value}

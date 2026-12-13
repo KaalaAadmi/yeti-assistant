@@ -10,6 +10,7 @@ from contextlib import AbstractAsyncContextManager
 
 import discord
 
+from yeti_discord import links
 from yeti_discord.handler import (
     DmClosed,
     Handler,
@@ -156,9 +157,48 @@ async def poll_outbox(bot: discord.Client, core) -> None:
             await asyncio.sleep(OUTBOX_RETRY_SECONDS)
 
 
+def name_of(user: discord.abc.User) -> str:
+    """How the person's account looks on the approval screen: `sam#1234`, or just `sam`."""
+    return str(user)[:64]
+
+
+def link_menu(owner_id: str, members: list[dict]) -> discord.ui.View:
+    """The household's names as a select menu. It carries the id of the person who asked for it,
+    so someone else's click on it does nothing."""
+    menu = discord.ui.Select(
+        custom_id=links.menu_id(owner_id),
+        placeholder="Pick your name",
+        options=[
+            discord.SelectOption(label=m["display_name"][:100], value=m["id"]) for m in members[:25]
+        ],
+    )
+    view = discord.ui.View(timeout=None)
+    view.add_item(menu)
+    return view
+
+
 def build(handler: Handler, rules: Rules) -> discord.Client:
     bot = discord.Client(intents=intents())
+    tree = discord.app_commands.CommandTree(bot)
+    guild = discord.Object(id=int(rules.config.guild_id))
     polling: list[asyncio.Task] = []
+
+    @tree.command(
+        name="link", description="Link your Discord account to your YETI account", guild=guild
+    )
+    async def link_command(interaction: discord.Interaction) -> None:
+        me = str(interaction.user.id)
+        await interaction.response.defer(ephemeral=True)  # private: nobody else sees the names
+        words, members = await links.choices(handler.core, me)
+        view = link_menu(me, members) if members else discord.utils.MISSING
+        await interaction.followup.send(words, view=view, ephemeral=True)
+
+    @tree.command(name="unlink", description="Unlink your Discord account from YETI", guild=guild)
+    async def unlink_command(interaction: discord.Interaction) -> None:
+        await interaction.response.defer(ephemeral=True)
+        await interaction.followup.send(
+            await links.unlink(handler.core, str(interaction.user.id)), ephemeral=True
+        )
 
     @bot.event
     async def on_ready() -> None:
@@ -167,6 +207,11 @@ def build(handler: Handler, rules: Rules) -> discord.Client:
             if str(guild.id) != rules.config.guild_id:
                 log.warning("Leaving a guild that is not the configured one")
                 await guild.leave()
+        try:
+            synced = await tree.sync(guild=guild)  # this server only, so it shows at once
+            log.info("Discord: %d slash commands registered", len(synced))
+        except discord.HTTPException:
+            log.exception("Discord: could not register /link and /unlink (see the README)")
         if not polling:  # on_ready runs again after a reconnect
             polling.append(asyncio.create_task(poll_outbox(bot, handler.core)))
 
@@ -186,6 +231,14 @@ def build(handler: Handler, rules: Rules) -> discord.Client:
         if interaction.type is not discord.InteractionType.component:
             return
         me = str(interaction.user.id)
+        custom_id = interaction.data["custom_id"]
+        if links.menu_owner(custom_id) is not None:
+            chosen = interaction.data.get("values") or [""]
+            words = await links.pick(
+                handler.core, me, custom_id, chosen[0], name_of(interaction.user)
+            )
+            await interaction.response.send_message(words or links.NOT_FOR_YOU, ephemeral=True)
+            return
         # A DM has no guild, and only its two people can see it. Core acts as `me` either way.
         words = await press(
             handler.core,
