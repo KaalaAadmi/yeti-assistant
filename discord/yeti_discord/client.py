@@ -17,9 +17,16 @@ class Event:
     data: dict
 
 
+# A thinking role may take 300 s (core's MODEL_TIMEOUT_DEEP default), so the chat stream may be quiet
+# that long. The bot waits a little longer than core does. Connecting still fails fast.
+READ_TIMEOUT = 330
+
+
 class CoreClient:
     def __init__(self, base_url: str, service_token: str, http: httpx2.AsyncClient | None = None):
-        self._http = http or httpx2.AsyncClient(base_url=base_url, timeout=60)
+        self._http = http or httpx2.AsyncClient(
+            base_url=base_url, timeout=httpx2.Timeout(60, read=READ_TIMEOUT)
+        )
         self._ws_base = base_url.replace("http", "ws", 1).rstrip("/")
         self._auth = {"Authorization": f"Bearer {service_token}"}
 

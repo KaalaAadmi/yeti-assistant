@@ -364,6 +364,29 @@ async def test_a_long_answer_fills_the_status_message_then_replies():
     assert len(send.shown[-1]) == 2000 and len(send.said) == 2
 
 
+async def test_the_status_keeps_editing_past_thirty_seconds_of_thinking():
+    """A 300 s role means a quiet minute or two. The status must still move, then become the answer."""
+    clock, send = Clock(), FakeSender()
+    status = status_message(send, clock)
+    await status.show("\u23f3 Thinking\u2026")
+    clock.now += 45  # past the old 30 s limit
+    await status.show("\u23f3 Using tools\u2026")
+    clock.now += 200
+    await status.show("\u23f3 Writing\u2026")
+    await status.finish("The long answer")
+    assert send.shown == [
+        "\u23f3 Thinking\u2026",
+        "\u23f3 Using tools\u2026",
+        "\u23f3 Writing\u2026",
+        "The long answer",
+    ]
+
+
+def test_the_bot_waits_longer_than_the_slowest_role_for_core():
+    http = CoreClient("http://core.test", "tok")._http
+    assert http.timeout.read >= 300 and http.timeout.connect <= 60
+
+
 async def test_the_status_message_follows_the_request_and_becomes_the_answer():
     core = FakeCore(
         [("text", {"text": "Done."}), done()], statuses=["thinking", "using_tools", "writing"]
