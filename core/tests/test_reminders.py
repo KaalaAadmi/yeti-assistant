@@ -1,5 +1,6 @@
 """Reminders and timers: every kind fires once, for the right person, and survives a restart."""
 
+import dataclasses
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -11,6 +12,7 @@ from tests.test_chat import FLATMATE, GUEST, OWNER, PARTNER
 from yeti.connectors.base import Refused
 from yeti.delivery import Delivery
 from yeti.live import Live, MemoryBus
+from yeti.outbox import MemoryOutbox, Outbox
 from yeti.reminders import HOUSE, MemoryReminders, Reminders, make_rule, next_due
 from yeti.timers import MemoryTimers, new_timer
 
@@ -280,3 +282,61 @@ async def test_a_removed_persons_timer_is_dropped_not_delivered():
     await timers.add(new_timer(uuid4(), "ghost", clock.now, 1))  # nobody by that id
     clock.advance(seconds=2)
     assert await delivery.fire_due(clock.now) == 0 and tape.sent == []
+
+
+# ---- delivery to Discord DMs (milestone 11) ----
+
+
+def with_outbox(delivery, users, clock, owner_discord_id="111"):
+    outbox = Outbox(MemoryOutbox(), users, clock, owner_discord_id=owner_discord_id)
+    delivery.dm = outbox.dm_linked
+    return outbox
+
+
+async def test_a_reminder_for_a_linked_member_with_no_web_session_is_queued_as_a_dm():
+    reminders, delivery, tape, clock, _ = world()
+    delivery.users.users[PARTNER.id] = dataclasses.replace(PARTNER, discord_id="222")
+    outbox = with_outbox(delivery, delivery.users, clock)
+    await reminders.create(PARTNER, "call the plumber", at=later(clock, minutes=5))
+    clock.advance(minutes=5)
+    await delivery.fire_due(clock.now)
+    (row,) = outbox.store.rows
+    assert row["user_id"] == PARTNER.id and row["body"] == "Reminder: call the plumber"
+    (sent,) = await outbox.pending("111")
+    assert sent["discord_id"] == "222"
+
+
+async def test_a_member_with_no_discord_account_gets_no_dm_row_and_the_owner_does():
+    reminders, delivery, tape, clock, _ = world()
+    outbox = with_outbox(delivery, delivery.users, clock)
+    await reminders.create(FLATMATE, "rent", at=later(clock, minutes=1))
+    await reminders.create(OWNER, "tea", at=later(clock, minutes=1))
+    clock.advance(minutes=1)
+    await delivery.fire_due(clock.now)
+    assert [r["user_id"] for r in outbox.store.rows] == [OWNER.id]  # Arnav's id is in settings
+
+
+async def test_a_house_reminder_goes_only_to_linked_members_and_never_to_a_guest():
+    reminders, delivery, tape, clock, _ = world()
+    delivery.users.users[FLATMATE.id] = dataclasses.replace(FLATMATE, discord_id="333")
+    delivery.users.users[GUEST.id] = dataclasses.replace(GUEST, discord_id="444")
+    outbox = with_outbox(delivery, delivery.users, clock, owner_discord_id=None)
+    await reminders.create(OWNER, "bins tonight", at=later(clock, hours=1), person="house")
+    clock.advance(hours=1)
+    await delivery.fire_due(clock.now)
+    assert [r["user_id"] for r in outbox.store.rows] == [FLATMATE.id]
+
+
+async def test_a_finished_timer_dm_goes_out_by_dm_and_is_dropped_if_stale():
+    _, delivery, tape, clock, timers = world()
+    delivery.users.users[OWNER.id] = dataclasses.replace(OWNER, discord_id="111")
+    outbox = with_outbox(delivery, delivery.users, clock)
+    await timers.add(new_timer(OWNER.id, "pasta", clock.now, 600))
+    clock.advance(minutes=10)
+    await delivery.fire_due(clock.now)
+    (row,) = outbox.store.rows
+    assert row["body"] == "Timer done: pasta" and row["expires_at"] == clock.now + timedelta(
+        minutes=10
+    )
+    clock.advance(minutes=11)
+    assert await outbox.pending("111") == []  # too late to be useful

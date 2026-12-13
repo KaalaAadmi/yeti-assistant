@@ -45,8 +45,16 @@ class OutboxStore(Protocol):
 
 
 class Outbox:
-    def __init__(self, store: OutboxStore, users, clock: clk.Clock, bus=None):
+    def __init__(
+        self,
+        store: OutboxStore,
+        users,
+        clock: clk.Clock,
+        bus=None,
+        owner_discord_id: str | None = None,
+    ):
         self.store, self.users, self.clock, self.bus = store, users, clock, bus
+        self.owner_discord_id = owner_discord_id
         self.wait_seconds = WAIT_SECONDS
 
     async def dm(self, user_id: UUID, body: str, ttl: timedelta | None = None) -> UUID:
@@ -55,6 +63,17 @@ class Outbox:
         if self.bus:
             await self.bus.publish(CHANNEL, "new")  # wakes a waiting long poll, in any process
         return row_id
+
+    async def dm_linked(
+        self, user_id: UUID, body: str, ttl: timedelta | None = None
+    ) -> UUID | None:
+        """`dm`, but only for someone the bot can reach: a person with no Discord account gets
+        nothing queued (their web toast is the delivery)."""
+        user = await self.users.by_id(user_id)
+        owner = user is not None and user.role == "owner" and self.owner_discord_id
+        if user is None or not (owner or user.discord_id):
+            return None
+        return await self.dm(user_id, body, ttl)
 
     async def pending(self, owner_discord_id: str | None, limit: int = 20) -> list[dict]:
         """Messages to send now, each claimed for this bot, with the Discord id to send it to. A

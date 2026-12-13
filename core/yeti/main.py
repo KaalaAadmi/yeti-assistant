@@ -216,9 +216,13 @@ async def build_daily(app: FastAPI, pool, live: Live) -> None:
     st.reminders = Reminders(PgReminders(pool), st.users, live=live)
     st.timers = ValkeyTimers(st.settings.valkey_url)
     st.lists = Lists(PgLists(pool))
-    st.delivery = Delivery(st.reminders, st.timers, st.users, live, open_items=st.lists.open_texts)
-    st.announced = PgAnnounced(pool)
     st.clock = clk.system_clock
+    st.outbox = Outbox(PgOutbox(pool), st.users, st.clock, live.bus, st.settings.discord_owner_id)
+    st.delivery = Delivery(
+        st.reminders, st.timers, st.users, live, open_items=st.lists.open_texts,
+        dm=st.outbox.dm_linked,
+    )  # fmt: skip
+    st.announced = PgAnnounced(pool)
     st.google = Google(
         PgGoogleStore(pool), live.bus, partial(google_item, st), st.settings.yeti_secret_key,
         st.clock, open_google, st.settings.google_redirect_uri,
@@ -232,7 +236,6 @@ async def build_daily(app: FastAPI, pool, live: Live) -> None:
     st.runner = Runner(st.routines, PgRuns(pool), st.users)
     st.wake = WakeService(live.bus, PgTransitions(pool))
     st.mornings = Mornings(st.routines, st.office, st.wake, st.clock)
-    st.outbox = Outbox(PgOutbox(pool), st.users, st.clock, live.bus)
     st.daily = Daily(
         st.reminders, st.timers, st.lists, st.office, st.routines, partial(leave_answer, st),
         lambda user: st.sources.calendar(user),
