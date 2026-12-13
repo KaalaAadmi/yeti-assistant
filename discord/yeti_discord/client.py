@@ -34,7 +34,7 @@ class CoreClient:
         return {**self._auth, "X-Discord-User-Id": discord_user_id}
 
     async def outbox(self) -> list[dict]:
-        """Direct messages core wants sent: `{id, discord_id, body}`. The token alone, no person.
+        """What core wants sent: `{id, kind, discord_id, body, channel_id, reply_to_id, buttons}`. The token alone, no person.
         Core holds the request open up to 25 seconds when nothing is queued (a long poll)."""
         reply = await self._http.get("/v1/discord/outbox", headers=self._auth)
         reply.raise_for_status()
@@ -54,6 +54,17 @@ class CoreClient:
         reply = await self._http.get("/v1/discord/linked", headers=self._headers(discord_user_id))
         reply.raise_for_status()
         return reply.json()["linked"]
+
+    async def origin(
+        self, discord_user_id: str, turn_id: str, channel_id: str, message_id: str, dm: bool
+    ) -> None:
+        """Tell core where a request that now waits for approval was made, so the outcome is posted
+        there: a short reply under the message, or a DM when it was private."""
+        body = {"turn_id": turn_id, "channel_id": channel_id, "message_id": message_id, "dm": dm}
+        reply = await self._http.post(
+            "/v1/discord/origin", json=body, headers=self._headers(discord_user_id)
+        )
+        reply.raise_for_status()
 
     async def triage(
         self,

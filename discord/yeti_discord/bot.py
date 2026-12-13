@@ -10,7 +10,7 @@ from contextlib import AbstractAsyncContextManager
 
 import discord
 
-from yeti_discord.handler import DmClosed, Handler, deliver_outbox
+from yeti_discord.handler import DmClosed, Handler, Undeliverable, deliver_outbox
 from yeti_discord.rules import MUTE_REACTION, Incoming, Rules, Seen
 
 log = logging.getLogger(__name__)
@@ -95,6 +95,7 @@ def incoming(message: discord.Message, bot_user: discord.abc.User) -> Incoming:
         mentioned=bot_user in message.mentions,
         replied_to_bot=isinstance(ref, discord.Message) and ref.author == bot_user,
         channel_name=getattr(channel, "name", None) or "unknown",
+        message_id=str(message.id),
         history=history if message.guild else None,
     )
 
@@ -112,9 +113,19 @@ async def poll_outbox(bot: discord.Client, core) -> None:
         except (discord.Forbidden, discord.NotFound) as exc:
             raise DmClosed from exc
 
+    async def send_reply(channel_id: str, message_id: str, body: str) -> None:
+        try:
+            channel = bot.get_channel(int(channel_id)) or await bot.fetch_channel(int(channel_id))
+            message = await channel.fetch_message(int(message_id))
+            await message.reply(
+                body, mention_author=False, allowed_mentions=discord.AllowedMentions.none()
+            )
+        except (discord.Forbidden, discord.NotFound) as exc:
+            raise Undeliverable from exc
+
     while True:
         try:
-            await deliver_outbox(core, send_dm)
+            await deliver_outbox(core, send_dm, send_reply)
         except Exception:  # boundary: core being down never stops the bot; the next round retries
             log.warning("Outbox poll failed", exc_info=True)
             await asyncio.sleep(OUTBOX_RETRY_SECONDS)

@@ -45,10 +45,15 @@ class FakeCore:
         self.request_id: str | None = None
         self.chatting = asyncio.Event()  # set once the chat call has started
         self.triaged: list[dict] = []  # what each triage call was given
+        self.origins: list[tuple] = []  # where waiting requests were made
 
     async def linked(self, user_id):
         self.calls.append(("linked", user_id))
         return user_id in self.linked_ids
+
+    async def origin(self, user_id, turn_id, channel_id, message_id, dm):
+        self.calls.append(("origin", user_id, channel_id, message_id, dm))
+        self.origins.append((user_id, turn_id, channel_id, message_id, dm))
 
     async def triage(self, user_id, message, channel_name="unknown", recent=(), already=False):
         self.calls.append(("triage", user_id, message))
@@ -279,6 +284,56 @@ async def test_awaiting_approval_shows_waiting_and_never_approves():
     await handler(core).handle(msg("send the email"), send)
     assert send.said[0].startswith(WAITING)
     assert all(c[0] != "approve" for c in core.calls)
+
+
+async def test_a_waiting_request_tells_core_where_it_was_made():
+    core = FakeCore([("text", {"text": "Needs approval."}), done(status="awaiting_approval")])
+    await handler(core).handle(msg("send the email", message_id="m1"), FakeSender())
+    [(user, turn, channel, message, dm)] = core.origins
+    assert (user, turn, channel, message, dm) == ("u1", core.request_id, OK, "m1", False)
+
+
+async def test_a_private_or_dm_request_that_waits_asks_for_its_outcome_by_dm():
+    private = FakeCore(
+        [("text", {"text": "x"}), done(status="awaiting_approval", data_class="private")]
+    )
+    await handler(private).handle(msg("send it", message_id="m1"), FakeSender())
+    assert private.origins[0][4] is True
+    dm = FakeCore([("text", {"text": "x"}), done(status="awaiting_approval")])
+    await handler(dm).handle(
+        msg("send it", message_id="m2", guild_id=None, channel_id="dm", author_id="owner"),
+        FakeSender(),
+    )
+    assert dm.origins[0][4] is True
+
+
+async def test_an_answer_that_does_not_wait_tells_core_nothing_and_a_core_error_is_harmless():
+    done_core = FakeCore([("text", {"text": "ok"}), done()])
+    await handler(done_core).handle(msg(message_id="m1"), FakeSender())
+    assert done_core.origins == []
+
+    class Refusing(FakeCore):
+        async def origin(self, *a, **k):
+            raise httpx2.ConnectError("down")
+
+    send, core = FakeSender(), Refusing([("text", {"text": "x"}), done(status="awaiting_approval")])
+    await handler(core).handle(msg(message_id="m1"), send)
+    assert send.said[0].startswith(WAITING)  # the person still hears that it is waiting
+
+
+async def test_the_client_posts_the_origin_as_the_person():
+    seen = {}
+
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        seen.update(user=request.headers["x-discord-user-id"], body=json.loads(request.content))
+        return httpx2.Response(204)
+
+    http = httpx2.AsyncClient(base_url="http://core", transport=httpx2.MockTransport(respond))
+    await CoreClient("http://core", "tok", http).origin("42", "t1", "c1", "m1", True)
+    assert seen == {
+        "user": "42",
+        "body": {"turn_id": "t1", "channel_id": "c1", "message_id": "m1", "dm": True},
+    }
 
 
 async def test_a_core_error_event_shows_its_message_without_a_trace():
@@ -537,3 +592,43 @@ async def test_a_message_whose_dm_is_closed_is_reported_failed_and_does_not_stop
 
     assert await deliver_outbox(core, send_dm) == 1
     assert core.acked == ["b"] and core.failed == ["a"]
+
+
+async def test_an_approval_outcome_is_a_reply_under_the_message_never_a_channel_post():
+    from yeti_discord.handler import deliver_outbox
+
+    core = OutboxCore(
+        [
+            {
+                "id": "a",
+                "kind": "discord_reply",
+                "discord_id": None,
+                "channel_id": "c1",
+                "reply_to_id": "m1",
+                "body": "Approved.",
+            }
+        ]
+    )
+    replies, dms = [], []
+
+    async def send_reply(channel_id, message_id, body):
+        replies.append((channel_id, message_id, body))
+
+    async def send_dm(discord_id, body):
+        dms.append(body)
+
+    assert await deliver_outbox(core, send_dm, send_reply) == 1
+    assert replies == [("c1", "m1", "Approved.")] and dms == [] and core.acked == ["a"]
+
+
+async def test_a_reply_to_a_message_that_is_gone_is_reported_failed():
+    from yeti_discord.handler import Undeliverable, deliver_outbox
+
+    row = {"id": "a", "kind": "discord_reply", "channel_id": "c1", "reply_to_id": "m1", "body": "x"}
+    core = OutboxCore([row])
+
+    async def gone(channel_id, message_id, body):
+        raise Undeliverable
+
+    assert await deliver_outbox(core, None, gone) == 0
+    assert core.failed == ["a"] and core.acked == []

@@ -47,7 +47,11 @@ STATUS_WORDS = {
 }
 
 
-class DmClosed(Exception):
+class Undeliverable(Exception):
+    """Discord can't take this message: a closed DM, or a message or channel that is gone."""
+
+
+class DmClosed(Undeliverable):
     """Discord refused the DM (error 50007: the user does not take DMs from this server)."""
 
 
@@ -211,6 +215,7 @@ class Handler:
             return
         if waiting:
             text = f"{WAITING}\n{text}"
+            await self._remember(m, request_id, private=data_class == "private")
         if data_class == "private" and m.guild_id is not None:
             await self._by_dm(text, send, status)
         else:
@@ -245,6 +250,23 @@ class Handler:
             with contextlib.suppress(asyncio.CancelledError):
                 await task
 
+    async def _remember(self, m: Incoming, request_id: str, private: bool) -> None:
+        """Tell core where this request was made, so its approval outcome comes back to the same
+        place. A private request or a DM gets the outcome by DM, never in a channel.
+        ponytail: if it is decided before this call lands, the outcome is simply not posted."""
+        if m.message_id is None:
+            return
+        try:
+            await self.core.origin(
+                m.author_id,
+                request_id,
+                m.thread_id or m.channel_id,
+                m.message_id,
+                dm=m.guild_id is None or private,
+            )
+        except httpx2.HTTPError:
+            log.warning("could not tell core where the request was made")
+
     async def _ask(self, m: Incoming, request_id: str) -> tuple[str, str, bool]:
         key = m.thread_id or m.channel_id
         text, data_class, waiting = "", "public", False
@@ -271,17 +293,23 @@ class Handler:
                 await status.finish(DM_SENT)
 
 
-async def deliver_outbox(core, send_dm) -> int:
-    """Send what core has queued, each as a direct message to one person, never a channel post.
+async def deliver_outbox(core, send_dm, send_reply=None) -> int:
+    """Send what core has queued: a direct message to one person, or a short reply under the
+    message a request was made in (the outcome of an approval). Never a channel post.
     Core hands a message to one bot at a time: it is acked after it was sent, and a message that
-    could not be sent (DMs closed) is reported failed so core can tell the person another way.
-    Returns how many were sent."""
+    could not be sent (DMs closed, message gone) is reported failed so core can tell the person
+    another way. Returns how many were sent."""
     sent = 0
     for row in await core.outbox():
         try:
-            await send_dm(row["discord_id"], row["body"])
-        except DmClosed:
-            log.warning("Outbox: a direct message could not be delivered, reporting it failed")
+            if row.get("kind") == "discord_reply":
+                if send_reply is None:
+                    raise Undeliverable
+                await send_reply(row["channel_id"], row["reply_to_id"], row["body"])
+            else:
+                await send_dm(row["discord_id"], row["body"])
+        except Undeliverable:
+            log.warning("Outbox: a message could not be delivered, reporting it failed")
             await core.fail(row["id"])
             continue
         if await core.ack(row["id"]):
