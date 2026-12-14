@@ -12,6 +12,8 @@ import asyncpg
 
 from yeti.approvals import Approval
 from yeti.auth import User
+from yeti.device_keys import PhoneKey
+from yeti.device_keys import parse as phone_parse
 from yeti.passkeys import Passkey
 from yeti.policy import Call
 
@@ -217,6 +219,55 @@ class PgAccess:
             device_id,
             count,
         )
+
+    # phone keys ----------------------------------------------------------------------------
+    async def phone_keys_of(self, user_id: UUID) -> list[PhoneKey]:
+        rows = await self._pool.fetch(
+            "SELECT id, platform, approval_pubkey FROM devices"
+            " WHERE user_id = $1 AND platform IN ('ios','android') AND approval_pubkey IS NOT NULL",
+            user_id,
+        )
+        return [phone_parse(r["id"], r["platform"], r["approval_pubkey"]) for r in rows]
+
+    async def replace_phone_key(self, user_id: UUID, platform: str, stored: str) -> UUID:
+        """One key per person and kind of phone: registering again swaps the key in place, so the
+        device id and the approvals it decided stay."""
+        return await self._pool.fetchval(
+            "INSERT INTO devices (id, user_id, platform, approval_pubkey, last_seen)"
+            " VALUES ($1, $2, $3, $4, now())"
+            " ON CONFLICT (user_id, platform) WHERE platform IN ('ios','android')"
+            " DO UPDATE SET approval_pubkey = EXCLUDED.approval_pubkey, last_seen = now()"
+            " RETURNING id",
+            uuid4(),
+            user_id,
+            platform,
+            stored,
+        )
+
+    async def phones(self, user_id: UUID | None) -> list[dict]:
+        """Phones with a key. `None` is everyone's, for Arnav."""
+        rows = await self._pool.fetch(
+            "SELECT d.id, d.user_id, u.display_name AS person, d.platform, d.last_seen"
+            " FROM devices d JOIN users u ON u.id = d.user_id"
+            " WHERE d.platform IN ('ios','android') AND d.approval_pubkey IS NOT NULL"
+            " AND ($1::uuid IS NULL OR d.user_id = $1) ORDER BY u.created_at, d.platform",
+            user_id,
+        )
+        return [dict(r) for r in rows]
+
+    async def phone_owner(self, device_id: UUID) -> UUID | None:
+        return await self._pool.fetchval(
+            "SELECT user_id FROM devices WHERE id = $1 AND platform IN ('ios','android')",
+            device_id,
+        )
+
+    async def remove_phone(self, device_id: UUID) -> None:
+        await self._pool.execute(
+            "DELETE FROM devices WHERE id = $1 AND platform IN ('ios','android')", device_id
+        )
+
+    async def touch_device(self, device_id: UUID) -> None:
+        await self._pool.execute("UPDATE devices SET last_seen = now() WHERE id = $1", device_id)
 
     # people --------------------------------------------------------------------------------
     async def people(self) -> list[dict]:

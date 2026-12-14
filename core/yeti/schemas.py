@@ -110,7 +110,9 @@ class ApprovalOut(BaseModel):
 
 class DecisionIn(BaseModel):
     decision: Literal["approve", "reject"]
-    proof: dict  # {"kind": "passkey", "credential": {...}}; phones will send "device_key"
+    # {"kind": "passkey", "credential": {...}} from the web,
+    # {"kind": "device_key", "device_id", "nonce", "signature"} from a phone
+    proof: dict
 
 
 class DecisionOut(BaseModel):
@@ -120,6 +122,26 @@ class DecisionOut(BaseModel):
 
 class PasskeyCount(BaseModel):
     count: int
+
+
+class PhoneKeyIn(BaseModel):
+    platform: Literal["ios", "android"]
+    public_key: Annotated[str, Field(min_length=40, max_length=400)]  # base64url, P-256
+
+
+class PhoneOut(BaseModel):
+    id: UUID
+    person: str
+    platform: Literal["ios", "android"]
+    last_seen: datetime | None
+    yours: bool
+
+
+class DeviceChallenge(BaseModel):
+    device_id: UUID
+    nonce: str
+    message: str  # exactly what the phone signs
+    expires_in: int
 
 
 class MeOut(BaseModel):

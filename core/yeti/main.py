@@ -60,6 +60,7 @@ from yeti.db import (
 )
 from yeti.delivery import Delivery
 from yeti.dev_seed import seed_dev_users
+from yeti.device_keys import DeviceKeys
 from yeti.discord_links import NOT_LINKED, DiscordLinks, PgDiscordLinks
 from yeti.discord_out import Outcomes, PgOrigins
 from yeti.embed import GatewayEmbedder, LateEmbedder
@@ -96,6 +97,7 @@ from yeti.schemas import (
     ConversationSummary,
     DecisionIn,
     DecisionOut,
+    DeviceChallenge,
     DevUser,
     DevZoneIn,
     HistoryEntry,
@@ -114,6 +116,8 @@ from yeti.schemas import (
     PersonIn,
     PersonOut,
     PersonPatch,
+    PhoneKeyIn,
+    PhoneOut,
     PhoneSignal,
     ProposalDecision,
     ProposalOut,
@@ -237,7 +241,9 @@ async def build_daily(app: FastAPI, pool, live: Live) -> None:
         st.approvals.on_closed = st.outcomes.closed
     st.links = DiscordLinks(
         PgDiscordLinks(pool), st.users, st.outbox, live, st.clock,
-        {"passkey": st.passkeys} if getattr(st, "passkeys", None) else {},
+        {"passkey": st.passkeys, "device_key": st.device_keys}
+        if getattr(st, "passkeys", None)
+        else {},
         lambda: st.settings.discord_owner_id,
     )  # fmt: skip
     st.announced = PgAnnounced(pool)
@@ -281,11 +287,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.bus = bus = ValkeyBus(s.valkey_url)
         app.state.live = live = Live(bus)
         app.state.passkeys = Passkeys(s, access, bus)
+        app.state.device_keys = DeviceKeys(access, bus)
         app.state.approvals = ApprovalService(
             access,
             app.state.users,
             make_executor(app, PgEmailStore(pool)),
-            {"passkey": app.state.passkeys},  # milestone 12 adds "device_key" here
+            {"passkey": app.state.passkeys, "device_key": app.state.device_keys},
             live=live,
         )
         await app.state.approvals.sweep()
@@ -654,6 +661,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise link_error(err) from None
         return await app.state.passkeys.decision_options(user, request_id, decision)
 
+    @app.get("/v1/discord/link-requests/{request_id}/device-challenge")
+    async def link_device_challenge(
+        request_id: UUID,
+        decision: Annotated[str, Query(pattern="^(approve|reject)$")],
+        device_id: UUID,
+        user: Annotated[User, Depends(current_user)],
+    ) -> DeviceChallenge:
+        try:
+            await app.state.links.yours(user, request_id)
+        except ApprovalError as err:
+            raise link_error(err) from None
+        return await device_challenge(user, request_id, decision, device_id)
+
     @app.post("/v1/discord/link-requests/{request_id}/decision")
     async def link_decision(
         request_id: UUID, body: DecisionIn, user: Annotated[User, Depends(current_user)]
@@ -737,6 +757,32 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise refuse(err) from None
         return await app.state.passkeys.decision_options(user, approval_id, decision)
 
+    async def device_challenge(
+        user: User, subject: UUID, decision: str, device_id: UUID
+    ) -> DeviceChallenge:
+        from yeti.approvals import BadProof
+
+        try:
+            return DeviceChallenge(
+                **await app.state.device_keys.challenge(user, subject, decision, device_id)
+            )
+        except BadProof:
+            raise HTTPException(403, "That isn't one of your phones.") from None
+
+    @app.get("/v1/approvals/{approval_id}/device-challenge")
+    async def approval_device_challenge(
+        approval_id: UUID,
+        decision: Annotated[str, Query(pattern="^(approve|reject)$")],
+        device_id: UUID,
+        user: Annotated[User, Depends(current_user)],
+    ) -> DeviceChallenge:
+        """What this phone signs for this one approval and decision. Good for two minutes, once."""
+        try:
+            await app.state.approvals.yours(user, approval_id)
+        except ApprovalError as err:
+            raise refuse(err) from None
+        return await device_challenge(user, approval_id, decision, device_id)
+
     @app.post("/v1/approvals/{approval_id}/decision")
     async def approval_decision(
         approval_id: UUID, body: DecisionIn, user: Annotated[User, Depends(current_user)]
@@ -772,6 +818,36 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except BadProof:
             raise HTTPException(400, "That passkey didn't check out. Try again.") from None
         return PasskeyCount(count=len(await app.state.access.passkeys_of(user.id)))
+
+    # --- phones: the key that signs approvals ---
+    @app.post("/v1/devices/approval-key")
+    async def register_phone(
+        body: PhoneKeyIn, user: Annotated[User, Depends(current_user)]
+    ) -> PhoneOut:
+        """Keep this phone's public key for the signed-in person. It replaces their older key for
+        the same kind of phone, which is how a phone registers again after a Face ID change."""
+        from yeti.approvals import BadProof
+
+        try:
+            device = await app.state.device_keys.register(user, body.platform, body.public_key)
+        except BadProof:
+            raise HTTPException(400, "That key can't be used for approvals.") from None
+        mine = [p for p in await app.state.access.phones(user.id) if p["id"] == device]
+        return PhoneOut(**mine[0], yours=True)
+
+    @app.get("/v1/devices")
+    async def phones(user: Annotated[User, Depends(current_user)]) -> list[PhoneOut]:
+        """Your phones. Arnav sees everyone's."""
+        rows = await app.state.access.phones(None if user.role == "owner" else user.id)
+        return [PhoneOut(**r, yours=r["user_id"] == user.id) for r in rows]
+
+    @app.delete("/v1/devices/{device_id}", status_code=204)
+    async def remove_phone(device_id: UUID, user: Annotated[User, Depends(current_user)]) -> None:
+        """A person removes their own phone. Arnav can remove anyone's."""
+        owner = await app.state.access.phone_owner(device_id)
+        if owner is None or (owner != user.id and user.role != "owner"):
+            raise HTTPException(404, "No such phone")
+        await app.state.access.remove_phone(device_id)
 
     # --- people (Arnav only) ---
     @app.get("/v1/people", dependencies=[Depends(require_owner)])
