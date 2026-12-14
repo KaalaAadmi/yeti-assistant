@@ -13,12 +13,14 @@ doubled or late:
   and the push log line.
 - Rows that finished (sent, failed or expired) are deleted after seven days.
 
-The text is private to its person, so a row is only ever a direct message to that person, never a
-channel post.
+A row is a direct message to one person (`discord_dm`), or a short reply in the channel where a
+request was made (`discord_reply`). A reply's words are fixed phrases with no person's data in them
+(see `discord_out`). Its channel and message ids are cleared when it is sent or fails.
 """
 
 import asyncio
 import contextlib
+import json
 from datetime import datetime, timedelta
 from typing import Protocol
 from uuid import UUID, uuid4
@@ -31,9 +33,22 @@ RECLAIM = timedelta(minutes=2)
 KEEP = timedelta(days=7)
 
 
+DM, REPLY = "discord_dm", "discord_reply"
+
+
 class OutboxStore(Protocol):
     async def add(
-        self, user_id: UUID, body: str, at: datetime, expires_at: datetime | None = None
+        self,
+        user_id: UUID,
+        body: str,
+        at: datetime,
+        expires_at: datetime | None = None,
+        *,
+        kind: str = DM,
+        channel_id: str | None = None,
+        reply_to_id: str | None = None,
+        buttons: dict | None = None,
+        discord_id: str | None = None,
     ) -> UUID: ...
     async def unsent(self, limit: int) -> list[dict]: ...
     async def due(self, limit: int, now: datetime) -> list[dict]: ...
@@ -45,16 +60,56 @@ class OutboxStore(Protocol):
 
 
 class Outbox:
-    def __init__(self, store: OutboxStore, users, clock: clk.Clock, bus=None):
+    def __init__(
+        self,
+        store: OutboxStore,
+        users,
+        clock: clk.Clock,
+        bus=None,
+        owner_discord_id: str | None = None,
+    ):
         self.store, self.users, self.clock, self.bus = store, users, clock, bus
+        self.owner_discord_id = owner_discord_id
         self.wait_seconds = WAIT_SECONDS
 
-    async def dm(self, user_id: UUID, body: str, ttl: timedelta | None = None) -> UUID:
+    async def dm(
+        self, user_id: UUID, body: str, ttl: timedelta | None = None, buttons: dict | None = None
+    ) -> UUID:
+        """`buttons` is `{says, day, options: [{label, value}]}`: Discord buttons under the DM."""
         now = self.clock()
-        row_id = await self.store.add(user_id, body, now, now + ttl if ttl else None)
+        row_id = await self.store.add(
+            user_id, body, now, now + ttl if ttl else None, buttons=buttons
+        )
         if self.bus:
             await self.bus.publish(CHANNEL, "new")  # wakes a waiting long poll, in any process
         return row_id
+
+    async def dm_account(self, discord_id: str, body: str) -> UUID:
+        """A DM to a Discord account that may have no person yet: the answer to a link request."""
+        row_id = await self.store.add(None, body, self.clock(), discord_id=discord_id)
+        if self.bus:
+            await self.bus.publish(CHANNEL, "new")
+        return row_id
+
+    async def reply(self, user_id: UUID, body: str, channel_id: str, reply_to_id: str) -> UUID:
+        """A short reply in the channel where `user_id` made a request, under their message."""
+        row_id = await self.store.add(
+            user_id, body, self.clock(), kind=REPLY, channel_id=channel_id, reply_to_id=reply_to_id
+        )
+        if self.bus:
+            await self.bus.publish(CHANNEL, "new")
+        return row_id
+
+    async def dm_linked(
+        self, user_id: UUID, body: str, ttl: timedelta | None = None, buttons: dict | None = None
+    ) -> UUID | None:
+        """`dm`, but only for someone the bot can reach: a person with no Discord account gets
+        nothing queued (their web toast is the delivery)."""
+        user = await self.users.by_id(user_id)
+        owner = user is not None and user.role == "owner" and self.owner_discord_id
+        if user is None or not (owner or user.discord_id):
+            return None
+        return await self.dm(user_id, body, ttl, buttons)
 
     async def pending(self, owner_discord_id: str | None, limit: int = 20) -> list[dict]:
         """Messages to send now, each claimed for this bot, with the Discord id to send it to. A
@@ -62,11 +117,38 @@ class Outbox:
         they link."""
         out, now = [], self.clock()
         for row in await self.store.due(limit, now):
-            user = await self.users.by_id(row["user_id"])
-            discord_id = owner_discord_id if user and user.role == "owner" else None
-            discord_id = discord_id or (user.discord_id if user else None)
+            if row["kind"] == REPLY:  # for a channel, not a person: no Discord id to look up
+                if await self.store.claim(row["id"], now):
+                    out.append(
+                        {
+                            "id": str(row["id"]),
+                            "kind": REPLY,
+                            "discord_id": None,
+                            "body": row["body"],
+                            "channel_id": row["channel_id"],
+                            "reply_to_id": row["reply_to_id"],
+                            "buttons": None,
+                        }  # fmt: skip
+                    )
+                continue
+            if row.get("discord_id"):  # an account with no person: send to that account
+                discord_id = row["discord_id"]
+            else:
+                user = await self.users.by_id(row["user_id"])
+                discord_id = owner_discord_id if user and user.role == "owner" else None
+                discord_id = discord_id or (user.discord_id if user else None)
             if discord_id and await self.store.claim(row["id"], now):
-                out.append({"id": str(row["id"]), "discord_id": discord_id, "body": row["body"]})
+                out.append(
+                    {
+                        "id": str(row["id"]),
+                        "kind": DM,
+                        "discord_id": discord_id,
+                        "body": row["body"],
+                        "channel_id": None,
+                        "reply_to_id": None,
+                        "buttons": row.get("buttons"),
+                    }  # fmt: skip
+                )
         return out
 
     async def poll(self, owner_discord_id: str | None) -> list[dict]:
@@ -108,10 +190,15 @@ class MemoryOutbox:
     def __init__(self):
         self.rows: list[dict] = []
 
-    async def add(self, user_id, body, at, expires_at=None):
+    async def add(
+        self, user_id, body, at, expires_at=None, *, kind=DM, channel_id=None, reply_to_id=None,
+        buttons=None, discord_id=None,
+    ):  # fmt: skip
         row = {
-            "id": uuid4(), "user_id": user_id, "body": body, "created_at": at, "sent_at": None,
-            "claimed_at": None, "expires_at": expires_at, "failed_at": None,
+            "discord_id": discord_id,
+            "id": uuid4(), "user_id": user_id, "kind": kind, "body": body, "created_at": at,
+            "sent_at": None, "claimed_at": None, "expires_at": expires_at, "failed_at": None,
+            "channel_id": channel_id, "reply_to_id": reply_to_id, "buttons": buttons,
         }  # fmt: skip
         self.rows.append(row)
         return row["id"]
@@ -132,7 +219,7 @@ class MemoryOutbox:
     async def ack(self, outbox_id, at):
         for row in self.rows:
             if row["id"] == outbox_id and row["sent_at"] is None:
-                row["sent_at"] = at
+                row.update(sent_at=at, channel_id=None, reply_to_id=None)
                 return True
         return False
 
@@ -140,7 +227,9 @@ class MemoryOutbox:
         for row in self.rows:
             if row["id"] == outbox_id and _open(row):
                 row["failed_at"] = at
-                return dict(row)
+                kept = dict(row)
+                row.update(channel_id=None, reply_to_id=None)
+                return kept
         return None
 
     async def purge(self, cutoff):
@@ -159,15 +248,24 @@ class PgOutbox:
     def __init__(self, pool):
         self._pool = pool
 
-    async def add(self, user_id, body, at, expires_at=None):
+    async def add(
+        self, user_id, body, at, expires_at=None, *, kind=DM, channel_id=None, reply_to_id=None,
+        buttons=None, discord_id=None,
+    ):  # fmt: skip
         return await self._pool.fetchval(
-            "INSERT INTO outbox (id, user_id, kind, body, created_at, expires_at)"
-            " VALUES ($1, $2, 'discord_dm', $3, $4, $5) RETURNING id",
+            "INSERT INTO outbox (id, user_id, kind, body, created_at, expires_at, channel_id,"
+            " reply_to_id, buttons, discord_id)"
+            " VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10) RETURNING id",
             uuid4(),
             user_id,
+            kind,
             body,
             at,
             expires_at,
+            channel_id,
+            reply_to_id,
+            json.dumps(buttons) if buttons else None,
+            discord_id,
         )
 
     async def unsent(self, limit):
@@ -180,18 +278,19 @@ class PgOutbox:
 
     _DUE = (
         "sent_at IS NULL AND failed_at IS NULL"
-        " AND (claimed_at IS NULL OR claimed_at <= $1 - interval '2 minutes')"
+        " AND (claimed_at IS NULL OR claimed_at <= $1::timestamptz - interval '2 minutes')"
         " AND (expires_at IS NULL OR expires_at > $1)"
     )
 
     async def due(self, limit, now):
         rows = await self._pool.fetch(
-            f"SELECT id, user_id, body, created_at FROM outbox WHERE {self._DUE}"
-            " ORDER BY created_at LIMIT $2",
+            "SELECT id, user_id, kind, body, created_at, channel_id, reply_to_id, buttons,"
+            " discord_id"
+            f" FROM outbox WHERE {self._DUE} ORDER BY created_at LIMIT $2",
             now,
             limit,
         )
-        return [dict(r) for r in rows]
+        return [{**r, "buttons": json.loads(r["buttons"]) if r["buttons"] else None} for r in rows]
 
     async def claim(self, outbox_id, now):
         got = await self._pool.fetchval(
@@ -203,7 +302,8 @@ class PgOutbox:
 
     async def ack(self, outbox_id, at):
         got = await self._pool.fetchval(
-            "UPDATE outbox SET sent_at = $2 WHERE id = $1 AND sent_at IS NULL RETURNING id",
+            "UPDATE outbox SET sent_at = $2, channel_id = NULL, reply_to_id = NULL"
+            " WHERE id = $1 AND sent_at IS NULL RETURNING id",
             outbox_id,
             at,
         )
@@ -211,8 +311,10 @@ class PgOutbox:
 
     async def fail(self, outbox_id, at):
         row = await self._pool.fetchrow(
-            "UPDATE outbox SET failed_at = $2 WHERE id = $1 AND sent_at IS NULL"
-            " AND failed_at IS NULL RETURNING id, user_id, body",
+            "WITH old AS (SELECT id, user_id, kind, body FROM outbox WHERE id = $1"
+            " AND sent_at IS NULL AND failed_at IS NULL FOR UPDATE)"
+            " UPDATE outbox o SET failed_at = $2, channel_id = NULL, reply_to_id = NULL"
+            " FROM old WHERE o.id = old.id RETURNING old.id, old.user_id, old.kind, old.body",
             outbox_id,
             at,
         )

@@ -8,12 +8,14 @@ import type { Me } from "@/session";
 
 type Person = components["schemas"]["PersonOut"];
 type Removed = components["schemas"]["RemovedPerson"];
+type Block = components["schemas"]["DiscordBlock"];
 type Role = "partner" | "flatmate" | "guest";
 const GRANTS = ["shared_calendar", "shared_lists", "shared_notes", "house_routines", "house_devices"] as const;
 
 export function People({ me }: { me: Me }) {
   const [rows, setRows] = useState<Person[] | null>(null);
   const [removed, setRemoved] = useState<Removed[]>([]);
+  const [blocks, setBlocks] = useState<Block[]>([]);
   const [note, setNote] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [role, setRole] = useState<Role>("flatmate");
@@ -21,10 +23,15 @@ export function People({ me }: { me: Me }) {
   const [key, setKey] = useState(() => crypto.randomUUID());
 
   const load = useCallback(async () => {
-    const [people, waiting] = await Promise.all([api(me.role).GET("/v1/people"), api(me.role).GET("/v1/people/removed")]);
-    if (people.data && waiting.data) {
+    const [people, waiting, blocked] = await Promise.all([
+      api(me.role).GET("/v1/people"),
+      api(me.role).GET("/v1/people/removed"),
+      api(me.role).GET("/v1/people/discord-blocks"),
+    ]);
+    if (people.data && waiting.data && blocked.data) {
       setRows(people.data);
       setRemoved(waiting.data);
+      setBlocks(blocked.data);
     } else setNote("Something went wrong on the server. Please try again.");
   }, [me.role]);
 
@@ -61,6 +68,18 @@ export function People({ me }: { me: Me }) {
     await load();
   }
 
+  async function unlink(p: Person) {
+    const { response } = await api(me.role).DELETE("/v1/people/{person_id}/discord", { params: { path: { person_id: p.id } } });
+    setNote(response.ok ? `${p.display_name}'s Discord is unlinked.` : "I couldn't unlink that.");
+    await load();
+  }
+
+  async function allow(b: Block) {
+    const { response } = await api(me.role).DELETE("/v1/people/discord-blocks/{discord_id}", { params: { path: { discord_id: b.discord_id } } });
+    setNote(response.ok ? `${b.discord_name || "That account"} can ask to link again.` : "I couldn't clear that.");
+    await load();
+  }
+
   async function undo(p: Removed) {
     const { response } = await api(me.role).POST("/v1/people/{person_id}/restore", { params: { path: { person_id: p.id } } });
     setNote(response.ok ? `${p.display_name} is back.` : "I couldn't undo that.");
@@ -83,13 +102,18 @@ export function People({ me }: { me: Me }) {
       </form>
       <table>
         <thead>
-          <tr><th>Name</th><th>Role</th><th>Can approve</th><th /></tr>
+          <tr><th>Name</th><th>Role</th><th>Discord</th><th>Can approve</th><th /></tr>
         </thead>
         <tbody>
           {(rows ?? []).map((p) => (
             <tr key={p.id}>
               <td>{p.display_name}</td>
               <td>{p.role}</td>
+              <td>
+                {p.role === "owner" ? "set in settings" : p.discord_linked ? (
+                  <>linked <button onClick={() => void unlink(p)} aria-label={`Unlink ${p.display_name}'s Discord`}>Unlink</button></>
+                ) : "not linked"}
+              </td>
               <td>
                 {p.role === "owner" ? "everything" : GRANTS.map((g) => (
                   <label key={g}>
@@ -102,6 +126,20 @@ export function People({ me }: { me: Me }) {
           ))}
         </tbody>
       </table>
+      {blocks.length > 0 && (
+        <>
+          <h2>Blocked Discord accounts</h2>
+          <p className="muted">Each was declined three times and can't ask to link until you allow it.</p>
+          <ul>
+            {blocks.map((b) => (
+              <li key={b.discord_id}>
+                {b.discord_name || b.discord_id} <span className="muted">declined {b.rejections} times</span>{" "}
+                <button onClick={() => void allow(b)} aria-label={`Allow ${b.discord_name || b.discord_id} to ask again`}>Allow</button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {removed.length > 0 && (
         <>
           <h2>Removed</h2>

@@ -17,9 +17,16 @@ class Event:
     data: dict
 
 
+# A thinking role may take 300 s (core's MODEL_TIMEOUT_DEEP default), so the chat stream may be quiet
+# that long. The bot waits a little longer than core does. Connecting still fails fast.
+READ_TIMEOUT = 330
+
+
 class CoreClient:
     def __init__(self, base_url: str, service_token: str, http: httpx2.AsyncClient | None = None):
-        self._http = http or httpx2.AsyncClient(base_url=base_url, timeout=60)
+        self._http = http or httpx2.AsyncClient(
+            base_url=base_url, timeout=httpx2.Timeout(60, read=READ_TIMEOUT)
+        )
         self._ws_base = base_url.replace("http", "ws", 1).rstrip("/")
         self._auth = {"Authorization": f"Bearer {service_token}"}
 
@@ -27,7 +34,7 @@ class CoreClient:
         return {**self._auth, "X-Discord-User-Id": discord_user_id}
 
     async def outbox(self) -> list[dict]:
-        """Direct messages core wants sent: `{id, discord_id, body}`. The token alone, no person.
+        """What core wants sent: `{id, kind, discord_id, body, channel_id, reply_to_id, buttons}`. The token alone, no person.
         Core holds the request open up to 25 seconds when nothing is queued (a long poll)."""
         reply = await self._http.get("/v1/discord/outbox", headers=self._auth)
         reply.raise_for_status()
@@ -47,6 +54,53 @@ class CoreClient:
         reply = await self._http.get("/v1/discord/linked", headers=self._headers(discord_user_id))
         reply.raise_for_status()
         return reply.json()["linked"]
+
+    async def origin(
+        self, discord_user_id: str, turn_id: str, channel_id: str, message_id: str, dm: bool
+    ) -> None:
+        """Tell core where a request that now waits for approval was made, so the outcome is posted
+        there: a short reply under the message, or a DM when it was private."""
+        body = {"turn_id": turn_id, "channel_id": channel_id, "message_id": message_id, "dm": dm}
+        reply = await self._http.post(
+            "/v1/discord/origin", json=body, headers=self._headers(discord_user_id)
+        )
+        reply.raise_for_status()
+
+    async def members(self, discord_user_id: str) -> list[dict]:
+        """The household names to pick from when linking: `{id, display_name}`."""
+        reply = await self._http.get("/v1/discord/members", headers=self._headers(discord_user_id))
+        reply.raise_for_status()
+        return reply.json()
+
+    async def link(
+        self, discord_user_id: str, person_id: str, discord_name: str
+    ) -> tuple[bool, str]:
+        """Ask to link this Discord account to a person. `(made, words)`: when it was refused,
+        the words are core's plain reason."""
+        reply = await self._http.post(
+            "/v1/discord/link",
+            json={"person_id": person_id, "discord_name": discord_name},
+            headers=self._headers(discord_user_id),
+        )
+        if reply.is_success:
+            return True, ""
+        detail = reply.json().get("detail") if reply.status_code == 409 else None
+        return False, detail if isinstance(detail, str) else ""
+
+    async def unlink(self, discord_user_id: str) -> tuple[bool, str]:
+        reply = await self._http.post("/v1/discord/unlink", headers=self._headers(discord_user_id))
+        if reply.is_success:
+            return True, ""
+        detail = reply.json().get("detail") if reply.status_code == 409 else None
+        return False, detail if isinstance(detail, str) else ""
+
+    async def office_day(self, discord_user_id: str, says: str, day: str, value: str) -> bool:
+        """A button pressed under a DM, as the person who pressed. False: core refused it."""
+        body = {"says": says, "day": day, "value": value}
+        reply = await self._http.post(
+            "/v1/discord/office-day", json=body, headers=self._headers(discord_user_id)
+        )
+        return reply.is_success
 
     async def triage(
         self,

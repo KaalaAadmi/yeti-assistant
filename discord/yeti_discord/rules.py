@@ -69,6 +69,7 @@ class Incoming:
     mentioned: bool = False
     replied_to_bot: bool = False
     channel_name: str = "unknown"
+    message_id: str | None = None
     history: Callable[[], Awaitable[list[Seen]]] | None = None
 
 

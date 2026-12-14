@@ -723,3 +723,49 @@ Arnav ran the M9 home steps: tests pass, nothing failed. These are the fixes the
 4. Run `night_checkin`. Expect the question to mention tomorrow's real events.
 5. Disconnect. Open Google's Third-party connections page. Expect YETI to be gone.
 
+
+## Milestone 11: Discord, finished (branch `m11-discord`, plan in `docs/25-m11-plan.md`)
+
+**Done when:** a linked member can do each P0 feature from Discord, private answers arrive only by DM, and approvals still happen on the owner's device. Tests prove this with fakes.
+
+### What was built
+1. **Part A.** Docs re-export, prompt notes, gateway timeouts, a longer Discord read timeout, `HOME-TESTS.md`, `AGENTS.md`.
+2. **B1.1 Approval outcome.** Migration 20 and `discord_out.py`. A request made in Discord gets its outcome (ran, failed, rejected, expired) as one of four fixed phrases under the person's own message. A private request or a DM gets the words by DM. The `expire_approvals` job runs each minute. The bot posts `POST /v1/discord/origin` after it says "Waiting".
+3. **B1.2 Buttons.** The night, evening and running-late DMs carry buttons. A press runs `POST /v1/discord/office-day` as the presser. A press by anyone but the DM's recipient, or outside a DM, is ignored.
+4. **B1.3 Reminders and timers** arrive as DMs.
+5. **B1 matrix.** 38 tests, partner and flatmate, through the real routes. No gaps beyond the three known ones.
+6. **B2 Linking.** Migration 21, `discord_links.py`, `/link` and `/unlink` (guild only). The person picked approves with a passkey in the web app. Requests expire after an hour. Three rejections block the account until Arnav allows it. Web: link requests in Approvals, Unlink in Settings and People, a blocked list with Allow.
+7. **B3 Privacy tests** (`test_discord_privacy.py`, 29 tests, plus two bot tests). The service token never decides an approval or a link request. An unlinked account gets no tools and no approval, in a channel or a DM. A wrong token is nobody. A private request that waits shows the channel nothing.
+8. **B4 Evals.** Ten Discord-only cases in `evals/main-agent.yaml`. They load and validate. They have not been run.
+
+**Mutation checks** (a deliberate break, then the tests must fail). Link tests caught: block off, owner can ask, any role, no ownership check, no expiry, no replace. Privacy tests caught: giving the guest role every tool (16 failures).
+
+### Test counts
+Core: 980 passed, 14 skipped. Discord: 76 passed. Web: 53 passed, `tsc` clean. Ruff clean in core and discord.
+
+### Real SQL
+Checked against a local Postgres 17: migrations 20 and 21 (up and down), `PgOutbox`, `PgOrigins`, `PgDiscordLinks`, `set_discord`, an outbox row with no user. It found one existing bug (`claimed_at <= $1 - interval` needed `$1::timestamptz`), fixed in the B1.1 commit. Migration 9 needs pgvector, which is not installed here, so `dbmate up` was replaced by applying each file's up half.
+
+### Not built
+- Calendar writes, the phone app (milestone 12), Discord images, voice.
+- The evals have not run. They need the home models.
+- No test against a real Discord. Everything on the bot side uses fakes.
+
+### Questions added
+41 (how a block works, and Arnav's own id), 42 (what a rejection says), 43 (double DM on expiry).
+
+### Spec changes to make
+- `discord_link_requests` gets a `discord_name` column.
+- Outbox: new kinds `discord_dm` and `discord_reply`, and columns `channel_id`, `reply_to_id`, `buttons`, `discord_id`. `user_id` is nullable.
+- New table `discord_origins`.
+- New routes: `GET /v1/discord/members`, `POST /v1/discord/link`, `POST /v1/discord/unlink`, `DELETE /v1/me/discord`, `DELETE /v1/people/{id}/discord`, `GET /v1/discord/link-requests` with `/challenge` and `/decision`, `GET` and `DELETE /v1/people/discord-blocks`, `POST /v1/discord/origin`, `POST /v1/discord/office-day`.
+- `discord_linked` on `PersonOut` and `MeOut`. A new event `link.requested`.
+- A job `expire_approvals`, which also expires link requests.
+
+### To test at home
+See `docs/HOME-TESTS.md` section 7. In short:
+1. Re-invite the bot with the `applications.commands` scope.
+2. `/link` from a second account, approve with a passkey, then reject three times and clear the block.
+3. Ask for something risky in a channel and see the fixed phrase under the message when it ends.
+4. Tap the night, evening and running-late buttons.
+5. Run `cd core && uv run python -m yeti.evals --delay 0` and write the table here.

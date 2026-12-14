@@ -77,7 +77,7 @@ async def main(argv: list[str] | None = None) -> int:
             return 2
         run = await run_cases(
             cases,
-            Gateway(settings.litellm_base_url, key),
+            Gateway(settings.litellm_base_url, key, timeouts=settings.model_timeouts),
             roles,
             delay=args.delay,
             progress=lambda r: print(f"{r.status:<8} {r.id}", flush=True),

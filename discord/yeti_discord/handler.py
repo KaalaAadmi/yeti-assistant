@@ -47,7 +47,11 @@ STATUS_WORDS = {
 }
 
 
-class DmClosed(Exception):
+class Undeliverable(Exception):
+    """Discord can't take this message: a closed DM, or a message or channel that is gone."""
+
+
+class DmClosed(Undeliverable):
     """Discord refused the DM (error 50007: the user does not take DMs from this server)."""
 
 
@@ -211,6 +215,7 @@ class Handler:
             return
         if waiting:
             text = f"{WAITING}\n{text}"
+            await self._remember(m, request_id, private=data_class == "private")
         if data_class == "private" and m.guild_id is not None:
             await self._by_dm(text, send, status)
         else:
@@ -245,6 +250,23 @@ class Handler:
             with contextlib.suppress(asyncio.CancelledError):
                 await task
 
+    async def _remember(self, m: Incoming, request_id: str, private: bool) -> None:
+        """Tell core where this request was made, so its approval outcome comes back to the same
+        place. A private request or a DM gets the outcome by DM, never in a channel.
+        ponytail: if it is decided before this call lands, the outcome is simply not posted."""
+        if m.message_id is None:
+            return
+        try:
+            await self.core.origin(
+                m.author_id,
+                request_id,
+                m.thread_id or m.channel_id,
+                m.message_id,
+                dm=m.guild_id is None or private,
+            )
+        except httpx2.HTTPError:
+            log.warning("could not tell core where the request was made")
+
     async def _ask(self, m: Incoming, request_id: str) -> tuple[str, str, bool]:
         key = m.thread_id or m.channel_id
         text, data_class, waiting = "", "public", False
@@ -271,17 +293,52 @@ class Handler:
                 await status.finish(DM_SENT)
 
 
-async def deliver_outbox(core, send_dm) -> int:
-    """Send what core has queued, each as a direct message to one person, never a channel post.
+BUTTON_PREFIX = "office"
+PRESSED = "Got it."
+PRESS_FAILED = "That didn't save. Reply with what you meant, like office or home."
+
+
+def button_id(says: str, day: str, value: str) -> str:
+    """`office:<says>:<day>:<value>`: all a press needs, and under Discord's 100 characters."""
+    return f"{BUTTON_PREFIX}:{says}:{day}:{value}"
+
+
+def split_button_id(custom_id: str) -> tuple[str, str, str] | None:
+    parts = custom_id.split(":")
+    return (parts[1], parts[2], parts[3]) if len(parts) == 4 and parts[0] == BUTTON_PREFIX else None
+
+
+async def press(core, presser_id: str, recipient_id: str | None, custom_id: str) -> str | None:
+    """Someone pressed a button. It counts only in a DM, and only from the person the DM is with
+    (`recipient_id`, None outside a DM): anyone else gets no answer and core hears nothing.
+    Returns the words to show, or None to ignore."""
+    parsed = split_button_id(custom_id)
+    if parsed is None or recipient_id is None or presser_id != recipient_id:
+        return None
+    try:
+        saved = await core.office_day(presser_id, *parsed)
+    except httpx2.HTTPError:
+        return PRESS_FAILED
+    return PRESSED if saved else PRESS_FAILED
+
+
+async def deliver_outbox(core, send_dm, send_reply=None) -> int:
+    """Send what core has queued: a direct message to one person, or a short reply under the
+    message a request was made in (the outcome of an approval). Never a channel post.
     Core hands a message to one bot at a time: it is acked after it was sent, and a message that
-    could not be sent (DMs closed) is reported failed so core can tell the person another way.
-    Returns how many were sent."""
+    could not be sent (DMs closed, message gone) is reported failed so core can tell the person
+    another way. Returns how many were sent."""
     sent = 0
     for row in await core.outbox():
         try:
-            await send_dm(row["discord_id"], row["body"])
-        except DmClosed:
-            log.warning("Outbox: a direct message could not be delivered, reporting it failed")
+            if row.get("kind") == "discord_reply":
+                if send_reply is None:
+                    raise Undeliverable
+                await send_reply(row["channel_id"], row["reply_to_id"], row["body"])
+            else:
+                await send_dm(row["discord_id"], row["body"], row.get("buttons"))
+        except Undeliverable:
+            log.warning("Outbox: a message could not be delivered, reporting it failed")
             await core.fail(row["id"])
             continue
         if await core.ack(row["id"]):

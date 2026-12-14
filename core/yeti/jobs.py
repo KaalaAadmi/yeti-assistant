@@ -28,6 +28,7 @@ SCHEDULE = {
     "close_conversations": "* * * * * 0",  # every minute, at second 0
     "purge_location": "30 3 * * * 0",  # 03:30 daily
     "purge_removed": "0 * * * * 0",  # hourly
+    "expire_approvals": "* * * * * 0",  # every minute: an undecided approval ends, Discord is told
     "purge_outbox": "45 3 * * * 0",  # 03:45 daily: sent, failed and expired messages after 7 days
     "check_media": "*/15 * * * * 0",  # "it's ready": a finished media request, said once
     "sync_rooms": "*/5 * * * * 0",  # every 5 minutes: `rooms` follows Home Assistant's areas
@@ -86,6 +87,15 @@ def make_jobs(st, connector) -> App:
     async def purge_outbox(timestamp: int):
         gone = await st.outbox.purge(datetime.fromtimestamp(timestamp, UTC))
         log.info("Outbox messages past 7 days deleted: %s", gone)
+
+    @job("expire_approvals")
+    async def expire_approvals(timestamp: int):
+        try:
+            await st.approvals.expire_lapsed()
+            await st.links.expire()
+            await st.outcomes.purge(datetime.fromtimestamp(timestamp, UTC))
+        except Exception:  # boundary: one bad round never stops the worker
+            log.exception("Expiring approvals failed")
 
     @job("sync_rooms")
     async def sync_rooms(timestamp: int):

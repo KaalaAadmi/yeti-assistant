@@ -10,11 +10,22 @@ from openai import AsyncOpenAI
 from pydantic_ai import Agent
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
+from pydantic_ai.settings import ModelSettings
 
 log = logging.getLogger(__name__)
 
 FAST, DEEP, PRIVATE = "yeti-fast", "yeti-deep", "yeti-private"
-TIMEOUT_SECONDS = 30
+CODER, WRITER, VISION = "yeti-coder", "yeti-writer", "yeti-vision"
+# Seconds a role may take. Settings override these. Thinking roles need minutes, not seconds.
+DEFAULT_TIMEOUTS = {
+    FAST: 30,
+    PRIVATE: 30,
+    DEEP: 300,
+    CODER: 300,
+    WRITER: 300,
+    VISION: 120,
+}
+FALLBACK_TIMEOUT = 30
 
 APOLOGY = "Sorry, I couldn't get an answer just now. Please try again in a moment."
 CANT_DO_THAT = (
@@ -36,21 +47,35 @@ def failure_reply(role: str, exc: Exception) -> str:
 
 
 class Gateway:
+    """Sends the role name and the prompt, nothing else: no thinking flag, no max_tokens.
+    LiteLLM decides how each role thinks and how long it may write."""
+
     def __init__(
-        self, base_url: str, api_key: str, *, http_client: httpx2.AsyncClient | None = None
+        self,
+        base_url: str,
+        api_key: str,
+        *,
+        timeouts: dict[str, float] | None = None,
+        http_client: httpx2.AsyncClient | None = None,
     ):
-        # max_retries=0: one 30 s attempt. A retry elsewhere would break the private rule.
+        self._timeouts = {**DEFAULT_TIMEOUTS, **(timeouts or {})}
+        # max_retries=0: one attempt per role. A retry elsewhere would break the private rule.
         client = AsyncOpenAI(
             base_url=f"{base_url.rstrip('/')}/v1",
             api_key=api_key,
-            timeout=TIMEOUT_SECONDS,
+            timeout=FALLBACK_TIMEOUT,
             max_retries=0,
             http_client=http_client,
         )
         self._provider = OpenAIProvider(openai_client=client)
 
+    def timeout_for(self, role: str) -> float:
+        return self._timeouts.get(role, FALLBACK_TIMEOUT)
+
     def model(self, role: str) -> OpenAIChatModel:
-        return OpenAIChatModel(role, provider=self._provider)
+        return OpenAIChatModel(
+            role, provider=self._provider, settings=ModelSettings(timeout=self.timeout_for(role))
+        )
 
     async def ask(
         self, prompt: str, *, wanted: str = FAST, private: bool = False

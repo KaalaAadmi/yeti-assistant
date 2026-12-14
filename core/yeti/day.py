@@ -125,7 +125,11 @@ async def notify(
     )
     await st.delivery.notifier.push(user.id, kind, day.isoformat())  # a log line, no text
     if dm:
-        await st.outbox.dm(user.id, dm, dm_ttl)
+        # The same choices as the web toast, as Discord buttons. `says` tells the answer's meaning.
+        asked = (
+            {"says": kind, "day": day.isoformat(), "options": list(buttons)} if buttons else None
+        )
+        await st.outbox.dm(user.id, dm, dm_ttl, asked)
 
 
 async def calendar_lost(st, user_id) -> None:

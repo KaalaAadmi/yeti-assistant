@@ -22,6 +22,7 @@ from yeti.approvals import Approval
 from yeti.auth import User
 from yeti.connectors.registry import build_registry
 from yeti.credentials import Credentials
+from yeti.discord_links import MemoryDiscordLinks
 from yeti.google_store import MemoryGoogleStore
 from yeti.home import MemoryRooms
 from yeti.lists import MemoryLists
@@ -79,6 +80,12 @@ class MemoryAccess:
         a = self.approvals[approval_id]
         if a.status == "pending":
             self.approvals[approval_id] = replace(a, status="expired")
+
+    async def lapse(self, now):
+        gone = [a for a in self.approvals.values() if a.status == "pending" and a.expires_at <= now]
+        for a in gone:
+            self.approvals[a.id] = replace(a, status="expired")
+        return [self.approvals[a.id] for a in gone]
 
     async def set_outcome(self, approval_id, outcome, result):
         self.approvals[approval_id] = replace(
@@ -180,6 +187,7 @@ class MemoryAccess:
                 "display_name": u.display_name,
                 "role": u.role,
                 "email": self.emails.get(u.id),
+                "discord_linked": any(v.id == u.id for v in self.users.linked.values()),
                 "grants": sorted(self.grants.get(u.id, set())),
             }
             for u in await self.users.all()
@@ -364,6 +372,7 @@ def boot(make_settings, monkeypatch, chat=None, models=None, **overrides):
     monkeypatch.setattr("yeti.main.PgOffice", lambda p: MemoryOffice())
     monkeypatch.setattr("yeti.main.PgRuns", lambda p: MemoryRuns())
     monkeypatch.setattr("yeti.main.PgOutbox", lambda p: MemoryOutbox())
+    monkeypatch.setattr("yeti.main.PgDiscordLinks", lambda p: MemoryDiscordLinks())
     monkeypatch.setattr("yeti.main.PgGoogleStore", lambda p: MemoryGoogleStore())
     access.transitions = MemoryTransitions()
     monkeypatch.setattr("yeti.main.PgTransitions", lambda p: access.transitions)

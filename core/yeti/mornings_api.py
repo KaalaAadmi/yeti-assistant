@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel
 
 from yeti import clock as clk
-from yeti.auth import User, _service_token_ok, current_user
+from yeti.auth import Caller, User, _service_token_ok, current_user, discord_caller
 from yeti.office_days import Bad
 from yeti.routines import DEFAULTS, Invalid
 
@@ -31,6 +31,12 @@ class RoutinePatch(BaseModel):
 class OfficeDayIn(BaseModel):
     planned: str | None = None
     actual: str | None = None
+
+
+class DiscordOfficeDayIn(BaseModel):
+    says: str  # the routine kind the question came from
+    day: str
+    value: str
 
 
 class TodayOut(BaseModel):
@@ -89,22 +95,37 @@ def make_router(app) -> APIRouter:
         target = (await st.routines.get(user, "morning"))["config"]["weekly_target"]
         return await st.office.week(user.id, day, target)
 
+    async def set_office_day(user: User, day: str, planned: str | None, actual: str | None) -> dict:
+        when = parse_day(day)
+        if planned is None and actual is None:
+            raise HTTPException(422, "Send planned, actual or both")
+        try:
+            row = None
+            if planned is not None:
+                row = await st.office.plan(user.id, when, planned)
+            if actual is not None:
+                row = await st.office.record(user.id, when, actual)
+        except Bad as err:
+            raise HTTPException(422, str(err)) from err
+        return {"day": when.isoformat(), "planned": row["planned"], "actual": row["actual"]}
+
     @r.put("/v1/office-days/{day}")
     async def put_office_day(
         day: str, body: OfficeDayIn, user: Annotated[User, Depends(member)]
     ) -> dict:
-        when = parse_day(day)
-        if body.planned is None and body.actual is None:
-            raise HTTPException(422, "Send planned, actual or both")
-        try:
-            row = None
-            if body.planned is not None:
-                row = await st.office.plan(user.id, when, body.planned)
-            if body.actual is not None:
-                row = await st.office.record(user.id, when, body.actual)
-        except Bad as err:
-            raise HTTPException(422, str(err)) from err
-        return {"day": when.isoformat(), "planned": row["planned"], "actual": row["actual"]}
+        return await set_office_day(user, day, body.planned, body.actual)
+
+    @r.post("/v1/discord/office-day")
+    async def discord_office_day(
+        body: DiscordOfficeDayIn, caller: Annotated[Caller, Depends(discord_caller)]
+    ) -> dict:
+        """A button pressed under a DM, as the person who pressed. Like the web toast: the 19:00
+        question records what happened (`actual`), the others plan the day. Members only."""
+        user = member(caller.user)
+        evening = body.says == "evening_check"
+        return await set_office_day(
+            user, body.day, None if evening else body.value, body.value if evening else None
+        )
 
     async def today_of(user: User) -> TodayOut:
         now = st.clock()
@@ -137,8 +158,12 @@ def make_router(app) -> APIRouter:
 
     class OutboxRow(BaseModel):
         id: str
-        discord_id: str
+        kind: str  # discord_dm (to one person) or discord_reply (under a message in a channel)
+        discord_id: str | None  # who, for a DM; None for a reply
         body: str
+        channel_id: str | None = None
+        reply_to_id: str | None = None
+        buttons: dict | None = None  # {says, day, options: [{label, value}]}
 
     @r.get("/v1/discord/outbox")
     async def outbox(
@@ -165,7 +190,9 @@ def make_router(app) -> APIRouter:
         except ValueError as err:
             raise HTTPException(422, "Not a message id") from err
         row = await st.outbox.fail(row_id)
-        if row:
+        if (
+            row and row["kind"] == "discord_dm" and row["user_id"]
+        ):  # a reply or an account has no one to toast
             await st.live.emit(
                 [row["user_id"]],
                 {"type": "routine.notice", "kind": "dm_failed", "text": row["body"], "buttons": []},

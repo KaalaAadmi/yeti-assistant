@@ -14,6 +14,7 @@ YETI should feel like a composed butler who knows the house and Arnav's life, do
 - **Everything logged.** Every command records who asked, what YETI understood, what it did and the result. Text is kept 90 days; audio is never stored.
 - **The user owns the memory.** YETI writes freely only in its own `YETI/` folder in the vault. Changes to Arnav's notes go in as proposals he approves.
 - **Fail soft.** If the AI box is down, the house still works: Home Assistant automations keep running, and YETI falls back to cloud models within budget.
+- **Apps for everything.** Anything a person does with YETI, they can do in the phone app and the web app, or by asking in Chat: adding and removing people, connecting services, choosing devices, lights and routines, outfits, budgets, restarting a stuck service. The terminal is only for maintenance: installing and upgrading, changing models or compose files, rotating secrets, restoring backups. A feature isn't done until it has its screens in both apps.
 
 **Personality.** Two styles, chosen per person in the app or for everyone in core's config. **Composed** (the default): a calm, precise, quietly witty British butler who sees what you'll need next, in the manner of the film butler-AIs but in its own words. **Tired**: the original weary deadpan ("Lights off, sir. Like my enthusiasm."). Each person also picks how YETI addresses them ("sir" for Arnav). Short spoken replies by default; details go to the app. Each style is one prompt file that can be tuned without touching code.
 
@@ -69,7 +70,7 @@ P0 is the first usable release: text chat, permissions and approvals, memory, re
 | Talking to YETI | Laptop screen awareness: built now, tested only on screens with nothing private until vision runs locally | P2 – later |
 | Talking to YETI | Laptop assistant (Clicky-style): a face in the notch, Control+Option to talk, sees the screen, opens apps, types for you, runs commands like "update node" with approval | P2 – later |
 | Core | Permissions by person; risky actions approved on the data owner's own device (Arnav can grant approval rights) | P0 – first release |
-| Core | People screen: only Arnav adds or removes people, changes roles and approval grants; moving out deletes that person's data | P0 – first release |
+| Core | People screen, on the phone and the web: only Arnav adds or removes people, changes roles and approval grants; adding someone makes a one-use invite link and QR code that lasts 24 hours; moving out deletes that person's data | P0 – first release |
 | Core | Command log and per-person suggestions | P0 – first release |
 | Core | Long-term memory in the Obsidian vault, with change proposals | P0 – first release |
 | Core | Notes for everyone: personal notes only their owner can read, plus shared house notes | P0 – first release |
@@ -79,7 +80,8 @@ P0 is the first usable release: text chat, permissions and approvals, memory, re
 | Core | Skills YETI writes itself (drafts, dry run, approval) | P1 – next |
 | Core | Services screen: YETI scans the K8 Plus and the AI box for running apps, suggests which to connect, explains where each API key is and tests it; endpoints can also be set in .env | P1 – next |
 | Core | System prompts for every role and agent, written and tested now, ready for the local models | P0 – first release |
-| Home | Lights, plugs and scenes through Home Assistant | P0 – first release |
+| Home | Lights, plugs and scenes through Home Assistant, including brightness, colour and white temperature on lights that have them (Arnav's Tapo L530 bulb, through Home Assistant's TP-Link integration), by voice, in Chat or on the light's own screen | P0 – first release |
+| Home | Routines: YETI does things on its own when a person said so (at a time, at sunrise or sunset, on arriving or leaving, when they're up, before leave-by, before a calendar event), made in Chat ("every night at 10:30 make my room warm orange") or in the Routines screen. A routine that touches only the person's own room is theirs to save; one that touches shared rooms goes to Approvals | P0 – first release |
 | Home | Dreame X50 vacuum, from home or away: one tap for the whole home, or pick rooms from a list (or by voice); saved room sets and a phone widget (camera never shared) | P1 – next |
 | Home | Tesla: climate, charging, status. YETI's side and the app card are built now and show "Not connected yet" until the car is bought | P1 – next |
 | Mornings | Morning brief: Met Éireann weather, shared calendar, leave-by time, news | P0 – first release |
@@ -92,7 +94,7 @@ P0 is the first usable release: text chat, permissions and approvals, memory, re
 | Daily life | Bills and spending summaries from Firefly (read-only) | P1 – next |
 | Daily life | Birthdays and important dates | P1 – next |
 | Daily life | Daily gym and HYROX plan from Fitbit sleep, HRV and workouts | P1 – next |
-| Daily life | Wardrobe: daily outfit and shopping verdicts, from photos of the clothes on their own | P1 – next |
+| Daily life | Wardrobe through Arnav's Wardrobe Engine on the K8 Plus (photos in the Immich album "Clothes"): an outfit whenever he asks, and on its own in the morning brief on office days and before calendar events that call for one; buy-or-skip verdicts from a photo | P1 – next |
 | Daily life | Documents in Paperless-ngx: find bills, letters, contracts and warranties ("when does my laptop warranty end?"), and file a photo of a letter ("Yeti, file this"); each person sees only their own | P1 – next |
 | Daily life | Recipes and meals in Mealie: find a recipe, plan the week's meals, import a recipe from a link, send its ingredients to the shopping list | P1 – next |
 | Media | Requests for films, series, anime, albums, books (ebook or audiobook), comics and manga through Sherpa, with no approval for the household | P0 – first release |

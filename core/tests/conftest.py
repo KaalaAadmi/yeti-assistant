@@ -120,10 +120,18 @@ class MemoryUsers:
         return next((u for u in self.users.values() if u.role == role), None)
 
     async def by_discord_id(self, discord_id):
-        return self.linked.get(discord_id)
+        found = self.linked.get(discord_id)
+        return found if found and found.id in self.users else None  # a removed person is hidden
 
     async def by_id(self, user_id):
         return self.users.get(user_id)
+
+    async def set_discord(self, user_id, discord_id):
+        self.linked = {d: u for d, u in self.linked.items() if u.id != user_id and d != discord_id}
+        user = replace(self.users[user_id], discord_id=discord_id)
+        self.users[user_id] = user
+        if discord_id is not None:
+            self.linked[discord_id] = user
 
     async def set_settings(self, user_id, personality, address):
         self.users[user_id] = replace(self.users[user_id], personality=personality, address=address)

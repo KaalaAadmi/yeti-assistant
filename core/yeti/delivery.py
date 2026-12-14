@@ -30,6 +30,9 @@ class LogNotifier:
         log.info("push %s %s for %s", kind, ref, user_id)  # no text, ever
 
 
+TIMER_DM_TTL = timedelta(minutes=10)  # a finished timer is worthless to read an hour later
+
+
 class Delivery:
     def __init__(
         self,
@@ -39,10 +42,12 @@ class Delivery:
         live: Live,
         notifier: Notifier | None = None,
         open_items: Callable[[UUID], Awaitable[list[str]]] | None = None,
+        dm: Callable[[UUID, str, timedelta | None], Awaitable] | None = None,
     ):
         self.reminders, self.timers, self.users, self.live = reminders, timers, users, live
         self.notifier = notifier or LogNotifier()
         self.open_items = open_items
+        self.dm = dm  # `Outbox.dm_linked`: a Discord DM for a linked person, nothing for others
 
     async def _people(self, owner_id: UUID | None) -> list[UUID]:
         """Who is told: the owner, or for a whole-house reminder every member but guests."""
@@ -56,6 +61,9 @@ class Delivery:
         await self.live.emit(people, event)
         for person in people:
             await self.notifier.push(person, kind, r.id)
+            if self.dm:  # their own words, to their own DMs, never to a channel
+                words = f"Timer done: {text}" if kind == "timer.done" else f"Reminder: {text}"
+                await self.dm(person, words, TIMER_DM_TTL if kind == "timer.done" else None)
 
     async def fire_due(self, now: datetime) -> int:
         """Timers, then reminders. Returns how many went out."""

@@ -29,7 +29,15 @@ from yeti import day as day_routines
 from yeti import policy
 from yeti.access import PgAccess
 from yeti.approvals import ApprovalError, ApprovalService
-from yeti.auth import Caller, User, chat_caller, current_user, discord_caller, require_owner
+from yeti.auth import (
+    Caller,
+    User,
+    _service_token_ok,
+    chat_caller,
+    current_user,
+    discord_caller,
+    require_owner,
+)
 from yeti.chat import Brain, ChatService
 from yeti.closing import Closer, PgClosing
 from yeti.connectors import factory
@@ -52,6 +60,8 @@ from yeti.db import (
 )
 from yeti.delivery import Delivery
 from yeti.dev_seed import seed_dev_users
+from yeti.discord_links import NOT_LINKED, DiscordLinks, PgDiscordLinks
+from yeti.discord_out import Outcomes, PgOrigins
 from yeti.embed import GatewayEmbedder, LateEmbedder
 from yeti.executor import build_email, make_executor
 from yeti.gate import Gate, waiting_reply
@@ -146,7 +156,7 @@ def refresh_models(app) -> None:
     s = app.state.settings
     try:
         key = litellm_api_key(s, app.state.credentials)
-        app.state.chat.models = Gateway(s.litellm_base_url, key)
+        app.state.chat.models = Gateway(s.litellm_base_url, key, timeouts=s.model_timeouts)
         app.state.embedder.inner = GatewayEmbedder(s.litellm_base_url, key)
     except CredentialsUnavailable:
         app.state.chat.models = None  # chat answers "not set up yet" instead of failing
@@ -216,9 +226,21 @@ async def build_daily(app: FastAPI, pool, live: Live) -> None:
     st.reminders = Reminders(PgReminders(pool), st.users, live=live)
     st.timers = ValkeyTimers(st.settings.valkey_url)
     st.lists = Lists(PgLists(pool))
-    st.delivery = Delivery(st.reminders, st.timers, st.users, live, open_items=st.lists.open_texts)
-    st.announced = PgAnnounced(pool)
     st.clock = clk.system_clock
+    st.outbox = Outbox(PgOutbox(pool), st.users, st.clock, live.bus, st.settings.discord_owner_id)
+    st.delivery = Delivery(
+        st.reminders, st.timers, st.users, live, open_items=st.lists.open_texts,
+        dm=st.outbox.dm_linked,
+    )  # fmt: skip
+    st.outcomes = Outcomes(PgOrigins(pool), st.outbox, st.clock)
+    if getattr(st, "approvals", None):  # core has it; the worker makes one for the expiry sweep
+        st.approvals.on_closed = st.outcomes.closed
+    st.links = DiscordLinks(
+        PgDiscordLinks(pool), st.users, st.outbox, live, st.clock,
+        {"passkey": st.passkeys} if getattr(st, "passkeys", None) else {},
+        lambda: st.settings.discord_owner_id,
+    )  # fmt: skip
+    st.announced = PgAnnounced(pool)
     st.google = Google(
         PgGoogleStore(pool), live.bus, partial(google_item, st), st.settings.yeti_secret_key,
         st.clock, open_google, st.settings.google_redirect_uri,
@@ -232,7 +254,6 @@ async def build_daily(app: FastAPI, pool, live: Live) -> None:
     st.runner = Runner(st.routines, PgRuns(pool), st.users)
     st.wake = WakeService(live.bus, PgTransitions(pool))
     st.mornings = Mornings(st.routines, st.office, st.wake, st.clock)
-    st.outbox = Outbox(PgOutbox(pool), st.users, st.clock, live.bus)
     st.daily = Daily(
         st.reminders, st.timers, st.lists, st.office, st.routines, partial(leave_answer, st),
         lambda user: st.sources.calendar(user),
@@ -407,9 +428,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             vault=st.vault, notes=st.notes, memory=st.memory, can_share=await shares_notes(user)
         )
 
+    def me_out(user: User) -> MeOut:
+        return MeOut(**asdict(user), discord_linked=user.discord_id is not None)
+
     @app.get("/v1/me")
     async def me(user: Annotated[User, Depends(current_user)]) -> MeOut:
-        return MeOut(**asdict(user))
+        return me_out(user)
 
     @app.patch("/v1/me/settings")
     async def change_my_settings(
@@ -418,7 +442,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """Your own style and form of address, never anyone else's."""
         address = (body.address or "").strip() or None
         await app.state.users.set_settings(user.id, body.personality, address)
-        return MeOut(**asdict(replace(user, personality=body.personality, address=address)))
+        return me_out(replace(user, personality=body.personality, address=address))
 
     # --- live status ---
     @app.post("/v1/events/ticket")
@@ -510,6 +534,150 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def linked(caller: Annotated[Caller, Depends(discord_caller)]) -> Linked:
         """Is the Discord user in the header the owner or a linked account? For the bot only."""
         return Linked(linked=caller.user.id is not None)  # a guest has no row
+
+    class OriginIn(BaseModel):
+        turn_id: UUID
+        channel_id: str = Field(min_length=1, max_length=32)
+        message_id: str = Field(min_length=1, max_length=32)
+        dm: bool = False
+
+    @app.post("/v1/discord/origin", status_code=204)
+    async def discord_origin(
+        body: OriginIn, caller: Annotated[Caller, Depends(discord_caller)]
+    ) -> None:
+        """The bot says where it told someone their request is waiting for approval, so the
+        outcome can be posted there. Only for the caller's own request."""
+        user = caller.user
+        turn = await app.state.chat_store.request_of(body.turn_id)
+        if user.id is None or turn is None or turn["user_id"] != str(user.id):
+            raise HTTPException(404, "No such request")  # a guest, or someone else's request
+        await app.state.outcomes.remember(
+            body.turn_id, user.id, body.channel_id, body.message_id, body.dm
+        )
+
+    # --- linking a Discord account (the bot asks; the person approves in their own app) ---
+    class MemberOut(BaseModel):
+        id: UUID
+        display_name: str
+
+    class LinkIn(BaseModel):
+        person_id: UUID
+        discord_name: Annotated[str, Field(min_length=1, max_length=64)]
+
+    class LinkRequestOut(BaseModel):
+        id: UUID
+        discord_name: str
+        expires_at: datetime
+
+    class DiscordBlock(BaseModel):
+        discord_id: str
+        discord_name: str
+        rejections: int
+
+    def link_request_out(r) -> LinkRequestOut:
+        return LinkRequestOut(id=r.id, discord_name=r.discord_name, expires_at=r.expires_at)
+
+    def link_error(err: ApprovalError) -> HTTPException:
+        return HTTPException(err.status, err.message)
+
+    @app.get("/v1/discord/members")
+    async def discord_members(
+        caller: Annotated[Caller, Depends(discord_caller)],
+    ) -> list[MemberOut]:
+        """The names to pick from when linking: active partners and flatmates. No guests, no
+        removed people, and not Arnav (his account is a setting). For the bot only."""
+        everyone = await app.state.users.all()
+        return [
+            MemberOut(id=u.id, display_name=u.display_name)
+            for u in everyone
+            if u.role in ("partner", "flatmate")
+        ]
+
+    @app.post("/v1/discord/link", status_code=201)
+    async def discord_link(
+        body: LinkIn,
+        request: Request,
+        authorization: Annotated[str | None, Header()] = None,
+        x_discord_user_id: Annotated[str | None, Header()] = None,
+    ) -> LinkRequestOut:
+        """A Discord account asks to be linked to a person. Nothing changes until that person
+        approves it on their own device. For the bot only; the account is the header's."""
+        if not _service_token_ok(request, authorization) or not x_discord_user_id:
+            raise HTTPException(401, "Sign in first")
+        try:
+            made = await app.state.links.ask(x_discord_user_id, body.discord_name, body.person_id)
+        except ApprovalError as err:
+            raise link_error(err) from None
+        return link_request_out(made)
+
+    @app.post("/v1/discord/unlink", status_code=204)
+    async def discord_unlink(caller: Annotated[Caller, Depends(discord_caller)]) -> None:
+        """Unlink the account that asks, at once. A guest has nothing to unlink."""
+        if caller.user.id is None:
+            raise HTTPException(409, NOT_LINKED)
+        try:
+            await app.state.links.unlink(caller.user)
+        except ApprovalError as err:
+            raise link_error(err) from None
+
+    @app.delete("/v1/me/discord", status_code=204)
+    async def unlink_me(user: Annotated[User, Depends(current_user)]) -> None:
+        try:
+            await app.state.links.unlink(user)
+        except ApprovalError as err:
+            raise link_error(err) from None
+
+    @app.delete("/v1/people/{person_id}/discord", status_code=204)
+    async def unlink_person(person_id: UUID, _: Annotated[None, Depends(require_owner)]) -> None:
+        person = await app.state.users.by_id(person_id)
+        if person is None:
+            raise HTTPException(404, "No such person")
+        try:
+            await app.state.links.unlink(person)
+        except ApprovalError as err:
+            raise link_error(err) from None
+
+    @app.get("/v1/discord/link-requests")
+    async def link_requests(user: Annotated[User, Depends(current_user)]) -> list[LinkRequestOut]:
+        """Link requests waiting for you to decide. Nobody sees another person's."""
+        return [link_request_out(r) for r in await app.state.links.waiting(user)]
+
+    @app.get("/v1/discord/link-requests/{request_id}/challenge")
+    async def link_challenge(
+        request_id: UUID,
+        decision: Annotated[str, Query(pattern="^(approve|reject)$")],
+        user: Annotated[User, Depends(current_user)],
+    ) -> dict:
+        try:
+            await app.state.links.yours(user, request_id)
+        except ApprovalError as err:
+            raise link_error(err) from None
+        return await app.state.passkeys.decision_options(user, request_id, decision)
+
+    @app.post("/v1/discord/link-requests/{request_id}/decision")
+    async def link_decision(
+        request_id: UUID, body: DecisionIn, user: Annotated[User, Depends(current_user)]
+    ) -> LinkRequestOut:
+        """Approve or reject with a signature from your own device. Discord has no way here."""
+        try:
+            done = await app.state.links.decide(user, request_id, body.decision, body.proof)
+        except ApprovalError as err:
+            raise link_error(err) from None
+        return link_request_out(done)
+
+    @app.get("/v1/people/discord-blocks", dependencies=[Depends(require_owner)])
+    async def discord_blocks() -> list[DiscordBlock]:
+        """Discord accounts that were declined three times and can't ask again."""
+        return [DiscordBlock(**b) for b in await app.state.links.blocked()]
+
+    @app.delete(
+        "/v1/people/discord-blocks/{discord_id}",
+        status_code=204,
+        dependencies=[Depends(require_owner)],
+    )
+    async def clear_discord_block(discord_id: str) -> None:
+        if not await app.state.links.clear(discord_id):
+            raise HTTPException(404, "That account isn't blocked")
 
     @app.get("/v1/conversations")
     async def conversations(

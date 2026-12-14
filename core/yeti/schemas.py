@@ -128,6 +128,7 @@ class MeOut(BaseModel):
     role: str
     personality: Literal["composed", "tired"]
     address: str | None  # null: YETI uses their first name
+    discord_linked: bool  # false for Arnav too: his account is set in the config, not linked
 
 
 class MeSettings(BaseModel):
@@ -149,6 +150,7 @@ class PersonOut(BaseModel):
     display_name: str
     role: str
     email: str | None
+    discord_linked: bool
     grants: list[str]
 
 

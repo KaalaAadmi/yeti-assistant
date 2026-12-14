@@ -572,3 +572,81 @@ def test_when_should_i_leave_answers_from_the_plan_and_says_how_far_to_trust_it(
     text = run(lambda: leave_answer(st, owner, FRI + timedelta(days=3)))
     assert text.startswith("Leave by ") and "Monday 23 November" in text
     assert "(demo data)" in text  # the fake timetable
+
+
+# buttons under a Discord DM
+
+
+def pressed(day, says, value):
+    return {"says": says, "day": day.isoformat(), "value": value}
+
+
+def test_the_night_question_reaches_discord_with_its_buttons(world):
+    c, st, tape, owner, run = world
+    c.app.state.settings.discord_owner_id = "42"
+    run(lambda: night_checkin(st, owner, {}, local(FRI - timedelta(days=1), "21:30"), FRI))
+    [row] = c.get("/v1/discord/outbox", headers=BOT).json()
+    assert row["buttons"] == {
+        "says": "night_checkin",
+        "day": "2026-11-20",
+        "options": [
+            {"label": "Office", "value": "office"},
+            {"label": "Home", "value": "home"},
+        ],
+    }
+    assert "Reply office or home" in row["body"]  # typing the answer still works
+
+
+def test_the_evening_and_running_late_questions_reach_discord_too(world):
+    c, st, tape, owner, run = world
+    c.app.state.settings.discord_owner_id = "42"
+    run(lambda: evening_check(st, owner, {}, local(FRI, "19:00"), FRI))
+    [row] = c.get("/v1/discord/outbox", headers=BOT).json()
+    assert row["buttons"]["says"] == "evening_check"
+    assert [o["value"] for o in row["buttons"]["options"]] == ["office", "home", "off"]
+
+
+def test_a_notice_with_no_choices_has_no_buttons(world):
+    c, st, tape, owner, run = world
+    c.app.state.settings.discord_owner_id = "42"
+    c.post("/v1/today/brief", headers=ARNAV)
+    [row] = c.get("/v1/discord/outbox", headers=BOT).json()
+    assert row["buttons"] is None
+
+
+def test_a_button_press_plans_the_day_as_the_person_who_pressed(world):
+    c, st, tape, owner, run = world
+    c.app.state.settings.discord_owner_id = "42"
+    got = c.post("/v1/discord/office-day", json=pressed(FRI, "night_checkin", "home"),
+                 headers={**BOT, "X-Discord-User-Id": "42"})  # fmt: skip
+    assert got.json() == {"day": "2026-11-20", "planned": "home", "actual": None}
+    assert run(lambda: st.office.store.get(owner.id, FRI))["planned"] == "home"
+
+
+def test_the_evening_press_records_what_happened(world):
+    c, st, tape, owner, run = world
+    c.app.state.settings.discord_owner_id = "42"
+    got = c.post("/v1/discord/office-day", json=pressed(FRI, "evening_check", "office"),
+                 headers={**BOT, "X-Discord-User-Id": "42"})  # fmt: skip
+    assert got.json()["actual"] == "office"
+
+
+def test_a_press_by_a_guest_or_without_the_token_changes_nothing(world):
+    c, st, tape, owner, run = world
+    body = pressed(FRI, "night_checkin", "home")
+    guest = c.post("/v1/discord/office-day", json=body, headers={**BOT, "X-Discord-User-Id": "999"})
+    assert guest.status_code == 403
+    assert c.post("/v1/discord/office-day", json=body).status_code == 401
+    assert c.post("/v1/discord/office-day", json=body, headers=ARNAV).status_code == 401
+    assert run(lambda: st.office.store.get(owner.id, FRI)) is None
+
+
+def test_a_press_the_web_route_would_refuse_is_refused_the_same_way(world):
+    c, st, tape, owner, run = world
+    c.app.state.settings.discord_owner_id = "42"
+    head = {**BOT, "X-Discord-User-Id": "42"}
+    for body in (
+        pressed(FRI, "night_checkin", "party"),
+        {**pressed(FRI, "x", "home"), "day": "later"},
+    ):
+        assert c.post("/v1/discord/office-day", json=body, headers=head).status_code == 422

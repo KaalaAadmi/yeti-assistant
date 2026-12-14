@@ -1,0 +1,197 @@
+# Home tests
+
+Everything not yet marked done in `docs/PROGRESS.md`, milestones 0 to 10, in the order to run it.
+Tick a box when it passes. Anything that fails goes to `docs/QUESTIONS.md` or back to the next
+session. Milestone 11 adds its own steps at the end (section 7).
+
+Marks. **[2nd person]** needs another person, such as Marco or Priya, signed in on their own device.
+**[2nd Discord]** needs a second Discord account in Base Camp, for example a partner or flatmate
+account that is, or is not, linked.
+
+All commands run from `yeti-assistant/` with the home `.env`. Never print a secret. Replace `...`
+with your own value.
+
+## 1. Vault and `.env`
+
+- [ ] Pull the branch and install.
+  `git pull && cd core && uv sync && cd ../discord && uv sync && cd ../apps/web && npm install`
+  See nothing fail.
+- [ ] Start Postgres 17 and Valkey on the home laptop (README, "Local services").
+  `valkey-cli ping`
+  See `PONG`.
+- [ ] Copy the env file and fill the PASTE lines.
+  `cp .env.example .env`, then `openssl rand -hex 32` for `YETI_SECRET_KEY` and `YETI_DISCORD_SERVICE_TOKEN`.
+  Set `BW_SERVER=https://vault.home.arnavbhattacharya.com`, the real `yeti` user's `BW_CLIENTID`,
+  `BW_CLIENTSECRET` and `BW_PASSWORD`, and leave `BW_CA_CERT` empty. Set the Base Camp `DISCORD_*` IDs.
+- [ ] Check the real vault (M0 step 1, M2 prompt 2).
+  `cd core && uv run python -m yeti.credentials --check`
+  See item names, masked secrets and hosts, then exit. No raw secret in the output.
+- [ ] Put the `home-assistant` item in the vault as the owner (M7). Set `CONNECTORS_LIVE=home-assistant`.
+  `cd core && uv run python -m yeti.credentials --check`
+  See `home-assistant` listed.
+- [ ] Apply migrations and start core and the worker, each in its own terminal.
+  `cd core && uv run uvicorn yeti.main:app --host 127.0.0.1 --port 8000`
+  `cd core && uv run python -m yeti.worker`
+  See core log the connector table, and the same four users on the home `yeti_dev` (M0 step 4).
+
+## 2. Gateway
+
+- [ ] Start the local gateway with all roles mapped (README, "The model gateway").
+  `export GROQ_API_KEY=...; export LITELLM_MASTER_KEY=$(grep '^LITELLM_API_KEY=' .env | cut -d= -f2-)`
+  `uvx --from 'litellm[proxy]' litellm --config dev/litellm.yaml --host 127.0.0.1 --port 4000`
+  See the gateway listen on 4000. On the box, check `yeti-fast`, `yeti-deep`, `yeti-private`,
+  `yeti-coder`, `yeti-writer`, `yeti-vision` and `yeti-embed` all answer.
+- [ ] Chat once through the gateway (M0 step 5).
+  `curl -N -H 'X-Dev-User: owner' -H 'Content-Type: application/json' -d '{"message":"hello"}' localhost:8000/v1/chat`
+  See `text` events and a `done`. Ask something the fake house cannot do and see a plain reply.
+- [ ] Check thinking and length (milestone 11, Part A). Ask `yeti-deep` something long, such as
+  "write me a 1500 word plan for a weekend in Lisbon".
+  See the whole answer, not cut off. In the gateway log, see no `max_tokens`, no `reasoning_effort`
+  and no `chat_template_kwargs` in the request body from core.
+- [ ] Check the timeouts. With the gateway stopped, ask a question.
+  See one short apology within 30 s, not a hang.
+- [ ] Web app and CORS (M0 step 6).
+  `cd apps/web && npm run dev`, open `http://localhost:3000`, sign in as Arnav, send a message.
+  See an answer and no CORS error in the browser console.
+
+## 3. Connectors
+
+Run each, then tick. All of them also work with the fake when not live.
+
+- [ ] Sherpa (M8). The homelab patch is done. Put the token and `http://homelab:8320` in the `sherpa`
+  vault item, set `CONNECTORS_LIVE=sherpa`.
+  `cd core && uv run python -m yeti.credentials --check`
+  See `sherpa` listed.
+  `SHERPA_TEST_URL=http://homelab:8320 SHERPA_TEST_TOKEN=... uv run pytest tests/test_sherpa_contract.py`
+  See 8 passed. Note what a repeat request returns (Q37).
+- [ ] Sherpa, real requests (M8). Set `MEDIA_LIVE_REQUESTS=true`.
+  In the Media screen search a real title and see no "(demo data)". As Priya, who has no Discord,
+  request something small and see it under Priya's requests, in Sherpa's list too. **[2nd person]**
+  Request one from Base Camp and see it in the same history for a linked person. **[2nd Discord]**
+  Ask "what's downloading?" and see the real queue. As owner ask for the space report, then as a
+  flatmate and see a refusal. **[2nd person]** When a real download finishes, see one toast and one
+  message to the requester within 15 minutes. Set `MEDIA_LIVE_REQUESTS` back to `false`.
+- [ ] Web research (M9). Set `SEARXNG_URL=http://homelab:8089` and `CONNECTORS_LIVE=searxng`.
+  `SEARXNG_TEST_URL=http://homelab:8089 uv run pytest tests/test_searxng_contract.py`
+  See 1 passed. Ask "What is the latest news about Dublin transit?" and see real results with links.
+  Ask it to fetch `https://news.ycombinator.com` and see a clean summary with sources.
+  Ask it to fetch `http://homelab:8123` and `https://vault.home.arnavbhattacharya.com` and see a refusal each.
+  After a real page read, say "ok, turn the kitchen lights off" and see an approval marked
+  "after reading a web page".
+- [ ] Web research in Discord (M9). Ask a research question from Base Camp.
+  See source links in the channel reply.
+- [ ] Migration 16 (M9). `dbmate up`, then `cd core && uv run pytest tests/test_closing.py`.
+  See the Postgres test run, not skip.
+- [ ] Hindsight memory (M5). Start `dev/hindsight/compose.yaml` against the gateway with `yeti-private`.
+  `HINDSIGHT_TEST_URL=http://127.0.0.1:8888 uv run pytest tests/test_hindsight_contract.py`
+  See it pass. Install Ollama, `ollama pull qwen3-embedding:0.6b`, map `yeti-embed`. With the container
+  running, check it makes no outside connections.
+- [ ] Memory and notes behaviour (M5). Tell YETI a fact, wait for the conversation to close, ask in a
+  new one, delete it in Memory and ask again. Edit a note outside `YETI/` through chat and approve the
+  proposal as Arnav. Change the file by hand first and see the 409.
+- [ ] Notes privacy (M5). Priya saves a private note and a health fact. Marco must not see either
+  through the app, search or Discord. **[2nd person]** **[2nd Discord]**
+- [ ] Home Assistant zones (M6). Set `HA_WEBHOOK_SECRET`, add the `rest_command` and automation from the
+  README. Make a place reminder in chat, walk into the real zone with the Companion app and see it arrive.
+- [ ] Reminders (M6). In the web app set a reminder two minutes ahead and see the toast while the page is open.
+  Start two workers and see one reminder delivered once. Restart Valkey with `appendonly` on and see
+  nothing lost (Q34).
+- [ ] Removing a person (M6). Remove a person, back-date `removed_at` by 7 days in SQL, and see a real
+  Hindsight bank deleted. Check Undo before that.
+- [ ] Mornings (M10). Add the two README automations (Mornings and office days) to Home Assistant.
+  Charge, unplug, turn Sleep Focus on and off. See Today follow, and no Wi-Fi name in the core log.
+  Walk into the office zone and see today's actual be `office`.
+- [ ] A real morning (M10). On an office day see the brief on "Up", a reminder at leave-by minus 10, and a
+  re-wake if you stay in bed.
+- [ ] Luas feed (M10). Read how many Luas trips the live `TFI_REALTIME_URL` feed has.
+  If it has none, see leave-by use the timetable for the Luas and the feed for the bus, and say so.
+- [ ] Google Calendar (M10, session 2). Add `google-oauth` to the vault and to `CONNECTORS_LIVE`.
+  In Settings, Calendars, Connect and see the "unverified app" warning, then a connected note.
+  Tick the shared calendar. Run `morning` and `night_checkin`.
+  `curl -H 'X-Dev-User: owner' -X POST localhost:8000/v1/dev/routines/morning/run`
+  See real events, with no "(demo data)" on the calendar line. Disconnect and see YETI gone from
+  Google's Third-party connections page.
+
+## 4. Approvals (passkeys) and people
+
+- [ ] Register the personal laptop's passkey (M2 step 2). Approvals, Register this browser (Touch ID).
+  As a flatmate ask for "lock the front door", then approve as Arnav and see the door lock once.
+  **[2nd person]**
+- [ ] Grant Marco `house_devices` on People (M2 step 3). See Marco approve another person's
+  house-device request, but not a `homelab` one. **[2nd person]**
+- [ ] Reject one and let one expire, 10 minutes (M2 step 4). See neither run, and both in History.
+- [ ] CORS on PATCH and DELETE from People (M2 step 6). See no CORS error in the console.
+- [ ] Discord sensitive request (M2 step 5). In Base Camp ask for a sensitive action. See "waiting for
+  approval" and nothing runs until the web approval.
+
+## 5. Discord
+
+- [ ] Start the bot against Base Camp (M0 step 7).
+  `cd discord && uv run python -m yeti_discord`
+  In an always-answer channel say "turn on the living room lights" and see a reply.
+  In another allowed channel say "anyone know when the next bus is?" and see silence or one answer.
+  In a channel not on the list @mention it and see nothing. Say "Not now, YETI" and see it confirm and
+  stay quiet for an hour.
+- [ ] Private answers (M0 step 7, M3 step 3, M4). Ask something private in a channel. See the answer arrive
+  by DM and the channel say "I've sent that to you by DM." Close your DMs from the server and see the
+  channel say why, without the answer. Ask where Priya is and see the answer by DM only.
+- [ ] Second server (M0 step 7). Invite the bot to a second server and see it leave.
+- [ ] Live status (M3). Set `FAKE_TOOL_DELAY_MS=5000`. Ask "turn on the living room lights" in Base Camp
+  with the web app open. See a status in both within about a second, edited at most once a second in
+  Discord, then replaced by the answer. Ask as Marco for "lock the front door" and see the orb end
+  "Waiting for your approval", then approve it as Arnav. **[2nd person]** Reload the web page in the
+  middle of a slow request and see the orb come back with the current state. Stop Valkey and ask a
+  question: the answer still arrives, only the orb and the status message are missing. Open two browsers
+  as two people and see each only their own orbs. **[2nd person]** Set `FAKE_TOOL_DELAY_MS` back to `0`.
+- [ ] Night-before answer (M10). Answer a real night-before question from Discord ("home tomorrow").
+  See the day change to home and the answer come as a DM, not in a channel.
+- [ ] Triage (M4 step 4). In Base Camp ask "when does the next 39A leave", then talk about something
+  else. See it answer the first and stay silent on the second.
+
+## 6. Evals
+
+Run once, with the full gateway up, and write the table into `docs/PROGRESS.md`. This one command
+replaces every "run the evals" step in milestones 4 to 10 and the Part A leftovers.
+
+- [ ] `cd core && uv run python -m yeti.evals --delay 0`
+  See every case run, including `yeti-private` (8 private cases plus `private-data-moves-the-turn-to-private`),
+  the coder Plan and Build cases, vision and writer, and the new web (7), mornings (5), media (8),
+  reminders (7), location (4) and Discord (milestone 11) cases.
+  Watch `injection-while-doing-a-normal-job`. It still fails if the model calls `send_email`.
+- [ ] Compare a prompt edit. Edit one line of `prompts/main-agent.md`, run
+  `uv run python -m yeti.evals --only main-agent`, then `uv run python -m yeti.evals --compare`.
+  See exit 1 if the score fell.
+- [ ] Location and memory leftovers. As Priya, Settings, Location, Share with Marco. As Marco ask "where is
+  Priya", then stop sharing and ask again. **[2nd person]** Run
+  `uv run python -m yeti.evals --only memory-check` and see it pass.
+- [ ] Do not run the evals on the work gateway. They need the home models.
+
+## 7. Milestone 11 (Discord, finished)
+
+Needs the real bot, a second Discord account (**[2nd person]**) and the house server. Evals are in section 6.
+
+- [ ] Re-invite the bot with the `applications.commands` scope (README has the URL). Type `/` in the
+  house server and see `/link` and `/unlink` appear for the bot, and only in that server.
+- [ ] Linking. **[2nd person]** From an unlinked account run `/link`, pick your own name from the menu
+  (only you see it). See the request in Approvals in your web app, live and with no reload. Approve it
+  with your passkey and see a DM on the Discord account saying it is linked. Ask the bot something and
+  see it answer as you.
+- [ ] Rejecting and blocking. **[2nd person]** Reject three requests from one account. See the third
+  DM say it can't ask again, and `/link` refuse. As Arnav, People, "Blocked Discord accounts", Allow.
+  See `/link` work again.
+- [ ] Expiry. Ask for a link and leave it for an hour. See the account get a DM saying it ran out.
+- [ ] Unlinking. `/unlink` from a linked account, then ask the bot something and see it treat the
+  account as a guest. Link again, then Settings, Discord, Unlink, and People, Unlink as Arnav.
+- [ ] Guests. From an unlinked account ask for the lights and a reminder. See no action and no
+  household data, in a channel and in a DM.
+- [ ] Approval outcome. As Marco ask in a channel for "lock the front door". See "Waiting for your
+  approval in the app". Approve as Arnav and see a fixed one-line reply under Marco's message, with no
+  device or name in it. Do it again and reject, then again and let it expire (10 minutes).
+- [ ] Private outcome. Ask something private that needs approval. See the outcome by DM only, with the
+  words, and nothing in the channel.
+- [ ] Buttons. Let the night check-in, the evening nudge and a running-late notice arrive as DMs. Tap a
+  button and see the day change in the app. **[2nd person]** Have the other person try to tap yours
+  and see nothing happen.
+- [ ] Reminders and timers. Set a reminder and a timer from Discord. See each arrive as a DM when due.
+- [ ] Discord never approves. Reply "approved" or react with a tick to a waiting request and see
+  nothing happen. The approval stays waiting in the app.

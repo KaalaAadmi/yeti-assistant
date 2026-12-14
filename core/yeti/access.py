@@ -79,6 +79,14 @@ class PgAccess:
             approval_id,
         )
 
+    async def lapse(self, now: datetime) -> list[Approval]:
+        rows = await self._pool.fetch(
+            "UPDATE approvals SET status = 'expired' WHERE status = 'pending' AND expires_at <= $1"
+            f" RETURNING {APPROVAL_COLUMNS}",
+            now,
+        )
+        return [_approval(r) for r in rows]
+
     async def set_outcome(self, approval_id: UUID, outcome: str, result: str) -> None:
         await self._pool.execute(
             "UPDATE approvals SET outcome = $2, result = $3 WHERE id = $1",
@@ -214,6 +222,7 @@ class PgAccess:
     async def people(self) -> list[dict]:
         rows = await self._pool.fetch(
             "SELECT u.id, u.display_name, u.role, u.email,"
+            " u.discord_id IS NOT NULL AS discord_linked,"
             " COALESCE(array_agg(g.category ORDER BY g.category)"
             "          FILTER (WHERE g.category IS NOT NULL), '{}') AS grants"
             " FROM users u LEFT JOIN approval_grants g ON g.user_id = u.id"

@@ -117,5 +117,5 @@ async def leave_tick(st, user: User, now: datetime) -> dict:
             if events
             else "You will be late in. Go in anyway, or work from home?"
         )
-        await send("running_late", ask, BUTTONS_LATE)
+        await send("running_late", ask, BUTTONS_LATE, dm_ttl=STALE)
     return out

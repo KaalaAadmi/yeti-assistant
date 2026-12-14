@@ -9,6 +9,8 @@ Where YETI acts for the house it has its own credential, usually a non-admin `ye
 | System | How YETI connects | Credential | YETI may | Data class |
 | --- | --- | --- | --- | --- |
 | Home Assistant | WebSocket API for events and service calls; HA's built-in MCP server | Long-lived token of a non-admin `yeti` HA user | Control and read only the entities exposed to Assist, through Home Assistant's Model Context Protocol **Device control** URL (`/api/mcp/assist`) with the non-admin `yeti` user's token. Never the plain REST/WebSocket API: Home Assistant has no per-user entity limits, so the same token there could reach every entity Measured on Home Assistant 2026.12: the tools carry prefixes (`intent__HassTurnOn`, `homeassistant__…`), `GetLiveContext` names areas but gives no ids, and `HassTurnOn`/`HassTurnOff` lock and unlock a lock. YETI classifies every target through `GetLiveContext` before acting and refuses on the worst one. Alarm panels have no Assist intent: arming would need an exposed script, and disarming is never possible. | Personal |
+| Wardrobe Engine | Its HTTP API on the K8 Plus (docker/wardrobe in homelab-new, no published port; on YETI's network) | An API key made for YETI, in .env or added from the Services screen | Ask for outfits and verdicts, add an item, mark an outfit worn, read the catalogue; photos stay in Immich | Personal (Arnav) |
+| Authentik | Its API, for invitations only | A service account that may only create and delete invitations | Make and cancel one-use invites from People; nothing else | Household |
 | Voice (HA Assist) | `yeti_conversation` integration calls `/v1/converse`; `yeti-stt` over Wyoming | Shared secret between HA and YETI | – | Personal |
 | Obsidian vault | The livesync-bridge folder on the K8 Plus | Filesystem permissions | Read everything; write `YETI/` only; proposals for the rest | Personal / private |
 | Google Calendar | Calendar API | OAuth per person (Google app set to In production) | Read; create and change events on calendars the person owns or shares | Personal |
@@ -121,9 +123,13 @@ Each server lives in `mcp/<name>/`, declares a risk level and data class per too
 
 | Server | Example tools | Risk levels |
 | --- | --- | --- |
-| `home` | `list_rooms`, `get_state`, `lights_on`, `lights_off`, `set_scene`, `vacuum_clean` | read, write |
+| `home` | `list_rooms`, `get_state`, `lights_on`, `lights_off`, `light_set` (brightness, colour name or white temperature, transition, through Home Assistant's light intent), `set_scene`, `vacuum_clean` | read, write |
+| routines | list\_routines, propose\_routine, save\_routine (signed by the owner's device), pause\_routine, run\_routine, delete\_routine | read, write (sensitive when it touches shared rooms) |
+| wardrobe | suggest\_outfit(date, occasion), outfit\_for\_event(event), wore(outfit), list\_items, add\_item(photo), verdict(photo) | read, write (Arnav only) |
+| people | list\_people, create\_invite, cancel\_invite, set\_role, set\_grants, remove\_person | read, write (Arnav only; every write sensitive) |
+| services | scan, connect\_service(key), test\_service, list\_services, system\_status, restart\_allowlisted | read, write (Arnav only; connect and restart sensitive) |
 | `vault` | `search`, `read_note`, `write_memory`, `propose_change` | read, write (YETI/ only) |
-| `calendar` | `list_events`, `create_event`, `move_event` | read, write |
+| `calendar` | `calendar_events` (read only: the person's ticked calendars, titles and times, built in milestone 10). `create_event` and `move_event` come later, with `calendar.events` added by incremental consent | read, write |
 | `contacts` | `upcoming_birthdays` | read |
 | `lists` | `add_item`, `list_items`, `mark_done` | read, write |
 | reminders | set\_reminder, list\_reminders, cancel\_reminder, snooze\_reminder, start\_timer, cancel\_timer | read, write |
@@ -172,7 +178,11 @@ Service callers (`yeti-discord`, Home Assistant, the alert sources) each have th
 | `GET /v1/today` | Brief, leave-by time, office-week count, reminders | Everyone (own) |
 | GET/PATCH /v1/routines, GET /v1/office-days, PUT /v1/office-days/{date}, POST /v1/today/brief | Mornings settings, office days, "brief me" (runs once a day, then returns the stored brief) | Own only |
 | POST /v1/webhooks/ha/phone | Phone signals for the wake state: charging, Sleep Focus, home Wi-Fi yes/no (never the network's name) | Home Assistant only (HA\_WEBHOOK\_SECRET) |
-| GET /v1/discord/outbox, POST /v1/discord/outbox/{id}/ack | DMs for the bot to send (long-poll: the request waits up to 25 s for a new message) | The Discord bot's service token |
+| GET /v1/discord/outbox, POST /v1/discord/outbox/{id}/ack, POST /v1/discord/outbox/{id}/fail | DMs for the bot to send (long-poll: the request waits up to 25 s for a new message). A row handed out is claimed; a claim not acked within 2 minutes lapses and the row goes out again. A row past its expires\_at is never sent. fail means Discord refused the DM, and core sends the web notice instead | The Discord bot's service token |
+| GET /v1/connect/google, GET /v1/connect/google/start, GET /v1/connect/google/callback, PATCH /v1/connect/google/calendars, DELETE /v1/connect/google | Connect a person's Google Calendar (OAuth with PKCE, read-only scopes), choose which calendars count, and disconnect (revokes the token at Google first) | The signed-in person, for their own account. The callback has no sign-in; its one-use state, kept 10 minutes, names the person |
+| GET /v1/discord/members, POST /v1/discord/unlink, POST /v1/discord/origin, POST /v1/discord/office-day | Household names for /link (active members, no guests); /unlink; where a request that waits for approval was asked, so the outcome is posted there; a press on a night, evening or running-late DM button (same rules as the web Today screen) | yeti-discord only (service token), for the Discord user it names; a button press counts only from the person the DM was sent to |
+| GET /v1/discord/link-requests, GET /v1/discord/link-requests/{id}/challenge, POST /v1/discord/link-requests/{id}/decision | A person's pending link requests, and approving or rejecting one with their passkey (the same flow as an approval). Requests expire after 1 hour; three rejections block the Discord account | The person the request names, on their own device; never the service token |
+| DELETE /v1/me/discord, DELETE /v1/people/{id}/discord, GET and DELETE /v1/people/discord-blocks | Unlink your own Discord account; Arnav unlinks anyone; Arnav lists blocked Discord accounts and allows one again. Unlinking acts at once. PersonOut and MeOut carry discord\_linked. Arnav's own Discord id stays a setting (DISCORD\_OWNER\_ID) | The person, for their own account; Arnav for the rest |
 | POST /v1/dev/routines/{name}/run | Run a routine now, optionally as of a given time | Development only (404 in production) |
 | `GET /v1/approvals`, `POST /v1/approvals/{id}/decision` | Waiting approvals for you; approve or reject from your registered device | Own; Arnav all |
 | `GET /v1/proposals`, `POST /v1/proposals/{id}/decision` | Memory and skill proposals | Arnav |
