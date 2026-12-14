@@ -623,6 +623,31 @@ ALTER TABLE outbox ADD COLUMN failed_at  timestamptz;   -- Discord refused the D
 -- sent, failed and expired rows are deleted after 7 days
 ```
 
+**As built in milestone 11** (Discord finished), accepted:
+
+```sql
+-- Link requests (table above) also keep the Discord display name, for the approval card
+ALTER TABLE discord_link_requests ADD COLUMN discord_name text;
+-- A Discord account is blocked when it has three 'rejected' requests; Arnav allowing it again deletes them
+
+-- Outbox: DMs to a person, and replies under a message in a channel
+--   kind: 'discord_dm' | 'discord_reply'
+ALTER TABLE outbox ALTER COLUMN user_id DROP NOT NULL;   -- a channel reply is not for one person
+ALTER TABLE outbox ADD COLUMN discord_id  text;          -- DM target when it isn't a linked person yet (link results)
+ALTER TABLE outbox ADD COLUMN channel_id  text;          -- discord_reply only; cleared when acked or failed
+ALTER TABLE outbox ADD COLUMN reply_to_id text;          -- the person's own message; cleared with channel_id
+ALTER TABLE outbox ADD COLUMN buttons     jsonb;         -- {says, day, options} for the night, evening and running-late DMs
+
+-- Where a Discord request that waits for approval was asked, so its outcome can be posted there
+CREATE TABLE discord_origins (
+  turn_id    uuid PRIMARY KEY REFERENCES turns ON DELETE CASCADE,
+  channel_id text NOT NULL,
+  message_id text NOT NULL,
+  dm         boolean NOT NULL
+);                                              -- deleted once the outcome's outbox row is made
+-- Job expire_approvals (every minute) expires approvals and link requests (1 hour) and posts the outcome
+```
+
 **Credentials and email.** Service credentials are read from the Vaultwarden `YETI` collection and cached here encrypted, so YETI starts even when Vaultwarden is down. `connector_configs.source` becomes `vaultwarden` or `app`; `.env` no longer holds service secrets.
 
 ```sql

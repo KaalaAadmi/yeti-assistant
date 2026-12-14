@@ -20,7 +20,7 @@ Example: a flatmate in the living room says "Hey Yeti, turn off the lights".
 
 ## Wake detection
 
-&#91;embedded content: Wake detection · 5 states\]
+*Diagram: Up means 15 minutes out of bed; re-waking happens only on office days (Wake detection · 5 states)*
 
 On a home day, Back asleep simply waits until Arnav gets up again. The state lives in Valkey, every change is logged, and each morning's outcome is checked against Fitbit's sleep data to tune the thresholds.
 
@@ -111,10 +111,23 @@ Guests (unknown voices) can't add notes.
 
 ## Wardrobe
 
-1. Arnav photographs each item on its own, with nobody wearing it, in the Wardrobe screen.
-2. `yeti-vision` tags it (type, colour, season, formality): the free cloud vision model for now, or a small vision model on the K8 Plus overnight.
-3. Each morning's outfit uses the weather, the calendar and what he's worn recently; "wore this" updates the log.
+1. Arnav photographs each item on its own, with nobody wearing it, in the Wardrobe screen. The photo goes to his Immich album "Clothes", which his Wardrobe Engine on the K8 Plus already reads.
+2. The Wardrobe Engine tags it (type, colour, season, formality) through its own LiteLLM routes. Arnav can correct a tag in the app.
+3. YETI asks the Wardrobe Engine for an outfit whenever Arnav asks ("what should I wear tonight?"), and on its own: in the morning brief on office days, and before calendar events that call for one (a dinner, a wedding, an interview), the evening before or that morning. The request carries the weather, the event and what he's worn recently; "wore this" updates the log. Each of these can be switched off in the Wardrobe screen.
 4. A photo of something in a shop gets a buy-or-skip verdict against what he already owns.
+
+The Wardrobe Engine stays its own service: YETI calls its API through the `wardrobe` tool server and doesn't copy its logic. Tagging and outfits use the Engine's own LiteLLM routes.
+
+## Lights, colours and routines
+
+Example: Arnav types "make my room warm orange at 30%", then "do that every night at 10:30 and switch it off at midnight".
+
+1. The Tapo L530 in his room is in Home Assistant through the TP-Link Smart Home integration and exposed to Assist, in his private area.
+2. YETI calls `home.light_set` (brightness, colour or white temperature, transition) through Home Assistant's light intent. The reply carries a small light card that opens the light's own screen.
+3. The second message becomes a routine proposal in Chat: when, what, and "only if I'm home". It touches only his room, so tapping Save with Face ID is the approval.
+4. A routine that touches shared rooms or devices (for example "vacuum when the last person leaves") goes to Approvals for Arnav, or for whoever he has granted house routines.
+5. Routines run on YETI's own scheduler. Triggers: a time, sunrise or sunset, arriving or leaving a zone, the wake state reaching up, minutes before leave-by, minutes before a calendar event. Each run is logged in History. If YETI is down, the routine is skipped and listed when it's back; Home Assistant's own automations keep running.
+6. The light's screen in both apps has on/off, brightness, colour swatches, a warm-to-cool slider and "make a routine with this light". Flatmates see only lights they may control; nobody sees a private room's light unless it is shared with them.
 
 ## Tesla before the car
 
@@ -168,8 +181,10 @@ Example: Arnav says "Yeti, remind me to call Mum when I get home".
 ## Someone moves in or out
 
 1. Only Arnav can do this, from People in his app (Face ID, over Tailscale).
-2. Moving in: he adds the person and their role; they get an Authentik invite, sign in, register their phone and agree to the terms (logging, and optionally voice).
+2. Moving in: he adds the person and their role; he gets a one-use invite link and QR code (People → Add someone, on the phone or the web, valid 24 hours); they open it, set up their sign-in, register their phone and agree to the terms (logging, and optionally voice).
 3. Moving out: he removes them. Their sign-in stops at once; their devices, Discord link and voiceprint are deleted; they get an export link, and their memories and personal notes are deleted 7 days later.
+
+Core makes the Authentik invitation through Authentik's API, with a service account that may only create and delete invitations. It is not an Authentik admin. Check at build time that Authentik's permissions allow exactly that; if they don't, the invite step stays manual and the app says so. Nothing about adding or removing people needs a terminal.
 
 ## Starting the vacuum while you're out
 
@@ -200,13 +215,20 @@ The iOS and Android apps share one Expo codebase; the web app reuses the same sc
 | Today | Morning brief, leave-by time, office-week count, reminders, shopping list | Everyone (own items; office and brief for Arnav) |
 | Approvals | Waiting approvals with summary, screenshot and Approve / Reject | Everyone (their own); Arnav sees all |
 | Proposals | Memory and skill proposals with diffs | Arnav |
-| Home | Rooms and devices the person may control; scenes; vacuum; the Tesla card ("Not connected yet" until the car is bought) | Everyone (by level); Tesla for Arnav |
+| Home | Rooms and devices the person may control, with a screen per light (brightness, colour, white); scenes; vacuum; the Tesla card ("Not connected yet" until the car is bought) | Everyone (by level); Tesla for Arnav |
 | Lists | Shared house shopping list and personal lists | Everyone |
 | Notes | Personal notes and shared house notes | Everyone (only their own personal notes) |
-| Wardrobe | Items, today's outfit, shopping verdicts | Arnav |
+| Wardrobe | Items, today's outfit, shopping verdicts, adding an item from the camera, and when to suggest outfits (office days, before events, every morning) | Arnav |
 | Jobs | Coding, browsing, image and video jobs: progress, logs, live browser view, preview links | Arnav |
 | History | Own command log with each request's final status and sub-agents; Arnav sees everyone's, with filters | Everyone |
 | Usage | Cloud spend by key, share of runs handled locally, model roles used, budget alerts; raise this month's cap or change it permanently (Face ID) | Arnav |
 | Settings | Voice enrolment, notification preferences, quiet mode, skills on/off, connected accounts | Everyone (own); system settings for Arnav |
+| People | Everyone in the flat with role, devices and Discord link; approval grants; Add someone (one-use invite link and QR code); Remove someone | Arnav |
+| Routines | Routines with on/off and an editor (when, what, only if); house routines waiting for approval | Everyone (own); house routines for Arnav and whoever he grants |
+| Reminders, Memory, Media, Music | Reminders and timers; what YETI remembers, with Forget; media requests and their state; now playing and which speaker | Everyone (own) |
+| Services | Scan the boxes for apps, connect one by pasting its key, see what is connected and how | Arnav |
+| System | Health of the K8 Plus and the AI box, disks, internet, backups; restart an allowlisted service (approved); updates waiting, marked as maintenance | Arnav |
+
+Every screen above exists in both the phone app and the web app. The designs are the Figma file "YETI – App & Web UI" (web) and the Design canvas "YETI – iOS app" (phone, plus the web screens added after Figma's limit), written up in `docs/design/DESIGN.md`.
 
 **Laptop app (Electron, P0):** a menu-bar window with chat, request status, approvals and a quick-capture box that saves to the vault's `Inbox/`. Screen awareness (the camera-notch, Control+Option assistant) is built into this app now, but tested only on screens with nothing private until `yeti-vision` runs locally.

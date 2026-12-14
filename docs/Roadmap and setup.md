@@ -2,7 +2,7 @@
 
 ## Roadmap
 
-&#91;embedded content: Roadmap · 5 phases, 4 gates\]
+*Diagram: Each phase starts only when the one before passes its gate (Roadmap · 5 phases, 4 gates)*
 
 Phases 0 and 1 need no new hardware. Phase 2 starts when the Voice PE and sensors arrive, Phase 3 when the AI box does; neither has a date yet, so the gates, not the calendar, decide when each phase starts. The side track needs no new hardware either and can be picked up any time after Gate 0. Phase 0 includes the YETI Discord bot, so core can be tried end to end before any app exists; media requests already work through Sherpa.
 
@@ -23,6 +23,7 @@ The coding agent's milestones (`AGENTS.md` in the YETI repo), in order. Details 
 - [x] 10\. Mornings and office days: morning brief, night-before check-in, Luas and bus times, office-day tracking
 - [ ] 11\. Discord finished, including `/link`
 - [ ] 12\. The phone app (Expo): iOS first, then Android; chat, request status, approvals on the device, push
+- [ ] 12b. Everything in both apps, so the terminal is only for maintenance: the rest of the phone screens, the web app restyled to the new design, lights with brightness, colour and white (the Tapo bulb), routines, the wardrobe through the Wardrobe Engine (outfits on request, on office days and before events), People invites (the Authentik part lands with 13), and the Services and System screens
 - [ ] 13\. Production on the box: the `yeti` compose project (core, worker, `yeti-valkey`, Hindsight on `yeti-private`), Authentik sign-in replacing the dev login, the web app behind Caddy, backups of the `yeti` and `hindsight` databases, and every home test passed
 - [ ] Gate 0: Arnav decides Phase 0 is done
 

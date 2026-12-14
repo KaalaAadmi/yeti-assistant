@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Today, loading</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500&amp;family=Sora:wght@600;700&amp;display=swap">
+<style>
+body{margin:0;background:#121014}
+a{color:#F27AA6;text-decoration:none}a:hover{color:#FF4F8B}
+button{font:inherit;cursor:pointer}
+.orb{border-radius:50%;position:relative;background:radial-gradient(circle at 34% 30%,var(--a) 0%,var(--b) 46%,var(--c) 100%);box-shadow:0 0 calc(var(--g)*1px) var(--h);animation:breathe 2.4s ease-in-out infinite}
+.o-idle{--a:#5A3A4C;--b:#3A1628;--c:#28232D;--h:rgba(194,24,91,.25);--g:10;animation-duration:4s}
+.o-thinking{--a:#FFB3CC;--b:#FF4F8B;--c:#C2185B;--h:rgba(255,79,139,.55);--g:22}
+.o-tools{--a:#FFC2A6;--b:#FF8A65;--c:#C2185B;--h:rgba(255,138,101,.55);--g:22;animation:swirl 1.6s linear infinite}
+.o-waiting{--a:#FFE2A6;--b:#F2BA52;--c:#A0144B;--h:rgba(242,186,82,.5);--g:20}
+.o-done{--a:#C9FFF0;--b:#46D3AE;--c:#1F6B58;--h:rgba(70,211,174,.45);--g:24;animation:pop .32s cubic-bezier(.2,.8,.2,1.4) 1}
+.o-failed{--a:#FFC4B5;--b:#FF6F4E;--c:#7A2416;--h:rgba(255,111,78,.4);--g:16;animation:none}
+.o-private{--a:#E4D8FF;--b:#B79CFF;--c:#4B3A80;--h:rgba(183,156,255,.45);--g:18}
+@keyframes breathe{0%,100%{transform:scale(1);filter:brightness(1)}50%{transform:scale(1.06);filter:brightness(1.12)}}
+@keyframes swirl{0%{transform:rotate(0) scale(1)}50%{transform:rotate(180deg) scale(1.05)}100%{transform:rotate(360deg) scale(1)}}
+@keyframes pop{0%{transform:scale(.6)}100%{transform:scale(1)}}
+@keyframes up{from{transform:translateY(100%)}to{transform:none}}
+@keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes caret{50%{opacity:0}}
+.sheet{animation:up .32s cubic-bezier(.2,.8,.2,1)}.fade{animation:fade .22s ease-out both}.caret{animation:caret 1s steps(1) infinite}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}.fade,.sheet{animation:fade .2s linear both!important}}
+.sk{background:linear-gradient(90deg,#28232D 0%,#322B38 50%,#28232D 100%);background-size:200% 100%;animation:sh 1.2s linear infinite;border-radius:8px}@keyframes sh{from{background-position:100% 0}to{background-position:-100% 0}}
+@keyframes down{from{transform:translateY(-120%)}to{transform:none}}.drop{animation:down .32s cubic-bezier(.2,.8,.2,1) both}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: #121014; color: #F5EEF3; font-family: Geist, system-ui, sans-serif; display: flex; flex-direction: column">
+
+<header style="padding: 62px 20px 14px; display: flex; align-items: flex-end; gap: 12px"><div style="flex: 1"><h1 style="margin: 0; font-family: Sora, Geist, sans-serif; font-weight: 600; font-size: 28px; line-height: 34px; letter-spacing: -0.4px">Good morning</h1><p style="margin: 4px 0 0; font-size: 13px; line-height: 18px; color: #8E8495">Wednesday 16 December</p></div></header>
+<main style="flex: 1; min-height: 0; overflow: hidden; padding: 4px 20px 16px; display: flex; flex-direction: column; gap: 12px"><section style="display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 18px; background: #1F1B23; border: 1px solid #2E2833"><div class="sk" style="width: 40%; height: 12px; border-radius: 8px"></div><div class="sk" style="width: 70%; height: 40px; border-radius: 10px"></div><div class="sk" style="width: 90%; height: 12px; border-radius: 8px"></div><div class="sk" style="width: 80%; height: 12px; border-radius: 8px"></div></section><section style="display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 18px; background: #1F1B23; border: 1px solid #2E2833"><div class="sk" style="width: 30%; height: 12px; border-radius: 8px"></div><div class="sk" style="width: 95%; height: 12px; border-radius: 8px"></div><div class="sk" style="width: 85%; height: 12px; border-radius: 8px"></div></section><section style="display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 18px; background: #1F1B23; border: 1px solid #2E2833"><div class="sk" style="width: 35%; height: 12px; border-radius: 8px"></div><div class="sk" style="width: 100%; height: 12px; border-radius: 8px"></div><div class="sk" style="width: 90%; height: 12px; border-radius: 8px"></div><div class="sk" style="width: 60%; height: 12px; border-radius: 8px"></div></section><p style="margin: 0; font-size: 12px; line-height: 17px; color: #8E8495">Skeletons match the real cards’ shapes, so nothing jumps. Each card cross-fades in as its data arrives (180 ms). Reduced motion: no shimmer.</p></main>
+<nav style="flex: none; display: flex; justify-content: space-around; padding: 8px 8px 30px; background: #18151B; border-top: 1px solid #2E2833"><a href="ChatEmpty.dc.html" aria-label="Chat" style="position: relative; width: 64px; min-height: 48px; display: flex; flex-direction: column; align-items: center; gap: 3px; color: #8E8495; font-size: 11px; font-weight: 500"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#8E8495" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg><span>Chat</span></a><a href="Today.dc.html" aria-label="Today" style="position: relative; width: 64px; min-height: 48px; display: flex; flex-direction: column; align-items: center; gap: 3px; color: #F27AA6; font-size: 11px; font-weight: 500"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#F27AA6" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg><span>Today</span></a><a href="Approvals.dc.html" aria-label="Approvals" style="position: relative; width: 64px; min-height: 48px; display: flex; flex-direction: column; align-items: center; gap: 3px; color: #8E8495; font-size: 11px; font-weight: 500"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#8E8495" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg><span style="position: absolute; top: -4px; left: 18px; min-width: 16px; padding: 1px 5px; box-sizing: border-box; border-radius: 999px; background: #C2185B; color: #FFF5F8; font-size: 10px; font-weight: 600; line-height: 14px; text-align: center">3</span><span>Approvals</span></a><a href="Home.dc.html" aria-label="Home" style="position: relative; width: 64px; min-height: 48px; display: flex; flex-direction: column; align-items: center; gap: 3px; color: #8E8495; font-size: 11px; font-weight: 500"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#8E8495" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Home</span></a><a href="More.dc.html" aria-label="More" style="position: relative; width: 64px; min-height: 48px; display: flex; flex-direction: column; align-items: center; gap: 3px; color: #8E8495; font-size: 11px; font-weight: 500"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#8E8495" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>More</span></a></nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -2,7 +2,7 @@
 
 ## Architecture at a glance
 
-&#91;embedded content: YETI architecture · 2 boxes, 3 ways in\]
+*Diagram: The K8 Plus runs the house and YETI; the AI box adds model power (YETI architecture · 2 boxes, 3 ways in)*
 
 Every request lands in YETI core on the K8 Plus. It reads and writes the vault and its database there, calls tools through MCP servers, and asks LiteLLM for a model role; LiteLLM sends that to the AI box's llama-swap, or to free and then capped cloud models until the AI box arrives.
 

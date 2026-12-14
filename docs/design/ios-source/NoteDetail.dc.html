@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Note</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500&amp;family=Sora:wght@600;700&amp;display=swap">
+<style>
+body{margin:0;background:#121014}
+a{color:#F27AA6;text-decoration:none}a:hover{color:#FF4F8B}
+button{font:inherit;cursor:pointer}
+.orb{border-radius:50%;position:relative;background:radial-gradient(circle at 34% 30%,var(--a) 0%,var(--b) 46%,var(--c) 100%);box-shadow:0 0 calc(var(--g)*1px) var(--h);animation:breathe 2.4s ease-in-out infinite}
+.o-idle{--a:#5A3A4C;--b:#3A1628;--c:#28232D;--h:rgba(194,24,91,.25);--g:10;animation-duration:4s}
+.o-thinking{--a:#FFB3CC;--b:#FF4F8B;--c:#C2185B;--h:rgba(255,79,139,.55);--g:22}
+.o-tools{--a:#FFC2A6;--b:#FF8A65;--c:#C2185B;--h:rgba(255,138,101,.55);--g:22;animation:swirl 1.6s linear infinite}
+.o-waiting{--a:#FFE2A6;--b:#F2BA52;--c:#A0144B;--h:rgba(242,186,82,.5);--g:20}
+.o-done{--a:#C9FFF0;--b:#46D3AE;--c:#1F6B58;--h:rgba(70,211,174,.45);--g:24;animation:pop .32s cubic-bezier(.2,.8,.2,1.4) 1}
+.o-failed{--a:#FFC4B5;--b:#FF6F4E;--c:#7A2416;--h:rgba(255,111,78,.4);--g:16;animation:none}
+.o-private{--a:#E4D8FF;--b:#B79CFF;--c:#4B3A80;--h:rgba(183,156,255,.45);--g:18}
+@keyframes breathe{0%,100%{transform:scale(1);filter:brightness(1)}50%{transform:scale(1.06);filter:brightness(1.12)}}
+@keyframes swirl{0%{transform:rotate(0) scale(1)}50%{transform:rotate(180deg) scale(1.05)}100%{transform:rotate(360deg) scale(1)}}
+@keyframes pop{0%{transform:scale(.6)}100%{transform:scale(1)}}
+@keyframes up{from{transform:translateY(100%)}to{transform:none}}
+@keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes caret{50%{opacity:0}}
+.sheet{animation:up .32s cubic-bezier(.2,.8,.2,1)}.fade{animation:fade .22s ease-out both}.caret{animation:caret 1s steps(1) infinite}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}.fade,.sheet{animation:fade .2s linear both!important}}
+.sk{background:linear-gradient(90deg,#28232D 0%,#322B38 50%,#28232D 100%);background-size:200% 100%;animation:sh 1.2s linear infinite;border-radius:8px}@keyframes sh{from{background-position:100% 0}to{background-position:-100% 0}}
+@keyframes down{from{transform:translateY(-120%)}to{transform:none}}.drop{animation:down .32s cubic-bezier(.2,.8,.2,1) both}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: #121014; color: #F5EEF3; font-family: Geist, system-ui, sans-serif; display: flex; flex-direction: column">
+
+<header style="flex: none; padding: 58px 20px 8px; display: flex; align-items: center; justify-content: space-between"><a href="Notes.dc.html" style="display: inline-flex; align-items: center; gap: 2px; font-size: 15px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#F27AA6" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="m15 18-6-6 6-6"/></svg>Notes</a><span style="display: flex; gap: 6px"><span style="display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; background: #28232D; color: #BBB0BA; font-size: 12px; font-weight: 500; line-height: 16px; white-space: nowrap"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#BBB0BA" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Personal</span><span style="display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; background: #1F1B23; color: #8E8495; font-size: 12px; font-weight: 500; line-height: 16px; white-space: nowrap"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8E8495" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M20 6 9 17l-5-5"/></svg>Saved</span></span></header>
+<main style="flex: 1; min-height: 0; overflow: hidden; padding: 12px 20px; display: flex; flex-direction: column; gap: 14px">
+<h1 style="margin: 0; font-family: Sora, Geist, sans-serif; font-weight: 600; font-size: 30px; line-height: 36px">Gift ideas for Priya</h1>
+<div style="font-size: 16px; line-height: 25px; color: #BBB0BA; display: flex; flex-direction: column; gap: 6px">
+<p style="margin: 0">• The linocut workshop at the Print Block, any Saturday</p>
+<p style="margin: 0">• Her running-watch strap broke: a woven one, 20 mm</p>
+<p style="margin: 0">• Mumbai-style vada pav night at home</p>
+<p style="margin: 8px 0 0; color: #8E8495; font-size: 14px">YETI added the last one from Tuesday’s chat.</p></div>
+<div style="flex: 1"></div>
+<section class="fade" style="display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 18px; background: #3A1628; border: 1px solid #C2185B">
+<div style="display: flex; gap: 10px; align-items: flex-start"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#F27AA6" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M12.5 22H18a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v9.5"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M13.378 15.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z"/></svg><p style="margin: 0; flex: 1; font-size: 14px; line-height: 20px">YETI wants to add “Earrings from the market stall she liked”. From Sunday’s chat.</p></div>
+<div style="display: flex; gap: 8px; padding-left: 30px"><button type="button" style="display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 50px; padding: 0 20px; border-radius: 14px; background: #C2185B; color: #FFF5F8; border: none; font-size: 16px; font-weight: 500; box-sizing: border-box"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFF5F8" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M20 6 9 17l-5-5"/></svg>Add it</button><button type="button" style="display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 50px; padding: 0 20px; border-radius: 14px; background: #28232D; color: #F5EEF3; border: 1px solid #463E4D; font-size: 16px; font-weight: 500; box-sizing: border-box">Dismiss</button></div></section>
+</main>
+<div style="flex: none; display: flex; gap: 18px; padding: 10px 20px 34px; background: #18151B; border-top: 1px solid #2E2833; font-size: 15px; color: #8E8495"><span style="font-weight: 600">B</span><span style="font-style: italic">I</span><span>• List</span><span>☐ Check</span><span style="flex: 1"></span><span style="color: #F27AA6">Done</span></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
