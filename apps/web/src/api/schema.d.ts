@@ -99,6 +99,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/approvals/{approval_id}/device-challenge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Approval Device Challenge
+         * @description What this phone signs for this one approval and decision. Good for two minutes, once.
+         */
+        get: operations["approval_device_challenge_v1_approvals__approval_id__device_challenge_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/chat": {
         parameters: {
             query?: never;
@@ -267,6 +287,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Phones
+         * @description Your phones. Arnav sees everyone's.
+         */
+        get: operations["phones_v1_devices_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/devices/approval-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Register Phone
+         * @description Keep this phone's public key for the signed-in person. It replaces their older key for
+         *     the same kind of phone, which is how a phone registers again after a Face ID change.
+         */
+        post: operations["register_phone_v1_devices_approval_key_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/devices/{device_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Phone
+         * @description A person removes their own phone. Arnav can remove anyone's.
+         */
+        delete: operations["remove_phone_v1_devices__device_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/discord/link": {
         parameters: {
             query?: never;
@@ -339,6 +420,23 @@ export interface paths {
          * @description Approve or reject with a signature from your own device. Discord has no way here.
          */
         post: operations["link_decision_v1_discord_link_requests__request_id__decision_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/discord/link-requests/{request_id}/device-challenge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Link Device Challenge */
+        get: operations["link_device_challenge_v1_discord_link_requests__request_id__device_challenge_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1588,6 +1686,20 @@ export interface components {
             /** Zone */
             zone: string;
         };
+        /** DeviceChallenge */
+        DeviceChallenge: {
+            /**
+             * Device Id
+             * Format: uuid
+             */
+            device_id: string;
+            /** Expires In */
+            expires_in: number;
+            /** Message */
+            message: string;
+            /** Nonce */
+            nonce: string;
+        };
         /** DiscordBlock */
         DiscordBlock: {
             /** Discord Id */
@@ -1938,6 +2050,35 @@ export interface components {
             grants?: ("shared_calendar" | "shared_lists" | "shared_notes" | "house_routines" | "house_devices")[] | null;
             /** Role */
             role?: ("partner" | "flatmate" | "guest") | null;
+        };
+        /** PhoneKeyIn */
+        PhoneKeyIn: {
+            /**
+             * Platform
+             * @enum {string}
+             */
+            platform: "ios" | "android";
+            /** Public Key */
+            public_key: string;
+        };
+        /** PhoneOut */
+        PhoneOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Last Seen */
+            last_seen: string | null;
+            /** Person */
+            person: string;
+            /**
+             * Platform
+             * @enum {string}
+             */
+            platform: "ios" | "android";
+            /** Yours */
+            yours: boolean;
         };
         /**
          * PhoneSignal
@@ -2523,6 +2664,42 @@ export interface operations {
             };
         };
     };
+    approval_device_challenge_v1_approvals__approval_id__device_challenge_get: {
+        parameters: {
+            query: {
+                decision: string;
+                device_id: string;
+            };
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path: {
+                approval_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceChallenge"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     chat_v1_chat_post: {
         parameters: {
             query?: never;
@@ -2844,6 +3021,103 @@ export interface operations {
             };
         };
     };
+    phones_v1_devices_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    register_phone_v1_devices_approval_key_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhoneKeyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_phone_v1_devices__device_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path: {
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     discord_link_v1_discord_link_post: {
         parameters: {
             query?: never;
@@ -2972,6 +3246,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LinkRequestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    link_device_challenge_v1_discord_link_requests__request_id__device_challenge_get: {
+        parameters: {
+            query: {
+                decision: string;
+                device_id: string;
+            };
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceChallenge"];
                 };
             };
             /** @description Validation Error */
