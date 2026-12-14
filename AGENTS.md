@@ -37,7 +37,7 @@ the old ones: always read the current files.
 ## 2. Where things stand
 
 Read the last entry of `docs/PROGRESS.md` for the details. In short:
-- Done: milestones 0 and 2 to 10. Milestone 1 (prompt 2 checked against a real Vaultwarden) and the
+- Done: milestones 0 and 2 to 11. Milestone 1 (prompt 2 checked against a real Vaultwarden) and the
   home tests are still open: `docs/HOME-TESTS.md` lists every home step, in the order to run it.
 - The AI box serves the roles at home. LiteLLM sets thinking per role and YETI sends no thinking
   setting and no `max_tokens`. Phone device keys for approvals are milestone 12.
@@ -125,6 +125,10 @@ the product spec; the line under each milestone is how you know it's finished.
     request status, approvals on the device (the device key from the spec), push notifications,
     installed through EAS internal builds. Done when: Arnav's iPhone can chat with YETI and approve a
     sensitive action, and the request shows the same steps as the web app.
+12b. **Everything in both apps** (`docs/design/DESIGN.md` section 11 maps each feature to its
+    screens): the rest of the phone screens; the web app restyled to the new design; lights with
+    brightness, colour and white; routines; the wardrobe through the Wardrobe Engine; People
+    invites; the Services and System screens. Not started until milestone 12 is closed.
 
 Then stop and report: Gate 0 in the roadmap decides what comes next, and Arnav decides when it's
 met. P1 features (voice, sensors, parallel agents, Neohabit, openGym, Nextcloud, Paperless, Kan
@@ -157,9 +161,11 @@ tickets and the rest) wait for Gate 0, even when they look quick.
   8. **To test at home:** what can only be checked on the personal laptop (live connectors, the
      real vault, real devices), as numbered steps with the exact commands and what Arnav should
      see. Add the same list to the `docs/PROGRESS.md` entry; Arnav ticks it off there.
-  9. **For Claude:** one fenced block holding the output of
+  9. **For Claude:** the output of
      `git diff <starting commit>..HEAD -- docs/PROGRESS.md docs/QUESTIONS.md docs/HOME-TESTS.md AGENTS.md`,
-     so the spec author can read what changed without opening the repo.
+     **pasted in full into the reply**, one fenced block per file if that is easier. Never "too
+     long to paste" and never a path to a file: Arnav copies it from your reply and can't read your
+     `/tmp`. The spec author reads what changed without opening the repo.
 
 ## 5. Rules that are never negotiable
 
@@ -202,6 +208,12 @@ tickets and the rest) wait for Gate 0, even when they look quick.
 - Models only through LiteLLM roles (`yeti-fast`, `yeti-deep`, `yeti-private`, …). YETI holds no
   provider keys and does no model fallback itself. Groq and other cloud roles get test data only
   until `yeti-private` runs locally.
+
+**Apps for everything**
+- Every user-facing feature has its screens in both the phone app and the web app, or works by
+  asking in Chat. Nobody should need a terminal for anything but maintenance: installing,
+  upgrading, changing models or compose files, rotating secrets, restoring backups. A feature isn't
+  done until both apps have it.
 
 **Code**
 - The tech stack in the technical spec, nothing else: Python 3.13, FastAPI, Pydantic AI and `uv`
