@@ -11,6 +11,8 @@ export function createApi(devUser: string | undefined, { baseUrl, fetchImpl }: D
   return createClient<paths>({ baseUrl, headers, ...(fetchImpl ? { fetch: fetchImpl } : {}) });
 }
 
+export const UNREACHABLE = "I can't reach YETI right now. Is core running?";
+
 /** Send a message and yield the reply as it streams. Never throws for a failed reply: yields `error`. */
 export async function* sendMessage(
   devUser: string,
@@ -26,7 +28,7 @@ export async function* sendMessage(
       body: JSON.stringify({ message, conversation_id: conversationId }),
     });
   } catch {
-    yield { type: "error", message: "I can't reach YETI right now. Is core running?" };
+    yield { type: "error", message: UNREACHABLE };
     return;
   }
   if (!response.ok || !response.body) {

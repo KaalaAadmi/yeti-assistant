@@ -68,3 +68,11 @@ test("watchEvents retries after a failed ticket", async () => {
   await vi.waitFor(() => expect(open).toHaveBeenCalledWith("ws://core.test/v1/events?ticket=T2"));
   stop();
 });
+
+test("watchEvents reports being offline when the ticket is refused", async () => {
+  const fetchImpl = vi.fn(async (_url: RequestInfo | URL) => new Response("", { status: 403 }));
+  const onOffline = vi.fn();
+  const stop = watchEvents("owner", () => {}, { ...base, fetchImpl, onOffline, backoff: () => 100000 });
+  await vi.waitFor(() => expect(onOffline).toHaveBeenCalledTimes(1));
+  stop();
+});

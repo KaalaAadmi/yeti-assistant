@@ -98,6 +98,8 @@ export type Deps = {
   fetchImpl?: typeof fetch;
   open?: (url: string) => WebSocket;
   backoff?: (attempt: number) => number;
+  /** Called each time a connection attempt fails or the socket drops. */
+  onOffline?: () => void;
 };
 
 /** Keeps a socket open, asking for a fresh ticket each time, until the returned function is called. */
@@ -107,6 +109,7 @@ export function watchEvents(devUser: string, onEvent: (e: LiveEvent) => void, de
     fetchImpl = fetch,
     open = (url) => new WebSocket(url),
     backoff = (n) => Math.min(5_000, 1000 * 2 ** n), // short: a restarted core should be picked up fast
+    onOffline,
   } = deps;
   let stopped = false;
   let attempt = 0;
@@ -115,6 +118,7 @@ export function watchEvents(devUser: string, onEvent: (e: LiveEvent) => void, de
 
   const retry = () => {
     if (stopped) return;
+    onOffline?.();
     timer = setTimeout(() => void connect(), backoff(attempt++));
   };
 
