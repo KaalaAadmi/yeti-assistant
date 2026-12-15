@@ -1,0 +1,43 @@
+// A fake core: answers the routes the app calls. No network. Each test sets what it needs.
+export type Route = (url: URL, body?: unknown) => Response | Promise<Response>;
+
+export const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+export const USERS = [
+  { id: "1", display_name: "Arnav Bhattacharya", role: "owner" },
+  { id: "2", display_name: "Marco", role: "flatmate" },
+  { id: "3", display_name: "Jess", role: "guest" },
+];
+
+export const me = (over: Record<string, unknown> = {}) => ({
+  id: "1", display_name: "Arnav Bhattacharya", role: "owner", personality: "composed", address: "sir", discord_linked: true, ...over,
+});
+
+export function fakeCore(routes: Record<string, Route>) {
+  const calls: { method: string; path: string; body?: unknown }[] = [];
+  const impl = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const req = input instanceof Request ? input : null;
+    const url = new URL(req ? req.url : String(input));
+    const method = (req?.method ?? init?.method ?? "GET").toUpperCase();
+    const text = req ? await req.clone().text() : (init?.body as string | undefined);
+    calls.push({ method, path: url.pathname, body: text ? JSON.parse(text) : undefined });
+    const route = routes[`${method} ${url.pathname}`];
+    if (!route) return json({ detail: "not found" }, 404);
+    return route(url, calls[calls.length - 1].body);
+  });
+  return { impl: impl as unknown as typeof fetch, calls, fn: impl };
+}
+
+/** A body that arrives in the given pieces, so a test can split an event anywhere. */
+export function sse(...chunks: string[]) {
+  return new Response(
+    new ReadableStream<Uint8Array>({
+      start(c) {
+        for (const x of chunks) c.enqueue(new TextEncoder().encode(x));
+        c.close();
+      },
+    }),
+    { status: 200, headers: { "Content-Type": "text/event-stream" } },
+  );
+}

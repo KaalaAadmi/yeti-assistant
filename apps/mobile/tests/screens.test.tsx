@@ -1,0 +1,195 @@
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { renderRouter } from "expo-router/testing-library";
+import * as SecureStore from "expo-secure-store";
+
+import DeviceKey from "../modules/device-key";
+import { fakeCore, json, me, sse, USERS } from "./fakeCore";
+
+jest.mock("../src/live", () => ({
+  LiveProvider: ({ children }: { children: React.ReactNode }) => children,
+  useLive: () => ({ requests: {}, offline: false, pulse: 0 }),
+}));
+
+let core: ReturnType<typeof fakeCore>;
+const original = global.fetch;
+afterEach(() => {
+  global.fetch = original;
+});
+
+async function signedInAs(role: string, name: string) {
+  await SecureStore.setItemAsync("yeti.dev-user", JSON.stringify({ role, name }));
+}
+beforeEach(async () => {
+  (SecureStore as unknown as { __store: Map<string, string> }).__store.clear();
+  jest.clearAllMocks();
+});
+
+async function start(routes: Parameters<typeof fakeCore>[0], url = "/") {
+  core = fakeCore(routes);
+  global.fetch = core.impl;
+  const view = await renderRouter("./app", { initialUrl: url });
+  jest.useRealTimers(); // renderRouter fakes timers, and a stream needs real turns to deliver its chunks
+  return view;
+}
+
+const NONE = { "GET /v1/approvals": () => json([]), "GET /v1/discord/link-requests": () => json([]) };
+
+test("the picker lists the dev users and signing in opens Chat", async () => {
+  await start({ ...NONE, "GET /v1/dev/users": () => json(USERS) });
+  expect(await screen.findByText("Who's this phone for?")).toBeTruthy();
+  await fireEvent.press(await screen.findByLabelText("Marco, flatmate"));
+  expect(await screen.findByText("Morning, Marco.")).toBeTruthy();
+  expect(JSON.parse((await SecureStore.getItemAsync("yeti.dev-user"))!)).toEqual({ role: "flatmate", name: "Marco" });
+});
+
+test("the picker says so when core is off", async () => {
+  global.fetch = jest.fn(async () => {
+    throw new TypeError("Network request failed");
+  }) as unknown as typeof fetch;
+  await renderRouter("./app");
+  expect(await screen.findByText("I can't reach YETI right now. Is core running?")).toBeTruthy();
+});
+
+test("a streamed reply split across chunks reads whole, and shows (demo data)", async () => {
+  await signedInAs("owner", "Arnav Bhattacharya");
+  const done = { turn_id: "t", conversation_id: "c", data_class: "personal", demo: true, status: "ok" };
+  const whole = 'event: text\ndata: {"text": "Hel"}\n\nevent: text\ndata: {"text": "lo there"}\n\n';
+  await start({
+    ...NONE,
+    "POST /v1/chat": () => sse(whole.slice(0, 20), whole.slice(20, 55), whole.slice(55), `event: done\ndata: ${JSON.stringify(done)}\n\n`),
+  }, "/chat");
+  await fireEvent.changeText(await screen.findByLabelText("Message"), "hi");
+  await fireEvent.press(screen.getByLabelText("Send"));
+  expect(await screen.findByText("Hello there")).toBeTruthy();
+  expect(await screen.findByText("(demo data)")).toBeTruthy();
+});
+
+test("a failed reply shows the plain error and can be tried again", async () => {
+  await signedInAs("owner", "Arnav Bhattacharya");
+  let calls = 0;
+  await start({ ...NONE, "POST /v1/chat": () => (++calls === 1 ? new Response("", { status: 500 }) : sse('event: text\ndata: {"text": "Back."}\n\n')) }, "/chat");
+  await fireEvent.changeText(await screen.findByLabelText("Message"), "hi");
+  await fireEvent.press(screen.getByLabelText("Send"));
+  expect(await screen.findByText("Something went wrong on the server. Please try again.")).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText("Try again"));
+  expect(await screen.findByText("Back.")).toBeTruthy();
+});
+
+test("an unreachable core in Chat says so", async () => {
+  await signedInAs("owner", "Arnav Bhattacharya");
+  await start({ ...NONE }, "/chat");
+  global.fetch = jest.fn(async () => {
+    throw new TypeError("Network request failed");
+  }) as unknown as typeof fetch;
+  await fireEvent.changeText(await screen.findByLabelText("Message"), "hi");
+  await fireEvent.press(screen.getByLabelText("Send"));
+  expect(await screen.findByText("I can't reach YETI right now. Is core running?")).toBeTruthy();
+});
+
+test("a guest sees chat and no tab bar", async () => {
+  await signedInAs("guest", "Jess");
+  await start({ ...NONE }, "/chat");
+  expect(await screen.findByText("Morning, Jess.")).toBeTruthy();
+  expect(screen.queryByText("Approvals")).toBeNull();
+  expect(screen.queryByText("More")).toBeNull();
+  expect(screen.queryAllByLabelText(/Try asking|When should I leave/)).toHaveLength(0);
+});
+
+test("the owner sees all three tabs", async () => {
+  await signedInAs("owner", "Arnav Bhattacharya");
+  await start({ ...NONE }, "/chat");
+  expect(await screen.findByText("Chat")).toBeTruthy();
+  expect(screen.getAllByText("Approvals").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("More").length).toBeGreaterThan(0);
+});
+
+const PENDING = {
+  id: "ap1", summary: "Lock the front door", category: "house", area: "front door", status: "pending",
+  expires_at: new Date(Date.now() + 8 * 60000).toISOString(), requested_by: "2", approver_id: null, outcome: null, result: null,
+};
+
+async function openApprovalSheet() {
+  await signedInAs("owner", "Arnav Bhattacharya");
+  await SecureStore.setItemAsync("yeti.device-id", "dev-1");
+  const proofs: unknown[] = [];
+  await start({
+    "GET /v1/approvals": () => json([PENDING]),
+    "GET /v1/discord/link-requests": () => json([]),
+    "GET /v1/approvals/ap1/device-challenge": (u) => json({ device_id: "dev-1", nonce: "N1", message: `msg-${u.searchParams.get("decision")}`, expires_in: 120 }),
+    "POST /v1/approvals/ap1/decision": (_u, body) => {
+      proofs.push(body);
+      return json({ ran: true, approval: { ...PENDING, status: "approved", result: "The front door is locked." } });
+    },
+  }, "/approvals");
+  await fireEvent.press(await screen.findByLabelText(/Lock the front door/));
+  return proofs;
+}
+
+test("approving signs the challenge with the device key and sends the proof", async () => {
+  const proofs = await openApprovalSheet();
+  await fireEvent.press(await screen.findByLabelText("Approve"));
+  expect(await screen.findByText("Approved")).toBeTruthy();
+  expect(DeviceKey.sign).toHaveBeenCalledWith("approval", "msg-approve");
+  expect(proofs).toEqual([{ decision: "approve", proof: { kind: "device_key", device_id: "dev-1", nonce: "N1", signature: "SIGNATURE" } }]);
+  expect(screen.getByText("The front door is locked.")).toBeTruthy();
+});
+
+test("rejecting is signed too", async () => {
+  const proofs = await openApprovalSheet();
+  await fireEvent.press(await screen.findByLabelText("Reject"));
+  expect(await screen.findByText("Rejected")).toBeTruthy();
+  expect(DeviceKey.sign).toHaveBeenCalledWith("approval", "msg-reject");
+  expect((proofs[0] as { decision: string }).decision).toBe("reject");
+});
+
+test("backing out of Face ID changes nothing", async () => {
+  const proofs = await openApprovalSheet();
+  (DeviceKey.sign as jest.Mock).mockRejectedValueOnce(Object.assign(new Error("x"), { code: "Cancelled" }));
+  await fireEvent.press(await screen.findByLabelText("Approve"));
+  await waitFor(() => expect(DeviceKey.sign).toHaveBeenCalled());
+  expect(proofs).toEqual([]);
+  expect(screen.queryByText("Approved")).toBeNull();
+});
+
+test("a key that Face ID changes invalidated says to register again", async () => {
+  await openApprovalSheet();
+  (DeviceKey.sign as jest.Mock).mockRejectedValueOnce(Object.assign(new Error("x"), { code: "KeyGone" }));
+  await fireEvent.press(await screen.findByLabelText("Approve"));
+  expect(await screen.findByText("This iPhone's approval key isn't valid any more. Register it again.")).toBeTruthy();
+});
+
+test("the Simulator can't make an approval key and says so", async () => {
+  await signedInAs("owner", "Arnav Bhattacharya");
+  (DeviceKey.createKey as jest.Mock).mockRejectedValueOnce(Object.assign(new Error("x"), { code: "NeedsRealDevice" }));
+  await start({ ...NONE }, "/register");
+  await fireEvent.press(await screen.findByLabelText("Register with Face ID"));
+  expect(await screen.findByText("Approvals need a real iPhone")).toBeTruthy();
+  expect(screen.getByText(/The Simulator has no Secure Enclave/)).toBeTruthy();
+});
+
+test("registering sends the public key and keeps the device id", async () => {
+  await signedInAs("owner", "Arnav Bhattacharya");
+  await start({ ...NONE, "POST /v1/devices/approval-key": () => json({ id: "dev-9", person: "Arnav", platform: "ios", last_seen: null, yours: true }) }, "/register");
+  await fireEvent.press(await screen.findByLabelText("Register with Face ID"));
+  await waitFor(async () => expect(await SecureStore.getItemAsync("yeti.device-id")).toBe("dev-9"));
+  expect(core.calls.find((c) => c.path === "/v1/devices/approval-key")?.body).toEqual({ platform: "ios", public_key: "PUBLICKEY" });
+});
+
+test("settings loads the person and saves a style", async () => {
+  await signedInAs("owner", "Arnav Bhattacharya");
+  await start({ ...NONE, "GET /v1/me": () => json(me()), "PATCH /v1/me/settings": () => json(me({ personality: "tired" })) }, "/settings");
+  expect(await screen.findByText("Arnav Bhattacharya")).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText("Tired"));
+  await fireEvent.press(screen.getByLabelText("Save"));
+  expect(await screen.findByText("Saved.")).toBeTruthy();
+  expect(core.calls.find((c) => c.method === "PATCH")?.body).toEqual({ personality: "tired", address: "sir" });
+});
+
+test("signing out deletes the approval key and the saved sign-in", async () => {
+  await signedInAs("owner", "Arnav Bhattacharya");
+  await start({ ...NONE, "GET /v1/me": () => json(me()), "GET /v1/dev/users": () => json(USERS) }, "/settings");
+  await screen.findByText("Arnav Bhattacharya");
+  await fireEvent.press(screen.getByLabelText("Sign out Arnav"));
+  expect(DeviceKey.deleteKey).toHaveBeenCalledWith("approval");
+  expect(await SecureStore.getItemAsync("yeti.dev-user")).toBeNull();
+});
