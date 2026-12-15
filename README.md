@@ -75,6 +75,40 @@ Needs `YETI_DEV_LOGIN=true` and `YETI_ALLOWED_ORIGINS=http://localhost:3000` in 
 `NEXT_PUBLIC_YETI_CORE_URL`. `typescript` is pinned to 5 because `openapi-typescript` 7 does not
 work with TypeScript 7.
 
+### The phone app (milestone 12)
+
+`apps/mobile` is an Expo app (Expo Router, TypeScript). iOS first. The Android code is written but untested.
+It is a development build, not Expo Go, because the approval key is a native module.
+
+```bash
+cd apps/mobile && npm install
+npm test && npx tsc --noEmit
+# Simulator (needs Xcode). Core must be running with YETI_DEV_LOGIN=true.
+APP_VARIANT=development EXPO_PUBLIC_API_URL=http://localhost:8000 npx expo run:ios
+```
+
+- Sign-in is the dev picker: it lists `/v1/dev/users` and sends the pick as `X-Dev-User`.
+- `EXPO_PUBLIC_API_URL` is core's address. Plain http is allowed only in the `development` profile, and
+  only for that host. Preview and production builds need https.
+- The Simulator has no Secure Enclave. "Register this iPhone" says "Approvals need a real iPhone" there.
+  Chat, the picker, Settings and the screens all work in the Simulator. Face ID approval does not.
+- Shared code lives in `packages/design-tokens` (colours, type, motion, generated from
+  `docs/design/tokens.json` by `node build.mjs`) and `packages/api-client` (typed client and the stream
+  reader). The web app keeps its own copy for now.
+
+#### Core on the Tailscale address (home)
+
+At work core listens on `127.0.0.1`, which a phone can't reach. At home the Mac must listen on its
+Tailscale address so the iPhone can, and nothing else:
+
+```bash
+cd core && uv run uvicorn yeti.main:app --host "$(tailscale ip -4)" --port 8000
+```
+
+Then set `EXPO_PUBLIC_API_URL=http://<mac-name>.<tailnet>.ts.net:8000` in the `development` profile of
+`apps/mobile/eas.json`. Dev login must stay on at home until real sign-in lands, so anyone on your
+tailnet can pick a person. Keep the tailnet to your own devices. `HOME-TESTS.md` section 8 has the steps.
+
 #### Permissions and approvals (milestone 2)
 
 Every tool call goes through one policy check and is written to the log. A guest gets no tools. A

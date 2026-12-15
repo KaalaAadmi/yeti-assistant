@@ -195,3 +195,43 @@ Needs the real bot, a second Discord account (**[2nd person]**) and the house se
 - [ ] Reminders and timers. Set a reminder and a timer from Discord. See each arrive as a DM when due.
 - [ ] Discord never approves. Reply "approved" or react with a tick to a waiting request and see
   nothing happen. The approval stays waiting in the app.
+
+## 8. Milestone 12 (the phone app, session 1)
+
+Needs a real iPhone (**[iPhone]**), an Apple developer account, your Tailscale network and the Mac running core.
+Marco is a flatmate in the web app. Nothing here was run at work. The Simulator has no Secure Enclave and no Face ID.
+
+- [ ] Create the EAS project. In `apps/mobile` run `npx eas-cli login`, then `npx eas-cli init`. Put the
+  project id it prints into `app.config.ts` under `extra.eas.projectId`.
+- [ ] Add the iPhone. Run `npx eas-cli device:create`, open the link on the iPhone and install the profile.
+- [ ] Build and install. Run `npx eas-cli build --profile development --platform ios`, then open the install
+  link on the iPhone. Expect the app "YETI Dev" with the orb splash.
+- [ ] Point it at the Mac. Core must listen on the Tailscale address (README, "Core on Tailscale"). Add
+  `"EXPO_PUBLIC_API_URL": "http://<mac-name>.<tailnet>.ts.net:8000"` to the `development` profile `env` in
+  `apps/mobile/eas.json` before building. `app.config.ts` reads it to allow plain http for that host only.
+  With Tailscale on, the picker lists the household. With it off, expect "I can't reach YETI right now. Is core running?".
+- [ ] Sign in as Arnav and chat. Ask "what's on today?". Expect the reply to stream in, with "(demo data)"
+  under it while a fake connector answered. Turn on airplane mode, send a message, expect a plain error
+  and "Try again". Turn it off, press "Try again", expect the reply.
+- [ ] Register the iPhone. More, Settings, "Register this iPhone", Face ID. Expect "Registered on this
+  iPhone." The web app has no phone list yet, so check with
+  `curl -H 'X-Dev-User: owner' http://localhost:8000/v1/devices` and see one `ios` phone for Arnav.
+- [ ] Approve with Face ID. **[2nd person]** or sign in to the web app as Marco and ask to lock the front
+  door. See the request arrive on the iPhone under Approvals within a few seconds, with a badge on the
+  tab. Open it, press Approve, use Face ID. Expect the "Approved" screen and a success buzz. Expect the web
+  app for Marco to show the door locked.
+- [ ] Reject. Repeat, press Reject, use Face ID. Expect "Rejected", a warning buzz and nothing locked.
+- [ ] Steps match the web. Start a longer request (a morning brief) and watch the orb and the step rows on
+  the phone next to the web app. The same steps, in the same order, with the same words.
+- [ ] Motion and haptics. Settings, Accessibility, Motion, Reduce Motion **off**: the orb animates, the
+  sheet slides up, a light tick when a tool step finishes. Turn it **on**: the orb stands still and the
+  sheet and screens fade in 200 ms. Expect no buzz on ordinary taps in either case.
+- [ ] A changed Face ID. Settings, Face ID & Passcode, Reset Face ID, set it up again. Open Approvals,
+  try to approve. Expect "This iPhone's approval key isn't valid any more. Register it again." Register
+  again and approve. Expect it to work.
+- [ ] Sign out. Settings, Sign out. Expect the picker. The phone's key is still listed by `GET /v1/devices`
+  until you remove it with `curl -X DELETE -H 'X-Dev-User: owner' .../v1/devices/<id>`.
+- [ ] Guest. Sign in as Jess. Expect chat only and no tab bar.
+- [ ] No http in a release build. Run `npx eas-cli build --profile preview --platform ios` and open the app
+  with `EXPO_PUBLIC_API_URL` set to an `http://` address. Expect iOS to refuse the connection. Only the
+  `development` profile allows it.
