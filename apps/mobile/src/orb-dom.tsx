@@ -27,16 +27,18 @@ export default function OrbDom({ state, size, still }: OrbProps) {
   return (
     <>
       <style>{css}</style>
-      <div
-        style={{
-          width: size,
-          height: size,
-          borderRadius: "50%",
-          background: `radial-gradient(circle at 34% 30%, ${a} 0%, ${b} 46%, ${c} 100%)`,
-          boxShadow: `0 0 ${glow.blur}px ${glow.color}`,
-          animation: still ? "none" : animation(state),
-        }}
-      />
+      <div style={{ position: "fixed", inset: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <div
+          style={{
+            width: size,
+            height: size,
+            borderRadius: "50%",
+            background: `radial-gradient(circle at 34% 30%, ${a} 0%, ${b} 46%, ${c} 100%)`,
+            boxShadow: `0 0 ${glow.blur}px ${glow.color}`,
+            animation: still ? "none" : animation(state),
+          }}
+        />
+      </div>
     </>
   );
 }
