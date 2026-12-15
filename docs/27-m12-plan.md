@@ -80,4 +80,10 @@ Those are session 2 or later.
 
 ## Where the work left this plan
 
-Filled in at the end.
+Session 1 is done as planned, with these changes.
+- The orb is a `'use dom'` component because `thinking-orbs` 0.3.2 has no colour props. It needed `@expo/metro-runtime` and `react-native-web`, which the plan did not list. It shows a faint square and a clipped glow in the Simulator (question 45).
+- `packages/api-client` is used by the phone only. The web stays as it is (reasons in `PROGRESS.md`).
+- The device-key module is local. `expo-secure-enclave` 0.2.0 exists and matches the design (question 44).
+- Seven screens have Simulator screenshots in `docs/design/built/`. The sheet, the done state, Chat working and the offline state could not be reached without a tap, and the Jest tests cover them.
+- Not run anywhere: the Swift module on a real device, the Kotlin module at all.
+- Session 2 picks up push, notice buttons, the EAS internal build and real sign-in.

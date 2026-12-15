@@ -769,3 +769,67 @@ See `docs/HOME-TESTS.md` section 7. In short:
 3. Ask for something risky in a channel and see the fixed phrase under the message when it ends.
 4. Tap the night, evening and running-late buttons.
 5. Run `cd core && uv run python -m yeti.evals --delay 0` and write the table here.
+
+
+## Milestone 12 session 1: the phone app (branch `m12-phone`, plan in `docs/27-m12-plan.md`)
+
+**Done when:** you can pick a person on the Simulator, chat with a streamed reply, see the same steps as the web, and see approvals with the Face ID flow wired to a key module. Tests prove it with a fake core and a fake key module. A real iPhone is needed for the key and Face ID, so that part is for home.
+
+### What was built
+1. **Core.** Migration 22 and `device_keys.py`. A phone registers a P-256 public key, core checks the signature on an approval with it, and a key that is removed or replaced stops working. `GET /v1/devices` lists phones, `DELETE /v1/devices/{id}` removes one.
+2. **`packages/design-tokens`.** `tokens.json` becomes `tokens.ts` and `tokens.css` through `node build.mjs`. `--check` fails if they drift.
+3. **`packages/api-client`.** Typed `openapi-fetch` client and the chat stream reader, 11 vitest tests. **The web is not moved onto it.** The web reads `process.env.NEXT_PUBLIC_*` at load, uses `@/` aliases in about 40 files, and would need a root workspace and a Next transpile change. That is a separate piece of work with no phone benefit.
+4. **`apps/mobile`.** Expo 58, Expo Router, TypeScript, iOS first. Screens: dev picker, Chat (streaming, steps, offline and retry), Approvals (list, sheet, Face ID, done), Register, Settings, More, signed-out, and a guest with chat only. Three `eas.json` profiles (`development`, `preview`, `production`). Plain http is allowed only in `development`, through `app.config.ts`.
+5. **Device key module.** A local Expo module in Swift and Kotlin (see question 44). The Swift built and installed in the Simulator. The Kotlin has not been built.
+6. **Orb.** `thinking-orbs` 0.3.2 is monochrome with no colour props, so the orb is the reference CSS in a `'use dom'` component. The `writing` glow is invented, noted in `build.mjs`.
+7. **Screenshots** of each built screen at 390 wide in `docs/design/built/`.
+
+### Where the build differs from the designs
+- Chat has no Attach (+) or Voice. They were out of scope.
+- More shows only Settings. There is no Today or Home tab.
+- Settings has Name, "YETI calls you", Personality, This iPhone, Accounts and Sign out. Mornings, Location, Calendars and Notices are left out.
+- The Approvals sheet shows "Signed by" only, not the Device and Action rows.
+- Chat has no header. A guest sees a one-line note at the top.
+- Offline shows a banner and "Try again". There is no queued-message state.
+- The gear at the top right of every screenshot is the Expo development menu, not part of the app.
+- Screens not captured: Chat working, the Approvals list with items, the sheet, the done state, the Simulator refusal, and the offline state. Reaching them needs a tap, and `simctl` cannot tap. The Jest tests cover each of them with the fake core.
+
+### Test counts
+Core: 1017 passed, 14 skipped (with `DATABASE_TEST_URL`). Web: 53 passed, `tsc` clean. `packages/api-client`: 11 passed. Mobile: 19 passed in 3 suites, `tsc` clean. The mobile tests found two real bugs, both fixed: a retry duplicated the user's bubble, and a reload after a failed approval cleared the "key isn't valid" note.
+
+### New dependencies (one reason each)
+- `expo`, `expo-router`, `react-native`, `react`: the app itself.
+- `expo-dev-client`: the Simulator and home iPhone run a development build, not Expo Go, because the local key module is native code.
+- `expo-secure-store`: keeps the signed-in person on the phone.
+- `expo-haptics`: the light, success and warning buzzes in the spec.
+- `expo-network`, `expo-constants`, `expo-linking`, `expo-asset`, `expo-font`, `expo-status-bar`, `expo-build-properties`: required by Expo Router or the build.
+- `react-native-reanimated`, `react-native-worklets`, `react-native-gesture-handler`, `react-native-screens`, `react-native-safe-area-context`: required by Expo Router and the sheet.
+- `react-native-svg`, `lucide-react-native`: the icons (the web uses Lucide too).
+- `@expo/dom-webview`, `@expo/metro-runtime`, `react-native-web`: Expo's bundler needs the last two to build a `'use dom'` component for the web view. The first runs it.
+- `@expo-google-fonts/{geist,geist-mono,sora}`: the three fonts in the tokens.
+- `openapi-fetch`: the typed client already used by the web.
+- `@types/node`: the tests and `app.config.ts` use `process`.
+
+### Not built
+- Push, notice buttons, the EAS build, Android on a device, Authentik, voice.
+- The Kotlin module has not been compiled.
+- The Swift module has not run on a real device. The Simulator has no Secure Enclave and no Face ID, and the app says "Approvals need a real iPhone".
+
+### Questions added
+44 (local key module or `expo-secure-enclave`), 45 (the orb's faint square), 46 (the DomWebView toast).
+
+### Spec changes to make
+- Technical design: add `device_keys` (migration 22) and the routes `POST /v1/devices`, `GET /v1/devices`, `DELETE /v1/devices/{id}`.
+- Roadmap: milestone 12 splits in two. Session 1 is this. Session 2 is push, notice buttons, the EAS internal build and real sign-in.
+- Product: Chat on the phone has no Attach or Voice yet.
+
+### To test at home
+Full steps in `docs/HOME-TESTS.md` section 8.
+1. Create the EAS project, add the iPhone, build the `development` profile, put the Tailscale address in `eas.json`.
+2. Sign in as Arnav, chat, and see the reply stream. Try airplane mode and "Try again".
+3. Register the iPhone with Face ID, then check `GET /v1/devices`.
+4. Have Marco ask to lock the door. Approve on the iPhone with Face ID, then reject another.
+5. Compare the steps on the phone with the web.
+6. Check Reduce Motion on and off, and the buzzes.
+7. Reset Face ID and see "isn't valid any more", register again.
+8. Sign out, sign in as Jess (chat only), and confirm a `preview` build refuses plain http.
