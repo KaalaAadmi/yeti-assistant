@@ -1,0 +1,130 @@
+import { SendHorizontal } from "lucide-react-native";
+import { useRef, useState } from "react";
+import { FlatList, KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View } from "react-native";
+import Animated from "react-native-reanimated";
+
+import { Orb } from "../../src/Orb";
+import { StatusCard } from "../../src/StatusCard";
+import { useLive } from "../../src/live";
+import { rise, useReduceMotion } from "../../src/motion";
+import { useSession } from "../../src/session";
+import { color, radius, space, ty } from "../../src/theme";
+import { Banner, IconButton, Screen } from "../../src/ui";
+import { type Message, useChat } from "../../src/useChat";
+
+const SUGGESTIONS = ["When should I leave?", "Lights off downstairs", "Add oat milk", "What's on tonight?"];
+const SOURCE = "Geist_400Regular";
+
+function Bubble({ m, onRetry }: { m: Message; onRetry: (text: string) => void }) {
+  const reduce = useReduceMotion();
+  const mine = m.from === "me";
+  return (
+    <Animated.View
+      entering={rise(reduce)}
+      style={{
+        alignSelf: mine ? "flex-end" : "flex-start",
+        maxWidth: mine ? 270 : 300,
+        backgroundColor: mine ? color.accent.subtle : m.failed ? color.state.dangerSubtle : color.surface.card,
+        borderWidth: mine ? 0 : 1,
+        borderColor: m.failed ? color.state.danger : color.border.subtle,
+        borderRadius: radius.bubble,
+        ...(mine ? { borderBottomRightRadius: radius.bubbleTail } : { borderBottomLeftRadius: radius.bubbleTail }),
+        paddingHorizontal: space[4],
+        paddingVertical: space[3],
+        gap: space[1],
+      }}
+    >
+      <Text style={[ty.body, { fontFamily: SOURCE }]} selectable>
+        {m.text || "…"}
+      </Text>
+      {m.demo && <Text style={ty.caption}>(demo data)</Text>}
+      {m.failed && m.retry && (
+        <Pressable accessibilityRole="button" accessibilityLabel="Try again" onPress={() => onRetry(m.retry!)} style={{ minHeight: 44, justifyContent: "center" }}>
+          <Text style={[ty.small, { color: color.accent.text }]}>Try again</Text>
+        </Pressable>
+      )}
+    </Animated.View>
+  );
+}
+
+export default function Chat() {
+  const { me } = useSession();
+  const { requests, offline } = useLive();
+  const chat = useChat(me!.role);
+  const [draft, setDraft] = useState("");
+  const list = useRef<FlatList<Message>>(null);
+  const running = Object.values(requests);
+  const guest = me!.role === "guest";
+
+  const submit = (text: string) => {
+    setDraft("");
+    void chat.ask(text);
+  };
+  const empty = chat.messages.length === 0;
+
+  return (
+    <Screen>
+      {offline && <Banner text="Can't reach YETI. Is Tailscale on?" sub="Retrying shortly." />}
+      {guest && <Banner tone="info" text={`${me!.name} · guest. Chat only.`} />}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        {empty ? (
+          <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: space[6], gap: space[3] }}>
+            <Orb state="idle" size={84} />
+            <Text style={[ty.h1, { textAlign: "center" }]} accessibilityRole="header">
+              Morning, {me!.name.split(" ")[0]}.
+            </Text>
+            <Text style={[ty.small, { textAlign: "center" }]}>Ask about your day, the house or your lists.</Text>
+            {!guest && (
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2], justifyContent: "center", marginTop: space[3] }}>
+                {SUGGESTIONS.map((s) => (
+                  <Pressable
+                    key={s}
+                    accessibilityRole="button"
+                    accessibilityLabel={s}
+                    onPress={() => submit(s)}
+                    style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: space[4], borderRadius: radius.full, backgroundColor: color.surface.card, borderWidth: 1, borderColor: color.border.subtle }}
+                  >
+                    <Text style={ty.small}>{s}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
+          </View>
+        ) : (
+          <FlatList
+            ref={list}
+            data={chat.messages}
+            keyExtractor={(m) => m.id}
+            renderItem={({ item }) => <Bubble m={item} onRetry={submit} />}
+            contentContainerStyle={{ padding: space[4], gap: space[3] }}
+            onContentSizeChange={() => list.current?.scrollToEnd({ animated: true })}
+            keyboardShouldPersistTaps="handled"
+            ListFooterComponent={<View style={{ gap: space[3] }}>{running.map((r) => <StatusCard key={r.turn_id} request={r} />)}</View>}
+          />
+        )}
+        {empty && running.length > 0 && <View style={{ padding: space[4], gap: space[3] }}>{running.map((r) => <StatusCard key={r.turn_id} request={r} />)}</View>}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: space[1], margin: space[3], paddingLeft: space[4], paddingRight: space[2], borderRadius: 24, borderWidth: 1, borderColor: color.border.strong, backgroundColor: color.surface.card }}>
+          <TextInput
+            accessibilityLabel="Message"
+            value={draft}
+            onChangeText={setDraft}
+            onSubmitEditing={() => submit(draft)}
+            placeholder="Ask YETI…"
+            placeholderTextColor={color.text.muted}
+            returnKeyType="send"
+            multiline
+            style={[ty.body, { flex: 1, minHeight: 44, maxHeight: 120, paddingVertical: space[3] }]}
+          />
+          <IconButton
+            icon={SendHorizontal}
+            label="Send"
+            tint={color.text.onAccent}
+            size={20}
+            onPress={() => submit(draft)}
+            style={{ width: 40, height: 40, minWidth: 40, minHeight: 40, borderRadius: radius.full, backgroundColor: color.accent.primary, opacity: draft.trim() && !chat.busy ? 1 : 0.5 }}
+          />
+        </View>
+      </KeyboardAvoidingView>
+    </Screen>
+  );
+}
