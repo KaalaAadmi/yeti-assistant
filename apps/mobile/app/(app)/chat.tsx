@@ -15,7 +15,7 @@ import { type Message, useChat } from "../../src/useChat";
 const SUGGESTIONS = ["When should I leave?", "Lights off downstairs", "Add oat milk", "What's on tonight?"];
 const SOURCE = "Geist_400Regular";
 
-function Bubble({ m, onRetry }: { m: Message; onRetry: (text: string) => void }) {
+function Bubble({ m, onRetry }: { m: Message; onRetry: (text: string, replace: string) => void }) {
   const reduce = useReduceMotion();
   const mine = m.from === "me";
   return (
@@ -39,7 +39,7 @@ function Bubble({ m, onRetry }: { m: Message; onRetry: (text: string) => void })
       </Text>
       {m.demo && <Text style={ty.caption}>(demo data)</Text>}
       {m.failed && m.retry && (
-        <Pressable accessibilityRole="button" accessibilityLabel="Try again" onPress={() => onRetry(m.retry!)} style={{ minHeight: 44, justifyContent: "center" }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Try again" onPress={() => onRetry(m.retry!, m.id)} style={{ minHeight: 44, justifyContent: "center" }}>
           <Text style={[ty.small, { color: color.accent.text }]}>Try again</Text>
         </Pressable>
       )}
@@ -56,9 +56,9 @@ export default function Chat() {
   const running = Object.values(requests);
   const guest = me!.role === "guest";
 
-  const submit = (text: string) => {
+  const submit = (text: string, replace?: string) => {
     setDraft("");
-    void chat.ask(text);
+    void chat.ask(text, replace);
   };
   const empty = chat.messages.length === 0;
 

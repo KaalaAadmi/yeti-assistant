@@ -25,15 +25,16 @@ export function useChat(role: string, send: Send = sendMessage, fetchImpl: typeo
   const counter = useRef(0);
 
   const ask = useCallback(
-    async (text: string) => {
+    async (text: string, replace?: string) => {
       const trimmed = text.trim();
       if (!trimmed || busy) return;
       setBusy(true);
       const n = ++counter.current;
       const answer = `a${n}`;
-      // A retry replaces the failed reply and the question before it, so the question shows once.
+      // A retry replaces its own failed reply and the question before it, so the question shows once.
+      // Any other send leaves the history alone.
       setMessages((m) => {
-        const failed = m.findIndex((x) => x.failed);
+        const failed = replace ? m.findIndex((x) => x.id === replace) : -1;
         const kept = failed < 0 ? m : [...m.slice(0, Math.max(0, failed - 1)), ...m.slice(failed + 1)];
         return [...kept, { id: `q${n}`, from: "me", text: trimmed }, { id: answer, from: "yeti", text: "" }];
       });

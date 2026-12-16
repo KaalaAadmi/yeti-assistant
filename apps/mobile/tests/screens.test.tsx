@@ -75,6 +75,18 @@ test("a failed reply shows the plain error and can be tried again", async () => 
   expect(await screen.findByText("Back.")).toBeTruthy();
 });
 
+test("two failed messages in a row both stay in the history", async () => {
+  await signedInAs("owner", "Arnav Bhattacharya");
+  await start({ ...NONE, "POST /v1/chat": () => new Response("", { status: 500 }) }, "/chat");
+  for (const text of ["first question", "second question"]) {
+    await fireEvent.changeText(await screen.findByLabelText("Message"), text);
+    await fireEvent.press(screen.getByLabelText("Send"));
+    await waitFor(() => expect(screen.getAllByLabelText("Try again").length).toBeGreaterThan(0));
+  }
+  expect(screen.getByText("first question")).toBeTruthy();
+  expect(screen.getByText("second question")).toBeTruthy();
+});
+
 test("an unreachable core in Chat says so", async () => {
   await signedInAs("owner", "Arnav Bhattacharya");
   await start({ ...NONE }, "/chat");
