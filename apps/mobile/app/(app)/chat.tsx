@@ -37,6 +37,7 @@ function Bubble({ m, onRetry }: { m: Message; onRetry: (text: string, replace: s
       <Text style={[ty.body, { fontFamily: SOURCE }]} selectable>
         {m.text || "…"}
       </Text>
+      {m.queued && <Text style={ty.caption}>Queued · sends when connected</Text>}
       {m.demo && <Text style={ty.caption}>(demo data)</Text>}
       {m.failed && m.retry && (
         <Pressable accessibilityRole="button" accessibilityLabel="Try again" onPress={() => onRetry(m.retry!, m.id)} style={{ minHeight: 44, justifyContent: "center" }}>
@@ -50,14 +51,16 @@ function Bubble({ m, onRetry }: { m: Message; onRetry: (text: string, replace: s
 export default function Chat() {
   const { me } = useSession();
   const { requests, offline } = useLive();
-  const chat = useChat(me!.role);
+  const chat = useChat(me!.role, offline);
   const [draft, setDraft] = useState("");
   const list = useRef<FlatList<Message>>(null);
+  const atBottom = useRef(true);
   const running = Object.values(requests);
   const guest = me!.role === "guest";
 
   const submit = (text: string, replace?: string) => {
     setDraft("");
+    atBottom.current = true;
     void chat.ask(text, replace);
   };
   const empty = chat.messages.length === 0;
@@ -97,7 +100,16 @@ export default function Chat() {
             keyExtractor={(m) => m.id}
             renderItem={({ item }) => <Bubble m={item} onRetry={submit} />}
             contentContainerStyle={{ padding: space[4], gap: space[3] }}
-            onContentSizeChange={() => list.current?.scrollToEnd({ animated: true })}
+            onScroll={(e) => {
+              const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
+              atBottom.current = layoutMeasurement.height + contentOffset.y >= contentSize.height - 20;
+            }}
+            scrollEventThrottle={16}
+            onContentSizeChange={() => {
+              if (atBottom.current) {
+                list.current?.scrollToEnd({ animated: true });
+              }
+            }}
             keyboardShouldPersistTaps="handled"
             ListFooterComponent={<View style={{ gap: space[3] }}>{running.map((r) => <StatusCard key={r.turn_id} request={r} />)}</View>}
           />

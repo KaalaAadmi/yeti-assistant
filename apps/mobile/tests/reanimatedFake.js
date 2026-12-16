@@ -7,9 +7,20 @@ const chain = new Proxy({}, { get: (_t, k) => (typeof k === "string" ? () => cha
 module.exports = {
   __esModule: true,
   default: { View },
-  Easing: { bezier: () => (t) => t },
+  Easing: {
+    bezier: () => (t) => t,
+    inOut: () => (t) => t,
+    linear: (t) => t,
+    ease: (t) => t,
+  },
   FadeIn: chain,
   FadeInDown: chain,
   SlideInDown: chain,
   useReducedMotion: () => false,
+  useSharedValue: (initial) => ({ value: initial }),
+  useAnimatedStyle: (updater) => updater(),
+  withTiming: (toValue) => toValue,
+  withRepeat: (animation) => animation,
+  withSequence: (...animations) => animations[0],
+  cancelAnimation: () => {},
 };

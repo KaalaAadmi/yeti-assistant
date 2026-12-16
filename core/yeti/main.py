@@ -112,6 +112,10 @@ from yeti.schemas import (
     NoteIn,
     NoteOut,
     NotePatch,
+    NoticeActionOut,
+    NoticeOut,
+    NoticeSettingOut,
+    NoticeSettingsPatch,
     PasskeyCount,
     PersonIn,
     PersonOut,
@@ -121,6 +125,7 @@ from yeti.schemas import (
     PhoneSignal,
     ProposalDecision,
     ProposalOut,
+    PushTokenIn,
     Reloaded,
     ReminderAct,
     ReminderIn,
@@ -138,6 +143,7 @@ from yeti.schemas import (
     ZoneIn,
     ZoneOut,
 )
+from yeti.push import FakePushSender
 from yeti.settings import Settings, load_settings
 from yeti.timers import ValkeyTimers, new_timer
 from yeti.triage import should_reply
@@ -231,14 +237,32 @@ async def build_daily(app: FastAPI, pool, live: Live) -> None:
     st.timers = ValkeyTimers(st.settings.valkey_url)
     st.lists = Lists(PgLists(pool))
     st.clock = clk.system_clock
-    st.outbox = Outbox(PgOutbox(pool), st.users, st.clock, live.bus, st.settings.discord_owner_id)
+    st.outbox = Outbox(
+        PgOutbox(pool),
+        st.users,
+        st.clock,
+        live.bus,
+        st.settings.discord_owner_id,
+        access=st.access,
+        push_sender=getattr(st, "push_sender", None),
+    )
     st.delivery = Delivery(
-        st.reminders, st.timers, st.users, live, open_items=st.lists.open_texts,
+        st.reminders,
+        st.timers,
+        st.users,
+        live,
+        open_items=st.lists.open_texts,
         dm=st.outbox.dm_linked,
-    )  # fmt: skip
+        outbox=st.outbox,
+    )
     st.outcomes = Outcomes(PgOrigins(pool), st.outbox, st.clock)
     if getattr(st, "approvals", None):  # core has it; the worker makes one for the expiry sweep
         st.approvals.on_closed = st.outcomes.closed
+        st.approvals.outbox = st.outbox
+    if getattr(st, "device_keys", None):
+        st.device_keys.approvals = getattr(st, "approvals", None)
+        st.device_keys.outbox = st.outbox
+        st.device_keys.live = live
     st.links = DiscordLinks(
         PgDiscordLinks(pool), st.users, st.outbox, live, st.clock,
         {"passkey": st.passkeys, "device_key": st.device_keys}
@@ -286,6 +310,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.location = Location(PgLocation(pool), app.state.users)
         app.state.bus = bus = ValkeyBus(s.valkey_url)
         app.state.live = live = Live(bus)
+        app.state.push_sender = FakePushSender()
         app.state.passkeys = Passkeys(s, access, bus)
         app.state.device_keys = DeviceKeys(access, bus)
         app.state.approvals = ApprovalService(
@@ -295,6 +320,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             {"passkey": app.state.passkeys, "device_key": app.state.device_keys},
             live=live,
         )
+        app.state.device_keys.approvals = app.state.approvals
+        app.state.device_keys.live = live
         await app.state.approvals.sweep()
         if await app.state.chat_store.fail_unfinished():
             log.warning("Requests a crash left running were marked failed")
@@ -821,19 +848,52 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # --- phones: the key that signs approvals ---
     @app.post("/v1/devices/approval-key")
+    @app.post("/v1/devices")
     async def register_phone(
         body: PhoneKeyIn, user: Annotated[User, Depends(current_user)]
     ) -> PhoneOut:
-        """Keep this phone's public key for the signed-in person. It replaces their older key for
-        the same kind of phone, which is how a phone registers again after a Face ID change."""
+        """Keep this phone's public key for the signed-in person.
+        A new or replacing key starts pending and becomes active only through an approval,
+        unless it is the person's first approval method registered within 10 minutes of sign-in."""
         from yeti.approvals import BadProof
 
         try:
-            device = await app.state.device_keys.register(user, body.platform, body.public_key)
+            device, status = await app.state.device_keys.register(
+                user, body.platform, body.public_key
+            )
         except BadProof:
             raise HTTPException(400, "That key can't be used for approvals.") from None
         mine = [p for p in await app.state.access.phones(user.id) if p["id"] == device]
+        if not mine:
+            return PhoneOut(
+                id=device,
+                person=user.display_name,
+                platform=body.platform,
+                status=status,
+                last_seen=datetime.now(UTC),
+                created_at=datetime.now(UTC),
+                yours=True,
+            )
         return PhoneOut(**mine[0], yours=True)
+
+    @app.put("/v1/devices/{device_id}/push-token")
+    async def set_push_token(
+        device_id: UUID, body: PushTokenIn, user: Annotated[User, Depends(current_user)]
+    ) -> dict[str, bool]:
+        owner = await app.state.access.phone_owner(device_id)
+        if owner is None or (owner != user.id and user.role != "owner"):
+            raise HTTPException(404, "No such phone")
+        await app.state.access.set_push_token(device_id, body.token)
+        return {"ok": True}
+
+    @app.delete("/v1/devices/{device_id}/push-token", status_code=204)
+    async def delete_push_token(
+        device_id: UUID, user: Annotated[User, Depends(current_user)]
+    ) -> None:
+        owner = await app.state.access.phone_owner(device_id)
+        if owner is None or (owner != user.id and user.role != "owner"):
+            raise HTTPException(404, "No such phone")
+        await app.state.access.set_push_token(device_id, None)
 
     @app.get("/v1/devices")
     async def phones(user: Annotated[User, Depends(current_user)]) -> list[PhoneOut]:
@@ -847,7 +907,90 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         owner = await app.state.access.phone_owner(device_id)
         if owner is None or (owner != user.id and user.role != "owner"):
             raise HTTPException(404, "No such phone")
-        await app.state.access.remove_phone(device_id)
+        await app.state.device_keys.remove(device_id, user)
+
+    # --- notices and notification actions ---
+    @app.post("/v1/notices/{notice_id}/actions/{action}")
+    async def notice_action(
+        notice_id: UUID, action: str, user: Annotated[User, Depends(current_user)]
+    ) -> NoticeActionOut:
+        """Act on a notification button (Done, In 1 hour, Office, Home, Off, Go in, Work from home).
+        Approval notices have no buttons and actions on them are refused.
+        Each action executes once idempotently.
+        """
+        notice = await app.state.access.get_notice(notice_id)
+        if not notice or notice["user_id"] != user.id:
+            raise HTTPException(404, "No such notice")
+        if notice["kind"] in ("approval", "approval_needed", "add_device"):
+            raise HTTPException(
+                400, "Approval notices have no buttons. Tap the notification to open the sheet."
+            )
+
+        first_time = await app.state.access.record_notice_action(notice_id, action, user.id)
+        if not first_time:
+            return NoticeActionOut(ok=True, action=action, notice_id=notice_id, already_acted=True)
+
+        data = notice.get("action_data") or {}
+        norm_action = action.lower().replace("-", "_")
+
+        if not data.get("test"):
+            if notice["kind"] == "reminder":
+                reminder_id = UUID(data["reminder_id"]) if "reminder_id" in data else notice_id
+                if norm_action == "done":
+                    await app.state.reminders.done(user, reminder_id)
+                elif norm_action in ("in_1_hour", "snooze", "in_1_hr"):
+                    await app.state.reminders.snooze(user, reminder_id, 60)
+                elif norm_action in ("accept", "decline"):
+                    await app.state.reminders.accept(user, reminder_id, norm_action == "accept")
+            elif notice["kind"] == "night_before":
+                from datetime import timedelta
+
+                now = app.state.clock()
+                tomorrow = now.date() + timedelta(days=1)
+                if norm_action in ("office", "home", "off"):
+                    await app.state.office.plan(user, tomorrow, norm_action)
+            elif notice["kind"] == "running_late":
+                now = app.state.clock()
+                today = now.date()
+                if norm_action == "go_in":
+                    await app.state.office.plan(user, today, "office")
+                elif norm_action in ("work_from_home", "home"):
+                    await app.state.office.plan(user, today, "home")
+
+        return NoticeActionOut(ok=True, action=action, notice_id=notice_id, already_acted=False)
+
+    @app.get("/v1/notices/settings")
+    async def get_notice_settings(
+        user: Annotated[User, Depends(current_user)],
+    ) -> list[NoticeSettingOut]:
+        stored = await app.state.access.get_notice_settings(user.id)
+        kinds = ["reminder", "brief", "night_before", "running_late"]
+        return [NoticeSettingOut(kind=k, channel=stored.get(k, "phone")) for k in kinds]
+
+    @app.patch("/v1/notices/settings")
+    @app.put("/v1/notices/settings")
+    async def update_notice_settings(
+        body: NoticeSettingsPatch, user: Annotated[User, Depends(current_user)]
+    ) -> list[NoticeSettingOut]:
+        for s in body.settings:
+            await app.state.access.set_notice_setting(user.id, s.kind, s.channel)
+        return await get_notice_settings(user)
+
+    @app.post("/v1/notices/test")
+    async def send_test_notice(
+        user: Annotated[User, Depends(current_user)],
+        kind: str = "reminder",
+    ) -> dict[str, str]:
+        test_id = uuid4()
+        if hasattr(app.state, "outbox") and app.state.outbox:
+            await app.state.outbox.notify(
+                user.id,
+                kind,
+                test_id,
+                "This is a test notification from YETI.",
+                action_data={"test": True},
+            )
+        return {"status": "sent", "notice_id": str(test_id)}
 
     # --- people (Arnav only) ---
     @app.get("/v1/people", dependencies=[Depends(require_owner)])

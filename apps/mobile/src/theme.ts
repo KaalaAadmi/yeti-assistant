@@ -2,6 +2,8 @@
 import { color, font, motion, radius, space, type, touchTargetMin } from "@yeti/design-tokens";
 import type { TextStyle } from "react-native";
 
+export const white = "#FFFFFF";
+
 export { color, motion, radius, space, touchTargetMin, type };
 
 /** Loaded by expo-font in app/_layout.tsx. Keys are the family names used below. */

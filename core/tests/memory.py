@@ -52,7 +52,10 @@ class MemoryAccess:
         self.grants: dict[UUID, set[str]] = {}
         self.keys: dict[UUID, list[Passkey]] = {}
         self.owner_of_key: dict[UUID, UUID] = {}
-        self.phone_rows: dict[UUID, dict] = {}  # device id -> user_id, platform, key, last_seen
+        self.phone_rows: dict[UUID, dict] = {}  # device id -> user_id, platform, key, status, last_seen, created_at, push_token
+        self.notice_rows: dict[UUID, dict] = {}
+        self.notice_action_rows: set[tuple[UUID, str]] = set()
+        self.notice_setting_rows: dict[tuple[UUID, str], str] = {}
         self.settings: dict[str, object] = {}
         self.idem: dict[tuple, tuple] = {}
         self.emails: dict[UUID, str | None] = {}
@@ -184,45 +187,116 @@ class MemoryAccess:
     # phone keys
     async def phone_keys_of(self, user_id):
         return [
-            phone_parse(d, r["platform"], r["key"])
+            phone_parse(d, r["platform"], r["key"], r.get("status", "active"))
             for d, r in self.phone_rows.items()
-            if r["user_id"] == user_id
+            if r["user_id"] == user_id and r.get("status", "active") == "active"
         ]
 
-    async def replace_phone_key(self, user_id, platform, stored):
-        for d, r in self.phone_rows.items():
-            if r["user_id"] == user_id and r["platform"] == platform:
-                r.update(key=stored, last_seen=datetime.now(UTC))
-                return d
+    async def add_phone_key(self, user_id, platform, stored, status="active"):
         device = uuid4()
         self.phone_rows[device] = dict(
-            user_id=user_id, platform=platform, key=stored, last_seen=datetime.now(UTC)
+            user_id=user_id,
+            platform=platform,
+            key=stored,
+            status=status,
+            last_seen=datetime.now(UTC),
+            created_at=datetime.now(UTC),
+            push_token=None,
         )
         return device
+
+    async def replace_phone_key(self, user_id, platform, stored):
+        return await self.add_phone_key(user_id, platform, stored, status="active")
+
+    async def activate_phone_key(self, device_id, user_id):
+        row = self.phone_rows.get(device_id)
+        if not row:
+            return
+        platform = row["platform"]
+        for d, r in self.phone_rows.items():
+            if r["user_id"] == user_id and r["platform"] == platform and r.get("status") == "active" and d != device_id:
+                r["status"] = "removed"
+        row["status"] = "active"
+        row["last_seen"] = datetime.now(UTC)
 
     async def phones(self, user_id):
         return [
             {
                 "id": d,
                 "user_id": r["user_id"],
-                "person": self.users.users[r["user_id"]].display_name,
+                "person": self.users.users[r["user_id"]].display_name if self.users and r["user_id"] in self.users.users else "Unknown",
                 "platform": r["platform"],
+                "status": r.get("status", "active"),
                 "last_seen": r["last_seen"],
+                "created_at": r.get("created_at", datetime.now(UTC)),
             }
             for d, r in self.phone_rows.items()
-            if user_id is None or r["user_id"] == user_id
+            if (user_id is None or r["user_id"] == user_id) and r.get("status", "active") != "removed"
         ]
 
     async def phone_owner(self, device_id):
         row = self.phone_rows.get(device_id)
-        return row["user_id"] if row else None
+        if not row or row.get("status") == "removed":
+            return None
+        return row["user_id"]
 
     async def remove_phone(self, device_id):
-        self.phone_rows.pop(device_id, None)
+        if device_id in self.phone_rows:
+            self.phone_rows[device_id]["status"] = "removed"
+            self.phone_rows[device_id]["push_token"] = None
 
     async def touch_device(self, device_id):
         if device_id in self.phone_rows:
             self.phone_rows[device_id]["last_seen"] = datetime.now(UTC)
+
+    async def set_push_token(self, device_id, token):
+        if device_id in self.phone_rows:
+            self.phone_rows[device_id]["push_token"] = token
+
+    async def clear_push_token(self, token):
+        for r in self.phone_rows.values():
+            if r.get("push_token") == token:
+                r["push_token"] = None
+
+    async def active_push_tokens(self, user_id):
+        return [
+            r["push_token"]
+            for r in self.phone_rows.values()
+            if r["user_id"] == user_id
+            and r.get("status", "active") == "active"
+            and r.get("push_token")
+        ]
+
+    # notices
+    async def create_notice(self, notice_id, user_id, kind, summary=None, action_data=None):
+        if notice_id not in self.notice_rows:
+            self.notice_rows[notice_id] = {
+                "id": notice_id,
+                "user_id": user_id,
+                "kind": kind,
+                "summary": summary,
+                "action_data": action_data,
+                "status": "unread",
+                "created_at": datetime.now(UTC),
+            }
+
+    async def get_notice(self, notice_id):
+        return self.notice_rows.get(notice_id)
+
+    async def record_notice_action(self, notice_id, action, acted_by):
+        key = (notice_id, action)
+        if key in self.notice_action_rows:
+            return False
+        self.notice_action_rows.add(key)
+        if notice_id in self.notice_rows:
+            self.notice_rows[notice_id]["status"] = "acted"
+        return True
+
+    async def get_notice_settings(self, user_id):
+        return {k: c for (u, k), c in self.notice_setting_rows.items() if u == user_id}
+
+    async def set_notice_setting(self, user_id, kind, channel):
+        self.notice_setting_rows[(user_id, kind)] = channel
 
     # people and settings
     async def people(self):

@@ -1,7 +1,8 @@
 // Chat state: a streamed reply is built up chunk by chunk, "(demo data)" comes from the done event,
 // and a failed send keeps the message so it can be retried.
+// An offline queue keeps messages in memory only, sending them in order when connected.
 import { fetch as streamingFetch } from "expo/fetch"; // React Native's own fetch does not stream a body
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { sendMessage } from "@yeti/api-client";
 
 import { API_URL } from "./config";
@@ -12,46 +13,96 @@ export type Message = {
   text: string;
   demo?: boolean;
   failed?: boolean;
+  queued?: boolean;
   /** For a failed reply: the user's text to send again. */
   retry?: string;
 };
 
 type Send = typeof sendMessage;
 
-export function useChat(role: string, send: Send = sendMessage, fetchImpl: typeof fetch = streamingFetch as unknown as typeof fetch) {
+type QueuedItem = {
+  text: string;
+  qId: string;
+  replace?: string;
+};
+
+export function useChat(
+  role: string,
+  offline = false,
+  send: Send = sendMessage,
+  fetchImpl: typeof fetch = streamingFetch as unknown as typeof fetch,
+) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [busy, setBusy] = useState(false);
   const conversation = useRef<string | null>(null);
   const counter = useRef(0);
+  const queue = useRef<QueuedItem[]>([]);
+
+  const sendActual = useCallback(
+    async (text: string, qId: string, replace?: string) => {
+      setBusy(true);
+      const n = ++counter.current;
+      const answer = `a${n}`;
+
+      setMessages((m) => {
+        const failed = replace ? m.findIndex((x) => x.id === replace) : -1;
+        const kept = failed < 0 ? m : [...m.slice(0, Math.max(0, failed - 1)), ...m.slice(failed + 1)];
+        // If qId already exists (was queued), mark it not queued; otherwise add it
+        const exists = kept.some((x) => x.id === qId);
+        const updated = exists
+          ? kept.map((x) => (x.id === qId ? { ...x, queued: false } : x))
+          : [...kept, { id: qId, from: "me" as const, text }];
+        return [...updated, { id: answer, from: "yeti" as const, text: "" }];
+      });
+
+      const update = (change: (old: Message) => Partial<Message>) =>
+        setMessages((all) => all.map((x) => (x.id === answer ? { ...x, ...change(x) } : x)));
+
+      try {
+        for await (const event of send(role, text, conversation.current, { baseUrl: API_URL, fetchImpl })) {
+          if (event.type === "text") update((old) => ({ text: old.text + event.text }));
+          else if (event.type === "error") update(() => ({ text: event.message, failed: true, retry: text }));
+          else {
+            conversation.current = event.done.conversation_id;
+            update(() => ({ demo: event.done.demo }));
+          }
+        }
+      } catch {
+        update(() => ({ text: "I can't reach YETI right now. Is core running?", failed: true, retry: text }));
+      }
+      setBusy(false);
+    },
+    [role, send, fetchImpl],
+  );
 
   const ask = useCallback(
     async (text: string, replace?: string) => {
       const trimmed = text.trim();
-      if (!trimmed || busy) return;
-      setBusy(true);
+      if (!trimmed) return;
       const n = ++counter.current;
-      const answer = `a${n}`;
-      // A retry replaces its own failed reply and the question before it, so the question shows once.
-      // Any other send leaves the history alone.
-      setMessages((m) => {
-        const failed = replace ? m.findIndex((x) => x.id === replace) : -1;
-        const kept = failed < 0 ? m : [...m.slice(0, Math.max(0, failed - 1)), ...m.slice(failed + 1)];
-        return [...kept, { id: `q${n}`, from: "me", text: trimmed }, { id: answer, from: "yeti", text: "" }];
-      });
-      const update = (change: (old: Message) => Partial<Message>) =>
-        setMessages((all) => all.map((x) => (x.id === answer ? { ...x, ...change(x) } : x)));
-      for await (const event of send(role, trimmed, conversation.current, { baseUrl: API_URL, fetchImpl })) {
-        if (event.type === "text") update((old) => ({ text: old.text + event.text }));
-        else if (event.type === "error") update(() => ({ text: event.message, failed: true, retry: trimmed }));
-        else {
-          conversation.current = event.done.conversation_id;
-          update(() => ({ demo: event.done.demo }));
-        }
+      const qId = `q${n}`;
+
+      if (offline) {
+        // Enqueue in memory only
+        queue.current.push({ text: trimmed, qId, replace });
+        setMessages((m) => [...m, { id: qId, from: "me", text: trimmed, queued: true }]);
+        return;
       }
-      setBusy(false);
+
+      await sendActual(trimmed, qId, replace);
     },
-    [busy, role, send, fetchImpl],
+    [offline, sendActual],
   );
+
+  // When connection comes back, flush in-memory queue in FIFO order
+  useEffect(() => {
+    if (!offline && queue.current.length > 0 && !busy) {
+      const next = queue.current.shift();
+      if (next) {
+        void sendActual(next.text, next.qId, next.replace);
+      }
+    }
+  }, [offline, busy, sendActual]);
 
   return { messages, busy, ask };
 }

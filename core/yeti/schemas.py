@@ -104,8 +104,9 @@ class ApprovalOut(BaseModel):
     expires_at: datetime
     requested_by: UUID | None
     approver_id: UUID | None
-    outcome: str | None  # ran | failed | interrupted, once an approved action has finished
-    result: str | None  # what the action answered, in words
+    action: dict | None = None  # exactly {server, tool, input}
+    outcome: str | None = None  # ran | failed | interrupted, once an approved action has finished
+    result: str | None = None  # what the action answered, in words
 
 
 class DecisionIn(BaseModel):
@@ -133,8 +134,39 @@ class PhoneOut(BaseModel):
     id: UUID
     person: str
     platform: Literal["ios", "android"]
-    last_seen: datetime | None
+    status: Literal["pending", "active", "removed"] = "active"
+    last_seen: datetime | None = None
+    created_at: datetime | None = None
     yours: bool
+
+
+class PushTokenIn(BaseModel):
+    token: Annotated[str, Field(min_length=1, max_length=256)]
+
+
+class NoticeSettingOut(BaseModel):
+    kind: str
+    channel: Literal["phone", "discord", "both"]
+
+
+class NoticeSettingsPatch(BaseModel):
+    settings: list[NoticeSettingOut]
+
+
+class NoticeOut(BaseModel):
+    id: UUID
+    kind: str
+    summary: str | None = None
+    action_data: dict | None = None
+    status: str
+    created_at: datetime
+
+
+class NoticeActionOut(BaseModel):
+    ok: bool
+    action: str | None = None
+    notice_id: UUID | None = None
+    already_acted: bool = False
 
 
 class DeviceChallenge(BaseModel):

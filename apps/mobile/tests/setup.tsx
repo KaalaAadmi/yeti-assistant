@@ -23,11 +23,6 @@ jest.mock("../modules/device-key", () => ({
     deleteKey: jest.fn(async () => undefined),
   },
 }));
-// The orb is a DOM component. In tests it is a plain View carrying the state.
-jest.mock("../src/orb-dom", () => {
-  const { View } = require("react-native");
-  return { __esModule: true, default: ({ state }: { state: string }) => <View testID={`orb-${state}`} /> };
-});
 jest.mock("react-native-reanimated", () => require("./reanimatedFake"));
 // expo/fetch is the streaming fetch. In tests it forwards to whatever fake core the test installed.
 jest.mock("expo/fetch", () => ({ fetch: (...a: Parameters<typeof fetch>) => global.fetch(...a) }));

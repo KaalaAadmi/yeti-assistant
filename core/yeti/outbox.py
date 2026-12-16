@@ -33,7 +33,7 @@ RECLAIM = timedelta(minutes=2)
 KEEP = timedelta(days=7)
 
 
-DM, REPLY = "discord_dm", "discord_reply"
+DM, REPLY, PUSH = "discord_dm", "discord_reply", "push"
 
 
 class OutboxStore(Protocol):
@@ -67,10 +67,75 @@ class Outbox:
         clock: clk.Clock,
         bus=None,
         owner_discord_id: str | None = None,
+        access=None,
+        push_sender=None,
     ):
         self.store, self.users, self.clock, self.bus = store, users, clock, bus
         self.owner_discord_id = owner_discord_id
+        self.access = access
+        self.push_sender = push_sender
         self.wait_seconds = WAIT_SECONDS
+
+    async def push(
+        self,
+        user_id: UUID,
+        kind: str,
+        notice_id: UUID,
+        *,
+        badge: int = 0,
+        ttl: timedelta | None = None,
+    ) -> UUID:
+        now = self.clock()
+        body = json.dumps({"kind": kind, "notice_id": str(notice_id), "badge": badge})
+        row_id = await self.store.add(
+            user_id, body, now, now + ttl if ttl else None, kind=PUSH
+        )
+        if self.push_sender and self.access:
+            tokens = await self.access.active_push_tokens(user_id)
+            for token in tokens:
+                delivered = await self.push_sender.send(token, kind, notice_id, badge)
+                if not delivered:
+                    await self.access.clear_push_token(token)
+            await self.store.ack(row_id, now)
+        elif self.bus:
+            await self.bus.publish(CHANNEL, "new")
+        return row_id
+
+    async def notify(
+        self,
+        user_id: UUID,
+        kind: str,
+        notice_id: UUID,
+        summary: str,
+        *,
+        buttons: dict | None = None,
+        ttl: timedelta | None = None,
+        badge: int = 0,
+        action_data: dict | None = None,
+    ) -> None:
+        """Send a notice according to routing rules:
+        - If setting is 'phone', sends push if active push token exists.
+        - If setting is 'discord', sends Discord DM.
+        - If setting is 'both', sends both.
+        - If no setting, defaults to phone if active push token exists, else Discord.
+        - Approvals always go to all active phones.
+        """
+        if self.access:
+            await self.access.create_notice(notice_id, user_id, kind, summary, action_data)
+            settings = await self.access.get_notice_settings(user_id)
+            tokens = await self.access.active_push_tokens(user_id)
+            channel = settings.get(kind)
+            if not channel:
+                channel = "phone" if tokens else "discord"
+
+            is_approval = kind in ("approval", "approval_needed", "add_device")
+            if is_approval or channel in ("phone", "both"):
+                if tokens:
+                    await self.push(user_id, kind, notice_id, badge=badge, ttl=ttl)
+            if (channel in ("discord", "both")) and not (is_approval and channel != "both"):
+                await self.dm_linked(user_id, summary, ttl=ttl, buttons=buttons)
+        else:
+            await self.dm_linked(user_id, summary, ttl=ttl, buttons=buttons)
 
     async def dm(
         self, user_id: UUID, body: str, ttl: timedelta | None = None, buttons: dict | None = None

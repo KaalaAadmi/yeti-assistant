@@ -223,51 +223,159 @@ class PgAccess:
     # phone keys ----------------------------------------------------------------------------
     async def phone_keys_of(self, user_id: UUID) -> list[PhoneKey]:
         rows = await self._pool.fetch(
-            "SELECT id, platform, approval_pubkey FROM devices"
-            " WHERE user_id = $1 AND platform IN ('ios','android') AND approval_pubkey IS NOT NULL",
+            "SELECT id, platform, approval_pubkey, COALESCE(status, 'active') AS status FROM devices"
+            " WHERE user_id = $1 AND platform IN ('ios','android') AND approval_pubkey IS NOT NULL"
+            " AND COALESCE(status, 'active') = 'active'",
             user_id,
         )
-        return [phone_parse(r["id"], r["platform"], r["approval_pubkey"]) for r in rows]
+        return [phone_parse(r["id"], r["platform"], r["approval_pubkey"], r["status"]) for r in rows]
 
-    async def replace_phone_key(self, user_id: UUID, platform: str, stored: str) -> UUID:
-        """One key per person and kind of phone: registering again swaps the key in place, so the
-        device id and the approvals it decided stay."""
-        return await self._pool.fetchval(
-            "INSERT INTO devices (id, user_id, platform, approval_pubkey, last_seen)"
-            " VALUES ($1, $2, $3, $4, now())"
-            " ON CONFLICT (user_id, platform) WHERE platform IN ('ios','android')"
-            " DO UPDATE SET approval_pubkey = EXCLUDED.approval_pubkey, last_seen = now()"
-            " RETURNING id",
-            uuid4(),
+    async def add_phone_key(
+        self, user_id: UUID, platform: str, stored: str, status: str = "active"
+    ) -> UUID:
+        device_id = uuid4()
+        await self._pool.execute(
+            "INSERT INTO devices (id, user_id, platform, approval_pubkey, status, last_seen, created_at)"
+            " VALUES ($1, $2, $3, $4, $5, now(), now())",
+            device_id,
             user_id,
             platform,
             stored,
+            status,
         )
+        return device_id
+
+    async def replace_phone_key(self, user_id: UUID, platform: str, stored: str) -> UUID:
+        return await self.add_phone_key(user_id, platform, stored, status="active")
+
+    async def activate_phone_key(self, device_id: UUID, user_id: UUID) -> None:
+        row = await self._pool.fetchrow("SELECT platform FROM devices WHERE id = $1", device_id)
+        if not row:
+            return
+        platform = row["platform"]
+        async with self._pool.acquire() as conn, conn.transaction():
+            await conn.execute(
+                "UPDATE devices SET status = 'removed' WHERE user_id = $1 AND platform = $2"
+                " AND status = 'active' AND id != $3",
+                user_id,
+                platform,
+                device_id,
+            )
+            await conn.execute(
+                "UPDATE devices SET status = 'active', last_seen = now() WHERE id = $1",
+                device_id,
+            )
 
     async def phones(self, user_id: UUID | None) -> list[dict]:
         """Phones with a key. `None` is everyone's, for Arnav."""
         rows = await self._pool.fetch(
-            "SELECT d.id, d.user_id, u.display_name AS person, d.platform, d.last_seen"
+            "SELECT d.id, d.user_id, u.display_name AS person, d.platform, COALESCE(d.status, 'active') AS status, d.last_seen, d.created_at"
             " FROM devices d JOIN users u ON u.id = d.user_id"
             " WHERE d.platform IN ('ios','android') AND d.approval_pubkey IS NOT NULL"
-            " AND ($1::uuid IS NULL OR d.user_id = $1) ORDER BY u.created_at, d.platform",
+            " AND COALESCE(d.status, 'active') != 'removed'"
+            " AND ($1::uuid IS NULL OR d.user_id = $1) ORDER BY u.created_at, d.created_at",
             user_id,
         )
         return [dict(r) for r in rows]
 
     async def phone_owner(self, device_id: UUID) -> UUID | None:
         return await self._pool.fetchval(
-            "SELECT user_id FROM devices WHERE id = $1 AND platform IN ('ios','android')",
+            "SELECT user_id FROM devices WHERE id = $1 AND platform IN ('ios','android') AND COALESCE(status, 'active') != 'removed'",
             device_id,
         )
 
     async def remove_phone(self, device_id: UUID) -> None:
         await self._pool.execute(
-            "DELETE FROM devices WHERE id = $1 AND platform IN ('ios','android')", device_id
+            "UPDATE devices SET status = 'removed', push_token = NULL WHERE id = $1 AND platform IN ('ios','android')",
+            device_id,
         )
 
     async def touch_device(self, device_id: UUID) -> None:
         await self._pool.execute("UPDATE devices SET last_seen = now() WHERE id = $1", device_id)
+
+    async def set_push_token(self, device_id: UUID, token: str | None) -> None:
+        await self._pool.execute(
+            "UPDATE devices SET push_token = $2 WHERE id = $1", device_id, token
+        )
+
+    async def clear_push_token(self, token: str) -> None:
+        await self._pool.execute("UPDATE devices SET push_token = NULL WHERE push_token = $1", token)
+
+    async def active_push_tokens(self, user_id: UUID) -> list[str]:
+        rows = await self._pool.fetch(
+            "SELECT push_token FROM devices WHERE user_id = $1 AND platform IN ('ios','android')"
+            " AND COALESCE(status, 'active') = 'active' AND push_token IS NOT NULL",
+            user_id,
+        )
+        return [r["push_token"] for r in rows]
+
+    # notices and settings ------------------------------------------------------------------
+    async def create_notice(
+        self,
+        notice_id: UUID,
+        user_id: UUID,
+        kind: str,
+        summary: str | None = None,
+        action_data: dict | None = None,
+    ) -> None:
+        await self._pool.execute(
+            "INSERT INTO notices (id, user_id, kind, summary, action_data, status, created_at)"
+            " VALUES ($1, $2, $3, $4, $5::jsonb, 'unread', now()) ON CONFLICT (id) DO NOTHING",
+            notice_id,
+            user_id,
+            kind,
+            summary,
+            json.dumps(action_data) if action_data else None,
+        )
+
+    async def get_notice(self, notice_id: UUID) -> dict | None:
+        row = await self._pool.fetchrow(
+            "SELECT id, user_id, kind, summary, action_data, status, created_at FROM notices WHERE id = $1",
+            notice_id,
+        )
+        if not row:
+            return None
+        d = dict(row)
+        if d.get("action_data"):
+            d["action_data"] = (
+                json.loads(d["action_data"])
+                if isinstance(d["action_data"], str)
+                else d["action_data"]
+            )
+        return d
+
+    async def record_notice_action(self, notice_id: UUID, action: str, acted_by: UUID) -> bool:
+        """Returns True if the action is recorded for the first time, False if already recorded."""
+        res = await self._pool.fetchval(
+            "INSERT INTO notice_actions (id, notice_id, action, acted_by, acted_at)"
+            " VALUES ($1, $2, $3, $4, now()) ON CONFLICT (notice_id, action) DO NOTHING RETURNING id",
+            uuid4(),
+            notice_id,
+            action,
+            acted_by,
+        )
+        if res is not None:
+            await self._pool.execute(
+                "UPDATE notices SET status = 'acted' WHERE id = $1", notice_id
+            )
+            return True
+        return False
+
+    async def get_notice_settings(self, user_id: UUID) -> dict[str, str]:
+        rows = await self._pool.fetch(
+            "SELECT kind, channel FROM notice_settings WHERE user_id = $1", user_id
+        )
+        return {r["kind"]: r["channel"] for r in rows}
+
+    async def set_notice_setting(self, user_id: UUID, kind: str, channel: str) -> None:
+        await self._pool.execute(
+            "INSERT INTO notice_settings (user_id, kind, channel)"
+            " VALUES ($1, $2, $3)"
+            " ON CONFLICT (user_id, kind) DO UPDATE SET channel = EXCLUDED.channel",
+            user_id,
+            kind,
+            channel,
+        )
 
     # people --------------------------------------------------------------------------------
     async def people(self) -> list[dict]:

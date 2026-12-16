@@ -86,36 +86,36 @@ export const orbStates = {
 } as const;
 export const orbGlow = {
   "idle": {
-    "color": "rgba(194,24,91,.25)",
-    "blur": 10
+    "color": "rgba(58,22,40,0.25)",
+    "opacity": 0.25
   },
   "thinking": {
-    "color": "rgba(255,79,139,.55)",
-    "blur": 22
+    "color": "rgba(255,79,139,0.6)",
+    "opacity": 0.6
   },
   "tools": {
-    "color": "rgba(255,138,101,.55)",
-    "blur": 22
+    "color": "rgba(255,138,101,0.65)",
+    "opacity": 0.65
   },
   "writing": {
-    "color": "rgba(255,138,101,.45)",
-    "blur": 20
+    "color": "rgba(255,138,101,0.55)",
+    "opacity": 0.55
   },
   "waiting": {
-    "color": "rgba(242,186,82,.5)",
-    "blur": 20
+    "color": "rgba(242,186,82,0.5)",
+    "opacity": 0.5
   },
   "done": {
-    "color": "rgba(70,211,174,.45)",
-    "blur": 24
+    "color": "rgba(70,211,174,0.4)",
+    "opacity": 0.4
   },
   "failed": {
-    "color": "rgba(255,111,78,.4)",
-    "blur": 16
+    "color": "rgba(255,111,78,0.45)",
+    "opacity": 0.45
   },
   "private": {
-    "color": "rgba(183,156,255,.45)",
-    "blur": 18
+    "color": "rgba(183,156,255,0.45)",
+    "opacity": 0.45
   }
 } as const;
 export const overlay = {

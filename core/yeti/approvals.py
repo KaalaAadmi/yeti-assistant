@@ -128,10 +128,12 @@ class ApprovalService:
         verifiers: dict[str, Verifier],
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         live: Live | None = None,
+        outbox=None,
     ):
         self.store, self.users, self._execute = store, users, execute
         self.verifiers, self.now = verifiers, now
         self.live = live or Live(MemoryBus())
+        self.outbox = outbox
         # told when an approval ends, whoever ended it (`discord_out.Outcomes.closed`)
         self.on_closed: Callable[[Approval], Awaitable] | None = None
 
@@ -172,6 +174,19 @@ class ApprovalService:
                 "expires_at": approval.expires_at.isoformat(),
             },
         )
+        if self.outbox and approver.id:
+            try:
+                badge = len(await self.waiting(approver))
+                await self.outbox.notify(
+                    approver.id,
+                    "approval",
+                    approval.id,
+                    f"Approval needed: {summary}",
+                    badge=badge,
+                    action_data={"approval_id": str(approval.id)},
+                )
+            except Exception:
+                log.exception("Could not send approval notice")
         return approval
 
     async def sweep(self) -> int:

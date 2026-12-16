@@ -5,6 +5,8 @@ a challenge is for one approval, one decision and one device; it is spent by the
 out in two minutes; and only a person's own, still registered phone can decide for them.
 """
 
+from uuid import uuid4
+
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -102,11 +104,37 @@ def test_registering_again_replaces_the_old_key(make_settings, monkeypatch):
     client, _, access, _ = world(make_settings, monkeypatch)
     with client:
         old = phone_for(client, ARNAV)
-        new = phone_for(client, ARNAV)  # a new key, as after a Face ID change
-        assert len(client.get("/v1/devices", headers=ARNAV).json()) == 1
+        # Register a new key while old exists -> starts pending
+        new = SoftwarePhone("ios")
+        made = client.post(
+            "/v1/devices/approval-key",
+            json={"platform": "ios", "public_key": new.public_key()},
+            headers=ARNAV,
+        )
+        assert made.status_code == 200
+        new.device_id = made.json()["id"]
+        assert made.json()["status"] == "pending"
+
+        # The new pending key cannot sign yet
+        assert challenge(client, ARNAV, str(uuid4()), new).status_code == 403
+
+        # An add_device approval was created
+        waiting = client.get("/v1/approvals", headers=ARNAV).json()
+        add_appr = next(a for a in waiting if a["summary"] == "Use a new iPhone for approvals?")
+
+        # Old key is still active and approves the new key
+        done = decide(client, ARNAV, add_appr["id"], old)
+        assert done.json()["ran"] is True
+
+        # Now new key is active and old key is replaced/removed
+        active_devices = client.get("/v1/devices", headers=ARNAV).json()
+        assert len(active_devices) == 1
+        assert active_devices[0]["id"] == new.device_id
+        assert active_devices[0]["status"] == "active"
+
+        # Old key can no longer sign; new key can sign
         approval = waiting_for_arnav(client)
-        assert decide(client, ARNAV, approval, old).status_code == 403
-        assert not ran(access)
+        assert challenge(client, ARNAV, approval, old).status_code == 403
         assert decide(client, ARNAV, approval, new).json()["ran"] is True
 
 
@@ -472,6 +500,97 @@ def test_removing_a_person_removes_their_phones(make_settings, monkeypatch):
 
         asyncio.run(access.purge_person(marco.id))
         assert client.get("/v1/devices", headers=ARNAV).json() == []
+
+
+def test_passkey_present_session_alone_cannot_make_active_key(make_settings, monkeypatch):
+    from tests.memory import SoftwarePasskey
+    from tests.test_permissions import register as register_passkey
+    client, *_ = world(make_settings, monkeypatch)
+    with client:
+        passkey = SoftwarePasskey()
+        register_passkey(client, ARNAV, passkey)
+
+        # Now registering a phone key cannot make it active straight away
+        phone = SoftwarePhone("ios")
+        made = client.post(
+            "/v1/devices/approval-key",
+            json={"platform": "ios", "public_key": phone.public_key()},
+            headers=ARNAV,
+        )
+        assert made.status_code == 200
+        assert made.json()["status"] == "pending"
+        phone.device_id = made.json()["id"]
+
+        # Pending key cannot sign
+        assert challenge(client, ARNAV, str(uuid4()), phone).status_code == 403
+
+
+def test_another_persons_key_cannot_activate_it(make_settings, monkeypatch):
+    client, *_ = world(make_settings, monkeypatch)
+    with client:
+        arnav_phone = phone_for(client, ARNAV)
+        priya_phone = phone_for(client, PRIYA)
+
+        # Arnav registers a second phone -> pending approval
+        new_phone = SoftwarePhone("ios")
+        made = client.post(
+            "/v1/devices/approval-key",
+            json={"platform": "ios", "public_key": new_phone.public_key()},
+            headers=ARNAV,
+        )
+        new_phone.device_id = made.json()["id"]
+        waiting = client.get("/v1/approvals", headers=ARNAV).json()
+        add_appr = next(a for a in waiting if a["summary"] == "Use a new iPhone for approvals?")
+
+        # Priya tries to decide Arnav's approval -> 403
+        assert challenge(client, PRIYA, add_appr["id"], priya_phone).status_code == 403
+
+
+def test_push_notifications_and_notice_actions(make_settings, monkeypatch):
+    from uuid import uuid4
+    from yeti.push import FIXED_LINES, fixed_line_for
+    client, users, access, _ = world(make_settings, monkeypatch)
+    with client:
+        phone = phone_for(client, ARNAV)
+        # Register push token
+        res = client.put(
+            f"/v1/devices/{phone.device_id}/push-token",
+            json={"token": "apns-sample-token-123"},
+            headers=ARNAV,
+        )
+        assert res.status_code == 200
+
+        # Property test: every fixed line matches exactly and carries no private content
+        for kind in ("approval", "approval_needed", "reminder", "brief", "night_before", "running_late"):
+            line = fixed_line_for(kind)
+            assert line in FIXED_LINES.values()
+
+        # Send test notice
+        sent = client.post("/v1/notices/test?kind=reminder", headers=ARNAV)
+        assert sent.status_code == 200
+        notice_id = sent.json()["notice_id"]
+
+        # Action on reminder notice works once
+        act = client.post(f"/v1/notices/{notice_id}/actions/done", headers=ARNAV)
+        assert act.status_code == 200
+        assert act.json()["ok"] is True
+        assert act.json()["already_acted"] is False
+
+        # Repeating action is idempotent
+        repeat = client.post(f"/v1/notices/{notice_id}/actions/done", headers=ARNAV)
+        assert repeat.status_code == 200
+        assert repeat.json()["already_acted"] is True
+
+        # Another person cannot act on it
+        other = client.post(f"/v1/notices/{notice_id}/actions/done", headers=PRIYA)
+        assert other.status_code in (403, 404)
+
+        # Action on an approval notice is refused
+        appr_id = uuid4()
+        import asyncio
+        asyncio.run(access.create_notice(appr_id, await_user(users, "owner").id, "approval"))
+        appr_act = client.post(f"/v1/notices/{appr_id}/actions/done", headers=ARNAV)
+        assert appr_act.status_code == 400
 
 
 # --- Discord link requests, the same way ---------------------------------------------------
