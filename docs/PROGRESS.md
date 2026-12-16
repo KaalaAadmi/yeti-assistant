@@ -797,6 +797,37 @@ See `docs/HOME-TESTS.md` section 7. In short:
 ### Test counts
 Core: 1017 passed, 14 skipped (with `DATABASE_TEST_URL`). Web: 53 passed, `tsc` clean. `packages/api-client`: 11 passed. Mobile: 19 passed in 3 suites, `tsc` clean. The mobile tests found two real bugs, both fixed: a retry duplicated the user's bubble, and a reload after a failed approval cleared the "key isn't valid" note.
 
+## Milestone 12 session 2: Finish Phone App, Push & Device Security (branch `m12-phone`, plan in `docs/28-m12-session-2-plan.md`)
+
+**Done when:** Native SVG Orb is integrated, chat auto-scrolls down while keeping scroll position when reading up, offline messages queue and send on reconnect, device registration follows pending/active approval lifecycle with 10-minute first-method window, push notifications use APNs with zero private content over Apple servers, notification action buttons execute single-use idempotent actions, and both Mobile and Web allow managing registered devices and notice preferences.
+
+### What was built
+1. **Native SVG Orb (A7):** Replaced `'use dom'` web view with native `react-native-svg` and Reanimated. Removed `@expo/dom-webview`, `@expo/metro-runtime`, and `react-native-web`. Updated `docs/design/tokens.json`, `packages/design-tokens`, and `docs/design/DESIGN.md` with orb glow opacities.
+2. **Chat & Offline Queue (A1, A6):** Fixed chat scroll behavior to stay anchored when scrolling up to read history while new tokens stream. Built in-memory offline message queue with "Queued · sends when connected" indicator.
+3. **Device Approval Security (A2):**
+   - Migration 23 (`20250101000023_device_approval_and_push.sql`): `devices.status` (`pending`, `active`, `removed`), `devices.created_at`, `notice_settings`, `notices`, `notice_actions`.
+   - New device key starts `pending` and creates an `add_device` approval.
+   - First-method exception: activates immediately if user has 0 passkeys, 0 phones, and registers within 10 minutes of sign in.
+   - Key replacement keeps old key active until new key is approved, then sets old key to `removed`.
+4. **Push Notifications & Notice Actions (B1, B2):**
+   - `core/yeti/push.py`: `PushSender` protocol, `FakePushSender` for tests, and HTTP/2 token auth `ApnsPushSender`.
+   - Zero-content rule: fixed bodies per notice kind over APNs with notice ID, kind, and badge count.
+   - Routes: `PUT /v1/devices/{id}/push-token`, `POST /v1/notices/{id}/actions/{action}`, `GET`/`PATCH /v1/notices/settings`, `POST /v1/notices/test`.
+5. **UI Updates (A3, A4, A5, B2, B3):**
+   - **Mobile Approvals:** Rich sheet with Device row ("Signed by: This iPhone · Secure Enclave"), Action rows (Server, Tool, Inputs), screenshot support, and live countdown timer.
+   - **Mobile Settings:** "This iPhone & Devices" list with Remove button, "Notices" channel preference selectors (`phone`, `discord`, `both`), and test notice sender.
+   - **In-App Notice Banners:** `InAppNotices.tsx` banner drop-in component with action buttons.
+   - **Dev Gallery:** `apps/mobile/app/gallery.tsx` for development preview of orb states and UI components.
+   - **Web Settings & People:** Devices & passkeys list with Remove buttons, Notices channel preferences, and registered phones list per person.
+6. **Maestro E2E & Tests (A8):** Maestro flows in `apps/mobile/e2e/` (`chat.yaml`, `approvals.yaml`, `settings.yaml`, and APNs test payloads).
+7. **Questions:** Q44, Q45, Q46 marked ANSWERED in `docs/QUESTIONS.md`.
+
+### Test counts
+- **Core:** 1015 passed, 19 skipped (`cd core && uv run pytest -q`)
+- **Web:** 53 passed (`cd apps/web && npm test`), `tsc --noEmit` clean
+- **Mobile:** 31 passed (`cd apps/mobile && npx jest`), `tsc --noEmit` and token linting clean
+- **Discord:** 76 passed (`cd discord && uv run pytest -q`)
+
 ### New dependencies (one reason each)
 - `expo`, `expo-router`, `react-native`, `react`: the app itself.
 - `expo-dev-client`: the Simulator and home iPhone run a development build, not Expo Go, because the local key module is native code.

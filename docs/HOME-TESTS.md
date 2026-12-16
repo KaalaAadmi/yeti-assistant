@@ -214,8 +214,12 @@ Marco is a flatmate in the web app. Nothing here was run at work. The Simulator 
   under it while a fake connector answered. Turn on airplane mode, send a message, expect a plain error
   and "Try again". Turn it off, press "Try again", expect the reply.
 - [ ] Register the iPhone. More, Settings, "Register this iPhone", Face ID. Expect "Registered on this
-  iPhone." The web app has no phone list yet, so check with
-  `curl -H 'X-Dev-User: owner' http://localhost:8000/v1/devices` and see one `ios` phone for Arnav.
+  iPhone." See registered phones listed in Mobile Settings, Web Settings ("Devices & Passkeys"), and Web People ("Registered phones for approvals").
+- [ ] Second phone / replacement approval security. Register a second phone key while an active phone exists.
+  Expect it to start `pending` and create an "Use a new iPhone for approvals?" approval. Approve it from the existing active phone or web passkey.
+  Expect the new key to become `active` and the old key removed.
+- [ ] Offline chat queue. Put the phone in airplane mode, send a message. Expect "Queued · sends when connected". Reconnect and see it deliver automatically.
+- [ ] Rich approvals sheet. Tap an approval in Approvals tab. Expect the sheet to show the live expiry countdown ("Expires in Xm Ys"), the Device row ("Signed by: This iPhone · Secure Enclave"), and the Action details (Server, Tool, Inputs).
 - [ ] Approve with Face ID. **[2nd person]** or sign in to the web app as Marco and ask to lock the front
   door. See the request arrive on the iPhone under Approvals within a few seconds, with a badge on the
   tab. Open it, press Approve, use Face ID. Expect the "Approved" screen and a success buzz. Expect the web
@@ -235,3 +239,16 @@ Marco is a flatmate in the web app. Nothing here was run at work. The Simulator 
 - [ ] No http in a release build. Run `npx eas-cli build --profile preview --platform ios` and open the app
   with `EXPO_PUBLIC_API_URL` set to an `http://` address. Expect iOS to refuse the connection. Only the
   `development` profile allows it.
+
+## 9. Milestone 12 (the phone app, session 2 - Push notifications & Notices)
+
+Needs a real APNs cert/key or local Simulator APNs testing (`xcrun simctl push`).
+
+- [ ] APNs push token registration. When signed in on a phone, see `PUT /v1/devices/{id}/push-token` save the device token.
+- [ ] Zero private content over APNs. Send push notices (reminder, brief, night check-in, running late, approval).
+  Verify payloads carry only `notice_id`, `kind`, fixed lines, and `badge` count of pending approvals. No private reminders or user data over Apple servers.
+- [ ] Notification action buttons. Long-press a reminder notification and tap "Done" or "In 1 hour". Long-press night check-in and tap "Office", "Home", or "Off".
+  See `POST /v1/notices/{id}/actions/{action}` execute the action idempotently.
+- [ ] Approval notices have no action buttons. Tap an approval push notice; verify it opens the rich approval sheet instead of running unauthenticated actions.
+- [ ] In-app notice banners. When foregrounded in the app, see banners drop in from the top (320 ms) with action buttons and dismiss button.
+- [ ] Notice routing preferences. In Settings -> Notices, switch channels per kind (`phone`, `discord`, `both`) and press "Send test notice" to verify delivery.

@@ -1,0 +1,6 @@
+appId: com.arnavb.yeti
+---
+- launchApp
+- tapOn: "Approvals"
+- assertVisible: "Approvals"
+- takeScreenshot: e2e-approvals-list

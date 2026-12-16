@@ -1,0 +1,14 @@
+{
+  "Simulator Target Bundle": "com.arnavb.yeti",
+  "aps": {
+    "alert": {
+      "title": "YETI",
+      "body": "Office or home tomorrow?"
+    },
+    "badge": 0,
+    "sound": "default",
+    "category": "YETI_NIGHT_BEFORE"
+  },
+  "notice_id": "33333333-3333-3333-3333-333333333333",
+  "kind": "night_before"
+}

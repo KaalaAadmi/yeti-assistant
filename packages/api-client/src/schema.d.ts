@@ -300,7 +300,13 @@ export interface paths {
          */
         get: operations["phones_v1_devices_get"];
         put?: never;
-        post?: never;
+        /**
+         * Register Phone
+         * @description Keep this phone's public key for the signed-in person.
+         *     A new or replacing key starts pending and becomes active only through an approval,
+         *     unless it is the person's first approval method registered within 10 minutes of sign-in.
+         */
+        post: operations["register_phone_v1_devices_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -318,8 +324,9 @@ export interface paths {
         put?: never;
         /**
          * Register Phone
-         * @description Keep this phone's public key for the signed-in person. It replaces their older key for
-         *     the same kind of phone, which is how a phone registers again after a Face ID change.
+         * @description Keep this phone's public key for the signed-in person.
+         *     A new or replacing key starts pending and becomes active only through an approval,
+         *     unless it is the person's first approval method registered within 10 minutes of sign-in.
          */
         post: operations["register_phone_v1_devices_approval_key_post"];
         delete?: never;
@@ -343,6 +350,24 @@ export interface paths {
          * @description A person removes their own phone. Arnav can remove anyone's.
          */
         delete: operations["remove_phone_v1_devices__device_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/devices/{device_id}/push-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Push Token */
+        put: operations["set_push_token_v1_devices__device_id__push_token_put"];
+        post?: never;
+        /** Delete Push Token */
+        delete: operations["delete_push_token_v1_devices__device_id__push_token_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1095,6 +1120,64 @@ export interface paths {
         patch: operations["change_note_v1_notes__note_id__patch"];
         trace?: never;
     };
+    "/v1/notices/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Notice Settings */
+        get: operations["get_notice_settings_v1_notices_settings_get"];
+        /** Update Notice Settings */
+        put: operations["update_notice_settings_v1_notices_settings_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Notice Settings */
+        patch: operations["update_notice_settings_v1_notices_settings_patch"];
+        trace?: never;
+    };
+    "/v1/notices/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send Test Notice */
+        post: operations["send_test_notice_v1_notices_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notices/{notice_id}/actions/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Notice Action
+         * @description Act on a notification button (Done, In 1 hour, Office, Home, Off, Go in, Work from home).
+         *     Approval notices have no buttons and actions on them are refused.
+         *     Each action executes once idempotently.
+         */
+        post: operations["notice_action_v1_notices__notice_id__actions__action__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/office-days": {
         parameters: {
             query?: never;
@@ -1542,6 +1625,10 @@ export interface components {
         };
         /** ApprovalOut */
         ApprovalOut: {
+            /** Action */
+            action?: {
+                [key: string]: unknown;
+            } | null;
             /** Approver Id */
             approver_id: string | null;
             /** Area */
@@ -1559,11 +1646,11 @@ export interface components {
              */
             id: string;
             /** Outcome */
-            outcome: string | null;
+            outcome?: string | null;
             /** Requested By */
             requested_by: string | null;
             /** Result */
-            result: string | null;
+            result?: string | null;
             /** Status */
             status: string;
             /** Summary */
@@ -1952,6 +2039,35 @@ export interface components {
             /** Title */
             title?: string | null;
         };
+        /** NoticeActionOut */
+        NoticeActionOut: {
+            /** Action */
+            action?: string | null;
+            /**
+             * Already Acted
+             * @default false
+             */
+            already_acted: boolean;
+            /** Notice Id */
+            notice_id?: string | null;
+            /** Ok */
+            ok: boolean;
+        };
+        /** NoticeSettingOut */
+        NoticeSettingOut: {
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "phone" | "discord" | "both";
+            /** Kind */
+            kind: string;
+        };
+        /** NoticeSettingsPatch */
+        NoticeSettingsPatch: {
+            /** Settings */
+            settings: components["schemas"]["NoticeSettingOut"][];
+        };
         /** OfficeDayIn */
         OfficeDayIn: {
             /** Actual */
@@ -2063,13 +2179,15 @@ export interface components {
         };
         /** PhoneOut */
         PhoneOut: {
+            /** Created At */
+            created_at?: string | null;
             /**
              * Id
              * Format: uuid
              */
             id: string;
             /** Last Seen */
-            last_seen: string | null;
+            last_seen?: string | null;
             /** Person */
             person: string;
             /**
@@ -2077,6 +2195,12 @@ export interface components {
              * @enum {string}
              */
             platform: "ios" | "android";
+            /**
+             * Status
+             * @default active
+             * @enum {string}
+             */
+            status: "pending" | "active" | "removed";
             /** Yours */
             yours: boolean;
         };
@@ -2132,6 +2256,11 @@ export interface components {
             status: "open" | "approved" | "rejected";
             /** Target Path */
             target_path: string;
+        };
+        /** PushTokenIn */
+        PushTokenIn: {
+            /** Token */
+            token: string;
         };
         /** RecentMessage */
         RecentMessage: {
@@ -3052,6 +3181,41 @@ export interface operations {
             };
         };
     };
+    register_phone_v1_devices_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhoneKeyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     register_phone_v1_devices_approval_key_post: {
         parameters: {
             query?: never;
@@ -3088,6 +3252,76 @@ export interface operations {
         };
     };
     remove_phone_v1_devices__device_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path: {
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_push_token_v1_devices__device_id__push_token_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path: {
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushTokenIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_push_token_v1_devices__device_id__push_token_delete: {
         parameters: {
             query?: never;
             header?: {
@@ -4648,6 +4882,176 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NoteOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_notice_settings_v1_notices_settings_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoticeSettingOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_notice_settings_v1_notices_settings_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoticeSettingsPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoticeSettingOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_notice_settings_v1_notices_settings_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoticeSettingsPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoticeSettingOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_test_notice_v1_notices_test_post: {
+        parameters: {
+            query?: {
+                kind?: string;
+            };
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    notice_action_v1_notices__notice_id__actions__action__post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path: {
+                notice_id: string;
+                action: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoticeActionOut"];
                 };
             };
             /** @description Validation Error */

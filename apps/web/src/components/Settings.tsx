@@ -11,13 +11,18 @@ import { Mornings } from "./Mornings";
 
 type Style = "composed" | "tired";
 
+type Device = { id: string; platform: string; person: string; yours: boolean; status?: string };
+type NoticeSetting = { kind: string; channel: "phone" | "discord" | "both" };
+
 export function Settings({ me }: { me: Me }) {
   const [style, setStyle] = useState<Style>("composed");
   const [address, setAddress] = useState("");
   const [note, setNote] = useState<string | null>(null);
   const [linked, setLinked] = useState(false);
+  const [devices, setDevices] = useState<Device[]>([]);
+  const [notices, setNotices] = useState<NoticeSetting[]>([]);
 
-  useEffect(() => {
+  const load = () => {
     void api(me.role)
       .GET("/v1/me")
       .then(({ data }) => {
@@ -26,6 +31,20 @@ export function Settings({ me }: { me: Me }) {
         setAddress(data.address ?? "");
         setLinked(data.discord_linked);
       });
+    void api(me.role)
+      .GET("/v1/devices")
+      .then(({ data }) => {
+        if (data) setDevices(data as Device[]);
+      });
+    void api(me.role)
+      .GET("/v1/notices/settings")
+      .then(({ data }) => {
+        if (data) setNotices(data as NoticeSetting[]);
+      });
+  };
+
+  useEffect(() => {
+    load();
   }, [me.role]);
 
   async function save(e: React.FormEvent) {
@@ -40,6 +59,26 @@ export function Settings({ me }: { me: Me }) {
       setLinked(false);
       setNote("Unlinked. Discord treats you as a guest until you link again with /link.");
     } else setNote("That didn't work. Please try again.");
+  }
+
+  async function removeDevice(id: string) {
+    const { response } = await api(me.role).DELETE("/v1/devices/{device_id}", { params: { path: { device_id: id } } });
+    if (response.ok) {
+      setNote("Device removed.");
+      load();
+    } else setNote("Could not remove device.");
+  }
+
+  async function setNoticeChannel(kind: string, channel: "phone" | "discord" | "both") {
+    const updated = notices.map((n) => (n.kind === kind ? { ...n, channel } : n));
+    setNotices(updated);
+    await api(me.role).PATCH("/v1/notices/settings", { body: { settings: [{ kind, channel }] } });
+  }
+
+  async function sendTestNotice() {
+    const { response } = await api(me.role).POST("/v1/notices/test", { params: { query: { kind: "reminder" } } });
+    if (response.ok) setNote("Test notice sent.");
+    else setNote("Failed to send test notice.");
   }
 
   return (
@@ -73,6 +112,34 @@ export function Settings({ me }: { me: Me }) {
           )}
         </>
       )}
+      <h2>Devices & Passkeys</h2>
+      {devices.length === 0 ? (
+        <p className="muted">No phones registered for approvals yet.</p>
+      ) : (
+        <ul>
+          {devices.map((d) => (
+            <li key={d.id}>
+              <strong>{d.platform.toUpperCase()}</strong> ({d.yours ? "Your phone" : d.person}) {d.status && <span className="muted">· {d.status}</span>}{" "}
+              <button onClick={() => void removeDevice(d.id)} aria-label={`Remove device ${d.id}`}>Remove</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <h2>Notices</h2>
+      <p className="muted">Choose which channel YETI uses for each notice type.</p>
+      {notices.map((n) => (
+        <div key={n.kind} style={{ marginBottom: "0.5rem" }}>
+          <label>
+            <strong>{n.kind.replace("_", " ")}: </strong>
+            <select aria-label={`${n.kind} channel`} value={n.channel} onChange={(e) => void setNoticeChannel(n.kind, e.target.value as "phone" | "discord" | "both")}>
+              <option value="phone">phone</option>
+              <option value="discord">discord</option>
+              <option value="both">both</option>
+            </select>
+          </label>
+        </div>
+      ))}
+      <button type="button" onClick={() => void sendTestNotice()}>Send test notice</button>
       <Location me={me} />
       <Calendars me={me} />
       <Mornings me={me} />

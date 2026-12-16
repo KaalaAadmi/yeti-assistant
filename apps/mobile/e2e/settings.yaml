@@ -1,0 +1,8 @@
+appId: com.arnavb.yeti
+---
+- launchApp
+- tapOn: "More"
+- tapOn: "Settings"
+- assertVisible: "Settings"
+- assertVisible: "This iPhone & Devices"
+- takeScreenshot: e2e-settings

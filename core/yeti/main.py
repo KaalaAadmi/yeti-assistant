@@ -86,6 +86,7 @@ from yeti.outbox import Outbox, PgOutbox
 from yeti.passkeys import Passkeys
 from yeti.policy import Call
 from yeti.prompts import default_prompts
+from yeti.push import FakePushSender
 from yeti.reminders import PgReminders, Reminder, Reminders
 from yeti.removal import Removal, export_link
 from yeti.routines import PgRoutines, Routines
@@ -113,7 +114,6 @@ from yeti.schemas import (
     NoteOut,
     NotePatch,
     NoticeActionOut,
-    NoticeOut,
     NoticeSettingOut,
     NoticeSettingsPatch,
     PasskeyCount,
@@ -143,7 +143,6 @@ from yeti.schemas import (
     ZoneIn,
     ZoneOut,
 )
-from yeti.push import FakePushSender
 from yeti.settings import Settings, load_settings
 from yeti.timers import ValkeyTimers, new_timer
 from yeti.triage import should_reply

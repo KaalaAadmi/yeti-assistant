@@ -52,7 +52,8 @@ class MemoryAccess:
         self.grants: dict[UUID, set[str]] = {}
         self.keys: dict[UUID, list[Passkey]] = {}
         self.owner_of_key: dict[UUID, UUID] = {}
-        self.phone_rows: dict[UUID, dict] = {}  # device id -> user_id, platform, key, status, last_seen, created_at, push_token
+        # device id -> user_id, platform, key, status, last_seen, created_at, push_token
+        self.phone_rows: dict[UUID, dict] = {}
         self.notice_rows: dict[UUID, dict] = {}
         self.notice_action_rows: set[tuple[UUID, str]] = set()
         self.notice_setting_rows: dict[tuple[UUID, str], str] = {}
@@ -214,7 +215,13 @@ class MemoryAccess:
             return
         platform = row["platform"]
         for d, r in self.phone_rows.items():
-            if r["user_id"] == user_id and r["platform"] == platform and r.get("status") == "active" and d != device_id:
+            is_match = (
+                r["user_id"] == user_id
+                and r["platform"] == platform
+                and r.get("status") == "active"
+                and d != device_id
+            )
+            if is_match:
                 r["status"] = "removed"
         row["status"] = "active"
         row["last_seen"] = datetime.now(UTC)
@@ -224,14 +231,19 @@ class MemoryAccess:
             {
                 "id": d,
                 "user_id": r["user_id"],
-                "person": self.users.users[r["user_id"]].display_name if self.users and r["user_id"] in self.users.users else "Unknown",
+                "person": (
+                    self.users.users[r["user_id"]].display_name
+                    if self.users and r["user_id"] in self.users.users
+                    else "Unknown"
+                ),
                 "platform": r["platform"],
                 "status": r.get("status", "active"),
                 "last_seen": r["last_seen"],
                 "created_at": r.get("created_at", datetime.now(UTC)),
             }
             for d, r in self.phone_rows.items()
-            if (user_id is None or r["user_id"] == user_id) and r.get("status", "active") != "removed"
+            if (user_id is None or r["user_id"] == user_id)
+            and r.get("status", "active") != "removed"
         ]
 
     async def phone_owner(self, device_id):

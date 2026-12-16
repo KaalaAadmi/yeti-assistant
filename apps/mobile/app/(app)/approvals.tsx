@@ -14,10 +14,29 @@ import { useSession } from "../../src/session";
 import { color, radius, space, ty } from "../../src/theme";
 import { Button, Screen } from "../../src/ui";
 
-type Item = { kind: Kind; id: string; title: string; meta: string; warning?: string; expires: Date };
+type Item = {
+  kind: Kind;
+  id: string;
+  title: string;
+  meta: string;
+  warning?: string;
+  expires: Date;
+  action?: {
+    server?: string;
+    tool?: string;
+    input?: Record<string, unknown>;
+    screenshot_url?: string;
+  } | null;
+};
 type Outcome = { decision: Decision; line: string };
 
 const minutesLeft = (d: Date) => Math.max(0, Math.round((d.getTime() - Date.now()) / 60000));
+const formatCountdown = (d: Date, now: number) => {
+  const total = Math.max(0, Math.floor((d.getTime() - now) / 1000));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}m ${s < 10 ? "0" : ""}${s}s`;
+};
 
 export default function Approvals() {
   const { api } = useSession();
@@ -30,6 +49,13 @@ export default function Approvals() {
   const [scanning, setScanning] = useState(false);
   const [done, setDone] = useState<Outcome | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!open) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [open]);
 
   const load = useCallback(async () => {
     try {
@@ -38,7 +64,14 @@ export default function Approvals() {
       setNote(null);
       const approvals: Item[] = a.data
         .filter((r) => r.status === "pending")
-        .map((r) => ({ kind: "approval", id: r.id, title: r.summary, meta: r.category, expires: new Date(r.expires_at) }));
+        .map((r) => ({
+          kind: "approval",
+          id: r.id,
+          title: r.summary,
+          meta: r.category,
+          expires: new Date(r.expires_at),
+          action: r.action as Item["action"],
+        }));
       const links: Item[] = (l.data ?? []).map((r) => ({
         kind: "link",
         id: r.id,
@@ -135,14 +168,32 @@ export default function Approvals() {
       <Modal visible={!!open} transparent animationType="none" onRequestClose={() => { if (!scanning) setOpen(null); }}>
         <Pressable accessibilityLabel="Close" onPress={() => !scanning && setOpen(null)} style={{ flex: 1, backgroundColor: overlay.scrim, justifyContent: "flex-end" }}>
           {open && (
-            <Animated.View entering={sheetIn(reduce)} style={{ backgroundColor: color.surface.elevated, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, padding: space[6], gap: space[4], alignItems: "center" }}>
-              <View style={{ width: 40, height: 5, borderRadius: radius.full, backgroundColor: color.border.strong }} />
+            <Animated.View entering={sheetIn(reduce)} style={{ backgroundColor: color.surface.elevated, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet, padding: space[6], gap: space[4], alignItems: "center", maxHeight: "90%" }}>
+              <View style={{ width: space[8], height: space[1], borderRadius: radius.full, backgroundColor: color.border.strong }} />
               <Orb state="waiting" size={52} />
               <Text style={[ty.h2, { textAlign: "center" }]} accessibilityRole="header">{open.title}</Text>
-              <Text style={[ty.small, { textAlign: "center" }]}>Expires in {minutesLeft(open.expires)} min.</Text>
-              <View style={{ alignSelf: "stretch", backgroundColor: color.bg.raised, borderRadius: 14, padding: space[4], gap: space[2] }}>
-                <Text style={ty.small}>Signed by: This iPhone · Secure Enclave</Text>
-              </View>
+              <Text style={[ty.small, { textAlign: "center" }]}>Expires in {formatCountdown(open.expires, now)}</Text>
+              <ScrollView style={{ alignSelf: "stretch" }} contentContainerStyle={{ gap: space[3] }}>
+                <View style={{ backgroundColor: color.bg.raised, borderRadius: radius.bubble, padding: space[4], gap: space[2] }}>
+                  <Text style={ty.caption}>DEVICE</Text>
+                  <Text style={ty.small}>Signed by: This iPhone · Secure Enclave</Text>
+                </View>
+                {open.action && (
+                  <View style={{ backgroundColor: color.bg.raised, borderRadius: radius.bubble, padding: space[4], gap: space[2] }}>
+                    <Text style={ty.caption}>ACTION</Text>
+                    {open.action.server && <Text style={ty.small}>Server: {open.action.server}</Text>}
+                    {open.action.tool && <Text style={ty.small}>Tool: {open.action.tool}</Text>}
+                    {open.action.input && Object.keys(open.action.input).length > 0 && (
+                      <Text style={ty.mono}>{JSON.stringify(open.action.input, null, 2)}</Text>
+                    )}
+                  </View>
+                )}
+                {open.warning && (
+                  <View style={{ backgroundColor: color.state.warningSubtle, borderRadius: radius.bubble, padding: space[4] }}>
+                    <Text style={[ty.small, { color: color.state.warning }]}>{open.warning}</Text>
+                  </View>
+                )}
+              </ScrollView>
               <View style={{ flexDirection: "row", gap: space[3], alignSelf: "stretch" }}>
                 <Button title="Reject" tone="danger" style={{ flex: 1 }} disabled={scanning} onPress={() => void choose(open, "reject")} />
                 <Button title="Approve" icon={ScanFace} style={{ flex: 1 }} disabled={scanning} onPress={() => void choose(open, "approve")} />

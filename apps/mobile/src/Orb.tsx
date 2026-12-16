@@ -17,6 +17,8 @@ import Svg, { Circle, Defs, RadialGradient, Stop } from "react-native-svg";
 import { useReduceMotion } from "./motion";
 import { white } from "./theme";
 
+export type { OrbState };
+
 export function Orb({
   state,
   size = 32,

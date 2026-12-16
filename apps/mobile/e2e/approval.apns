@@ -1,0 +1,14 @@
+{
+  "Simulator Target Bundle": "com.arnavb.yeti",
+  "aps": {
+    "alert": {
+      "title": "YETI",
+      "body": "Something needs your approval"
+    },
+    "badge": 1,
+    "sound": "default",
+    "category": "YETI_APPROVAL"
+  },
+  "notice_id": "22222222-2222-2222-2222-222222222222",
+  "kind": "approval"
+}

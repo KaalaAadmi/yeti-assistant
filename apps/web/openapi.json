@@ -62,6 +62,18 @@
       },
       "ApprovalOut": {
         "properties": {
+          "action": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action"
+          },
           "approver_id": {
             "anyOf": [
               {
@@ -150,9 +162,7 @@
           "status",
           "expires_at",
           "requested_by",
-          "approver_id",
-          "outcome",
-          "result"
+          "approver_id"
         ],
         "title": "ApprovalOut",
         "type": "object"
@@ -1145,6 +1155,86 @@
         "title": "NotePatch",
         "type": "object"
       },
+      "NoticeActionOut": {
+        "properties": {
+          "action": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action"
+          },
+          "already_acted": {
+            "default": false,
+            "title": "Already Acted",
+            "type": "boolean"
+          },
+          "notice_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notice Id"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "NoticeActionOut",
+        "type": "object"
+      },
+      "NoticeSettingOut": {
+        "properties": {
+          "channel": {
+            "enum": [
+              "phone",
+              "discord",
+              "both"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "channel"
+        ],
+        "title": "NoticeSettingOut",
+        "type": "object"
+      },
+      "NoticeSettingsPatch": {
+        "properties": {
+          "settings": {
+            "items": {
+              "$ref": "#/components/schemas/NoticeSettingOut"
+            },
+            "title": "Settings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "settings"
+        ],
+        "title": "NoticeSettingsPatch",
+        "type": "object"
+      },
       "OfficeDayIn": {
         "properties": {
           "actual": {
@@ -1482,6 +1572,18 @@
       },
       "PhoneOut": {
         "properties": {
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -1511,6 +1613,16 @@
             "title": "Platform",
             "type": "string"
           },
+          "status": {
+            "default": "active",
+            "enum": [
+              "pending",
+              "active",
+              "removed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
           "yours": {
             "title": "Yours",
             "type": "boolean"
@@ -1520,7 +1632,6 @@
           "id",
           "person",
           "platform",
-          "last_seen",
           "yours"
         ],
         "title": "PhoneOut",
@@ -1655,6 +1766,21 @@
           "decided_at"
         ],
         "title": "ProposalOut",
+        "type": "object"
+      },
+      "PushTokenIn": {
+        "properties": {
+          "token": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "PushTokenIn",
         "type": "object"
       },
       "RecentMessage": {
@@ -3566,11 +3692,66 @@
           }
         },
         "summary": "Phones"
+      },
+      "post": {
+        "description": "Keep this phone's public key for the signed-in person.\nA new or replacing key starts pending and becomes active only through an approval,\nunless it is the person's first approval method registered within 10 minutes of sign-in.",
+        "operationId": "register_phone_v1_devices_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneKeyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Register Phone"
       }
     },
     "/v1/devices/approval-key": {
       "post": {
-        "description": "Keep this phone's public key for the signed-in person. It replaces their older key for\nthe same kind of phone, which is how a phone registers again after a Face ID change.",
+        "description": "Keep this phone's public key for the signed-in person.\nA new or replacing key starts pending and becomes active only through an approval,\nunless it is the person's first approval method registered within 10 minutes of sign-in.",
         "operationId": "register_phone_v1_devices_approval_key_post",
         "parameters": [
           {
@@ -3673,6 +3854,123 @@
           }
         },
         "summary": "Remove Phone"
+      }
+    },
+    "/v1/devices/{device_id}/push-token": {
+      "delete": {
+        "operationId": "delete_push_token_v1_devices__device_id__push_token_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Device Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Push Token"
+      },
+      "put": {
+        "operationId": "set_push_token_v1_devices__device_id__push_token_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Device Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushTokenIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Set Push Token V1 Devices  Device Id  Push Token Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Push Token"
       }
     },
     "/v1/discord/link": {
@@ -6370,6 +6668,298 @@
           }
         },
         "summary": "Change Note"
+      }
+    },
+    "/v1/notices/settings": {
+      "get": {
+        "operationId": "get_notice_settings_v1_notices_settings_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/NoticeSettingOut"
+                  },
+                  "title": "Response Get Notice Settings V1 Notices Settings Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Notice Settings"
+      },
+      "patch": {
+        "operationId": "update_notice_settings_v1_notices_settings_patch",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoticeSettingsPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/NoticeSettingOut"
+                  },
+                  "title": "Response Update Notice Settings V1 Notices Settings Patch",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Notice Settings"
+      },
+      "put": {
+        "operationId": "update_notice_settings_v1_notices_settings_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoticeSettingsPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/NoticeSettingOut"
+                  },
+                  "title": "Response Update Notice Settings V1 Notices Settings Put",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Notice Settings"
+      }
+    },
+    "/v1/notices/test": {
+      "post": {
+        "operationId": "send_test_notice_v1_notices_test_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "default": "reminder",
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Send Test Notice V1 Notices Test Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Send Test Notice"
+      }
+    },
+    "/v1/notices/{notice_id}/actions/{action}": {
+      "post": {
+        "description": "Act on a notification button (Done, In 1 hour, Office, Home, Off, Go in, Work from home).\nApproval notices have no buttons and actions on them are refused.\nEach action executes once idempotently.",
+        "operationId": "notice_action_v1_notices__notice_id__actions__action__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "notice_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Notice Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "title": "Action",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoticeActionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Notice Action"
       }
     },
     "/v1/office-days": {

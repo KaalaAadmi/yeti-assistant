@@ -528,7 +528,7 @@ def test_passkey_present_session_alone_cannot_make_active_key(make_settings, mon
 def test_another_persons_key_cannot_activate_it(make_settings, monkeypatch):
     client, *_ = world(make_settings, monkeypatch)
     with client:
-        arnav_phone = phone_for(client, ARNAV)
+        phone_for(client, ARNAV)
         priya_phone = phone_for(client, PRIYA)
 
         # Arnav registers a second phone -> pending approval
@@ -547,8 +547,8 @@ def test_another_persons_key_cannot_activate_it(make_settings, monkeypatch):
 
 
 def test_push_notifications_and_notice_actions(make_settings, monkeypatch):
-    from uuid import uuid4
     from yeti.push import FIXED_LINES, fixed_line_for
+
     client, users, access, _ = world(make_settings, monkeypatch)
     with client:
         phone = phone_for(client, ARNAV)
@@ -561,10 +561,10 @@ def test_push_notifications_and_notice_actions(make_settings, monkeypatch):
         assert res.status_code == 200
 
         # Property test: every fixed line matches exactly and carries no private content
-        for kind in ("approval", "approval_needed", "reminder", "brief", "night_before", "running_late"):
+        kinds = ("approval", "approval_needed", "reminder", "brief", "night_before", "running_late")
+        for kind in kinds:
             line = fixed_line_for(kind)
             assert line in FIXED_LINES.values()
-
         # Send test notice
         sent = client.post("/v1/notices/test?kind=reminder", headers=ARNAV)
         assert sent.status_code == 200

@@ -1,0 +1,8 @@
+appId: com.arnavb.yeti
+---
+- launchApp
+- tapOn: "Chat"
+- assertVisible: "Talk with YETI"
+- inputText: "What's on for today?"
+- tapOn: "Send"
+- takeScreenshot: e2e-chat

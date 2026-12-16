@@ -11,18 +11,18 @@ A decision is signed in three steps:
    makes a random nonce, keeps it in the bus for two minutes and returns the exact message to sign.
 2. The phone shows Face ID and signs that message (ECDSA, SHA-256, DER).
 3. The decision carries {kind, device_id, nonce, signature}. Core takes the nonce out of the bus,
-   which spends it whether the rest is right or wrong, rebuilds the message itself and checks the
-   signature against the stored public key of that device, which must be the decider's own active device.
+   which spends it whether right or wrong, rebuilds the message itself and checks the
+   signature against the stored public key of that device, which must be the decider's active key.
 
 Every failure is one `BadProof`, so a caller learns nothing about which part was wrong.
 """
 
 import base64
-from datetime import UTC, datetime, timedelta
 import hmac
 import json
 import secrets
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from uuid import UUID
 
@@ -106,7 +106,7 @@ class DeviceKeys:
         now: datetime | None = None,
     ) -> tuple[UUID, str]:
         """Register a phone key.
-        - First method: a person with no passkey and no active phone activates immediately if within 10 min.
+        - First method: no passkey & no active phone -> activates immediately if within 10 min.
         - Otherwise starts as pending and an `add_device` approval is created.
         Returns (device_id, status).
         """
@@ -125,7 +125,9 @@ class DeviceKeys:
         # First method window check
         if not has_existing_methods:
             is_recent = True
-            if auth_time is not None and (cur_now - auth_time) > timedelta(minutes=FIRST_METHOD_MINUTES):
+            if auth_time is not None and (cur_now - auth_time) > timedelta(
+                minutes=FIRST_METHOD_MINUTES
+            ):
                 is_recent = False
             status = "active" if is_recent else "pending"
         else:

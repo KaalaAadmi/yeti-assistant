@@ -1,0 +1,14 @@
+{
+  "Simulator Target Bundle": "com.arnavb.yeti",
+  "aps": {
+    "alert": {
+      "title": "YETI",
+      "body": "You're running late"
+    },
+    "badge": 0,
+    "sound": "default",
+    "category": "YETI_RUNNING_LATE"
+  },
+  "notice_id": "44444444-4444-4444-4444-444444444444",
+  "kind": "running_late"
+}

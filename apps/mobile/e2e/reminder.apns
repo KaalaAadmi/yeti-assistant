@@ -1,0 +1,14 @@
+{
+  "Simulator Target Bundle": "com.arnavb.yeti",
+  "aps": {
+    "alert": {
+      "title": "YETI",
+      "body": "Reminder"
+    },
+    "badge": 1,
+    "sound": "default",
+    "category": "YETI_REMINDER"
+  },
+  "notice_id": "11111111-1111-1111-1111-111111111111",
+  "kind": "reminder"
+}

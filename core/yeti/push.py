@@ -5,10 +5,9 @@ A push carries no private content: only title ("YETI"), a fixed line per kind,
 notice id, kind and badge count.
 """
 
-from collections.abc import Awaitable, Callable
+import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-import logging
 from typing import Protocol
 from uuid import UUID
 
@@ -99,6 +98,7 @@ class ApnsPushSender:
 
     def _token(self) -> str:
         import time
+
         import jwt
         now = int(time.time())
         headers = {"alg": "ES256", "kid": self.key_id}

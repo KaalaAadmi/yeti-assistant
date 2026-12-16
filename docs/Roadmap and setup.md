@@ -8,7 +8,7 @@ Phases 0 and 1 need no new hardware. Phase 2 starts when the Voice PE and sensor
 
 ### Phase 0 build progress
 
-The coding agent's milestones (`AGENTS.md` in the YETI repo), in order. Details of each session are in the repo's `docs/PROGRESS.md`. *Updated 12 Dec 2026: milestones 0 and 2 to 10 are built, merged and tested on the work laptop (7 also against a real Home Assistant demo; Google Calendar only against a fake Google). The AI box runs Qwen4, gpt-oss-120b and Mistral Small, and LiteLLM on the K8 Plus routes YETI's roles to it. Milestone 1 and the home tests are still to run.*
+The coding agent's milestones (`AGENTS.md` in the YETI repo), in order. Details of each session are in the repo's `docs/PROGRESS.md`. *Updated 15 Dec 2026: milestones 0 and 2 to 11 are built, merged and tested on the work laptop (7 also against a real Home Assistant demo; Google Calendar only against a fake Google). The AI box runs Qwen4, gpt-oss-120b and Mistral Small, and LiteLLM on the K8 Plus routes YETI's roles to it. Milestone 1 and the home tests are still to run. Milestone 12 session 1 (the phone app) is built on its branch and waits for its iPhone tests.*
 
 - [x] 0\. Foundations*: LiteLLM roles; dev login with four fake users; chat API; the web app with text chat; the real Discord bot*
 - [ ] 1\. Prompt 2 checked against the real Vaultwarden (`python -m yeti.credentials --check`)
@@ -21,8 +21,8 @@ The coding agent's milestones (`AGENTS.md` in the YETI repo), in order. Details 
 - [x] 8\. Media requests through Sherpa, who requested what
 - [x] 9\. Web research (SearXNG and page reading)
 - [x] 10\. Mornings and office days: morning brief, night-before check-in, Luas and bus times, office-day tracking
-- [ ] 11\. Discord finished, including `/link`
-- [ ] 12\. The phone app (Expo): iOS first, then Android; chat, request status, approvals on the device, push
+- [x] 11\. Discord finished, including `/link`
+- [ ] 12\. The phone app (Expo), iOS first, in two sessions. Session 1 (built): chat, request status, approvals on the device with Face ID. Session 2: push with buttons, the internal EAS build, phone keys approved by an existing passkey or phone, the orb drawn natively, and the screens session 1 left short. Android follows; real sign-in stays in 13
 - [ ] 12b. Everything in both apps, so the terminal is only for maintenance: the rest of the phone screens, the web app restyled to the new design, lights with brightness, colour and white (the Tapo bulb), routines, the wardrobe through the Wardrobe Engine (outfits on request, on office days and before events), People invites (the Authentik part lands with 13), and the Services and System screens
 - [ ] 13\. Production on the box: the `yeti` compose project (core, worker, `yeti-valkey`, Hindsight on `yeti-private`), Authentik sign-in replacing the dev login, the web app behind Caddy, backups of the `yeti` and `hindsight` databases, and every home test passed
 - [ ] Gate 0: Arnav decides Phase 0 is done

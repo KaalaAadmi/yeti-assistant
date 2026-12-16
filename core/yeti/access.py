@@ -222,27 +222,27 @@ class PgAccess:
 
     # phone keys ----------------------------------------------------------------------------
     async def phone_keys_of(self, user_id: UUID) -> list[PhoneKey]:
-        rows = await self._pool.fetch(
-            "SELECT id, platform, approval_pubkey, COALESCE(status, 'active') AS status FROM devices"
-            " WHERE user_id = $1 AND platform IN ('ios','android') AND approval_pubkey IS NOT NULL"
-            " AND COALESCE(status, 'active') = 'active'",
-            user_id,
+        q = (
+            "SELECT id, platform, approval_pubkey, COALESCE(status, 'active') AS status "
+            "FROM devices WHERE user_id = $1 AND platform IN ('ios','android') "
+            "AND approval_pubkey IS NOT NULL AND COALESCE(status, 'active') = 'active'"
         )
-        return [phone_parse(r["id"], r["platform"], r["approval_pubkey"], r["status"]) for r in rows]
+        rows = await self._pool.fetch(q, user_id)
+        return [
+            phone_parse(r["id"], r["platform"], r["approval_pubkey"], r["status"])
+            for r in rows
+        ]
 
     async def add_phone_key(
         self, user_id: UUID, platform: str, stored: str, status: str = "active"
     ) -> UUID:
         device_id = uuid4()
-        await self._pool.execute(
-            "INSERT INTO devices (id, user_id, platform, approval_pubkey, status, last_seen, created_at)"
-            " VALUES ($1, $2, $3, $4, $5, now(), now())",
-            device_id,
-            user_id,
-            platform,
-            stored,
-            status,
+        q = (
+            "INSERT INTO devices "
+            "(id, user_id, platform, approval_pubkey, status, last_seen, created_at)"
+            " VALUES ($1, $2, $3, $4, $5, now(), now())"
         )
+        await self._pool.execute(q, device_id, user_id, platform, stored, status)
         return device_id
 
     async def replace_phone_key(self, user_id: UUID, platform: str, stored: str) -> UUID:
@@ -268,27 +268,30 @@ class PgAccess:
 
     async def phones(self, user_id: UUID | None) -> list[dict]:
         """Phones with a key. `None` is everyone's, for Arnav."""
-        rows = await self._pool.fetch(
-            "SELECT d.id, d.user_id, u.display_name AS person, d.platform, COALESCE(d.status, 'active') AS status, d.last_seen, d.created_at"
+        q = (
+            "SELECT d.id, d.user_id, u.display_name AS person, d.platform, "
+            "COALESCE(d.status, 'active') AS status, d.last_seen, d.created_at"
             " FROM devices d JOIN users u ON u.id = d.user_id"
             " WHERE d.platform IN ('ios','android') AND d.approval_pubkey IS NOT NULL"
             " AND COALESCE(d.status, 'active') != 'removed'"
-            " AND ($1::uuid IS NULL OR d.user_id = $1) ORDER BY u.created_at, d.created_at",
-            user_id,
+            " AND ($1::uuid IS NULL OR d.user_id = $1) ORDER BY u.created_at, d.created_at"
         )
+        rows = await self._pool.fetch(q, user_id)
         return [dict(r) for r in rows]
 
     async def phone_owner(self, device_id: UUID) -> UUID | None:
-        return await self._pool.fetchval(
-            "SELECT user_id FROM devices WHERE id = $1 AND platform IN ('ios','android') AND COALESCE(status, 'active') != 'removed'",
-            device_id,
+        q = (
+            "SELECT user_id FROM devices WHERE id = $1 AND platform IN ('ios','android')"
+            " AND COALESCE(status, 'active') != 'removed'"
         )
+        return await self._pool.fetchval(q, device_id)
 
     async def remove_phone(self, device_id: UUID) -> None:
-        await self._pool.execute(
-            "UPDATE devices SET status = 'removed', push_token = NULL WHERE id = $1 AND platform IN ('ios','android')",
-            device_id,
+        q = (
+            "UPDATE devices SET status = 'removed', push_token = NULL "
+            "WHERE id = $1 AND platform IN ('ios','android')"
         )
+        await self._pool.execute(q, device_id)
 
     async def touch_device(self, device_id: UUID) -> None:
         await self._pool.execute("UPDATE devices SET last_seen = now() WHERE id = $1", device_id)
@@ -299,7 +302,9 @@ class PgAccess:
         )
 
     async def clear_push_token(self, token: str) -> None:
-        await self._pool.execute("UPDATE devices SET push_token = NULL WHERE push_token = $1", token)
+        await self._pool.execute(
+            "UPDATE devices SET push_token = NULL WHERE push_token = $1", token
+        )
 
     async def active_push_tokens(self, user_id: UUID) -> list[str]:
         rows = await self._pool.fetch(
@@ -329,10 +334,11 @@ class PgAccess:
         )
 
     async def get_notice(self, notice_id: UUID) -> dict | None:
-        row = await self._pool.fetchrow(
-            "SELECT id, user_id, kind, summary, action_data, status, created_at FROM notices WHERE id = $1",
-            notice_id,
+        q = (
+            "SELECT id, user_id, kind, summary, action_data, status, created_at "
+            "FROM notices WHERE id = $1"
         )
+        row = await self._pool.fetchrow(q, notice_id)
         if not row:
             return None
         d = dict(row)
@@ -346,14 +352,12 @@ class PgAccess:
 
     async def record_notice_action(self, notice_id: UUID, action: str, acted_by: UUID) -> bool:
         """Returns True if the action is recorded for the first time, False if already recorded."""
-        res = await self._pool.fetchval(
+        q = (
             "INSERT INTO notice_actions (id, notice_id, action, acted_by, acted_at)"
-            " VALUES ($1, $2, $3, $4, now()) ON CONFLICT (notice_id, action) DO NOTHING RETURNING id",
-            uuid4(),
-            notice_id,
-            action,
-            acted_by,
+            " VALUES ($1, $2, $3, $4, now()) ON CONFLICT (notice_id, action) DO NOTHING "
+            "RETURNING id"
         )
+        res = await self._pool.fetchval(q, uuid4(), notice_id, action, acted_by)
         if res is not None:
             await self._pool.execute(
                 "UPDATE notices SET status = 'acted' WHERE id = $1", notice_id

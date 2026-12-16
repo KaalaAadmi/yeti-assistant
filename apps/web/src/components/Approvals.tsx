@@ -8,7 +8,7 @@ import { createPasskey, passkeysSupported, signWithPasskey } from "@/passkey";
 import type { Me } from "@/session";
 
 type LinkRequest = { id: string; discord_name: string; expires_at: string };
-type Approval = { id: string; category: string; summary: string; status: string; area?: string | null; outcome: string | null; result?: string | null; expires_at: string };
+type Approval = { id: string; category: string; summary: string; status: string; area?: string | null; outcome?: string | null; result?: string | null; expires_at: string };
 
 export function Approvals({ me }: { me: Me }) {
   const [rows, setRows] = useState<Approval[] | null>(null);

@@ -5,7 +5,7 @@ import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 
 import { isRegistered } from "../../src/approvals";
 import { useSession } from "../../src/session";
-import { color, radius, space, ty } from "../../src/theme";
+import { color, family, radius, space, ty } from "../../src/theme";
 import { Button, IconButton, Screen } from "../../src/ui";
 
 type Style = "composed" | "tired";
@@ -23,6 +23,9 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
+type DeviceItem = { id: string; platform: string; person: string; yours: boolean; status?: string };
+type NoticeSetting = { kind: string; channel: "phone" | "discord" | "both" };
+
 export default function Settings() {
   const { api, me, signOut } = useSession();
   const router = useRouter();
@@ -31,9 +34,11 @@ export default function Settings() {
   const [style, setStyle] = useState<Style>("composed");
   const [linked, setLinked] = useState(false);
   const [registered, setRegistered] = useState(false);
+  const [devices, setDevices] = useState<DeviceItem[]>([]);
+  const [noticeSettings, setNoticeSettings] = useState<NoticeSetting[]>([]);
   const [note, setNote] = useState<string | null>(null);
 
-  useEffect(() => {
+  const load = async () => {
     void api.GET("/v1/me").then(({ data }) => {
       if (!data) return setNote("Something went wrong on the server. Please try again.");
       setName(data.display_name);
@@ -42,11 +47,46 @@ export default function Settings() {
       setLinked(data.discord_linked);
     }, () => setNote("I can't reach YETI right now. Is core running?"));
     void isRegistered().then(setRegistered);
+    void api.GET("/v1/devices").then(({ data }) => {
+      if (data) setDevices(data as DeviceItem[]);
+    });
+    void api.GET("/v1/notices/settings").then(({ data }) => {
+      if (data) setNoticeSettings(data as NoticeSetting[]);
+    });
+  };
+
+  useEffect(() => {
+    void load();
   }, [api]);
 
   async function save() {
     const { data } = await api.PATCH("/v1/me/settings", { body: { personality: style, address } });
     setNote(data ? "Saved." : "That form of address isn't allowed. Use letters, spaces, ' - or . only, up to 30.");
+  }
+
+  async function removeDevice(id: string) {
+    const res = await api.DELETE("/v1/devices/{device_id}", { params: { path: { device_id: id } } });
+    if (res.response.ok) {
+      setNote("Device removed.");
+      void load();
+    } else {
+      setNote("Could not remove device.");
+    }
+  }
+
+  async function setChannel(kind: string, channel: "phone" | "discord" | "both") {
+    const updated = noticeSettings.map((s) => (s.kind === kind ? { ...s, channel } : s));
+    setNoticeSettings(updated);
+    await api.PATCH("/v1/notices/settings", { body: { settings: [{ kind, channel }] } });
+  }
+
+  async function sendTestNotice() {
+    const res = await api.POST("/v1/notices/test", { params: { query: { kind: "reminder" } } });
+    if (res.response.ok) {
+      setNote("Test notice sent.");
+    } else {
+      setNote("Failed to send test notice.");
+    }
   }
 
   async function unlink() {
@@ -98,10 +138,47 @@ export default function Settings() {
           <Text style={[ty.muted, { fontStyle: "italic" }]}>“{BLURB[style].example}”</Text>
           <Button title="Save" onPress={() => void save()} />
         </Section>
-        <Section title="This iPhone">
+        <Section title="This iPhone & Devices">
           <Text style={ty.body}>Approvals with Face ID</Text>
           <Text style={ty.muted}>{registered ? "Registered on this iPhone." : "Not registered yet."}</Text>
           <Button title={registered ? "Register this iPhone again" : "Register this iPhone"} tone="secondary" onPress={() => router.push("/register")} />
+          {devices.length > 0 && (
+            <View style={{ gap: space[2], marginTop: space[2] }}>
+              <Text style={ty.caption}>REGISTERED PHONES</Text>
+              {devices.map((d) => (
+                <View key={d.id} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: space[1] }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={ty.body}>{d.platform.toUpperCase()} · {d.yours ? "Your phone" : d.person}</Text>
+                    {d.status && <Text style={ty.muted}>Status: {d.status}</Text>}
+                  </View>
+                  <Button title="Remove" tone="danger" onPress={() => void removeDevice(d.id)} />
+                </View>
+              ))}
+            </View>
+          )}
+        </Section>
+        <Section title="Notices">
+          <Text style={ty.body}>Notification Channels</Text>
+          <Text style={ty.muted}>Choose where YETI reaches you for each type of update.</Text>
+          {noticeSettings.map((s) => (
+            <View key={s.kind} style={{ gap: space[1], paddingVertical: space[1] }}>
+              <Text style={[ty.body, { fontFamily: family.bodyMedium }]}>{s.kind.replace("_", " ").toUpperCase()}</Text>
+              <View style={{ flexDirection: "row", backgroundColor: color.bg.raised, borderRadius: radius.button, padding: 3 }}>
+                {(["phone", "discord", "both"] as const).map((ch) => (
+                  <Pressable
+                    key={ch}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: s.channel === ch }}
+                    onPress={() => void setChannel(s.kind, ch)}
+                    style={{ flex: 1, minHeight: 36, alignItems: "center", justifyContent: "center", borderRadius: radius.sm, backgroundColor: s.channel === ch ? color.surface.elevated : "transparent" }}
+                  >
+                    <Text style={[ty.caption, { color: s.channel === ch ? color.text.primary : color.text.muted }]}>{ch}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          ))}
+          <Button title="Send test notice" tone="secondary" onPress={() => void sendTestNotice()} />
         </Section>
         <Section title="Accounts">
           <Text style={ty.body}>Discord</Text>
