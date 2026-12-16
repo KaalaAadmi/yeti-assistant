@@ -206,9 +206,6 @@ class MemoryAccess:
         )
         return device
 
-    async def replace_phone_key(self, user_id, platform, stored):
-        return await self.add_phone_key(user_id, platform, stored, status="active")
-
     async def activate_phone_key(self, device_id, user_id):
         row = self.phone_rows.get(device_id)
         if not row:

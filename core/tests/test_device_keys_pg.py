@@ -1,5 +1,5 @@
-"""The phone-key SQL on real Postgres: one key per person and kind of phone, a removed phone that
-has decided approvals, and the web passkeys staying apart.
+"""The phone-key SQL on real Postgres: one active key per person and kind of phone, a removed phone
+that has decided approvals, and the web passkeys staying apart.
 
 Skipped without DATABASE_TEST_URL (a migrated scratch database). It deletes what it makes.
 """
@@ -38,20 +38,29 @@ async def world():
         await pool.close()
 
 
-async def test_registering_again_keeps_one_row_and_swaps_the_key(world):
+async def test_activating_a_new_key_removes_the_old_one_of_that_platform_only(world):
     access, pool, (me, _) = world
-    first = await access.replace_phone_key(me, "ios", KEY)
-    second = await access.replace_phone_key(me, "ios", OTHER)
-    assert first == second  # the same device row, so what it decided stays linked
-    (key,) = await access.phone_keys_of(me)
-    assert key.public_key == b"\x04" + bytes(range(64, 128))
-    android = await access.replace_phone_key(me, "android", KEY)
-    assert android != first and len(await access.phone_keys_of(me)) == 2
+    first = await access.add_phone_key(me, "ios", KEY)
+    second = await access.add_phone_key(me, "ios", OTHER, status="pending")
+    assert [k.device_id for k in await access.phone_keys_of(me)] == [first]  # pending signs nothing
+    android = await access.add_phone_key(me, "android", KEY)
+    await access.activate_phone_key(second, me)
+    active = {k.device_id for k in await access.phone_keys_of(me)}
+    assert active == {second, android}
+    status = await pool.fetchval("SELECT status FROM devices WHERE id = $1", first)
+    assert status == "removed"
+
+
+async def test_two_active_keys_for_one_platform_are_refused_by_the_index(world):
+    access, _, (me, _) = world
+    await access.add_phone_key(me, "ios", KEY)
+    with pytest.raises(Exception, match="devices_one_active_phone_key"):
+        await access.add_phone_key(me, "ios", OTHER)
 
 
 async def test_removing_a_phone_that_decided_an_approval_keeps_the_approval(world):
     access, pool, (me, _) = world
-    device = await access.replace_phone_key(me, "ios", KEY)
+    device = await access.add_phone_key(me, "ios", KEY)
     approval = uuid4()
     await pool.execute(
         "INSERT INTO approvals (id, approver_id, summary, action, status, expires_at,"
@@ -62,11 +71,12 @@ async def test_removing_a_phone_that_decided_an_approval_keeps_the_approval(worl
         device,
     )
     try:
-        await access.remove_phone(device)  # the foreign key must not stop this
+        await access.remove_phone(device)
         row = await pool.fetchrow(
             "SELECT status, decided_device FROM approvals WHERE id = $1", approval
         )
-        assert row["status"] == "approved" and row["decided_device"] is None
+        # the row is soft-removed, so the approval still says which key signed it
+        assert row["status"] == "approved" and row["decided_device"] == device
         assert await access.phone_keys_of(me) == []
     finally:
         await pool.execute("DELETE FROM approvals WHERE id = $1", approval)
@@ -76,7 +86,7 @@ async def test_a_web_passkey_is_not_a_phone_and_a_phone_is_not_a_passkey(world):
     access, _, (me, _) = world
     await access.add_passkey(me, '{"credential_id":"x","public_key":"AA","sign_count":0}')
     assert await access.phone_keys_of(me) == [] and await access.phones(me) == []
-    await access.replace_phone_key(me, "ios", KEY)
+    await access.add_phone_key(me, "ios", KEY)
     assert len(await access.passkeys_of(me)) == 1
     assert [p["platform"] for p in await access.phones(me)] == ["ios"]
 

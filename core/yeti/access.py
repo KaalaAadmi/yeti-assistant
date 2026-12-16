@@ -245,9 +245,6 @@ class PgAccess:
         await self._pool.execute(q, device_id, user_id, platform, stored, status)
         return device_id
 
-    async def replace_phone_key(self, user_id: UUID, platform: str, stored: str) -> UUID:
-        return await self.add_phone_key(user_id, platform, stored, status="active")
-
     async def activate_phone_key(self, device_id: UUID, user_id: UUID) -> None:
         row = await self._pool.fetchrow("SELECT platform FROM devices WHERE id = $1", device_id)
         if not row:
