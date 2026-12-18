@@ -75,14 +75,14 @@ Migration `20250101000023_device_approval_and_push.sql`:
    - Device keys approval and first-method window logic in `core/yeti/device_keys.py`.
    - `add_device` action handler in `core/yeti/approvals.py` & `main.py`.
    - Push sender interface, APNs payload formatting, and notice actions in `core/yeti/push.py`, `core/yeti/outbox.py`, and `core/yeti/main.py`.
-   - Notice settings routes `GET /v1/me/notices`, `PATCH /v1/me/notices/{kind}`.
-   - Core mutation tests in `tests/test_device_approval_security.py` and `tests/test_push_notices.py`.
+   - Notice settings routes `GET`, `PATCH` and `PUT /v1/notices/settings`, and `POST /v1/notices/test` (as built).
+   - Core mutation tests in `tests/test_device_approval.py`, `tests/test_push.py` and `tests/test_push_pg.py` (as built).
 3. Mobile app:
    - Native Orb verification.
    - Approvals sheet showing Device, Action, screenshot, expiry.
    - Settings screen with This iPhone, Notices, Address, Mornings, Calendars, Location.
    - In-app notification banner (`InAppNotices`) & push token registration.
-   - Screen gallery development route (for environments without Maestro Java runtime).
+   - (Dropped: Maestro installed, so no gallery route was built.)
 4. Web app:
    - Settings -> Devices and passkeys, Notices.
    - People -> phones list per person.
