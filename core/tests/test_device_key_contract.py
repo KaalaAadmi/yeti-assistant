@@ -30,7 +30,7 @@ def test_core_builds_the_message_in_the_contract_format():
 
 
 def test_swift_and_kotlin_name_the_key_with_the_contract_prefix():
-    """Mutation: rename the prefix in Swift or Kotlin. A key made by one build is lost by the next."""
+    """Mutation: rename the prefix in Swift or Kotlin. A key from one build is lost by the next."""
     prefix = CONTRACT["key_tag_prefix"]
     assert f'"{prefix}\\(label)"' in SWIFT
     assert f'"{prefix}$label"' in KOTLIN
@@ -57,7 +57,8 @@ def test_the_app_takes_its_key_label_from_the_contract_and_phones_never_build_th
 
 def test_the_phones_notice_buttons_and_fixed_lines_are_the_ones_core_accepts():
     """The app's buttons come from `src/notice-actions.json`. Core only runs the actions in
-    `ACTIONS`, and a push shows only `FIXED_LINES`. Mutation: rename a button id or a line in either."""
+    `ACTIONS`, and a push shows only `FIXED_LINES`.
+    Mutation: rename a button id or a line in either."""
     from yeti.push import ACTIONS, APPROVAL_KINDS, FIXED_LINES
 
     spec = json.loads((MODULE.parents[1] / "src/notice-actions.json").read_text())
