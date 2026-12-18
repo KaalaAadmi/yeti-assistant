@@ -254,3 +254,35 @@ test("signing out deletes the approval key and the saved sign-in", async () => {
   expect(DeviceKey.deleteKey).toHaveBeenCalledWith("approval");
   expect(await SecureStore.getItemAsync("yeti.dev-user")).toBeNull();
 });
+
+const PHONES = (status: string) => [
+  { id: "d-mine", person: "Arnav", platform: "ios", status, yours: true },
+  { id: "d-other", person: "Arnav", platform: "ios", status: "active", yours: true },
+];
+
+test.each([
+  ["active", "Active"],
+  ["pending", "Waiting for approval from your web app"],
+])("Settings says a %s phone is '%s' and lists the person's phones", async (status, words) => {
+  // Mutation: print the raw status, or ignore which phone is this one.
+  await signedInAs("owner", "Arnav Bhattacharya");
+  await SecureStore.setItemAsync("yeti.device-id", "d-mine");
+  await start({ ...NONE, "GET /v1/me": () => json(me()), "GET /v1/devices": () => json(PHONES(status)), "GET /v1/notices/settings": () => json([]) }, "/settings");
+  // once under "Approvals with Face ID" (this phone) and once in the list
+  expect((await screen.findAllByText(words)).length).toBeGreaterThanOrEqual(2);
+  expect(screen.getAllByText("Remove")).toHaveLength(2);
+});
+
+test("Settings says Not registered on a phone that has no key, and Remove asks core to delete that phone", async () => {
+  await signedInAs("owner", "Arnav Bhattacharya");
+  await start({
+    ...NONE,
+    "GET /v1/me": () => json(me()),
+    "GET /v1/devices": () => json(PHONES("active")),
+    "GET /v1/notices/settings": () => json([]),
+    "DELETE /v1/devices/d-other": () => new Response(null, { status: 204 }),
+  }, "/settings");
+  expect(await screen.findByText("Not registered")).toBeTruthy();
+  await fireEvent.press(screen.getAllByText("Remove")[1]);
+  await waitFor(() => expect(core.calls.some((c) => c.method === "DELETE" && c.path === "/v1/devices/d-other")).toBe(true));
+});

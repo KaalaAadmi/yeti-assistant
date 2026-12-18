@@ -3,7 +3,7 @@ import { ChevronLeft } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 
-import { isRegistered } from "../../src/approvals";
+import { thisDeviceId } from "../../src/approvals";
 import { notificationsAllowed } from "../../src/push";
 import { useSession } from "../../src/session";
 import { color, family, radius, space, ty } from "../../src/theme";
@@ -19,6 +19,7 @@ const BLURB: Record<Style, { text: string; example: string }> = {
 const KIND_NAME: Record<string, string> = { reminder: "Reminders", brief: "Morning brief", night_before: "Office or home tomorrow", running_late: "Running late" };
 
 type DeviceItem = { id: string; platform: string; person: string; yours: boolean; status?: string };
+const PHONE_STATUS: Record<string, string> = { active: "Active", pending: "Waiting for approval from your web app" };
 type NoticeSetting = { kind: string; channel: "phone" | "discord" | "both" };
 
 export default function Settings() {
@@ -28,9 +29,10 @@ export default function Settings() {
   const [address, setAddress] = useState("");
   const [style, setStyle] = useState<Style>("composed");
   const [linked, setLinked] = useState(false);
-  const [registered, setRegistered] = useState(false);
+  const [deviceId, setDeviceId] = useState<string | null>(null);
   const [noticesOn, setNoticesOn] = useState(true);
   const [devices, setDevices] = useState<DeviceItem[]>([]);
+  const mine = devices.some((d) => d.id === deviceId);
   const [noticeSettings, setNoticeSettings] = useState<NoticeSetting[]>([]);
   const [note, setNote] = useState<string | null>(null);
   const say = useCallback((text: string) => setNote(text), []);
@@ -43,7 +45,7 @@ export default function Settings() {
       setStyle(data.personality);
       setLinked(data.discord_linked);
     }, () => setNote("I can't reach YETI right now. Is core running?"));
-    void isRegistered().then(setRegistered);
+    void thisDeviceId().then(setDeviceId);
     void notificationsAllowed().then(setNoticesOn).catch(() => {});
     void api.GET("/v1/devices").then(({ data }) => {
       if (data) setDevices(data as DeviceItem[]);
@@ -141,8 +143,8 @@ export default function Settings() {
         </Section>
         <Section title="This iPhone & Devices">
           <Text style={ty.body}>Approvals with Face ID</Text>
-          <Text style={ty.muted}>{registered ? "Registered on this iPhone." : "Not registered yet."}</Text>
-          <Button title={registered ? "Register this iPhone again" : "Register this iPhone"} tone="secondary" onPress={() => router.push("/register")} />
+          <Text style={ty.muted}>{PHONE_STATUS[devices.find((d) => d.id === deviceId)?.status ?? ""] ?? "Not registered"}</Text>
+          <Button title={mine ? "Register this iPhone again" : "Register this iPhone"} tone="secondary" onPress={() => router.push("/register")} />
           {devices.length > 0 && (
             <View style={{ gap: space[2], marginTop: space[2] }}>
               <Text style={ty.caption}>REGISTERED PHONES</Text>
@@ -150,7 +152,7 @@ export default function Settings() {
                 <View key={d.id} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: space[1] }}>
                   <View style={{ flex: 1 }}>
                     <Text style={ty.body}>{d.platform.toUpperCase()} · {d.yours ? "Your phone" : d.person}</Text>
-                    {d.status && <Text style={ty.muted}>Status: {d.status}</Text>}
+                    <Text style={ty.muted}>{PHONE_STATUS[d.status ?? "active"] ?? d.status}</Text>
                   </View>
                   <Button title="Remove" tone="danger" onPress={() => void removeDevice(d.id)} />
                 </View>

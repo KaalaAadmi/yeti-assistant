@@ -32,6 +32,7 @@ export async function registerThisPhone(api: Api): Promise<void> {
 }
 
 export const isRegistered = async () => !!(await SecureStore.getItemAsync(DEVICE_ID));
+export const thisDeviceId = () => SecureStore.getItemAsync(DEVICE_ID);
 
 /** Returns the finished approval's result text. Throws on any failure. */
 export async function decide(api: Api, kind: Kind, id: string, decision: Decision): Promise<string> {
