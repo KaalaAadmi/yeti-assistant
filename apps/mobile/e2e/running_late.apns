@@ -1,5 +1,5 @@
 {
-  "Simulator Target Bundle": "com.arnavb.yeti",
+  "Simulator Target Bundle": "dev.yeti.assistant.dev",
   "aps": {
     "alert": {
       "title": "YETI",
@@ -7,8 +7,10 @@
     },
     "badge": 0,
     "sound": "default",
-    "category": "YETI_RUNNING_LATE"
+    "category": "running_late"
   },
-  "notice_id": "44444444-4444-4444-4444-444444444444",
-  "kind": "running_late"
+  "body": {
+    "notice_id": "00000003-0000-0000-0000-000000000000",
+    "kind": "running_late"
+  }
 }

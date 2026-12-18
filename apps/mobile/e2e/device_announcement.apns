@@ -1,0 +1,15 @@
+{
+  "Simulator Target Bundle": "dev.yeti.assistant.dev",
+  "aps": {
+    "alert": {
+      "title": "YETI",
+      "body": "Your approval phones changed. Not you? Open Settings."
+    },
+    "badge": 0,
+    "sound": "default"
+  },
+  "body": {
+    "notice_id": "00000006-0000-0000-0000-000000000000",
+    "kind": "device_announcement"
+  }
+}

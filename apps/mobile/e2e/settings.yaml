@@ -1,8 +1,12 @@
-appId: com.arnavb.yeti
+appId: dev.yeti.assistant.dev
 ---
-- launchApp
-- tapOn: "More"
+- runFlow: _open.yaml
+- tapOn: "More, tab.*"
 - tapOn: "Settings"
 - assertVisible: "Settings"
-- assertVisible: "This iPhone & Devices"
+- takeScreenshot: e2e-settings-top
+- scrollUntilVisible:
+    element: "THIS IPHONE.*"
+    direction: DOWN
+    timeout: 20000
 - takeScreenshot: e2e-settings

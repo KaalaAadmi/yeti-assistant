@@ -1,5 +1,5 @@
 {
-  "Simulator Target Bundle": "com.arnavb.yeti",
+  "Simulator Target Bundle": "dev.yeti.assistant.dev",
   "aps": {
     "alert": {
       "title": "YETI",
@@ -7,8 +7,10 @@
     },
     "badge": 1,
     "sound": "default",
-    "category": "YETI_APPROVAL"
+    "category": "approval"
   },
-  "notice_id": "22222222-2222-2222-2222-222222222222",
-  "kind": "approval"
+  "body": {
+    "notice_id": "00000004-0000-0000-0000-000000000000",
+    "kind": "approval"
+  }
 }

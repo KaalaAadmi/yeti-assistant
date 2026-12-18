@@ -1,8 +1,21 @@
-appId: com.arnavb.yeti
+# Sends 15 messages, then scrolls up to the first one. Needs a model gateway for replies;
+# without one the messages still appear and the replies show the "can't reach" state.
+appId: dev.yeti.assistant.dev
 ---
-- launchApp
-- tapOn: "Chat"
-- assertVisible: "Talk with YETI"
-- inputText: "What's on for today?"
-- tapOn: "Send"
-- takeScreenshot: e2e-chat
+- runFlow: _open.yaml
+- tapOn: "Chat, tab.*"
+- evalScript: ${output.n = 0; output.run = String(Date.now()).slice(-5)}
+- repeat:
+    times: 15
+    commands:
+      - evalScript: ${output.n = output.n + 1}
+      - tapOn: "Message Ask YETI.*"
+      - inputText: "R${output.run} Note ${output.n}"
+      - tapOn: "Send"
+- takeScreenshot: e2e-chat-bottom
+- scrollUntilVisible:
+    element: "R${output.run} Note 1"
+    direction: UP
+    timeout: 20000
+    visibilityPercentage: 50
+- takeScreenshot: e2e-chat-scrolled

@@ -1,6 +1,6 @@
-appId: com.arnavb.yeti
+appId: dev.yeti.assistant.dev
 ---
-- launchApp
-- tapOn: "Approvals"
+- runFlow: _open.yaml
+- tapOn: "Approvals, tab.*"
 - assertVisible: "Approvals"
 - takeScreenshot: e2e-approvals-list
