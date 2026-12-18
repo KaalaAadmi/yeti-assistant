@@ -19,7 +19,7 @@ from yeti.policy import Call
 
 APPROVAL_COLUMNS = (
     "id, turn_id, requested_by, approver_id, category, area, summary, action, status, expires_at,"
-    " decided_by, decided_at, outcome, result, told_at"
+    " decided_by, decided_at, decided_device, outcome, result, told_at"
 )
 
 
@@ -229,8 +229,7 @@ class PgAccess:
         )
         rows = await self._pool.fetch(q, user_id)
         return [
-            phone_parse(r["id"], r["platform"], r["approval_pubkey"], r["status"])
-            for r in rows
+            phone_parse(r["id"], r["platform"], r["approval_pubkey"], r["status"]) for r in rows
         ]
 
     async def add_phone_key(
@@ -348,19 +347,25 @@ class PgAccess:
         return d
 
     async def record_notice_action(self, notice_id: UUID, action: str, acted_by: UUID) -> bool:
-        """Returns True if the action is recorded for the first time, False if already recorded."""
-        q = (
-            "INSERT INTO notice_actions (id, notice_id, action, acted_by, acted_at)"
-            " VALUES ($1, $2, $3, $4, now()) ON CONFLICT (notice_id, action) DO NOTHING "
-            "RETURNING id"
-        )
-        res = await self._pool.fetchval(q, uuid4(), notice_id, action, acted_by)
-        if res is not None:
-            await self._pool.execute(
-                "UPDATE notices SET status = 'acted' WHERE id = $1", notice_id
+        """True for the one action that wins the notice, False for any later one (the same button
+        or another). The claim is compare-and-set on the notice row."""
+        async with self._pool.acquire() as conn, conn.transaction():
+            won = await conn.fetchval(
+                "UPDATE notices SET status = 'acted'"
+                " WHERE id = $1 AND status != 'acted' RETURNING id",
+                notice_id,
+            )
+            if won is None:
+                return False
+            await conn.execute(
+                "INSERT INTO notice_actions (id, notice_id, action, acted_by, acted_at)"
+                " VALUES ($1, $2, $3, $4, now())",
+                uuid4(),
+                notice_id,
+                action,
+                acted_by,
             )
             return True
-        return False
 
     async def get_notice_settings(self, user_id: UUID) -> dict[str, str]:
         rows = await self._pool.fetch(

@@ -9,6 +9,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from datetime import date, datetime, timedelta
 from functools import partial
+from uuid import uuid4
 
 from yeti import clock as clk
 from yeti.connectors import factory
@@ -99,6 +100,15 @@ async def events_of(st, user, day: date) -> tuple[list, bool]:
     return found, bool(getattr(cal, "fake", False))
 
 
+# Routine notices that can reach a phone, by the kind the person's Notices settings and the push
+# lines use. The rest (leave in 10, rewake, evening check) stay web and Discord only.
+PUSH_KINDS = {
+    "brief": "brief",
+    "night_checkin": "night_before",
+    "running_late": "running_late",
+}
+
+
 async def notify(
     st,
     user,
@@ -129,7 +139,13 @@ async def notify(
         asked = (
             {"says": kind, "day": day.isoformat(), "options": list(buttons)} if buttons else None
         )
-        await st.outbox.dm(user.id, dm, dm_ttl, asked)
+        if (push_kind := PUSH_KINDS.get(kind)) and st.outbox.access:
+            await st.outbox.notify(
+                user.id, push_kind, uuid4(), dm, buttons=asked, ttl=dm_ttl,
+                action_data={"day": day.isoformat()}, queue_unlinked=True,
+            )  # fmt: skip
+        else:
+            await st.outbox.dm(user.id, dm, dm_ttl, asked)
 
 
 async def calendar_lost(st, user_id) -> None:

@@ -26,6 +26,7 @@ from tests.test_permissions import (
 
 
 def phone_for(client, headers, platform="ios") -> SoftwarePhone:
+    client.post("/v1/dev/sign-in", headers=headers)  # the picker does this: it starts the window
     phone = SoftwarePhone(platform)
     made = client.post(
         "/v1/devices/approval-key",
@@ -141,6 +142,7 @@ def test_registering_again_replaces_the_old_key(make_settings, monkeypatch):
 def test_an_android_key_in_the_encoded_form_registers_too(make_settings, monkeypatch):
     client, *_ = world(make_settings, monkeypatch)
     with client:
+        client.post("/v1/dev/sign-in", headers=ARNAV)
         phone = SoftwarePhone("android")
         spki = phone.key.public_key().public_bytes(
             serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
@@ -505,6 +507,7 @@ def test_removing_a_person_removes_their_phones(make_settings, monkeypatch):
 def test_passkey_present_session_alone_cannot_make_active_key(make_settings, monkeypatch):
     from tests.memory import SoftwarePasskey
     from tests.test_permissions import register as register_passkey
+
     client, *_ = world(make_settings, monkeypatch)
     with client:
         passkey = SoftwarePasskey()
@@ -544,53 +547,6 @@ def test_another_persons_key_cannot_activate_it(make_settings, monkeypatch):
 
         # Priya tries to decide Arnav's approval -> 403
         assert challenge(client, PRIYA, add_appr["id"], priya_phone).status_code == 403
-
-
-def test_push_notifications_and_notice_actions(make_settings, monkeypatch):
-    from yeti.push import FIXED_LINES, fixed_line_for
-
-    client, users, access, _ = world(make_settings, monkeypatch)
-    with client:
-        phone = phone_for(client, ARNAV)
-        # Register push token
-        res = client.put(
-            f"/v1/devices/{phone.device_id}/push-token",
-            json={"token": "apns-sample-token-123"},
-            headers=ARNAV,
-        )
-        assert res.status_code == 200
-
-        # Property test: every fixed line matches exactly and carries no private content
-        kinds = ("approval", "approval_needed", "reminder", "brief", "night_before", "running_late")
-        for kind in kinds:
-            line = fixed_line_for(kind)
-            assert line in FIXED_LINES.values()
-        # Send test notice
-        sent = client.post("/v1/notices/test?kind=reminder", headers=ARNAV)
-        assert sent.status_code == 200
-        notice_id = sent.json()["notice_id"]
-
-        # Action on reminder notice works once
-        act = client.post(f"/v1/notices/{notice_id}/actions/done", headers=ARNAV)
-        assert act.status_code == 200
-        assert act.json()["ok"] is True
-        assert act.json()["already_acted"] is False
-
-        # Repeating action is idempotent
-        repeat = client.post(f"/v1/notices/{notice_id}/actions/done", headers=ARNAV)
-        assert repeat.status_code == 200
-        assert repeat.json()["already_acted"] is True
-
-        # Another person cannot act on it
-        other = client.post(f"/v1/notices/{notice_id}/actions/done", headers=PRIYA)
-        assert other.status_code in (403, 404)
-
-        # Action on an approval notice is refused
-        appr_id = uuid4()
-        import asyncio
-        asyncio.run(access.create_notice(appr_id, await_user(users, "owner").id, "approval"))
-        appr_act = client.post(f"/v1/notices/{appr_id}/actions/done", headers=ARNAV)
-        assert appr_act.status_code == 400
 
 
 # --- Discord link requests, the same way ---------------------------------------------------

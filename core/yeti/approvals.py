@@ -41,6 +41,7 @@ class Approval:
     area: str | None = None  # the shared-house area, when category is shared_house
     decided_by: UUID | None = None
     decided_at: datetime | None = None
+    decided_device: UUID | None = None  # the key that signed the decision (a phone or a passkey)
     outcome: str | None = None  # ran | failed | interrupted, once an approved action has finished
     result: str | None = None  # what the action answered, in words
     told_at: datetime | None = None  # when its asker was told it expired or didn't run
@@ -176,13 +177,11 @@ class ApprovalService:
         )
         if self.outbox and approver.id:
             try:
-                badge = len(await self.waiting(approver))
                 await self.outbox.notify(
                     approver.id,
                     "approval",
                     approval.id,
                     f"Approval needed: {summary}",
-                    badge=badge,
                     action_data={"approval_id": str(approval.id)},
                 )
             except Exception:
@@ -229,6 +228,11 @@ class ApprovalService:
         grants = await self.store.grants_of(user.id)
         rows = await self.store.waiting_for(user, grants, self.now())
         return [a for a in rows if self._may_decide(user, a, grants)]
+
+    async def waiting_count(self, user_id: UUID) -> int:
+        """The badge: how many approvals are waiting for this person."""
+        user = await self.users.by_id(user_id)
+        return len(await self.waiting(user)) if user else 0
 
     @staticmethod
     def _may_decide(user: User, a: Approval, grants: set[str]) -> bool:

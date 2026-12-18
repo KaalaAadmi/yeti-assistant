@@ -86,7 +86,7 @@ from yeti.outbox import Outbox, PgOutbox
 from yeti.passkeys import Passkeys
 from yeti.policy import Call
 from yeti.prompts import default_prompts
-from yeti.push import FakePushSender
+from yeti.push import ACTIONS, make_sender
 from yeti.reminders import PgReminders, Reminder, Reminders
 from yeti.removal import Removal, export_link
 from yeti.routines import PgRoutines, Routines
@@ -244,6 +244,9 @@ async def build_daily(app: FastAPI, pool, live: Live) -> None:
         st.settings.discord_owner_id,
         access=st.access,
         push_sender=getattr(st, "push_sender", None),
+        badge=(lambda uid: st.approvals.waiting_count(uid))
+        if getattr(st, "approvals", None)
+        else None,
     )
     st.delivery = Delivery(
         st.reminders,
@@ -309,7 +312,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.location = Location(PgLocation(pool), app.state.users)
         app.state.bus = bus = ValkeyBus(s.valkey_url)
         app.state.live = live = Live(bus)
-        app.state.push_sender = FakePushSender()
+        app.state.push_sender = make_sender(s)
         app.state.passkeys = Passkeys(s, access, bus)
         app.state.device_keys = DeviceKeys(access, bus)
         app.state.approvals = ApprovalService(
@@ -369,6 +372,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.post("/v1/dev/sign-in", status_code=204)
+    async def dev_sign_in(user: Annotated[User, Depends(current_user)]) -> None:
+        """The picker calls this when someone picks who they are. The dev login keeps no session,
+        so this is where the login time for the 10 minute first-phone window comes from."""
+        await app.state.device_keys.signed_in(user)
 
     @app.get("/v1/dev/users")
     async def dev_users() -> list[DevUser]:
@@ -920,17 +929,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         notice = await app.state.access.get_notice(notice_id)
         if not notice or notice["user_id"] != user.id:
             raise HTTPException(404, "No such notice")
-        if notice["kind"] in ("approval", "approval_needed", "add_device"):
-            raise HTTPException(
-                400, "Approval notices have no buttons. Tap the notification to open the sheet."
-            )
+        norm_action = action.lower().replace("-", "_")
+        if norm_action not in ACTIONS.get(notice["kind"], ()):  # approvals have no buttons at all
+            raise HTTPException(400, "That button doesn't belong to this notice.")
 
-        first_time = await app.state.access.record_notice_action(notice_id, action, user.id)
+        # one action per notice: a second, even a different one, runs nothing
+        first_time = await app.state.access.record_notice_action(notice_id, norm_action, user.id)
         if not first_time:
             return NoticeActionOut(ok=True, action=action, notice_id=notice_id, already_acted=True)
 
         data = notice.get("action_data") or {}
-        norm_action = action.lower().replace("-", "_")
 
         if not data.get("test"):
             if notice["kind"] == "reminder":
@@ -947,14 +955,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 now = app.state.clock()
                 tomorrow = now.date() + timedelta(days=1)
                 if norm_action in ("office", "home", "off"):
-                    await app.state.office.plan(user, tomorrow, norm_action)
+                    await app.state.office.plan(user.id, tomorrow, norm_action)
             elif notice["kind"] == "running_late":
                 now = app.state.clock()
                 today = now.date()
                 if norm_action == "go_in":
-                    await app.state.office.plan(user, today, "office")
+                    await app.state.office.plan(user.id, today, "office")
                 elif norm_action in ("work_from_home", "home"):
-                    await app.state.office.plan(user, today, "home")
+                    await app.state.office.plan(user.id, today, "home")
 
         return NoticeActionOut(ok=True, action=action, notice_id=notice_id, already_acted=False)
 

@@ -78,7 +78,7 @@ class MemoryAccess:
         if a is None or a.status != "pending" or a.expires_at <= now:
             return None
         self.approvals[approval_id] = won = replace(
-            a, status=status, decided_by=decided_by, decided_at=now
+            a, status=status, decided_by=decided_by, decided_at=now, decided_device=device_id
         )
         return won
 
@@ -293,12 +293,11 @@ class MemoryAccess:
         return self.notice_rows.get(notice_id)
 
     async def record_notice_action(self, notice_id, action, acted_by):
-        key = (notice_id, action)
-        if key in self.notice_action_rows:
+        row = self.notice_rows.get(notice_id)
+        if row is None or row["status"] == "acted":
             return False
-        self.notice_action_rows.add(key)
-        if notice_id in self.notice_rows:
-            self.notice_rows[notice_id]["status"] = "acted"
+        row["status"] = "acted"
+        self.notice_action_rows.add((notice_id, action))
         return True
 
     async def get_notice_settings(self, user_id):

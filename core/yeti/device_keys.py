@@ -83,6 +83,9 @@ def parse(device_id: UUID, platform: str, text: str, status: str = "active") -> 
     return PhoneKey(device_id, platform, unb64(json.loads(text)["public_key"]), status=status)
 
 
+SIGN_IN_DAYS = 7
+
+
 class DeviceKeys:
     def __init__(self, store, bus: Bus, approvals=None, outbox=None, live=None, clock=None):
         self._store = store
@@ -96,18 +99,26 @@ class DeviceKeys:
     def _slot(approval_id: UUID, decision: str, device_id: UUID) -> str:
         return f"device:challenge:{approval_id}:{decision}:{device_id}"
 
+    @staticmethod
+    def _sign_in_slot(user_id: UUID) -> str:
+        return f"device:signed-in:{user_id}"
+
+    async def signed_in(self, user: User) -> None:
+        """Note when this person signed in. The dev login keeps no session, so this is its login
+        time. Authentik's `auth_time` replaces it."""
+        await self._bus.set(
+            self._sign_in_slot(user.id), self.clock().isoformat(), SIGN_IN_DAYS * 86400
+        )
+
     async def register(
-        self,
-        user: User,
-        platform: str,
-        public_key: str,
-        *,
-        auth_time: datetime | None = None,
-        now: datetime | None = None,
+        self, user: User, platform: str, public_key: str, *, auth_time: datetime | None = None
     ) -> tuple[UUID, str]:
         """Register a phone key.
-        - First method: no passkey & no active phone -> activates immediately if within 10 min.
-        - Otherwise starts as pending and an `add_device` approval is created.
+        - First method: no passkey and no active phone, and the person signed in within the last 10
+          minutes -> active at once. With no sign-in on record the window counts as closed.
+        - Otherwise it starts `pending` and an `add_device` approval is made. Only the person's
+          passkey or another active phone of theirs can decide it.
+        A pending key of the same platform that was never approved is dropped: one at a time.
         Returns (device_id, status).
         """
         if user.id is None or user.role == "guest" or platform not in PLATFORMS:
@@ -117,22 +128,19 @@ class DeviceKeys:
         except (ValueError, TypeError):
             raise BadProof from None
 
-        cur_now = now or self.clock()
-        passkeys = await self._store.passkeys_of(user.id)
-        active_phones = await self._store.phone_keys_of(user.id)
-        has_existing_methods = bool(passkeys or active_phones)
+        if auth_time is None and (raw := await self._bus.get(self._sign_in_slot(user.id))):
+            auth_time = datetime.fromisoformat(raw)
+        recent = auth_time is not None and (self.clock() - auth_time) <= timedelta(
+            minutes=FIRST_METHOD_MINUTES
+        )
+        first = not (
+            await self._store.passkeys_of(user.id) or await self._store.phone_keys_of(user.id)
+        )
+        status = "active" if first and recent else "pending"
 
-        # First method window check
-        if not has_existing_methods:
-            is_recent = True
-            if auth_time is not None and (cur_now - auth_time) > timedelta(
-                minutes=FIRST_METHOD_MINUTES
-            ):
-                is_recent = False
-            status = "active" if is_recent else "pending"
-        else:
-            status = "pending"
-
+        for p in await self._store.phones(user.id):
+            if p["status"] == "pending" and p["platform"] == platform:
+                await self._store.remove_phone(p["id"])
         device_id = await self._store.add_phone_key(user.id, platform, stored(point), status=status)
 
         dev_name = "iPhone" if platform == "ios" else "Android phone"
@@ -163,13 +171,27 @@ class DeviceKeys:
                     "status": status,
                 },
             )
-        if self.outbox:
-            await self.outbox.dm_linked(
-                user.id,
-                f"A new {dev_name} was added for approvals. Not you? Remove it in Settings.",
-            )
-
+        await self._announce(
+            user.id, f"A new {dev_name} was added for approvals. Not you? Remove it in Settings."
+        )
         return device_id, status
+
+    async def _announce(self, user_id: UUID, text: str) -> None:
+        """Every add and removal is told on the web (a notice toast), to the person's other phones
+        (a push) and on Discord when they have it linked."""
+        if self.live:
+            await self.live.emit(
+                [user_id],
+                {
+                    "type": "routine.notice",
+                    "kind": "device_announcement",
+                    "day": self.clock().date().isoformat(),
+                    "text": text,
+                    "buttons": [],
+                },
+            )
+        if self.outbox:
+            await self.outbox.announce(user_id, text)
 
     async def challenge(
         self, user: User, approval_id: UUID, decision: str, device_id: UUID
@@ -214,7 +236,11 @@ class DeviceKeys:
         return device_id
 
     async def activate(self, device_id: UUID, user_id: UUID) -> None:
-        """Activate a pending device key, replacing any prior active phone for that platform."""
+        """Activate a pending key, which then replaces the person's old active phone of that
+        platform. A key that is not pending, or is someone else's, is left alone."""
+        mine = await self._store.phones(user_id)
+        if not any(p["id"] == device_id and p["status"] == "pending" for p in mine):
+            return
         await self._store.activate_phone_key(device_id, user_id)
         if self.live:
             await self.live.emit(
@@ -233,8 +259,4 @@ class DeviceKeys:
                 [owner],
                 {"type": "device.removed", "device_id": str(device_id)},
             )
-        if self.outbox and owner:
-            await self.outbox.dm_linked(
-                owner,
-                "A phone was removed from approvals. Not you? Check Settings.",
-            )
+        await self._announce(owner, "A phone was removed from approvals. Not you? Check Settings.")

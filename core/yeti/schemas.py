@@ -107,6 +107,7 @@ class ApprovalOut(BaseModel):
     action: dict | None = None  # exactly {server, tool, input}
     outcome: str | None = None  # ran | failed | interrupted, once an approved action has finished
     result: str | None = None  # what the action answered, in words
+    decided_device: UUID | None = None  # which phone key signed the decision, if a phone did
 
 
 class DecisionIn(BaseModel):
