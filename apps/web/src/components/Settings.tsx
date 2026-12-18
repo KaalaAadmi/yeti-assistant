@@ -119,7 +119,7 @@ export function Settings({ me }: { me: Me }) {
         <ul>
           {devices.map((d) => (
             <li key={d.id}>
-              <strong>{d.platform.toUpperCase()}</strong> ({d.yours ? "Your phone" : d.person}) {d.status && <span className="muted">· {d.status}</span>}{" "}
+              <strong>{d.platform.toUpperCase()}</strong> ({d.yours ? "Your phone" : d.person}) <span className="muted">· {d.status === "pending" ? "Waiting for approval from your web app" : "Active"}</span>{" "}
               <button onClick={() => void removeDevice(d.id)} aria-label={`Remove device ${d.id}`}>Remove</button>
             </li>
           ))}

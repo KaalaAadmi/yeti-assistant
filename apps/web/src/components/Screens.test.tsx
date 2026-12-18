@@ -26,6 +26,7 @@ let google = false;
 let discordLinked = false;
 let linkRequests: object[] = [];
 let blocks: object[] = [];
+let phones: object[] = [];
 const CALENDARS = [
   { id: "primary", summary: "Marco", ticked: false },
   { id: "house", summary: "House", ticked: false },
@@ -50,6 +51,9 @@ async function respond(request: Request): Promise<Response> {
   if (pathname === "/v1/discord/link-requests") return json(linkRequests);
   if (pathname === "/v1/discord/link-requests/r1/challenge") return json({ challenge: "c" });
   if (pathname === "/v1/discord/link-requests/r1/decision") return (linkRequests = []), json({ id: "r1", status: "approved" });
+  if (pathname === "/v1/devices" && m === "GET") return json(phones);
+  if (pathname.startsWith("/v1/devices/") && m === "DELETE") return (phones = phones.filter((p) => (p as { id: string }).id !== pathname.split("/").pop())), new Response(null, { status: 204 });
+  if (pathname === "/v1/notices/settings") return json([]);
   if (pathname === "/v1/people/discord-blocks") return json(blocks);
   if (pathname === "/v1/people/discord-blocks/d9" && m === "DELETE") return (blocks = []), new Response(null, { status: 204 });
   if (pathname === "/v1/people/p1/discord" && m === "DELETE") return (discordLinked = false), new Response(null, { status: 204 });
@@ -91,6 +95,7 @@ beforeEach(() => {
   discordLinked = false;
   linkRequests = [];
   blocks = [];
+  phones = [];
   window.sessionStorage.clear();
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = input instanceof Request ? input : new Request(input, init);
@@ -278,4 +283,31 @@ test("people: the owner unlinks someone and lets a blocked account ask again", a
   await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.url === "/v1/people/p1/discord")).toBe(true));
   await userEvent.click(await screen.findByRole("button", { name: "Allow mallory to ask again" }));
   await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.url === "/v1/people/discord-blocks/d9")).toBe(true));
+});
+
+test("Settings lists your phones in plain words with Remove, and People lets Arnav remove anyone's", async () => {
+  // Mutation: print the raw status, or drop the DELETE call from removeDevice.
+  phones = [
+    { id: "d1", person: "Marco", platform: "ios", status: "pending", yours: true },
+    { id: "d2", person: "Marco", platform: "ios", status: "active", yours: true },
+  ];
+  await signInAs(/Marco/);
+  await userEvent.click(await screen.findByRole("button", { name: "Settings" }));
+  expect(await screen.findByText(/Waiting for approval from your web app/)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Remove device d1" }));
+  await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.url === "/v1/devices/d1")).toBe(true));
+  await waitFor(() => expect(screen.queryByText(/Waiting for approval from your web app/)).not.toBeInTheDocument());
+  cleanup();
+  window.sessionStorage.clear();
+
+  phones = [
+    { id: "d3", person: "Marco", platform: "ios", status: "active", yours: false },
+    { id: "d4", person: "Marco", platform: "ios", status: "pending", yours: false },
+  ];
+  await signInAs(/Arnav/);
+  await userEvent.click(await screen.findByRole("button", { name: "People" }));
+  expect(await screen.findByText(/IOS \(waiting for approval\)/)).toBeInTheDocument();
+  expect(screen.getByText(/IOS \(active\)/)).toBeInTheDocument();
+  await userEvent.click((await screen.findAllByRole("button", { name: "Remove phone for Marco" }))[0]);
+  await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.url === "/v1/devices/d3")).toBe(true));
 });

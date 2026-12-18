@@ -144,7 +144,7 @@ export function People({ me }: { me: Me }) {
           <ul>
             {devices.map((d) => (
               <li key={d.id}>
-                <strong>{d.person}</strong>: {d.platform.toUpperCase()} ({d.status || "active"}){" "}
+                <strong>{d.person}</strong>: {d.platform.toUpperCase()} ({d.status === "pending" ? "waiting for approval" : "active"}){" "}
                 <button onClick={() => void removeDevice(d.id)} aria-label={`Remove phone for ${d.person}`}>Remove phone</button>
               </li>
             ))}
