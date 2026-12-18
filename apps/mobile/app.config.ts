@@ -36,6 +36,8 @@ const config: ExpoConfig = {
   plugins: [
     "expo-router",
     "expo-secure-store",
+    // development builds use Apple's sandbox, preview and production the real service
+    ["expo-notifications", { mode: dev ? "development" : "production" }],
     ["expo-build-properties", { android: { usesCleartextTraffic: dev } }],
     [
       "expo-font",

@@ -26,3 +26,21 @@ jest.mock("../modules/device-key", () => ({
 jest.mock("react-native-reanimated", () => require("./reanimatedFake"));
 // expo/fetch is the streaming fetch. In tests it forwards to whatever fake core the test installed.
 jest.mock("expo/fetch", () => ({ fetch: (...a: Parameters<typeof fetch>) => global.fetch(...a) }));
+// Notifications: nothing reaches Apple. `__state` holds what iOS would answer and the APNs token.
+jest.mock("expo-notifications", () => {
+  const state = { granted: false, token: "APNS-TOKEN-1", listeners: [] as unknown[], last: null as unknown };
+  return {
+    __state: state,
+    DEFAULT_ACTION_IDENTIFIER: "expo.modules.notifications.actions.DEFAULT",
+    getPermissionsAsync: jest.fn(async () => ({ granted: state.granted })),
+    requestPermissionsAsync: jest.fn(async () => ({ granted: (state.granted = true) })),
+    getDevicePushTokenAsync: jest.fn(async () => ({ type: "ios", data: state.token })),
+    addPushTokenListener: jest.fn(() => ({ remove: jest.fn() })),
+    addNotificationResponseReceivedListener: jest.fn((fn) => (state.listeners.push(fn), { remove: jest.fn() })),
+    getLastNotificationResponse: jest.fn(() => state.last),
+    clearLastNotificationResponse: jest.fn(),
+    setNotificationCategoryAsync: jest.fn(async () => ({})),
+    setNotificationHandler: jest.fn(),
+    setBadgeCountAsync: jest.fn(async () => true),
+  };
+});

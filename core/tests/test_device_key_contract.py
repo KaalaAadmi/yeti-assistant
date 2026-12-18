@@ -53,3 +53,19 @@ def test_the_app_takes_its_key_label_from_the_contract_and_phones_never_build_th
     head = CONTRACT["message_format"].split("\n")[0]
     for source in (SWIFT, KOTLIN):
         assert head not in source
+
+
+def test_the_phones_notice_buttons_and_fixed_lines_are_the_ones_core_accepts():
+    """The app's buttons come from `src/notice-actions.json`. Core only runs the actions in
+    `ACTIONS`, and a push shows only `FIXED_LINES`. Mutation: rename a button id or a line in either."""
+    from yeti.push import ACTIONS, APPROVAL_KINDS, FIXED_LINES
+
+    spec = json.loads((MODULE.parents[1] / "src/notice-actions.json").read_text())
+    for kind, buttons in spec["categories"].items():
+        if kind == "approval":
+            assert buttons == []  # approvals have no buttons
+            continue
+        assert {action for action, _ in buttons} <= ACTIONS[kind]
+    for kind, line in spec["lines"].items():
+        assert FIXED_LINES[kind] == line
+    assert "approval" in spec["categories"] and APPROVAL_KINDS >= {"approval"}

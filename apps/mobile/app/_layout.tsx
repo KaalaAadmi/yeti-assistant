@@ -8,6 +8,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { InAppNotices } from "../src/InAppNotices";
 import { LiveProvider } from "../src/live";
+import { PushBridge } from "../src/PushBridge";
 import { SessionProvider } from "../src/session";
 import { color, motion } from "../src/theme";
 
@@ -19,6 +20,7 @@ export default function Root() {
       <SessionProvider>
         <LiveProvider>
           <StatusBar style="light" />
+          <PushBridge />
           <InAppNotices />
           <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.bg.base }, animation: "fade", animationDuration: motion.emphasisMs }} />
         </LiveProvider>

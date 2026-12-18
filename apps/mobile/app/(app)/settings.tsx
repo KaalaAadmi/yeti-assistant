@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 
 import { isRegistered } from "../../src/approvals";
+import { notificationsAllowed } from "../../src/push";
 import { useSession } from "../../src/session";
 import { color, family, radius, space, ty } from "../../src/theme";
 import { Calendars, LocationSharing, Mornings } from "../../src/personalSettings";
@@ -14,6 +15,8 @@ const BLURB: Record<Style, { text: string; example: string }> = {
   composed: { text: "A calm, precise, quietly witty butler who sees what you'll need next.", example: "The living room lights are off, sir. The kettle, I assume, is next." },
   tired: { text: "The original weary deadpan.", example: "Lights off, sir. Like my enthusiasm." },
 };
+
+const KIND_NAME: Record<string, string> = { reminder: "Reminders", brief: "Morning brief", night_before: "Office or home tomorrow", running_late: "Running late" };
 
 type DeviceItem = { id: string; platform: string; person: string; yours: boolean; status?: string };
 type NoticeSetting = { kind: string; channel: "phone" | "discord" | "both" };
@@ -26,6 +29,7 @@ export default function Settings() {
   const [style, setStyle] = useState<Style>("composed");
   const [linked, setLinked] = useState(false);
   const [registered, setRegistered] = useState(false);
+  const [noticesOn, setNoticesOn] = useState(true);
   const [devices, setDevices] = useState<DeviceItem[]>([]);
   const [noticeSettings, setNoticeSettings] = useState<NoticeSetting[]>([]);
   const [note, setNote] = useState<string | null>(null);
@@ -40,6 +44,7 @@ export default function Settings() {
       setLinked(data.discord_linked);
     }, () => setNote("I can't reach YETI right now. Is core running?"));
     void isRegistered().then(setRegistered);
+    void notificationsAllowed().then(setNoticesOn).catch(() => {});
     void api.GET("/v1/devices").then(({ data }) => {
       if (data) setDevices(data as DeviceItem[]);
     });
@@ -156,19 +161,21 @@ export default function Settings() {
         <Section title="Notices">
           <Text style={ty.body}>Notification Channels</Text>
           <Text style={ty.muted}>Choose where YETI reaches you for each type of update.</Text>
+          {!noticesOn && <Button title="Turn on notices on this iPhone" tone="secondary" onPress={() => router.push("/notify")} />}
           {noticeSettings.map((s) => (
             <View key={s.kind} style={{ gap: space[1], paddingVertical: space[1] }}>
-              <Text style={[ty.body, { fontFamily: family.bodyMedium }]}>{s.kind.replace("_", " ").toUpperCase()}</Text>
+              <Text style={[ty.body, { fontFamily: family.bodyMedium }]}>{(KIND_NAME[s.kind] ?? s.kind).toUpperCase()}</Text>
               <View style={{ flexDirection: "row", backgroundColor: color.bg.raised, borderRadius: radius.button, padding: 3 }}>
                 {(["phone", "discord", "both"] as const).map((ch) => (
                   <Pressable
                     key={ch}
                     accessibilityRole="button"
+                    accessibilityLabel={`${KIND_NAME[s.kind] ?? s.kind}: ${ch === "phone" ? "iPhone" : ch === "discord" ? "Discord" : "Both"}`}
                     accessibilityState={{ selected: s.channel === ch }}
                     onPress={() => void setChannel(s.kind, ch)}
                     style={{ flex: 1, minHeight: 36, alignItems: "center", justifyContent: "center", borderRadius: radius.sm, backgroundColor: s.channel === ch ? color.surface.elevated : "transparent" }}
                   >
-                    <Text style={[ty.caption, { color: s.channel === ch ? color.text.primary : color.text.muted }]}>{ch}</Text>
+                    <Text style={[ty.caption, { color: s.channel === ch ? color.text.primary : color.text.muted }]}>{ch === "phone" ? "iPhone" : ch === "discord" ? "Discord" : "Both"}</Text>
                   </Pressable>
                 ))}
               </View>

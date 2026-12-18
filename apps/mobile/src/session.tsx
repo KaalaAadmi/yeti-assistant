@@ -6,6 +6,7 @@ import { createApi } from "@yeti/api-client";
 import { API_URL } from "./config";
 import DeviceKey from "../modules/device-key";
 import contract from "../modules/device-key/contract.json";
+import { clearPushToken } from "./push";
 
 export type Me = { role: string; name: string };
 
@@ -42,13 +43,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async (reason?: "removed") => {
-    // Nothing stays on the phone: the approval key and the saved sign-in go.
+    // Nothing stays on the phone: core stops pushing here, then the approval key and the saved sign-in go.
+    if (me) await clearPushToken(createApi(me.role, { baseUrl: API_URL })).catch(() => {});
     await DeviceKey.deleteKey(KEY_LABEL).catch(() => {});
     await SecureStore.deleteItemAsync(DEVICE_ID).catch(() => {});
     await SecureStore.deleteItemAsync(USER).catch(() => {});
     setRemoved(reason === "removed");
     setMe(null);
-  }, []);
+  }, [me]);
 
   const value = useMemo(
     () => ({ me, signIn, signOut, removed, api: createApi(me?.role, { baseUrl: API_URL }) }),

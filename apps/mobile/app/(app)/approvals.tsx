@@ -1,4 +1,4 @@
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { LockKeyhole, ScanFace, ShieldCheck } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
@@ -43,6 +43,7 @@ export default function Approvals() {
   const { api } = useSession();
   const { pulse } = useLive();
   const router = useRouter();
+  const { open: openId } = useLocalSearchParams<{ open?: string }>();
   const reduce = useReduceMotion();
   const [items, setItems] = useState<Item[] | null>(null);
   const [registered, setRegistered] = useState(true);
@@ -88,6 +89,12 @@ export default function Approvals() {
     }
     setRegistered(await isRegistered());
   }, [api]);
+
+  // a tap on an approval notification: the notice id is the approval id
+  useEffect(() => {
+    const wanted = items?.find((i) => i.id === openId);
+    if (wanted) setOpen(wanted);
+  }, [items, openId]);
 
   useFocusEffect(useCallback(() => void load(), [load]));
   useEffect(() => void load(), [load, pulse]);

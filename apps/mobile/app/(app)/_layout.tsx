@@ -52,6 +52,8 @@ export default function AppLayout() {
       <Tabs.Screen name="more" options={{ title: "More", href: guest ? null : undefined, tabBarIcon: ({ color: c }) => <Menu size={24} color={c} strokeWidth={1.75} /> }} />
       <Tabs.Screen name="settings" options={{ href: null }} />
       <Tabs.Screen name="register" options={{ href: null }} />
+      <Tabs.Screen name="notify" options={{ href: null }} />
+      <Tabs.Screen name="notice" options={{ href: null }} />
     </Tabs>
   );
 }
