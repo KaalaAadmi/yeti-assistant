@@ -215,11 +215,14 @@ Marco is a flatmate in the web app. Nothing here was run at work. The Simulator 
   and "Try again". Turn it off, press "Try again", expect the reply.
 - [ ] Register the iPhone. More, Settings, "Register this iPhone", Face ID. Expect "Registered on this
   iPhone." See registered phones listed in Mobile Settings, Web Settings ("Devices & Passkeys"), and Web People ("Registered phones for approvals").
-- [ ] Second phone / replacement approval security. Register a second phone key while an active phone exists.
-  Expect it to start `pending` and create an "Use a new iPhone for approvals?" approval. Approve it from the existing active phone or web passkey.
-  Expect the new key to become `active` and the old key removed.
+- [ ] Second phone waits for approval. Register a second iPhone, or reinstall the app, while the first
+  phone is active. Expect Settings, This iPhone to say "Waiting for approval from your web app". In the web
+  Approvals, expect "Use a new iPhone for approvals?" and approve it with your passkey. Expect the phone to
+  say "Active" and the old key to be gone. Nobody should be locked out in between.
 - [ ] Offline chat queue. Put the phone in airplane mode, send a message. Expect "Queued · sends when connected". Reconnect and see it deliver automatically.
-- [ ] Rich approvals sheet. Tap an approval in Approvals tab. Expect the sheet to show the live expiry countdown ("Expires in Xm Ys"), the Device row ("Signed by: This iPhone · Secure Enclave"), and the Action details (Server, Tool, Inputs).
+- [ ] Approvals sheet in plain words. Tap an approval. Expect the plain summary first, the live "Expires in
+  Xm Ys" countdown, a Device row ("This iPhone") and an Action row (for example "Lock the front door"),
+  with the raw details folded under "Details", and "Signed by: This iPhone · Secure Enclave".
 - [ ] Approve with Face ID. **[2nd person]** or sign in to the web app as Marco and ask to lock the front
   door. See the request arrive on the iPhone under Approvals within a few seconds, with a badge on the
   tab. Open it, press Approve, use Face ID. Expect the "Approved" screen and a success buzz. Expect the web
@@ -233,22 +236,71 @@ Marco is a flatmate in the web app. Nothing here was run at work. The Simulator 
 - [ ] A changed Face ID. Settings, Face ID & Passcode, Reset Face ID, set it up again. Open Approvals,
   try to approve. Expect "This iPhone's approval key isn't valid any more. Register it again." Register
   again and approve. Expect it to work.
-- [ ] Sign out. Settings, Sign out. Expect the picker. The phone's key is still listed by `GET /v1/devices`
-  until you remove it with `curl -X DELETE -H 'X-Dev-User: owner' .../v1/devices/<id>`.
+- [ ] Sign out, and manage phones in the apps. Settings, Sign out. Expect the picker. Sign in again and open
+  Settings, This iPhone. Expect the status and the list of your phones, each with Remove. In the web app
+  expect the same list under Settings, "Devices & Passkeys", and every person's phones under People
+  (Arnav can remove anyone's). No terminal step is needed.
 - [ ] Guest. Sign in as Jess. Expect chat only and no tab bar.
 - [ ] No http in a release build. Run `npx eas-cli build --profile preview --platform ios` and open the app
   with `EXPO_PUBLIC_API_URL` set to an `http://` address. Expect iOS to refuse the connection. Only the
   `development` profile allows it.
 
-## 9. Milestone 12 (the phone app, session 2 - Push notifications & Notices)
+## 9. Milestone 12 (the phone app, session 2: push, notice buttons, device approval)
 
-Needs a real APNs cert/key or local Simulator APNs testing (`xcrun simctl push`).
+Needs a real iPhone (**[iPhone]**), an Apple developer account, Tailscale and the Mac running core. The `.p8`
+key stays at home and never goes on the work laptop. The Simulator can show a push (`xcrun simctl push`),
+but it has no Secure Enclave and no Face ID, and opening the app by tapping a Simulator notification did not
+work in five tries at work. So tapping a push is a home test.
 
-- [ ] APNs push token registration. When signed in on a phone, see `PUT /v1/devices/{id}/push-token` save the device token.
-- [ ] Zero private content over APNs. Send push notices (reminder, brief, night check-in, running late, approval).
-  Verify payloads carry only `notice_id`, `kind`, fixed lines, and `badge` count of pending approvals. No private reminders or user data over Apple servers.
-- [ ] Notification action buttons. Long-press a reminder notification and tap "Done" or "In 1 hour". Long-press night check-in and tap "Office", "Home", or "Off".
-  See `POST /v1/notices/{id}/actions/{action}` execute the action idempotently.
-- [ ] Approval notices have no action buttons. Tap an approval push notice; verify it opens the rich approval sheet instead of running unauthenticated actions.
-- [ ] In-app notice banners. When foregrounded in the app, see banners drop in from the top (320 ms) with action buttons and dismiss button.
-- [ ] Notice routing preferences. In Settings -> Notices, switch channels per kind (`phone`, `discord`, `both`) and press "Send test notice" to verify delivery.
+**Set up**
+- [ ] Make the APNs key. Apple Developer site, Keys, plus, tick "Apple Push Notifications service (APNs)".
+  Download the `.p8` once. Note the key id and your team id.
+- [ ] Give core the key. In the root `.env` set `APNS_KEY_PATH` (the file), `APNS_KEY_ID`, `APNS_TEAM_ID`,
+  `APNS_BUNDLE_ID` (the app's bundle id) and `APNS_SANDBOX=true` for a development build, `false` for preview.
+  Restart core. Without these, core sends no real pushes.
+- [ ] Serve core over https. Run `tailscale serve --bg 8000` on the Mac and use the `https://<mac>.<tailnet>.ts.net`
+  address as `EXPO_PUBLIC_API_URL` in the `preview` profile of `apps/mobile/eas.json`.
+- [ ] Build and install. `npx eas-cli build --profile preview --platform ios`, then install it. Expect the
+  picker to list the household over https. Expect **no** DomWebView toast anywhere (question 46).
+- [ ] Sign in, then within 10 minutes press More, Settings, Register this iPhone. After 10 minutes the key
+  would stay "Waiting for approval from your web app". That is the rule, not a bug. (`/v1/dev/sign-in` is what
+  starts the window.)
+- [ ] Turn on notices. Open the app, tap "Turn on notices", allow the iOS prompt. Expect the "Turn on notices on this
+  iPhone" button in Settings, Notices to disappear, and "Send test notice" to reach the phone.
+
+**Pushes**
+- [ ] Locked-phone approval. Lock the iPhone. Sign in to the web app as Marco and ask to lock the front door.
+  Expect a push that says only "YETI" and "Something needs your approval". Tap it. Expect the sheet, then Face
+  ID, then Approve. Expect the door locked in Marco's web app. **[2nd person]**
+- [ ] Reminder buttons. Set a reminder for 2 minutes. On the lock screen long-press it and press "In 1 hour".
+  Set another and press "Done". Each acts once. Pressing a second button on the same notice does nothing.
+  (Buttons open the app, because iOS does not run them with the app killed. Expect a short flash of the app.)
+- [ ] Night-before question. Wait for the night check-in or ask for it. Press "Office", "Home" or "Off" and see
+  tomorrow change in the app.
+- [ ] Running late. Trigger it. Expect the push and see today change.
+- [ ] Open app, no system notice. With the app open, expect the in-app banner from the top, not a system notice.
+- [ ] Discord only. In Settings, Notices, set Reminders to Discord. Expect a DM and no push. Set it to Both
+  and expect both. Press "Send test notice" for each choice.
+- [ ] Approvals always reach the phone. Even with every kind on Discord, an approval still pushes to the
+  approver's phones and shows in the web app.
+- [ ] Badge. With two approvals waiting, expect "2" on the app icon and the Approvals tab. Decide one, expect "1".
+- [ ] Remove the phone. Remove it in the web app, ask Marco to repeat the door request, and expect no push.
+- [ ] Reinstall. Delete and reinstall the app, sign in and turn notices on. Expect the new token to replace the
+  old one and one push per notice, not two.
+- [ ] Second phone and the announcement. Register a second iPhone. Expect it to wait for approval, the
+  approval in the web app, and "A new iPhone was added for approvals. Not you? Remove it in Settings." on
+  web notices, as a Discord DM and as a push to the first phone.
+- [ ] Nothing private. Read each push on the lock screen. Expect only fixed lines. No reminder text, no names.
+
+**Things I could not check at work**
+- [ ] Tap on a push opens the right screen. The code expects `notice_id` and `kind` in the notification's
+  data, and core puts them under `"body"` in the payload (inferred from the expo-notifications source, not
+  proven). If a tap opens the app but not the sheet, this is the cause.
+- [ ] The orb through a long reply. With a real model, watch the orb from Send through thinking and writing.
+  At work it appeared about 1 s after Send, but the card sat under the keyboard and only the top of the
+  orb showed. Check the layout on the iPhone. Also check ten orbs at 60 fps, which was not measured.
+- [ ] A long answer through the gateway. A second long request failed with `OutputTokenLimitExceeded` from the
+  provider default. Core must not set `max_tokens` (the spec), so see whether it happens on your model, and
+  whether the app then says "That didn't work" with "Try again".
+- [ ] Android. Not tried, because Android Studio is not installed at work. The Kotlin module has never been
+  compiled.
