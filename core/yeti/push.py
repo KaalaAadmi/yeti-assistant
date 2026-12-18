@@ -72,7 +72,9 @@ def payload_for(kind: str, notice_id: UUID, badge: int) -> dict:
     }
     if category := CATEGORY_MAP.get(kind):
         aps["category"] = category
-    return {"aps": aps, "notice_id": str(notice_id), "kind": kind}
+    # expo-notifications reads a remote push's custom data from the top-level "body" key only
+    # (ios/ExpoNotifications/Notifications/NotificationRecords.swift, serializedNotificationData).
+    return {"aps": aps, "body": {"notice_id": str(notice_id), "kind": kind}}
 
 
 class PushSender(Protocol):

@@ -65,8 +65,9 @@ def test_a_push_carries_only_the_title_a_fixed_line_the_id_the_kind_and_the_badg
     """Mutation: add the notice summary to the alert body. The keys or the body no longer match."""
     notice_id = uuid4()
     payload = payload_for(kind, notice_id, 3)
-    assert set(payload) == {"aps", "notice_id", "kind"}
-    assert payload["notice_id"] == str(notice_id) and payload["kind"] == kind
+    assert set(payload) == {"aps", "body"}
+    # the app reads these from "body" (expo-notifications ignores top-level custom keys on iOS)
+    assert payload["body"] == {"notice_id": str(notice_id), "kind": kind}
     assert set(payload["aps"]) <= APS_KEYS
     assert payload["aps"]["alert"] == {"title": "YETI", "body": FIXED_LINES[kind]}
     assert payload["aps"]["badge"] == 3
