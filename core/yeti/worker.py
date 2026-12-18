@@ -18,6 +18,7 @@ from yeti.live import Live, ValkeyBus
 from yeti.location import Location, PgLocation
 from yeti.main import build_brain, build_daily, refresh_models
 from yeti.prompts import default_prompts
+from yeti.push import make_sender
 from yeti.removal import Removal
 from yeti.settings import load_settings
 
@@ -42,6 +43,7 @@ async def build_state(settings) -> SimpleNamespace:
     # ponytail: the worker only expires approvals. It never decides one, so it has no executor and
     # no verifiers.
     st.approvals = ApprovalService(st.access, st.users, None, {}, live=live)
+    st.push_sender = make_sender(settings)
     await build_daily(app, pool, live)
     st.removal = Removal(
         st.access, st.memory, st.notes, st.reminders, st.lists, st.location, google=st.google
