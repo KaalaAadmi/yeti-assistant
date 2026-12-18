@@ -9,7 +9,8 @@ vi.mock("@/passkey", () => ({
   signWithPasskey: async () => ({}),
 }));
 
-const row = (id: string, summary: string, status = "pending") => ({ id, category: "shared_house", area: "house_devices", result: null as string | null, summary, status, outcome: null, expires_at: "2030-01-01T00:00:00Z" });
+const FRONT_DOOR = { server: "home-assistant", tool: "intent__HassTurnOn", input: { name: "front door" } };
+const row = (id: string, summary: string, status = "pending") => ({ action: FRONT_DOOR, id, category: "shared_house", area: "house_devices", result: null as string | null, summary, status, outcome: null, expires_at: "2030-01-01T00:00:00Z" });
 
 class FakeSocket {
   static all: FakeSocket[] = [];
@@ -59,6 +60,17 @@ test("a new approval appears when approval.created arrives, with no reload", asy
   act(() => FakeSocket.all[0].send({ type: "approval.created", approval_id: "a1", turn_id: "t1" }));
   expect(await screen.findByText("Lock the front door")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument();
+});
+
+test("the front door request is in plain words, with the raw lines folded", async () => {
+  waiting = [row("a1", "Lock front door")];
+  render(<Approvals me={{ id: "1", name: "Arnav", role: "owner" } as never} />);
+  expect(await screen.findByText("Device: Front door")).toBeInTheDocument();
+  expect(screen.getByText("Action: Lock")).toBeInTheDocument();
+  expect(screen.getByText("Signed by: This browser · Passkey")).toBeInTheDocument();
+  const details = screen.getByText("Details").closest("details")!;
+  expect(details).not.toHaveAttribute("open");
+  expect(details).toHaveTextContent("Tool: intent__HassTurnOn");
 });
 
 test("a decided approval loses its buttons when approval.decided arrives", async () => {

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { overlay } from "@yeti/design-tokens";
+import { SIGNED_BY_PHONE, detailsOf, deviceOf, verbOf } from "@yeti/api-client";
 
 import { type Decision, type Kind, NotRegistered, decide, failureCode, isRegistered } from "../../src/approvals";
 import { success, warning } from "../../src/haptics";
@@ -49,6 +50,7 @@ export default function Approvals() {
   const [scanning, setScanning] = useState(false);
   const [done, setDone] = useState<Outcome | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [details, setDetails] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -147,7 +149,7 @@ export default function Approvals() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`${i.title}. ${minutesLeft(i.expires)} minutes left.`}
-              onPress={() => setOpen(i)}
+              onPress={() => { setDetails(false); setOpen(i); }}
               style={{ padding: space[4], gap: space[2], borderRadius: radius.bubble, borderWidth: 1, borderColor: color.state.warning, backgroundColor: color.surface.card }}
             >
               <View style={{ flexDirection: "row", gap: space[3], alignItems: "center" }}>
@@ -174,19 +176,23 @@ export default function Approvals() {
               <Text style={[ty.h2, { textAlign: "center" }]} accessibilityRole="header">{open.title}</Text>
               <Text style={[ty.small, { textAlign: "center" }]}>Expires in {formatCountdown(open.expires, now)}</Text>
               <ScrollView style={{ alignSelf: "stretch" }} contentContainerStyle={{ gap: space[3] }}>
-                <View style={{ backgroundColor: color.bg.raised, borderRadius: radius.bubble, padding: space[4], gap: space[2] }}>
-                  <Text style={ty.caption}>DEVICE</Text>
-                  <Text style={ty.small}>Signed by: This iPhone · Secure Enclave</Text>
-                </View>
+                {deviceOf(open.action) && (
+                  <View style={{ backgroundColor: color.bg.raised, borderRadius: radius.bubble, padding: space[4], gap: space[2] }}>
+                    <Text style={ty.caption}>DEVICE</Text>
+                    <Text style={ty.small}>{deviceOf(open.action)}</Text>
+                  </View>
+                )}
                 {open.action && (
                   <View style={{ backgroundColor: color.bg.raised, borderRadius: radius.bubble, padding: space[4], gap: space[2] }}>
                     <Text style={ty.caption}>ACTION</Text>
-                    {open.action.server && <Text style={ty.small}>Server: {open.action.server}</Text>}
-                    {open.action.tool && <Text style={ty.small}>Tool: {open.action.tool}</Text>}
-                    {open.action.input && Object.keys(open.action.input).length > 0 && (
-                      <Text style={ty.mono}>{JSON.stringify(open.action.input, null, 2)}</Text>
-                    )}
+                    <Text style={ty.small}>{verbOf(open.title, open.action)}</Text>
                   </View>
+                )}
+                {detailsOf(open.action).length > 0 && (
+                  <Pressable accessibilityRole="button" accessibilityState={{ expanded: details }} accessibilityLabel="Details" onPress={() => setDetails(!details)} style={{ gap: space[2] }}>
+                    <Text style={[ty.caption, { color: color.accent.text }]}>{details ? "Hide details" : "Details"}</Text>
+                    {details && detailsOf(open.action).map((line) => <Text key={line} style={line.startsWith("{") ? ty.mono : ty.small}>{line}</Text>)}
+                  </Pressable>
                 )}
                 {open.warning && (
                   <View style={{ backgroundColor: color.state.warningSubtle, borderRadius: radius.bubble, padding: space[4] }}>
@@ -198,6 +204,7 @@ export default function Approvals() {
                 <Button title="Reject" tone="danger" style={{ flex: 1 }} disabled={scanning} onPress={() => void choose(open, "reject")} />
                 <Button title="Approve" icon={ScanFace} style={{ flex: 1 }} disabled={scanning} onPress={() => void choose(open, "approve")} />
               </View>
+              <Text style={[ty.caption, { textAlign: "center" }]}>{SIGNED_BY_PHONE}</Text>
               <Text style={[ty.caption, { textAlign: "center" }]}>Both buttons ask for Face ID. Reject is signed too.</Text>
             </Animated.View>
           )}
