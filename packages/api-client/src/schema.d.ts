@@ -246,6 +246,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/dev/sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dev Sign In
+         * @description The picker calls this when someone picks who they are. The dev login keeps no session,
+         *     so this is where the login time for the 10 minute first-phone window comes from.
+         */
+        post: operations["dev_sign_in_v1_dev_sign_in_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/dev/users": {
         parameters: {
             query?: never;
@@ -1635,6 +1656,8 @@ export interface components {
             area: string | null;
             /** Category */
             category: string;
+            /** Decided Device */
+            decided_device?: string | null;
             /**
              * Expires At
              * Format: date-time
@@ -3083,6 +3106,35 @@ export interface operations {
                         [key: string]: unknown;
                     };
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    dev_sign_in_v1_dev_sign_in_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

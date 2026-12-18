@@ -101,6 +101,18 @@
             "title": "Category",
             "type": "string"
           },
+          "decided_device": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided Device"
+          },
           "expires_at": {
             "format": "date-time",
             "title": "Expires At",
@@ -3561,6 +3573,46 @@
           }
         },
         "summary": "Dev Run"
+      }
+    },
+    "/v1/dev/sign-in": {
+      "post": {
+        "description": "The picker calls this when someone picks who they are. The dev login keeps no session,\nso this is where the login time for the 10 minute first-phone window comes from.",
+        "operationId": "dev_sign_in_v1_dev_sign_in_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Dev Sign In"
       }
     },
     "/v1/dev/users": {

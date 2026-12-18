@@ -21,6 +21,7 @@ function respond(url: string, method: string): Response {
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
   if (url.endsWith("/v1/dev/users")) return json(USERS);
+  if (url.endsWith("/v1/dev/sign-in") && method === "POST") return new Response(null, { status: 204 });
   if (url.endsWith("/v1/conversations")) return json([]);
   if (url.endsWith("/v1/chat"))
     return new Response(
@@ -60,6 +61,15 @@ test("the picker lists the four fake people and signing in as one shows the chat
   await userEvent.click(screen.getByRole("button", { name: /Priya/ }));
   expect(await screen.findByLabelText("Message")).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Connectors" })).not.toBeInTheDocument();
+});
+
+test("picking who you are tells core you signed in, as that person", async () => {
+  render(<Shell />);
+  await userEvent.click(await screen.findByRole("button", { name: /Priya/ }));
+  await screen.findByLabelText("Message");
+  const signIn = calls.find((c) => c.url.endsWith("/v1/dev/sign-in"))!;
+  expect(signIn.method).toBe("POST");
+  expect(signIn.headers["x-dev-user"]).toBe("partner");
 });
 
 test("sending a message streams the reply, marks demo data and sends the dev user", async () => {

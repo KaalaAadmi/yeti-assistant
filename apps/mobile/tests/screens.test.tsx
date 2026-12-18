@@ -35,10 +35,11 @@ async function start(routes: Parameters<typeof fakeCore>[0], url = "/") {
 const NONE = { "GET /v1/approvals": () => json([]), "GET /v1/discord/link-requests": () => json([]) };
 
 test("the picker lists the dev users and signing in opens Chat", async () => {
-  await start({ ...NONE, "GET /v1/dev/users": () => json(USERS) });
+  await start({ ...NONE, "GET /v1/dev/users": () => json(USERS), "POST /v1/dev/sign-in": () => new Response(null, { status: 204 }) });
   expect(await screen.findByText("Who's this phone for?")).toBeTruthy();
   await fireEvent.press(await screen.findByLabelText("Marco, flatmate"));
   expect(await screen.findByText("Morning, Marco.")).toBeTruthy();
+  expect(core.calls.some((c) => c.method === "POST" && c.path === "/v1/dev/sign-in")).toBe(true);
   expect(JSON.parse((await SecureStore.getItemAsync("yeti.dev-user"))!)).toEqual({ role: "flatmate", name: "Marco" });
 });
 

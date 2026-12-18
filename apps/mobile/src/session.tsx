@@ -34,6 +34,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(async (next: Me) => {
     await SecureStore.setItemAsync(USER, JSON.stringify(next));
+    // starts the 10-minute window in which a first phone can become active
+    await createApi(next.role, { baseUrl: API_URL }).POST("/v1/dev/sign-in").catch(() => {});
     setRemoved(false);
     setMe(next);
   }, []);
