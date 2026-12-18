@@ -16,11 +16,11 @@ module.exports = {
   FadeIn: chain,
   FadeInDown: chain,
   SlideInDown: chain,
-  useReducedMotion: () => false,
+  useReducedMotion: () => global.__reduceMotion === true,
   useSharedValue: (initial) => ({ value: initial }),
   useAnimatedStyle: (updater) => updater(),
   withTiming: (toValue) => toValue,
-  withRepeat: (animation) => animation,
+  withRepeat: jest.fn((animation) => animation),
   withSequence: (...animations) => animations[0],
   cancelAnimation: () => {},
 };
