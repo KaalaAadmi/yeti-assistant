@@ -1,0 +1,7 @@
+{
+  "_about": "The one place that says what the phone's approval key is called, what it signs, and which errors it throws. Swift and Kotlin cannot read this file at run time, so core/tests/test_device_key_contract.py checks that both, the TypeScript and core agree with it.",
+  "key_label": "approval",
+  "key_tag_prefix": "yeti.approval.",
+  "message_format": "yeti.approval.v1\n{approval_id}\n{decision}\n{device_id}\n{nonce}",
+  "errors": ["NeedsRealDevice", "KeyGone", "Cancelled", "KeyFailed"]
+}

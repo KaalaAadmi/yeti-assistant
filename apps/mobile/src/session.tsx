@@ -5,12 +5,13 @@ import { createApi } from "@yeti/api-client";
 
 import { API_URL } from "./config";
 import DeviceKey from "../modules/device-key";
+import contract from "../modules/device-key/contract.json";
 
 export type Me = { role: string; name: string };
 
 const USER = "yeti.dev-user";
 export const DEVICE_ID = "yeti.device-id";
-export const KEY_LABEL = "approval";
+export const KEY_LABEL = contract.key_label;
 
 type Ctx = {
   /** undefined while the saved sign-in is still being read. */
