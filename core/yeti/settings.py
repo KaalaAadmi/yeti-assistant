@@ -68,6 +68,13 @@ class Settings(BaseSettings):
     google_redirect_uri: str = (
         "http://localhost:8000/v1/connect/google/callback"  # as in Google Cloud
     )
+    # Push to iPhones, straight to Apple. These exist only at home (the .p8 key never leaves it).
+    apns_key_path: str | None = None
+    apns_key_id: str | None = None
+    apns_team_id: str | None = None
+    apns_bundle_id: str = "dev.yeti.assistant"
+    apns_sandbox: bool = False  # true for a development build, whose tokens Apple's sandbox knows
+
     discord_guild_id: str | None = None
     discord_owner_id: str | None = None
     discord_allowed_channel_ids: CsvList = []
