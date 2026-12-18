@@ -1,27 +1,19 @@
 import { useRouter } from "expo-router";
 import { ChevronLeft } from "lucide-react-native";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 
 import { isRegistered } from "../../src/approvals";
 import { useSession } from "../../src/session";
 import { color, family, radius, space, ty } from "../../src/theme";
-import { Button, IconButton, Screen } from "../../src/ui";
+import { Calendars, LocationSharing, Mornings } from "../../src/personalSettings";
+import { Button, IconButton, Screen, Section } from "../../src/ui";
 
 type Style = "composed" | "tired";
 const BLURB: Record<Style, { text: string; example: string }> = {
   composed: { text: "A calm, precise, quietly witty butler who sees what you'll need next.", example: "The living room lights are off, sir. The kettle, I assume, is next." },
   tired: { text: "The original weary deadpan.", example: "Lights off, sir. Like my enthusiasm." },
 };
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <View style={{ gap: space[2] }}>
-      <Text style={ty.caption} accessibilityRole="header">{title.toUpperCase()}</Text>
-      <View style={{ backgroundColor: color.surface.card, borderRadius: radius.card, borderWidth: 1, borderColor: color.border.subtle, padding: space[4], gap: space[3] }}>{children}</View>
-    </View>
-  );
-}
 
 type DeviceItem = { id: string; platform: string; person: string; yours: boolean; status?: string };
 type NoticeSetting = { kind: string; channel: "phone" | "discord" | "both" };
@@ -37,6 +29,7 @@ export default function Settings() {
   const [devices, setDevices] = useState<DeviceItem[]>([]);
   const [noticeSettings, setNoticeSettings] = useState<NoticeSetting[]>([]);
   const [note, setNote] = useState<string | null>(null);
+  const say = useCallback((text: string) => setNote(text), []);
 
   const load = async () => {
     void api.GET("/v1/me").then(({ data }) => {
@@ -119,6 +112,9 @@ export default function Settings() {
             style={[ty.body, { minHeight: 44, borderBottomWidth: 1, borderBottomColor: color.border.strong }]}
           />
         </Section>
+        <Mornings api={api} say={say} />
+        <Calendars api={api} say={say} />
+        <LocationSharing api={api} say={say} />
         <Section title="Personality">
           <View style={{ flexDirection: "row", backgroundColor: color.bg.raised, borderRadius: radius.button, padding: 3 }}>
             {(["composed", "tired"] as const).map((s) => (

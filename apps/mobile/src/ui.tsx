@@ -77,3 +77,13 @@ export function Banner({ text, sub, tone = "danger" }: { text: string; sub?: str
     </View>
   );
 }
+
+/** A titled card of rows, as used in Settings. */
+export function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <View style={{ gap: space[2] }}>
+      <Text style={ty.caption} accessibilityRole="header">{title.toUpperCase()}</Text>
+      <View style={{ backgroundColor: color.surface.card, borderRadius: radius.card, borderWidth: 1, borderColor: color.border.subtle, padding: space[4], gap: space[3] }}>{children}</View>
+    </View>
+  );
+}

@@ -210,6 +210,42 @@ test("settings loads the person and saves a style", async () => {
   expect(core.calls.find((c) => c.method === "PATCH")?.body).toEqual({ personality: "tired", address: "sir" });
 });
 
+const ROUTINES = [
+  { name: "morning", enabled: true, config: {} },
+  { name: "night_checkin", enabled: false, config: {} },
+];
+
+test("settings has the web's rows: how it calls you, mornings, calendars and who sees where you are", async () => {
+  await signedInAs("owner", "Arnav Bhattacharya");
+  const patches: unknown[] = [];
+  const calendars = [{ id: "c1", summary: "Home", ticked: true }, { id: "c2", summary: "Work", ticked: false }];
+  await start({
+    ...NONE,
+    "GET /v1/me": () => json(me()),
+    "GET /v1/routines": () => json(ROUTINES),
+    "PATCH /v1/routines/night_checkin": (_u, body) => (patches.push(body), json({ ...ROUTINES[1], enabled: true })),
+    "GET /v1/connect/google": () => json({ configured: true, connected: true, needs_reconnect: false, unreachable: false, calendars }),
+    "PATCH /v1/connect/google/calendars": (_u, body) => (patches.push(body), json(calendars.map((c) => ({ ...c, ticked: true })))),
+    "GET /v1/location/shares": () => json({ shared_with: [{ viewer_id: "9", viewer_name: "Priya", created_at: "x" }], could_share_with: [{ id: "3", display_name: "Marco" }] }),
+    "DELETE /v1/location/shares/9": () => new Response(null, { status: 204 }),
+  }, "/settings");
+  expect(await screen.findByLabelText("YETI calls you")).toBeTruthy(); // the address row
+  await fireEvent.press(await screen.findByLabelText("Ask about tomorrow")); // the brief and the night-before ask
+  await fireEvent.press(await screen.findByLabelText("Work"));
+  expect(patches).toEqual([{ enabled: true }, { ids: ["c1", "c2"] }]);
+  expect(await screen.findByText("Priya")).toBeTruthy();
+  expect(screen.getByLabelText("Morning brief and leave-by reminders").props.accessibilityState.checked).toBe(true);
+  await fireEvent.press(screen.getAllByText("Stop")[0]);
+  await waitFor(() => expect(core.calls.some((c) => c.method === "DELETE" && c.path === "/v1/location/shares/9")).toBe(true));
+});
+
+test("a server with no Google set up shows no calendar section", async () => {
+  await signedInAs("owner", "Arnav Bhattacharya");
+  await start({ ...NONE, "GET /v1/me": () => json(me()), "GET /v1/connect/google": () => json({ configured: false, connected: false, needs_reconnect: false, unreachable: false, calendars: [] }) }, "/settings");
+  await screen.findByText("Arnav Bhattacharya");
+  expect(screen.queryByText("CALENDAR")).toBeNull();
+});
+
 test("signing out deletes the approval key and the saved sign-in", async () => {
   await signedInAs("owner", "Arnav Bhattacharya");
   await start({ ...NONE, "GET /v1/me": () => json(me()), "GET /v1/dev/users": () => json(USERS) }, "/settings");
