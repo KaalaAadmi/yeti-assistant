@@ -27,6 +27,7 @@ let discordLinked = false;
 let linkRequests: object[] = [];
 let blocks: object[] = [];
 let phones: object[] = [];
+let noticeRows: object[] = [];
 const CALENDARS = [
   { id: "primary", summary: "Marco", ticked: false },
   { id: "house", summary: "House", ticked: false },
@@ -53,7 +54,7 @@ async function respond(request: Request): Promise<Response> {
   if (pathname === "/v1/discord/link-requests/r1/decision") return (linkRequests = []), json({ id: "r1", status: "approved" });
   if (pathname === "/v1/devices" && m === "GET") return json(phones);
   if (pathname.startsWith("/v1/devices/") && m === "DELETE") return (phones = phones.filter((p) => (p as { id: string }).id !== pathname.split("/").pop())), new Response(null, { status: 204 });
-  if (pathname === "/v1/notices/settings") return json([]);
+  if (pathname === "/v1/notices/settings") return json(noticeRows);
   if (pathname === "/v1/people/discord-blocks") return json(blocks);
   if (pathname === "/v1/people/discord-blocks/d9" && m === "DELETE") return (blocks = []), new Response(null, { status: 204 });
   if (pathname === "/v1/people/p1/discord" && m === "DELETE") return (discordLinked = false), new Response(null, { status: 204 });
@@ -96,6 +97,7 @@ beforeEach(() => {
   linkRequests = [];
   blocks = [];
   phones = [];
+  noticeRows = [];
   window.sessionStorage.clear();
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = input instanceof Request ? input : new Request(input, init);
@@ -310,4 +312,15 @@ test("Settings lists your phones in plain words with Remove, and People lets Arn
   expect(screen.getByText(/IOS \(active\)/)).toBeInTheDocument();
   await userEvent.click((await screen.findAllByRole("button", { name: "Remove phone for Marco" }))[0]);
   await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.url === "/v1/devices/d3")).toBe(true));
+});
+
+test("Settings, Notices lets you pick the channel for a kind and send a test notice", async () => {
+  // Mutation: send the wrong kind or channel, or drop the test-notice POST.
+  noticeRows = [{ kind: "reminder", channel: "phone" }];
+  await signInAs(/Marco/);
+  await userEvent.click(await screen.findByRole("button", { name: "Settings" }));
+  await userEvent.selectOptions(await screen.findByLabelText("reminder channel"), "discord");
+  await waitFor(() => expect(calls.find((c) => c.method === "PATCH" && c.url === "/v1/notices/settings")?.body).toEqual({ settings: [{ kind: "reminder", channel: "discord" }] }));
+  await userEvent.click(screen.getByRole("button", { name: "Send test notice" }));
+  await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.url === "/v1/notices/test")).toBe(true));
 });
