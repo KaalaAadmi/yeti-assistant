@@ -20,30 +20,13 @@ import {
   Unlock,
 } from "lucide-react-native";
 
+import type { components } from "@yeti/api-client";
+
 import { useSession } from "../../src/session";
 import { color, radius, space, ty } from "../../src/theme";
 import { Button, IconButton, Screen } from "../../src/ui";
 
-type Device = {
-  id?: string;
-  name: string;
-  domain?: string;
-  type?: string;
-  state: string;
-  area?: string;
-  brightness?: number;
-};
-
-type Room = {
-  id: string;
-  ha_area_id?: string;
-  name: string;
-  private_to?: string | null;
-  is_private?: boolean;
-  owner_id?: string;
-  access?: string[];
-  devices: Device[];
-};
+type Room = components["schemas"]["RoomOut"];
 
 export default function Home() {
   const { api, me } = useSession();
@@ -57,7 +40,7 @@ export default function Home() {
     try {
       const res = await api.GET("/v1/home/rooms");
       if (res.data) {
-        setRooms(res.data as unknown as Room[]);
+        setRooms(res.data);
       }
     } catch {
       setNote("I can't reach YETI right now. Is core running?");
@@ -81,7 +64,7 @@ export default function Home() {
       const res = await api.POST("/v1/home/actions", {
         body: { action, name },
       });
-      if (res.data && (res.data as { waiting_approval?: boolean }).waiting_approval) {
+      if (res.data && res.data.waiting_approval) {
         setNote("Action sent. Waiting for owner's approval.");
       } else {
         void load();
@@ -136,17 +119,8 @@ export default function Home() {
           </View>
         ) : (
           rooms
-            .filter((room) => {
-              const isPrivate = room.is_private || !!room.private_to;
-              const ownerId = room.private_to || room.owner_id;
-              const isMine = ownerId === (me as { id?: string } | null | undefined)?.id || ownerId === me?.name;
-              if (me?.role !== "owner" && isPrivate && !isMine) {
-                return false;
-              }
-              return true;
-            })
             .map((room) => {
-            const isPrivate = room.is_private || !!room.private_to;
+            const isPrivate = !!room.private_to;
             return (
               <View key={room.id} style={{ gap: space[2] }}>
                 <Text style={ty.caption} accessibilityRole="header">
@@ -155,7 +129,7 @@ export default function Home() {
 
                 <View style={{ gap: space[2] }}>
                   {room.devices.map((device) => {
-                    const domain = device.domain || device.type || "";
+                    const domain = device.domain;
                     const isLight = domain === "light";
                     const isSwitch = domain === "switch";
                     const isScene = domain === "scene";
