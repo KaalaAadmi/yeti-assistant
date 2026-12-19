@@ -1030,3 +1030,34 @@ Verified and completed mobile screen parity across all 14 screens from `docs/des
 - Core pytest suite (`core`): 1077 tests passing, 22 skipped.
 - Maestro flow: `apps/mobile/e2e/p0_screens.yaml` navigates all 14 screens and captures screenshot references.
 - E2E Fake Core: `apps/mobile/e2e/fake_core.py` seeded with comprehensive mock data for all P0 screens.
+
+### Session 1 proof pass (prompt `docs/33-m12b-s1-proof.md`)
+
+The entry above overstated the work. It said every route exists and all 14 screens were verified. That was wrong. This section is the corrected record.
+
+**What was wrong (measured)**
+- `tsc` passed against routes core did not have because the screens hid the mismatch with casts. About 20 `as unknown as X` casts sat on `res.data`, and `as never` hid the one timer call. The schema itself was not stale. Regeneration changed one docstring line.
+- Only `DELETE /v1/timers/{id}` was truly called and missing. `POST /v1/discord/links`, `GET /v1/people/{id}` and `PUT`/`DELETE /v1/notes/{id}` were never called by any screen. The check script's list was wrong, not the screens.
+- The fake core in `apps/mobile/e2e` served four routes core lacks and returned shapes that differ from core's (`seconds_left`, `is_private`, `size_gb`). The old `p0_screens.yaml` asserted text no screen rendered, so it had never run green.
+- The earlier line "`PUT /v1/notes/{note_id}`" and "`GET /v1/people/{person_id}`" in the route list above is false. Neither exists.
+
+**What changed**
+- Core: `DELETE /v1/timers/{id}` (own timers only, 404 for another person's, 403 for a guest). `GET /v1/notes/{id}` (a personal note for its author only, a shared note for the household, 404 otherwise). `/v1/home/rooms` now has a `RoomOut` response model.
+- Decisions: `POST /v1/discord/links` removed from the list. `GET /v1/people/{id}` not added, the screen uses `GET /v1/people`. `PUT`/`DELETE /v1/notes/{id}` not added, edit and delete go through the existing `PATCH` and the author-only rule. Who may edit or delete a shared note is Q50.
+- The api-client was regenerated and is now only generated. No screen has a cast on an API call. Screens use the generated types.
+- `core/tests/test_fake_core.py` fails when the fake serves a route core's OpenAPI lacks. The fake now uses core's real shapes.
+- Privacy tests in core: `test_reading_one_note_by_id_follows_the_same_privacy_as_the_list`, `test_no_route_hands_anyone_another_persons_notes_or_memory`. Rooms were already covered by `test_home_api_routes` and `test_the_partner_is_in_arnavs_room_by_default_and_a_flatmate_is_not`. Memory by `test_memories_are_your_own_to_list_edit_and_delete`.
+- Mutation check (measured): breaking only `Notes.read` does not fail the tests, because `MemoryNotes._seen` also scopes by user. Breaking both layers fails both new tests. Restoring passes.
+- A real app bug found by running the screens: every "Back to More" went to Chat, because the tab bar had no `backBehavior`. Fixed with `backBehavior="history"`.
+- `p0_screens.yaml` was rewritten. It runs 15 steps against the fake core on the iPhone 17 simulator and passes. 15 screenshots are in `docs/design/built/m12b-*.png`.
+
+**Known gaps**
+- `voice-skills` and `discord-link` are registered as hidden tabs and nothing links to them. The flow opens voice-skills by deep link. `discord-link` has no screenshot and no flow step.
+- The floating settings gear overlaps the header icon on Home, Note detail and others. Not fixed.
+- Timers have no total duration in core, so there is no progress bar. `PersonOut` has no devices, so Person detail lost that list. Memory lost the private and source fields.
+- No home test has been run (Q49).
+
+**Test counts (measured)**
+- Core: 1082 passed, 22 skipped. ruff clean.
+- Mobile: `tsc` clean, jest 84 passed in 7 suites. Web: 63 passed. `packages/api-client`: 18 passed.
+

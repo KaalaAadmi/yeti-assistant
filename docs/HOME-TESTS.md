@@ -146,6 +146,12 @@ Marks:
   Watch reply stream smoothly. If output hits token cap, expect "Cut off" indicator with a visible "Continue" button.
   Tap "Continue" -> expect model to pick up where it left off in the same conversation. (m11, m12)
 
+- [ ] **2.15 Notes by id, timers, and Back to More on the phone (m12b).**
+  As Marco on the phone, open Notes -> expect the shared notes and only Marco's own personal notes. Open a shared note written by Arnav -> expect it readable and read-only, with no Save and no delete.
+  As Arnav, open a personal note -> expect it editable. Marco must never see it.
+  Start a timer in chat ("timer 10 minutes for pasta"), open More, Reminders -> expect it counting down. Tap Cancel -> expect it gone. Ask Jess (guest) to cancel it -> expect refusal.
+  Open More, Lists, then tap Back to More -> expect More, not Chat. Repeat from Notes and People. (m12b)
+
 ---
 
 ## Part 3: Failure, Security and Quality checks
@@ -236,6 +242,7 @@ Marks:
 | 2.12 Discord & /link flow | m0, m3, m11 | | |
 | 2.13 Guest experience | m0, m2, m11, m12 | | |
 | 2.14 Long answers & Continue | m11, m12 | | |
+| 2.15 Notes by id, timers, Back to More | m12b | | |
 | 3.1 Offline chat queue | m12 | | |
 | 3.2 Push routing | m12 | | |
 | 3.3 Device lifecycle | m12 | | |

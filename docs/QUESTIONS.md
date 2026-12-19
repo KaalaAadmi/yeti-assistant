@@ -92,3 +92,8 @@ Open questions for Arnav. Newest last.
 47. **Are the output caps right?** ANSWERED: keep the caps (option A): 16384 and 32768 in `dev/litellm.yaml`. At home the caps live in the K8 Plus LiteLLM config, not in YETI.
 48. **What does "Continue" send?** ANSWERED: keep Continue visible, so the history reads true.
 49. **Home results say only "Tests Pass."** ANSWERED: "Tests Pass." meant the work-laptop checks. No home test has been run, and none will be until the apps are complete (A3). Milestone 12 stays merged: it closed on what the work laptop proves.
+
+## Milestone 12b (phone parity)
+
+50. **Who may edit or delete a shared note?** The PRD says a personal note is readable only by its author, and that deleting a shared note needs Arnav or a grantee. It does not say who edits one. `Connectors and API.md` lists `GET /v1/notes`, `POST /v1/notes` and `PATCH /v1/notes/{id}` only. Built: anyone in the household reads a shared note (`GET /v1/notes/{id}`), and only its author edits or deletes it (`test_a_shared_note_is_read_by_all_and_edited_only_by_its_author`). The phone's note detail is read-only when the note is not yours. Option A: keep author-only edit and delete. Option B: author edits, and Arnav or a `shared_notes` grantee also deletes, as the PRD says for deletion. Option C: anyone in the house edits a shared note. Recommend B, because it matches the PRD's one stated rule and keeps edits attributable.
+
