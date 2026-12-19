@@ -258,7 +258,8 @@ export interface paths {
         /**
          * Dev Sign In
          * @description The picker calls this when someone picks who they are. The dev login keeps no session,
-         *     so this is where the login time for the 10 minute first-phone window comes from.
+         *     so this is where the login time for the 10 minute first-phone window comes from. Does not
+         *     exist unless development login is on (the check runs before the sign-in).
          */
         post: operations["dev_sign_in_v1_dev_sign_in_post"];
         delete?: never;
@@ -1131,7 +1132,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Get Note
+         * @description Product spec, Notes: a personal note is read only by its author, a shared one by the
+         *     household. Anyone else gets the same 404 as for a note that is not there.
+         */
+        get: operations["get_note_v1_notes__note_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1537,6 +1543,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/timers/{timer_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Cancel Timer
+         * @description Product spec, "Reminders and timers": cancelling is yours to do, and only your own.
+         */
+        delete: operations["cancel_timer_v1_timers__timer_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/today": {
         parameters: {
             query?: never;
@@ -1809,6 +1835,17 @@ export interface components {
             message: string;
             /** Nonce */
             nonce: string;
+        };
+        /** DeviceOut */
+        DeviceOut: {
+            /** Area */
+            area: string;
+            /** Domain */
+            domain: string;
+            /** Name */
+            name: string;
+            /** State */
+            state: string;
         };
         /** DiscordBlock */
         DiscordBlock: {
@@ -2402,6 +2439,21 @@ export interface components {
              * Format: uuid
              */
             user_id: string;
+        };
+        /** RoomOut */
+        RoomOut: {
+            /** Access */
+            access: string[];
+            /** Devices */
+            devices: components["schemas"]["DeviceOut"][];
+            /** Ha Area Id */
+            ha_area_id: string;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Private To */
+            private_to: string | null;
         };
         /** RoomPrivacyRequest */
         RoomPrivacyRequest: {
@@ -4070,9 +4122,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["RoomOut"][];
                 };
             };
             /** @description Validation Error */
@@ -4892,6 +4942,39 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_note_v1_notes__note_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path: {
+                note_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5944,6 +6027,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TimerOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_timer_v1_timers__timer_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path: {
+                timer_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

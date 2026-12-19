@@ -507,6 +507,34 @@
         "title": "DeviceChallenge",
         "type": "object"
       },
+      "DeviceOut": {
+        "properties": {
+          "area": {
+            "title": "Area",
+            "type": "string"
+          },
+          "domain": {
+            "title": "Domain",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "domain",
+          "state",
+          "area"
+        ],
+        "title": "DeviceOut",
+        "type": "object"
+      },
       "DiscordBlock": {
         "properties": {
           "discord_id": {
@@ -2137,6 +2165,59 @@
         "title": "RoomAccessRequest",
         "type": "object"
       },
+      "RoomOut": {
+        "properties": {
+          "access": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Access",
+            "type": "array"
+          },
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceOut"
+            },
+            "title": "Devices",
+            "type": "array"
+          },
+          "ha_area_id": {
+            "title": "Ha Area Id",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "private_to": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Private To"
+          }
+        },
+        "required": [
+          "id",
+          "ha_area_id",
+          "name",
+          "private_to",
+          "access",
+          "devices"
+        ],
+        "title": "RoomOut",
+        "type": "object"
+      },
       "RoomPrivacyRequest": {
         "properties": {
           "private_to": {
@@ -3577,7 +3658,7 @@
     },
     "/v1/dev/sign-in": {
       "post": {
-        "description": "The picker calls this when someone picks who they are. The dev login keeps no session,\nso this is where the login time for the 10 minute first-phone window comes from.",
+        "description": "The picker calls this when someone picks who they are. The dev login keeps no session,\nso this is where the login time for the 10 minute first-phone window comes from. Does not\nexist unless development login is on (the check runs before the sign-in).",
         "operationId": "dev_sign_in_v1_dev_sign_in_post",
         "parameters": [
           {
@@ -5289,8 +5370,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/RoomOut"
                   },
                   "title": "Response Get Home Rooms V1 Home Rooms Get",
                   "type": "array"
@@ -6657,6 +6737,61 @@
       }
     },
     "/v1/notes/{note_id}": {
+      "get": {
+        "description": "Product spec, Notes: a personal note is read only by its author, a shared one by the\nhousehold. Anyone else gets the same 404 as for a note that is not there.",
+        "operationId": "get_note_v1_notes__note_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "note_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Note Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Note"
+      },
       "patch": {
         "operationId": "change_note_v1_notes__note_id__patch",
         "parameters": [
@@ -8404,6 +8539,56 @@
           }
         },
         "summary": "Start Timer"
+      }
+    },
+    "/v1/timers/{timer_id}": {
+      "delete": {
+        "description": "Product spec, \"Reminders and timers\": cancelling is yours to do, and only your own.",
+        "operationId": "cancel_timer_v1_timers__timer_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "timer_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Timer Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Timer"
       }
     },
     "/v1/today": {
