@@ -60,7 +60,9 @@ def test_with_a_passkey_a_session_alone_cannot_make_an_active_key(make_settings,
         client.post("/v1/dev/sign-in", headers=ARNAV)  # signed in a second ago
         phone = add_phone(client, ARNAV)
         assert phone.status == "pending"
-        assert add_approval(client, ARNAV)["category"] == "own"
+        sheet = add_approval(client, ARNAV)
+        assert sheet["category"] == "own"
+        assert sheet["action"]["device"] == "This iPhone"  # the sheet's Device row, for a new phone
 
 
 def test_with_an_active_phone_a_session_alone_cannot_make_another(make_settings, monkeypatch):

@@ -156,6 +156,7 @@ class DeviceKeys:
                         "user_id": str(user.id),
                         "platform": platform,
                     },
+                    "device": f"This {dev_name}",  # what the sheet's Device row says
                 },
             )
             await self.approvals.request(user, user, "own", None, need, summary=summary)
