@@ -107,7 +107,7 @@ test("a tap on an approval opens its sheet", async () => {
   expect(screen.getByLabelText("Approve")).toBeTruthy();
 });
 
-const fromTrigger = (payload: unknown, kind = "approval") => ({
+const fromTrigger = (payload: unknown) => ({
   actionIdentifier: "expo.modules.notifications.actions.DEFAULT",
   notification: { request: { content: { data: {} }, trigger: { type: "push", payload } } },
 });
