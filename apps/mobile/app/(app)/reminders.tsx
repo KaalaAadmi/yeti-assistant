@@ -9,6 +9,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import type { components } from "@yeti/api-client";
 import { Bell, Check, ChevronLeft, Clock, Plus, Trash2, X } from "lucide-react-native";
 
 import { useSession } from "../../src/session";
@@ -25,12 +26,7 @@ type Reminder = {
   status: string;
 };
 
-type Timer = {
-  id: string;
-  label: string;
-  seconds_left: number;
-  total_seconds: number;
-};
+type Timer = components["schemas"]["TimerOut"];
 
 export default function Reminders() {
   const { api } = useSession();
@@ -49,8 +45,8 @@ export default function Reminders() {
         api.GET("/v1/reminders"),
         api.GET("/v1/timers"),
       ]);
-      if (remRes.data) setReminders(remRes.data as unknown as Reminder[]);
-      if (timRes.data) setTimers(timRes.data as unknown as Timer[]);
+      if (remRes.data) setReminders(remRes.data);
+      if (timRes.data) setTimers(timRes.data);
     } catch {
       setNote("I can't reach YETI right now. Is core running?");
     } finally {
@@ -108,9 +104,9 @@ export default function Reminders() {
 
   const cancelTimer = async (id: string) => {
     try {
-      await api.DELETE("/v1/timers/{timer_id}" as never, {
+      await api.DELETE("/v1/timers/{timer_id}", {
         params: { path: { timer_id: id } },
-      } as never);
+      });
       void load();
     } catch {
       setNote("Could not cancel timer.");
@@ -118,6 +114,7 @@ export default function Reminders() {
   };
 
   const formatSeconds = (sec: number) => {
+    sec = Math.max(0, sec);
     const m = Math.floor(sec / 60);
     const s = sec % 60;
     return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
@@ -164,7 +161,7 @@ export default function Reminders() {
           <View style={{ gap: space[2] }}>
             <Text style={ty.caption}>TIMERS</Text>
             {timers.map((t) => {
-              const fraction = t.total_seconds ? Math.max(0, Math.min(1, (t.total_seconds - t.seconds_left) / t.total_seconds)) : 0;
+              const secondsLeft = Math.round((new Date(t.due_at).getTime() - Date.now()) / 1000);
               return (
                 <View
                   key={t.id}
@@ -187,11 +184,8 @@ export default function Reminders() {
                     </Pressable>
                   </View>
                   <Text style={[ty.display, { color: color.accent.text }]}>
-                    {formatSeconds(t.seconds_left)}
+                    {formatSeconds(secondsLeft)}
                   </Text>
-                  <View style={{ height: 6, borderRadius: 3, backgroundColor: color.bg.raised, overflow: "hidden" }}>
-                    <View style={{ width: `${Math.round(fraction * 100)}%`, height: "100%", backgroundColor: color.accent.primary }} />
-                  </View>
                 </View>
               );
             })}
