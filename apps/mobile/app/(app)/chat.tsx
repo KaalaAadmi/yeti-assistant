@@ -15,7 +15,7 @@ import { type Message, useChat } from "../../src/useChat";
 const SUGGESTIONS = ["When should I leave?", "Lights off downstairs", "Add oat milk", "What's on tonight?"];
 const SOURCE = "Geist_400Regular";
 
-function Bubble({ m, onRetry, live }: { m: Message; onRetry: (text: string, replace: string) => void; live: boolean }) {
+function Bubble({ m, onRetry, live, onContinue }: { m: Message; onRetry: (text: string, replace: string) => void; live: boolean; onContinue?: () => void }) {
   const reduce = useReduceMotion();
   const mine = m.from === "me";
   return (
@@ -42,6 +42,12 @@ function Bubble({ m, onRetry, live }: { m: Message; onRetry: (text: string, repl
         {m.text || "…"}
       </Text>
       {m.queued && <Text style={ty.caption}>Queued · sends when connected</Text>}
+      {m.cutOff && <Text style={ty.caption}>Cut off</Text>}
+      {m.cutOff && onContinue && (
+        <Pressable accessibilityRole="button" accessibilityLabel="Continue" onPress={onContinue} style={{ minHeight: 44, justifyContent: "center" }}>
+          <Text style={[ty.small, { color: color.accent.text }]}>Continue</Text>
+        </Pressable>
+      )}
       {m.demo && <Text style={ty.caption}>(demo data)</Text>}
       {m.failed && m.retry && (
         <Pressable accessibilityRole="button" accessibilityLabel="Try again" onPress={() => onRetry(m.retry!, m.id)} style={{ minHeight: 44, justifyContent: "center" }}>
@@ -102,7 +108,9 @@ export default function Chat() {
             ref={list}
             data={chat.messages}
             keyExtractor={(m) => m.id}
-            renderItem={({ item }) => <Bubble m={item} onRetry={submit} live={running.length > 0} />}
+            renderItem={({ item, index }) => (
+              <Bubble m={item} onRetry={submit} live={running.length > 0} onContinue={index === chat.messages.length - 1 && !chat.busy ? () => submit("Continue") : undefined} />
+            )}
             contentContainerStyle={{ padding: space[4], gap: space[3] }}
             onScroll={(e) => {
               const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;

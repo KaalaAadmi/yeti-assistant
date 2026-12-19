@@ -90,6 +90,32 @@ test("a reply that fails at once still shows the orb first, then the failed stat
   expect(screen.queryByTestId("orb-thinking")).toBeNull();
 });
 
+test("a cut-off reply keeps its text, says Cut off, and Continue asks for the rest in the same conversation", async () => {
+  // Mutation: drop cutOff from useChat and Continue never appears.
+  await signedInAs("owner", "Arnav Bhattacharya");
+  const done = (cut_off: boolean) => `event: done\ndata: ${JSON.stringify({ turn_id: "t", conversation_id: "c1", data_class: "public", demo: false, status: "ok", cut_off })}\n\n`;
+  const bodies: { message: string; conversation_id: string | null }[] = [];
+  await start({
+    ...NONE,
+    "POST /v1/chat": (_u, body) => {
+      bodies.push(body as (typeof bodies)[number]);
+      return bodies.length === 1
+        ? sse('event: text\ndata: {"text": "The first half"}\n\n', done(true))
+        : sse('event: text\ndata: {"text": " and the rest."}\n\n', done(false));
+    },
+  }, "/chat");
+  await fireEvent.changeText(await screen.findByLabelText("Message"), "tell me everything");
+  await fireEvent.press(screen.getByLabelText("Send"));
+  expect(await screen.findByText("The first half")).toBeTruthy();
+  expect(await screen.findByText("Cut off")).toBeTruthy();
+  expect(screen.queryByText("That didn't work")).toBeNull();
+  expect(screen.queryByLabelText("Try again")).toBeNull();
+  await fireEvent.press(await screen.findByLabelText("Continue"));
+  expect(await screen.findByText(" and the rest.")).toBeTruthy();
+  expect(bodies[1]).toEqual({ message: "Continue", conversation_id: "c1" });
+  await waitFor(() => expect(screen.queryByLabelText("Continue")).toBeNull());
+});
+
 test("two failed messages in a row both stay in the history", async () => {
   await signedInAs("owner", "Arnav Bhattacharya");
   await start({ ...NONE, "POST /v1/chat": () => new Response("", { status: 500 }) }, "/chat");

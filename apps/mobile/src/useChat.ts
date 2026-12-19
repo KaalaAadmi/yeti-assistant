@@ -14,6 +14,8 @@ export type Message = {
   demo?: boolean;
   failed?: boolean;
   queued?: boolean;
+  /** The reply stopped at the model's output limit. The text is kept; "Continue" asks for the rest. */
+  cutOff?: boolean;
   /** For a failed reply: the user's text to send again. */
   retry?: string;
 };
@@ -64,7 +66,7 @@ export function useChat(
           else if (event.type === "error") update(() => ({ text: event.message, failed: true, retry: text }));
           else {
             conversation.current = event.done.conversation_id;
-            update(() => ({ demo: event.done.demo }));
+            update(() => ({ demo: event.done.demo, cutOff: event.done.cut_off === true }));
           }
         }
       } catch {

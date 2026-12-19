@@ -1,6 +1,6 @@
 // POST /v1/chat answers with server-sent events. OpenAPI cannot describe them, so the shapes live here.
 //   event: text   data: {"text": "..."}                        a chunk of the reply
-//   event: done   data: {"turn_id", "conversation_id", "data_class", "demo", "status"}
+//   event: done   data: {"turn_id", "conversation_id", "data_class", "demo", "status", "cut_off"}
 //   event: error  data: {"message": "..."}                     a short, plain sentence
 // Milestone 3 adds step-status events. Unknown events are ignored so that change breaks nothing.
 
@@ -10,6 +10,8 @@ export type Done = {
   data_class: "public" | "personal" | "private";
   demo: boolean;
   status: "ok" | "refused" | "awaiting_approval" | "error";
+  /** The reply stopped at the model's output limit. What streamed is kept; "Continue" asks for the rest. */
+  cut_off?: boolean;
 };
 
 export type ChatEvent =

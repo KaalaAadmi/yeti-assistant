@@ -47,3 +47,10 @@ test("unknown events from a later milestone are ignored", async () => {
   const body = streamOf('event: step\ndata: {"label": "thinking"}\n\n', 'event: text\ndata: {"text": "ok"}\n\n');
   expect(await collect(body)).toEqual([{ type: "text", text: "ok" }]);
 });
+
+test("a cut-off reply is a done event with cut_off, after its text", async () => {
+  const done = { ...DONE, cut_off: true };
+  const body = streamOf('event: text\ndata: {"text": "Half"}\n\n', `event: done\ndata: ${JSON.stringify(done)}\n\n`);
+  const events = await collect(body);
+  expect(events).toEqual([{ type: "text", text: "Half" }, { type: "done", done }]);
+});

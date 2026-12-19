@@ -6,7 +6,7 @@ import { api, sendMessage } from "@/api/client";
 import type { Me } from "@/session";
 import { Requests } from "./Requests";
 
-type Message = { id: string; from: "me" | "yeti"; text: string; demo?: boolean; failed?: boolean };
+type Message = { id: string; from: "me" | "yeti"; text: string; demo?: boolean; failed?: boolean; cutOff?: boolean };
 type Conversation = { id: string; first_message: string | null };
 
 export function Chat({ me }: { me: Me }) {
@@ -44,7 +44,11 @@ export function Chat({ me }: { me: Me }) {
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
-    const text = draft.trim();
+    await ask(draft);
+  }
+
+  async function ask(typed: string) {
+    const text = typed.trim();
     if (!text || busy) return;
     setDraft("");
     setBusy(true);
@@ -59,7 +63,7 @@ export function Chat({ me }: { me: Me }) {
       if (event.type === "text") update((old) => ({ text: old.text + event.text }));
       else if (event.type === "error") update({ text: event.message, failed: true });
       else {
-        update({ demo: event.done.demo });
+        update({ demo: event.done.demo, cutOff: event.done.cut_off === true });
         if (!current) setCurrent(event.done.conversation_id);
       }
     }
@@ -84,10 +88,16 @@ export function Chat({ me }: { me: Me }) {
       <main>
         <Requests role={me.role} />
         <ol aria-live="polite">
-          {messages.map((m) => (
+          {messages.map((m, i) => (
             <li key={m.id} className={`${m.from} ${m.failed ? "failed" : ""}`}>
               {m.text || "…"}
               {m.demo && <span className="demo"> (demo data)</span>}
+              {m.cutOff && <span className="cut-off"> Cut off</span>}
+              {m.cutOff && i === messages.length - 1 && !busy && (
+                <button type="button" onClick={() => void ask("Continue")}>
+                  Continue
+                </button>
+              )}
             </li>
           ))}
         </ol>
