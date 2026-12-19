@@ -8,21 +8,14 @@ import {
   Text,
   View,
 } from "react-native";
-import { ChevronLeft, Trash2, User } from "lucide-react-native";
+import type { components } from "@yeti/api-client";
+import { ChevronLeft } from "lucide-react-native";
 
 import { useSession } from "../../src/session";
 import { color, overlay, radius, space, ty } from "../../src/theme";
 import { Button, IconButton, Screen, Section } from "../../src/ui";
 
-type Person = {
-  id: string;
-  display_name: string;
-  role: "owner" | "partner" | "flatmate" | "guest";
-  devices?: { id: string; platform: string; last_seen?: string }[];
-  discord_user?: string | null;
-  grants?: string[];
-  created_at?: string;
-};
+type Person = components["schemas"]["PersonOut"];
 
 export default function PersonDetail() {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -41,7 +34,7 @@ export default function PersonDetail() {
     try {
       const res = await api.GET("/v1/people");
       if (res.data) {
-        const found = (res.data as unknown as Person[]).find((p) => p.id === id);
+        const found = res.data.find((p) => p.id === id);
         if (found) setPerson(found);
       }
     } catch {
@@ -88,7 +81,7 @@ export default function PersonDetail() {
       await api.DELETE("/v1/people/{person_id}/discord", {
         params: { path: { person_id: id } },
       });
-      setPerson((prev) => (prev ? { ...prev, discord_user: null } : null));
+      setPerson((prev) => (prev ? { ...prev, discord_linked: false } : null));
       setNote("Discord link removed.");
     } catch {
       setNote("Could not remove Discord link.");
@@ -180,32 +173,22 @@ export default function PersonDetail() {
               </View>
             )}
 
-            {/* Devices & Accounts */}
-            <Section title="Devices and accounts">
-              {person.devices && person.devices.length > 0 ? (
-                person.devices.map((d) => (
-                  <View key={d.id} style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                    <View>
-                      <Text style={ty.bodyMedium}>{d.platform.toUpperCase()}</Text>
-                      {d.last_seen && <Text style={ty.caption}>Last seen {d.last_seen}</Text>}
-                    </View>
-                  </View>
-                ))
-              ) : (
-                <Text style={ty.muted}>No registered phone devices.</Text>
-              )}
-
-              {person.discord_user && (
-                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: space[2] }}>
-                  <View>
-                    <Text style={ty.bodyMedium}>Discord</Text>
-                    <Text style={ty.caption}>{person.discord_user}</Text>
-                  </View>
-                  {isOwner && (
-                    <Button title="Unlink" tone="ghost" onPress={() => void removeDiscord()} />
-                  )}
+            <Section title="Accounts">
+              {person.email && (
+                <View>
+                  <Text style={ty.bodyMedium}>Email</Text>
+                  <Text style={ty.caption}>{person.email}</Text>
                 </View>
               )}
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: space[2] }}>
+                <View>
+                  <Text style={ty.bodyMedium}>Discord</Text>
+                  <Text style={ty.caption}>{person.discord_linked ? "Linked" : "Not linked"}</Text>
+                </View>
+                {isOwner && person.discord_linked && (
+                  <Button title="Unlink" tone="ghost" onPress={() => void removeDiscord()} />
+                )}
+              </View>
             </Section>
 
             {/* Remove Person Button (if not owner) */}

@@ -8,20 +8,14 @@ import {
   Text,
   View,
 } from "react-native";
-import { ChevronLeft, ChevronRight, User } from "lucide-react-native";
+import type { components } from "@yeti/api-client";
+import { ChevronLeft, ChevronRight } from "lucide-react-native";
 
 import { useSession } from "../../src/session";
 import { color, radius, space, ty } from "../../src/theme";
 import { IconButton, Screen } from "../../src/ui";
 
-type Person = {
-  id: string;
-  display_name: string;
-  role: "owner" | "partner" | "flatmate" | "guest";
-  devices?: { id: string; platform: string }[];
-  discord_user?: string | null;
-  grants?: string[];
-};
+type Person = components["schemas"]["PersonOut"];
 
 export default function People() {
   const { api, me } = useSession();
@@ -37,7 +31,7 @@ export default function People() {
     try {
       const res = await api.GET("/v1/people");
       if (res.data) {
-        setPeople(res.data as unknown as Person[]);
+        setPeople(res.data);
       }
     } catch {
       setNote("I can't reach YETI right now. Is core running?");
@@ -103,9 +97,7 @@ export default function People() {
             {people.map((p) => {
               const initial = p.display_name ? p.display_name[0].toUpperCase() : "?";
               const roleTitle = p.role.charAt(0).toUpperCase() + p.role.slice(1);
-              const deviceSummary = p.devices && p.devices.length > 0
-                ? p.devices.map((d) => d.platform).join(" · ")
-                : p.discord_user ? `${p.discord_user} on Discord` : "No registered devices";
+              const accountSummary = p.discord_linked ? "Discord linked" : "Discord not linked";
 
               return (
                 <Pressable
@@ -136,7 +128,7 @@ export default function People() {
                   </View>
                   <View style={{ flex: 1, gap: 2 }}>
                     <Text style={ty.bodyMedium}>{p.display_name}</Text>
-                    <Text style={ty.caption}>{deviceSummary}</Text>
+                    <Text style={ty.caption}>{accountSummary}</Text>
                   </View>
                   <View
                     style={{
