@@ -799,68 +799,128 @@ Core: 1017 passed, 14 skipped (with `DATABASE_TEST_URL`). Web: 53 passed, `tsc` 
 
 ## Milestone 12 session 2: Finish Phone App, Push & Device Security (branch `m12-phone`, plan in `docs/28-m12-session-2-plan.md`)
 
-**Done when:** Native SVG Orb is integrated, chat auto-scrolls down while keeping scroll position when reading up, offline messages queue and send on reconnect, device registration follows pending/active approval lifecycle with 10-minute first-method window, push notifications use APNs with zero private content over Apple servers, notification action buttons execute single-use idempotent actions, and both Mobile and Web allow managing registered devices and notice preferences.
+Starting commit `4d413a1`. Labels: **measured** means I ran it, **inferred** means I read it in source, **guess** means neither.
+
+**Done when (doc 28):** Marco's door request reaches a locked iPhone as a push, a tap opens the sheet, Face ID approves, a reminder arrives with working buttons, and the `preview` build runs over https. **None of that was run on a real iPhone.** The core, the app code and the Simulator flows are done and tested. The real push, Face ID and https runs are in `docs/HOME-TESTS.md` section 9. Milestone 12 stays open until those pass.
+
+### Checklist against doc 28
+
+| Item | Status | Where | Proof |
+|---|---|---|---|
+| A1a Scroll up, 15 messages | done | `apps/mobile/e2e/chat.yaml`, `src/useChat.ts` | Maestro run: 15 sends, `scrollUntilVisible` reached "Note 1" (measured). Screenshots `e2e-chat-bottom`, `e2e-chat-scrolled`. |
+| A1b List stays at the bottom while a reply streams, unless scrolled up | partly done | `app/(app)/chat.tsx` | The 15-message flow ran with replies streaming through the gateway. The "stays at bottom" part was watched, not asserted by a flow (measured, weak). |
+| A1c Orb with a real model | partly done | `src/Orb.tsx`, `StatusCard.tsx` | Local LiteLLM and Groq streamed a full reply (measured). The orb card appeared about 1 s after Send, but only its top edge showed above the keyboard (measured, a layout finding). Moved to home tests. |
+| A1d A request failing in about 70 ms still shows the orb | partly done | `useChat.ts` | With no gateway the app showed the failed message and "Try again" (measured). The 70 ms timing was not measured. |
+| A2 Key lifecycle and `add_device` approval | done | `core/yeti/device_keys.py`, `approvals.py`, `main.py` (`register_phone`), migration 23 | `test_device_approval.py` (14 tests), `test_device_keys.py`. Mutation checks: 13 of 13 killed (measured). |
+| A2 source of truth | done | `devices.approval_pubkey` plus `devices.status` | No `device_keys` table exists. See "Source of truth". |
+| A3 Devices in both apps, no curl | done | phone `settings.tsx`, web `Settings.tsx`, `People.tsx`, `HOME-TESTS.md` section 8 | Mobile `screens.test.tsx` "Settings says Not registered..."; web `Screens.test.tsx` "Settings lists your phones in plain words...". 4 mutants killed (measured). |
+| A4a Sheet: summary, Device row, Action row, Details | done | `approvals.tsx`, `Approvals.tsx`, `approvalWords.ts` (shared copy in `packages/api-client`) | `screens.test.tsx` "the sheet says what it touches...", `approvalWords.test.ts`. |
+| A4b Sheet: countdown | done | `approvals.tsx` `formatCountdown` | Rendered in the sheet. Covered by the sheet test. |
+| A4c Sheet: screenshot | not done | `approvals.tsx` has the `screenshot_url` type only | Core makes no screenshot and the sheet draws none. |
+| A5 Settings rows: address | partly done | `settings.tsx` ("YETI calls you") | The web has no commute home address setting, so I found nothing to copy (measured by grep). |
+| A5 Mornings, Calendars, Location sharing | done | `src/personalSettings.tsx` | `screens.test.tsx` "settings has the web's rows..."; 3 mutants killed. |
+| A6 Offline queue | done | `src/useChat.ts` | `useChat.test.ts`: queued in memory only, FIFO drain. 2 mutants killed. |
+| A7a Native orb | done | `src/Orb.tsx`, `tokens.json` `orbGlow` | `orb.test.tsx` (18 tests): token colours, glow, Reduce Motion. 4 mutants killed. |
+| A7b Web-view packages removed | done | `apps/mobile/package.json` | `@expo/dom-webview`, `@expo/metro-runtime`, `react-native-web` removed. |
+| A7c 60 fps with ten orbs | not done | none | Only a jest render test of ten orbs. No Performance Monitor number was taken. Home test. |
+| A8a Maestro flows | done | `apps/mobile/e2e/*.yaml` | `settings`, `approvals`, `notify`, `chat` flows completed on the iPhone 17 Simulator (measured). |
+| A8b Screenshots | partly done | `docs/design/built/` | 6 new `e2e-*.png`. Missing: the sheet, approved, rejected, Simulator refusal, offline queued, This iPhone device list. The 8 old ones were not retaken. |
+| A8c Gallery fallback | not needed | removed in `248879e` | Maestro installed, so no gallery route. |
+| A9 Q44 constants and test | done | `modules/device-key/contract.json`, `core/tests/test_device_key_contract.py` | 5 tests. 8 of 8 plus 3 of 3 mutants killed. |
+| A9 Q45 | done | native orb | See A7a. |
+| A9 Q46 toast gone | partly done | native orb | The web views are gone (inferred). Not checked on a real iPhone. Home test. |
+| A10a Test counts | done | this entry | See "Test counts". |
+| A10b Real sign-in is milestone 13 | done | this entry | See "Spec changes". |
+| A10c Attach and Voice | done | "Where the build differs" below | Recorded. |
+| B1 Push through the outbox | done | `push.py`, `outbox.py`, `jobs.py`, `worker.py`, migration 24 | `test_push.py`, `test_push_pg.py`. 21 of 21 and 3 of 3 mutants killed. |
+| B1 Badge | done | `push.py` | `test_the_badge_is_the_number_of_approvals_waiting_for_that_person`. |
+| B1 Push carries only fixed content | done | `payload_for` | `test_a_push_carries_only_the_title_a_fixed_line_the_id_the_kind_and_the_badge` (parametrised). |
+| B2a Turn on notices, token, categories | done | `src/push.ts`, `PushBridge.tsx`, `notify.tsx` | `push.test.tsx` (14 tests, `expo-notifications` mocked). 11 mutants killed. |
+| B2b Tap routing | partly done | `PushBridge.tsx`, `notice.tsx`, `approvals.tsx?open=` | Jest proves routing. A real tap on a Simulator push never opened the app in about 5 tries (measured). Whether `notice_id` and `kind` arrive is not proven. Home test. |
+| B2c In-app banners | done | `InAppNotices.tsx` | `push.test.tsx` foreground test. Not seen on a device. |
+| B2d Settings, Notices and test notice | done | `settings.tsx` | `push.test.tsx` "Settings, Notices names each kind...". |
+| B2e Badge on tab and icon | done | `(app)/_layout.tsx`, `push.ts` | `push.test.tsx` "the app icon shows the number...". |
+| B3 Web Settings, Notices | done | `Settings.tsx` | `Screens.test.tsx` "Settings, Notices lets you pick the channel...". 2 mutants killed. |
+| B4 Android | not done | none | Not tried. No Android Studio is installed. The Kotlin module has never been compiled. |
+| B5a Core tests | done | see "Test counts" | 1070 passed, 22 skipped plain. 1079 passed, 13 skipped with the database (measured). |
+| B5b Mobile Jest | done | `push.test.tsx` | 61 passed in 6 suites (measured). |
+| B5c Maestro with `simctl push` | partly done | `e2e/*.apns` (one per kind), `notify.yaml`, `tap_notice.yaml` | `simctl push` delivered and the notification centre showed "Reminder" (measured). The tap flow did not open the app, so "tapping opens the sheet" and "Done acts once" are not proven on the Simulator. |
 
 ### What was built
-1. **Native SVG Orb (A7):** Replaced `'use dom'` web view with native `react-native-svg` and Reanimated. Removed `@expo/dom-webview`, `@expo/metro-runtime`, and `react-native-web`. Updated `docs/design/tokens.json`, `packages/design-tokens`, and `docs/design/DESIGN.md` with orb glow opacities.
-2. **Chat & Offline Queue (A1, A6):** Fixed chat scroll behavior to stay anchored when scrolling up to read history while new tokens stream. Built in-memory offline message queue with "Queued · sends when connected" indicator.
-3. **Device Approval Security (A2):**
-   - Migration 23 (`20250101000023_device_approval_and_push.sql`): `devices.status` (`pending`, `active`, `removed`), `devices.created_at`, `notice_settings`, `notices`, `notice_actions`.
-   - New device key starts `pending` and creates an `add_device` approval.
-   - First-method exception: activates immediately if user has 0 passkeys, 0 phones, and registers within 10 minutes of sign in.
-   - Key replacement keeps old key active until new key is approved, then sets old key to `removed`.
-4. **Push Notifications & Notice Actions (B1, B2):**
-   - `core/yeti/push.py`: `PushSender` protocol, `FakePushSender` for tests, and HTTP/2 token auth `ApnsPushSender`.
-   - Zero-content rule: fixed bodies per notice kind over APNs with notice ID, kind, and badge count.
-   - Routes: `PUT /v1/devices/{id}/push-token`, `POST /v1/notices/{id}/actions/{action}`, `GET`/`PATCH /v1/notices/settings`, `POST /v1/notices/test`.
-5. **UI Updates (A3, A4, A5, B2, B3):**
-   - **Mobile Approvals:** Rich sheet with Device row ("Signed by: This iPhone · Secure Enclave"), Action rows (Server, Tool, Inputs), screenshot support, and live countdown timer.
-   - **Mobile Settings:** "This iPhone & Devices" list with Remove button, "Notices" channel preference selectors (`phone`, `discord`, `both`), and test notice sender.
-   - **In-App Notice Banners:** `InAppNotices.tsx` banner drop-in component with action buttons.
-   - **Dev Gallery:** `apps/mobile/app/gallery.tsx` for development preview of orb states and UI components.
-   - **Web Settings & People:** Devices & passkeys list with Remove buttons, Notices channel preferences, and registered phones list per person.
-6. **Maestro E2E & Tests (A8):** Maestro flows in `apps/mobile/e2e/` (`chat.yaml`, `approvals.yaml`, `settings.yaml`, and APNs test payloads).
-7. **Questions:** Q44, Q45, Q46 marked ANSWERED in `docs/QUESTIONS.md`.
+1. **Key lifecycle (A2).** Migration 23 adds `devices.status` (`pending`, `active`, `removed`), `created_at`, `notice_settings`, `notices` and `notice_actions`. A new key starts `pending` and makes an `add_device` approval. Only the person's passkey or another active phone of theirs can decide it, and the approval records which key signed. The first-method exception needs no passkey, no phone and a sign-in within 10 minutes. `POST /v1/dev/sign-in` starts that window, and both pickers call it. A replacement keeps the old key active until the new one is active. Every add and removal is announced on web notices, by Discord DM if linked, and by push to the other phones.
+2. **Push (B1).** `core/yeti/push.py` holds `FIXED_LINES`, `payload_for`, `FakePushSender`, `ApnsPushSender` and `make_sender`. Migration 24 gives the outbox a `push` kind with `attempts` and `retry_at`. A push has the title "YETI", a fixed line, `notice_id`, `kind` and the badge. Nothing else. A 410 from Apple clears the token. Other failures retry with backoff and then stop. A notice goes to one channel unless the person picked both, and approvals always go to the phones and the web.
+3. **Notice buttons.** `POST /v1/notices/{id}/actions/{action}` runs once per notice, only for its owner, and never on approvals or announcements.
+4. **Phone app.** Native orb, offline queue, plain-words Approvals sheet, Settings rows (Mornings, Calendars, Location sharing, Notices, This iPhone with status and Remove), the "Turn on notices" screen, notification categories, token sync, in-app banners and the badge.
+5. **Web.** The same plain-words sheet, Devices with status and Remove, People with phones, and Notices choices.
+6. **Maestro.** Flows and one `.apns` payload per kind, using the real bundle id `dev.yeti.assistant.dev` and categories `reminder`, `night_before`, `running_late`, `approval`.
 
-### Test counts
-- **Core:** 1015 passed, 19 skipped (`cd core && uv run pytest -q`)
-- **Web:** 53 passed (`cd apps/web && npm test`), `tsc --noEmit` clean
-- **Mobile:** 31 passed (`cd apps/mobile && npx jest`), `tsc --noEmit` and token linting clean
-- **Discord:** 76 passed (`cd discord && uv run pytest -q`)
+### Source of truth for keys
+A phone's key is `devices.approval_pubkey` plus `devices.status`. Migration 22 used the milestone 2 seam. No `device_keys` table exists, and none was added. `docs/Data model.md` lines 651 to 656 describe one, so that is a spec change (below).
+
+### Decisions and findings
+- **Button decision (inferred from the package's own types, `build/Notifications.types.d.ts`).** A button with `opensAppToForeground: false` does not call the response listener when the app is killed. So buttons cannot run reliably without the app. Every button sets `opensAppToForeground: true` and `isAuthenticationRequired: true`, and the action runs in the app through `handleResponse`. The reason is in the header comment of `apps/mobile/src/push.ts`.
+- **Payload shape (inferred from the iOS source).** `serializedNotificationData` reads `userInfo["body"]` for remote pushes. So core puts `notice_id` and `kind` under `"body"` (commit `6488c26`). Not proven on a device.
+- **Real bug found and fixed.** `notice_action` in `core/yeti/main.py` called `office.plan(user, ...)`, but `OfficeDays.plan` takes a user id. It now passes `user.id`. A test and a mutation cover it.
+- **Gateway finding (measured).** A second long request failed with `OutputTokenLimitExceeded` ("Model token limit (provider default) exceeded"). The spec forbids core from setting `max_tokens`, so I left it. The app showed "That didn't work" and "Try again". Home test.
+- **Stale bytecode (measured).** A leftover `.pyc` once made a mutation run report a failure the source did not contain. The mutation harness now runs `python -B` with `PYTHONDONTWRITEBYTECODE=1`.
 
 ### New dependencies (one reason each)
-- `expo`, `expo-router`, `react-native`, `react`: the app itself.
-- `expo-dev-client`: the Simulator and home iPhone run a development build, not Expo Go, because the local key module is native code.
-- `expo-secure-store`: keeps the signed-in person on the phone.
-- `expo-haptics`: the light, success and warning buzzes in the spec.
-- `expo-network`, `expo-constants`, `expo-linking`, `expo-asset`, `expo-font`, `expo-status-bar`, `expo-build-properties`: required by Expo Router or the build.
-- `react-native-reanimated`, `react-native-worklets`, `react-native-gesture-handler`, `react-native-screens`, `react-native-safe-area-context`: required by Expo Router and the sheet.
-- `react-native-svg`, `lucide-react-native`: the icons (the web uses Lucide too).
-- `@expo/dom-webview`, `@expo/metro-runtime`, `react-native-web`: Expo's bundler needs the last two to build a `'use dom'` component for the web view. The first runs it.
-- `@expo-google-fonts/{geist,geist-mono,sora}`: the three fonts in the tokens.
-- `openapi-fetch`: the typed client already used by the web.
-- `@types/node`: the tests and `app.config.ts` use `process`.
+Core:
+- `httpx2[http2]`: `ApnsPushSender` posts to APNs, which speaks HTTP/2 only. The `http2` extra brings `h2`.
+- `pyjwt[crypto]`: signs the ES256 provider token that APNs token auth needs, from the `.p8` key. The provider token is reused for 40 minutes and remade after a 403.
+
+Mobile:
+- `expo-notifications`: the native APNs token, notification categories with buttons, and the badge.
+- `expo-device` was added and then removed in `248879e`, because nothing used it.
+- Removed: `@expo/dom-webview`, `@expo/metro-runtime` and `react-native-web`. Only the old `'use dom'` orb needed them. The session 1 list of other dependencies is unchanged.
+
+New settings: `APNS_KEY_PATH`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID`, `APNS_SANDBOX` in `.env.example`. The `.p8` key is never in the repo.
+
+### Test counts (measured)
+- **Core:** plain **1070 passed, 22 skipped**. With `DATABASE_TEST_URL=postgresql://yeti_dev:yeti_dev@localhost:5433/yeti_scratch`: **1079 passed, 13 skipped**. `ruff check` and `ruff format --check` are clean.
+- **Web:** 59 passed (9 files), `tsc` clean.
+- **Mobile:** 61 passed in 6 suites, `tsc` clean.
+- **`packages/api-client`:** 16 passed, `tsc` clean. **Discord:** 76 passed. `design-tokens --check` is current.
+- **1018/13 versus 1017/14 (doc 28 A10).** Neither figure reproduces. At the starting commit I measured 1019 passed, 13 skipped and 2 failed with the database. The 2 failures were tests that still expected the old key lifecycle, fixed in `4a63b54`. The 13 skips with the database on are the true count. The 14 in session 1's entry and the 1017 were wrong or from a different state (inferred). I could not find the run that gave them.
+
+**Core tests added since `b4dab60`, by name.**
+- `test_device_keys.py`: `test_passkey_present_session_alone_cannot_make_active_key`, `test_another_persons_key_cannot_activate_it`, `test_registering_again_replaces_the_old_key` (rewritten). The weak `test_push_notifications_and_notice_actions` was removed.
+- `test_device_approval.py` (14): `test_with_a_passkey_a_session_alone_cannot_make_an_active_key`, `test_with_an_active_phone_a_session_alone_cannot_make_another`, `test_a_pending_key_cannot_sign`, `test_another_person_cannot_decide_an_add_device_approval`, `test_a_phone_of_another_person_cannot_sign_it`, `test_discord_the_dev_header_and_the_service_token_cannot_decide_it`, `test_the_approval_records_which_key_signed_it`, `test_a_passkey_can_approve_a_new_phone_too`, `test_the_first_method_window_ends_after_ten_minutes`, `test_with_no_sign_in_on_record_the_window_is_closed`, `test_a_replacement_keeps_the_old_key_until_the_new_one_is_active`, `test_a_pending_key_that_was_never_approved_is_dropped_by_the_next_one`, `test_a_key_that_is_not_pending_cannot_be_activated`, `test_every_add_and_removal_is_announced_on_web_discord_and_push`.
+- `test_push.py`: `test_a_push_carries_only_the_title_a_fixed_line_the_id_the_kind_and_the_badge` (parametrised over `FIXED_LINES`), `test_every_kind_the_app_can_make_has_a_fixed_line`, `test_the_fake_sender_records_the_whole_body_and_nothing_else`, `test_a_410_clears_the_token_and_ends_the_row`, `test_a_push_apple_could_not_take_is_tried_again_later_and_then_given_up`, `test_a_retry_that_works_is_sent_once`, `test_a_button_on_an_approval_or_an_announcement_is_refused`, `test_a_button_must_belong_to_the_notice`, `test_only_the_owner_of_a_notice_can_act_on_it`, `test_each_button_runs_once_and_a_second_different_button_runs_nothing`, `test_the_night_before_buttons_set_tomorrow_and_running_late_sets_today`, `test_a_notice_goes_to_one_channel_unless_the_person_chose_both`, `test_an_approval_goes_to_the_phones_and_the_web_and_not_discord`, `test_an_approval_also_goes_to_discord_when_the_person_chose_both`, `test_one_push_per_notice_per_phone`, `test_the_badge_is_the_number_of_approvals_waiting_for_that_person`, `test_apns_sender_posts_the_fixed_body_with_a_signed_provider_token`, `test_apns_sender_uses_the_sandbox_host_for_a_development_build`, `test_apns_410_is_gone_and_other_failures_are_retried`, `test_the_provider_token_is_reused_for_forty_minutes_and_remade_after_a_403`, `test_make_sender_picks_the_real_one_a_fake_in_dev_and_none_in_production`.
+- `test_push_pg.py` (skip without a database): `test_a_push_row_is_kept_apart_from_discord_and_waits_for_its_retry_time`, `test_only_the_first_action_on_a_notice_wins`.
+- `test_device_key_contract.py` (5): `test_core_builds_the_message_in_the_contract_format`, `test_swift_and_kotlin_name_the_key_with_the_contract_prefix`, `test_swift_and_kotlin_throw_exactly_the_contract_errors`, `test_the_app_takes_its_key_label_from_the_contract_and_phones_never_build_the_message`, `test_the_phones_notice_buttons_and_fixed_lines_are_the_ones_core_accepts`.
+- `test_jobs.py` now expects the `send_pushes` job.
+
+Mutation checks (measured): A2 13 of 13, push rules 21 of 21, Postgres push 3 of 3, Q44 8 of 8 plus 3 of 3, mobile and web mutants each killed after strengthening a test that first survived (the People status text, and the persisted offline queue).
+
+### Where the build differs from the designs
+- Chat on the phone has no Attach (+) or Voice. This is build status, not a spec change.
+- More shows only Settings. There is no Today or Home tab.
+- The Approvals sheet shows no screenshot (A4c).
+- The phone Settings address row is "YETI calls you". No commute home address row exists.
+- The gear at the top right of old screenshots is the Expo development menu.
+- The sheet, approved, rejected, Simulator refusal, offline queued and device list were not captured. The Jest tests cover each of them.
 
 ### Not built
-- Push, notice buttons, the EAS build, Android on a device, Authentik, voice.
-- The Kotlin module has not been compiled.
-- The Swift module has not run on a real device. The Simulator has no Secure Enclave and no Face ID, and the app says "Approvals need a real iPhone".
+- Android on a device (B4). Not tried, because no Android Studio is installed. The Kotlin module has never been compiled.
+- The sheet screenshot, the 60 fps measurement, and the EAS internal build.
+- Real sign-in with Authentik. That is milestone 13, with the web app. It was wrongly listed here for session 2.
+- Voice, Attach, Today and Home.
 
 ### Questions added
-44 (local key module or `expo-secure-enclave`), 45 (the orb's faint square), 46 (the DomWebView toast).
+None. Q44, Q45 and Q46 are ANSWERED in `docs/QUESTIONS.md`. Q46's last check, that the toast is gone on a real iPhone, is a home test.
 
 ### Spec changes to make
-- Technical design: add `device_keys` (migration 22) and the routes `POST /v1/devices`, `GET /v1/devices`, `DELETE /v1/devices/{id}`.
-- Roadmap: milestone 12 splits in two. Session 1 is this. Session 2 is push, notice buttons, the EAS internal build and real sign-in.
-- Product: Chat on the phone has no Attach or Voice yet.
+- **Data model:** replace the `device_keys` table (lines 651 to 656) with `devices.approval_pubkey` plus `devices.status`. Add `notice_settings`, `notices`, `notice_actions` (migration 23) and the outbox `push` kind with `attempts` and `retry_at` (migration 24).
+- **Technical design routes as built:** `POST /v1/devices`, `GET /v1/devices`, `DELETE /v1/devices/{id}`, `POST /v1/devices/approval-key`, `PUT` and `DELETE /v1/devices/{id}/push-token`, `GET`, `PATCH` and `PUT /v1/notices/settings`, `POST /v1/notices/test`, `POST /v1/notices/{id}/actions/{action}`, `POST /v1/dev/sign-in`. The session plan's `/v1/me/notices` names were not used.
+- **Roadmap:** real sign-in belongs to milestone 13, not session 2.
+- **Push payload:** `notice_id` and `kind` sit under `"body"` beside `aps`.
 
 ### To test at home
-Full steps in `docs/HOME-TESTS.md` section 8.
-1. Create the EAS project, add the iPhone, build the `development` profile, put the Tailscale address in `eas.json`.
-2. Sign in as Arnav, chat, and see the reply stream. Try airplane mode and "Try again".
-3. Register the iPhone with Face ID, then check `GET /v1/devices`.
-4. Have Marco ask to lock the door. Approve on the iPhone with Face ID, then reject another.
-5. Compare the steps on the phone with the web.
-6. Check Reduce Motion on and off, and the buzzes.
-7. Reset Face ID and see "isn't valid any more", register again.
-8. Sign out, sign in as Jess (chat only), and confirm a `preview` build refuses plain http.
+Full steps in `docs/HOME-TESTS.md` **section 9** (section 8 was brought in line too).
+1. Make the APNs key, give core the `.p8`, key id and team id, run `tailscale serve`, and build `preview`.
+2. Sign in, register the iPhone within 10 minutes, and turn on notices.
+3. Locked phone: Marco's door request pushes "Something needs your approval". Tap, Face ID, approve.
+4. Reminder buttons act once. Night-before buttons set tomorrow.
+5. Discord-only routing, badge, phone removal, reinstall, second phone and its announcement.
+6. The checks I could not make at work: a real tap carrying `notice_id` and `kind`, the orb layout and 60 fps on the iPhone, the long-answer token limit, and that the DomWebView toast is gone.
