@@ -373,10 +373,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def healthz() -> dict[str, str]:
         return {"status": "ok"}
 
-    @app.post("/v1/dev/sign-in", status_code=204)
+    def dev_login_only() -> None:
+        if not app.state.settings.dev_login_enabled:
+            raise HTTPException(404, "Not found")
+
+    @app.post("/v1/dev/sign-in", status_code=204, dependencies=[Depends(dev_login_only)])
     async def dev_sign_in(user: Annotated[User, Depends(current_user)]) -> None:
         """The picker calls this when someone picks who they are. The dev login keeps no session,
-        so this is where the login time for the 10 minute first-phone window comes from."""
+        so this is where the login time for the 10 minute first-phone window comes from. Does not
+        exist unless development login is on (the check runs before the sign-in)."""
         await app.state.device_keys.signed_in(user)
 
     @app.get("/v1/dev/users")
