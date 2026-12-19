@@ -1,6 +1,8 @@
 """Vault, notes and memory as chat tools and as routes. One person never reads another's personal
 notes or memories, by any route."""
 
+from uuid import uuid4
+
 import pytest
 
 from tests.memory import boot
@@ -218,6 +220,53 @@ def test_a_shared_note_is_read_by_all_and_edited_only_by_its_author(app):
         c.patch(f"/v1/notes/{note['id']}", json={"deleted": True}, headers=PRIYA).status_code == 200
     )
     assert c.get("/v1/notes", headers=MARCO).json() == []
+
+
+def test_reading_one_note_by_id_follows_the_same_privacy_as_the_list(app):
+    c, _ = app
+    mine = c.post("/v1/notes", json={"body": "Priya's secret plan"}, headers=PRIYA).json()
+    shared = c.post(
+        "/v1/notes", json={"body": "Bins on Tuesday", "scope": "shared"}, headers=PRIYA
+    ).json()
+    assert c.get(f"/v1/notes/{mine['id']}", headers=PRIYA).json()["body"] == "Priya's secret plan"
+    # nobody else gets a personal note, the owner included, and it looks the same as "not there"
+    for who in (ARNAV, MARCO):
+        assert c.get(f"/v1/notes/{mine['id']}", headers=who).status_code == 404
+    assert c.get(f"/v1/notes/{uuid4()}", headers=ARNAV).status_code == 404
+    # the household reads a shared one, and only its author is marked as the owner of it
+    for who in (ARNAV, PRIYA, MARCO):
+        assert c.get(f"/v1/notes/{shared['id']}", headers=who).json()["body"] == "Bins on Tuesday"
+    assert c.get(f"/v1/notes/{shared['id']}", headers=MARCO).json()["mine"] is False
+    assert c.get(f"/v1/notes/{shared['id']}", headers=JESS).status_code == 403
+    # a deleted note is gone for everyone
+    c.patch(f"/v1/notes/{shared['id']}", json={"deleted": True}, headers=PRIYA)
+    assert c.get(f"/v1/notes/{shared['id']}", headers=MARCO).status_code == 404
+
+
+def test_no_route_hands_anyone_another_persons_notes_or_memory(app):
+    """Sweep every GET that needs no id, as each other person, for Priya's private words."""
+    c, access = app
+    users = {u.role: u for u in access.users.users.values()}
+    secret_note, secret_fact = "priya-note-secret-7731", "priya-memory-secret-4402"
+    mine = c.post("/v1/notes", json={"body": secret_note}, headers=PRIYA).json()
+    access.backend.banks[f"person-{users['partner'].id}"] = {"d1": secret_fact}
+    assert secret_note in c.get("/v1/notes", headers=PRIYA).text  # the secrets are really there
+    assert secret_fact in c.get("/v1/memories", headers=PRIYA).text
+
+    paths = [
+        p
+        for p, ops in c.app.openapi()["paths"].items()
+        if "get" in ops and "{" not in p and not p.endswith("/events")
+    ]
+    assert (
+        "/v1/notes" in paths and "/v1/memories" in paths
+    )  # the sweep covers the routes in question
+    for who in (ARNAV, MARCO, JESS):
+        for path in paths:
+            reply = c.get(path, headers=who)
+            assert secret_note not in reply.text, (who, path)
+            assert secret_fact not in reply.text, (who, path)
+        assert c.get(f"/v1/notes/{mine['id']}", headers=who).status_code in (403, 404)
 
 
 def test_a_guest_has_no_notes_no_memories_no_proposals(app):

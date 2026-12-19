@@ -132,6 +132,7 @@ from yeti.schemas import (
     ReminderOut,
     RemovedPerson,
     RequestOut,
+    RoomOut,
     SharedLocation,
     ShareIn,
     ShareOut,
@@ -1179,6 +1180,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         await app.state.timers.add(t)
         return TimerOut(**asdict(t))
 
+    @app.delete("/v1/timers/{timer_id}", status_code=204)
+    async def cancel_timer(timer_id: UUID, user: Annotated[User, Depends(not_a_guest)]) -> None:
+        """Product spec, "Reminders and timers": cancelling is yours to do, and only your own."""
+        if not await app.state.timers.cancel(user.id, timer_id):
+            raise HTTPException(404, "No such timer")  # someone else's looks the same as not there
+
     @app.get("/v1/lists")
     async def lists(user: Annotated[User, Depends(not_a_guest)]) -> list[ListOut]:
         return [
@@ -1242,8 +1249,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         ]
 
     @app.get("/v1/home/rooms")
-    async def get_home_rooms(user: Annotated[User, Depends(current_user)]) -> list[dict]:
-        return await home_service(user).rooms_for(user)
+    async def get_home_rooms(user: Annotated[User, Depends(current_user)]) -> list[RoomOut]:
+        return [RoomOut(**r) for r in await home_service(user).rooms_for(user)]
 
     @app.post("/v1/home/actions")
     async def post_home_action(
@@ -1462,6 +1469,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return NoteOut(
             **{k: n[k] for k in NoteOut.model_fields if k != "mine"}, mine=n["author_id"] == user.id
         )
+
+    @app.get("/v1/notes/{note_id}")
+    async def get_note(note_id: UUID, user: Annotated[User, Depends(not_a_guest)]) -> NoteOut:
+        """Product spec, Notes: a personal note is read only by its author, a shared one by the
+        household. Anyone else gets the same 404 as for a note that is not there."""
+        note = await app.state.notes.read(user, note_id)
+        if note is None:
+            raise HTTPException(404, "No such note")
+        return note_out(note, user)
 
     @app.post("/v1/notes", status_code=201)
     async def add_note(body: NoteIn, user: Annotated[User, Depends(not_a_guest)]) -> NoteOut:

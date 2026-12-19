@@ -397,3 +397,19 @@ class RemovedPerson(BaseModel):
 class DevZoneIn(BaseModel):
     zone: Annotated[str, Field(min_length=1, max_length=60)]
     event: Annotated[str, Field(min_length=1, max_length=20)]
+
+
+class DeviceOut(BaseModel):
+    name: str
+    domain: str
+    state: str
+    area: str
+
+
+class RoomOut(BaseModel):
+    id: str  # a room's id, or "global" for devices Home Assistant has in no area
+    ha_area_id: str
+    name: str
+    private_to: UUID | None
+    access: list[UUID]
+    devices: list[DeviceOut]

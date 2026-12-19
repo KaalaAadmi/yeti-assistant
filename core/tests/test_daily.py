@@ -284,3 +284,31 @@ def test_a_flatmate_cannot_see_anyone_elses_list_or_reminders_over_the_api(
         assert http.get("/v1/reminders", headers={"X-Dev-User": "guest"}).status_code == 403
         lists = http.get("/v1/lists", headers=marco).json()
         assert [row["shared"] for row in lists] == [True]  # only the house's list
+
+
+def test_a_person_cancels_only_their_own_timer_over_the_api(make_settings, monkeypatch):
+    http, _, _ = boot(make_settings, monkeypatch)
+    with http:
+        arnav, priya, marco = (
+            {"X-Dev-User": "owner"},
+            {"X-Dev-User": "partner"},
+            {"X-Dev-User": "flatmate"},
+        )
+        theirs = http.post("/v1/timers", json={"minutes": 10, "label": "pasta"}, headers=priya)
+        tid = theirs.json()["id"]
+        for stranger in (arnav, marco):  # Arnav too: a timer is its owner's, not the house's
+            assert http.delete(f"/v1/timers/{tid}", headers=stranger).status_code == 404
+        assert [t["id"] for t in http.get("/v1/timers", headers=priya).json()] == [tid]
+        assert http.delete(f"/v1/timers/{tid}", headers=priya).status_code == 204
+        assert http.get("/v1/timers", headers=priya).json() == []
+        assert http.delete(f"/v1/timers/{tid}", headers=priya).status_code == 404  # already gone
+
+
+def test_a_guest_cannot_cancel_a_timer_and_the_owner_cancels_their_own(make_settings, monkeypatch):
+    http, _, _ = boot(make_settings, monkeypatch)
+    with http:
+        arnav = {"X-Dev-User": "owner"}
+        tid = http.post("/v1/timers", json={"minutes": 5}, headers=arnav).json()["id"]
+        guest = {"X-Dev-User": "guest"}
+        assert http.delete(f"/v1/timers/{tid}", headers=guest).status_code == 403
+        assert http.delete(f"/v1/timers/{tid}", headers=arnav).status_code == 204

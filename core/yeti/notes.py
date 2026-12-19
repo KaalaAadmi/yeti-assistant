@@ -90,6 +90,14 @@ class Notes:
         chunks = await self._chunks(note["body"]) if (body is not None or scope) else None
         return note if await self.store.replace(uid, note, chunks) else None
 
+    async def read(self, user: User, note_id: UUID) -> dict | None:
+        """One note: a personal one only for its author, a shared one for the household."""
+        uid = _check(user)
+        note = await self.store.get(uid, note_id)
+        if note is None or note["deleted_at"]:
+            return None
+        return note if note["scope"] == "shared" or note["author_id"] == uid else None
+
     async def visible_to(self, user: User, scope: str | None = None) -> list[dict]:
         uid = _check(user)
         notes = [n for n in await self.store.visible(uid) if scope in (None, n["scope"])]
