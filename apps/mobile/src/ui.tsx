@@ -28,12 +28,12 @@ const TONES: Record<Tone, { bg: string; border: string; text: string }> = {
   danger: { bg: color.state.dangerSubtle, border: color.state.danger, text: color.state.danger },
 };
 
-export function Button({ title, onPress, tone = "primary", icon: Icon, disabled, style }: { title: string; onPress?: () => void; tone?: Tone; icon?: LucideIcon; disabled?: boolean; style?: ViewStyle }) {
+export function Button({ title, accessibilityLabel, onPress, tone = "primary", icon: Icon, disabled, style }: { title: string; accessibilityLabel?: string; onPress?: () => void; tone?: Tone; icon?: LucideIcon; disabled?: boolean; style?: ViewStyle }) {
   const t = TONES[tone];
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={title}
+      accessibilityLabel={accessibilityLabel ?? title}
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
       onPress={onPress}

@@ -1,0 +1,63 @@
+appId: dev.yeti.assistant.dev
+---
+- runFlow: _open.yaml
+
+# 1. Today Tab
+- tapOn: "Today, tab.*"
+- assertVisible: "08:24"
+- assertVisible: "Office or home tomorrow?"
+- takeScreenshot: e2e-today
+
+# 2. Home Tab
+- tapOn: "Home, tab.*"
+- assertVisible: "LIVING ROOM"
+- assertVisible: "Floor Lamp"
+- takeScreenshot: e2e-home
+
+# 3. More Hub
+- tapOn: "More, tab.*"
+- assertVisible: "Tools & Hub"
+- takeScreenshot: e2e-more-hub
+
+# 4. Lists
+- tapOn: "Lists"
+- assertVisible: "Groceries"
+- assertVisible: "Oat milk"
+- takeScreenshot: e2e-lists
+- tapOn: "Back to More"
+
+# 5. Reminders
+- tapOn: "Reminders & Timers"
+- assertVisible: "Reminders & Timers"
+- takeScreenshot: e2e-reminders
+- tapOn: "Back to More"
+
+# 6. Notes
+- tapOn: "Notes"
+- assertVisible: "Notes"
+- takeScreenshot: e2e-notes
+- tapOn: "Back to More"
+
+# 7. Memory
+- tapOn: "Memory"
+- assertVisible: "Memory Bank"
+- takeScreenshot: e2e-memory
+- tapOn: "Back to More"
+
+# 8. Media
+- tapOn: "Media"
+- assertVisible: "Media"
+- takeScreenshot: e2e-media
+- tapOn: "Back to More"
+
+# 9. People
+- tapOn: "People"
+- assertVisible: "Household"
+- takeScreenshot: e2e-people
+- tapOn: "Back to More"
+
+# 10. Connectors
+- tapOn: "Connectors"
+- assertVisible: "Connectors"
+- takeScreenshot: e2e-connectors
+- tapOn: "Back to More"

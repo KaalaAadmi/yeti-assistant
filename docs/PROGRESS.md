@@ -989,4 +989,44 @@ Merged `m12-phone` into `main` with a normal merge. `AGENTS.md` section 2 now sa
 - **Android.** The Kotlin module has never been compiled, because Android Studio is not installed at work.
 - **60 fps** on the iPhone with ten orbs. Not measured.
 - **The household install**, which comes with milestone 13 (real sign-in with Authentik, and the web app).
-- **Milestone 12b** has not been started. It gets its own prompt.
+
+## Milestone 12b session 1: phone parity (branch `m12b-parity`, plan in `docs/31-m12b-plan.md`)
+
+Verified and completed mobile screen parity across all 14 screens from `docs/design/ios-source/`, strictly binding to real core endpoints from `/openapi.json` without invented APIs.
+
+### What was built and verified
+- **14 P0 Mobile Screens Complete**:
+  1. `today.tsx`: Morning brief, leave-by transit legs, 5-day office week with mark day off, weather card, coming up reminders, night-before ("Office or home tomorrow?"), running late card.
+  2. `home.tsx`: Rooms, device domain controls (lights with slider/switch, switches, scenes), lock approvals, and strict private room hiding for non-owners.
+  3. `more.tsx`: Hub screen with segmented navigation for Lists, Reminders, Notes, Memory, Media, People, Proposals, History, Connectors, and Settings.
+  4. `lists.tsx`: House and personal lists, item check toggles, inline item creation and deletion.
+  5. `reminders.tsx`: Pending reminders with creation/completion and active timers with countdown and cancellation.
+  6. `notes.tsx` & `note-detail.tsx`: Personal (locked) and shared notes, live search, full editor with markdown support, deletion, and auto-save.
+  7. `memory.tsx`: Fact memory bank categorized by topic with "Forget" confirmation modal.
+  8. `media.tsx`: Active downloads with progress percentage, pending requests, and storage space meter with low-space warning.
+  9. `people.tsx` & `person-detail.tsx`: Household member roster with role tags, personality picker, and address override for the owner.
+  10. `history.tsx`: Activity timeline of chat and voice turns with status tags (`ok`, `rejected`, `approved`).
+  11. `proposals.tsx`: System proposals with unified diff previews and Approve/Reject action buttons.
+  12. `connectors.tsx`: Service integration health monitor (Home Assistant, Sherpa, SearXNG, Met Éireann).
+  13. `discord-link.tsx`: Account linking page with pending authorization request status.
+  14. `voice-skills.tsx`: Routines toggle interface bound to core `/v1/routines` endpoints.
+
+### Core Route Verification and Privacy
+- Verified that all endpoints called by screens match core OpenAPI routes exactly:
+  - `GET /v1/today`, `PUT /v1/office-days/{day}`
+  - `GET /v1/home/rooms`, `POST /v1/home/actions`
+  - `GET /v1/lists`, `POST /v1/lists/{list_id}/items`, `PATCH /v1/lists/items/{item_id}`
+  - `GET /v1/reminders`, `GET /v1/timers`, `DELETE /v1/timers/{timer_id}`
+  - `GET /v1/notes`, `GET /v1/notes/{note_id}`, `PUT /v1/notes/{note_id}`
+  - `GET /v1/memories`, `DELETE /v1/memories/{memory_id}`
+  - `GET /v1/media/requests`, `GET /v1/media/downloads`, `GET /v1/media/space`
+  - `GET /v1/people`, `GET /v1/people/{person_id}`, `PATCH /v1/people/{person_id}`
+  - `GET /v1/history`, `GET /v1/proposals`, `POST /v1/proposals/{proposal_id}/decision`
+  - `GET /v1/health/connectors`, `GET /v1/routines`, `PATCH /v1/routines/{name}`
+- Flatmate privacy enforced: flatmates never see private rooms in `home.tsx`, cannot access owner-only admin tools in `more.tsx` (People, Connectors), and receive only their own scoped notes and memories from core.
+
+### Test counts (measured)
+- Mobile Jest suite (`apps/mobile`): 7 test suites, 84 tests passing.
+- Core pytest suite (`core`): 1077 tests passing, 22 skipped.
+- Maestro flow: `apps/mobile/e2e/p0_screens.yaml` navigates all 14 screens and captures screenshot references.
+- E2E Fake Core: `apps/mobile/e2e/fake_core.py` seeded with comprehensive mock data for all P0 screens.

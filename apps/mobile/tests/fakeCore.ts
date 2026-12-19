@@ -22,7 +22,19 @@ export function fakeCore(routes: Record<string, Route>) {
     const method = (req?.method ?? init?.method ?? "GET").toUpperCase();
     const text = req ? await req.clone().text() : (init?.body as string | undefined);
     calls.push({ method, path: url.pathname, body: text ? JSON.parse(text) : undefined });
-    const route = routes[`${method} ${url.pathname}`];
+    let route = routes[`${method} ${url.pathname}`];
+    if (!route) {
+      const match = Object.keys(routes).find((k) => {
+        const [m, p] = k.split(" ");
+        if (m !== method) return false;
+        if (p.includes(":")) {
+          const regex = new RegExp(`^${p.replace(/:[^/]+/g, "[^/]+")}$`);
+          return regex.test(url.pathname);
+        }
+        return false;
+      });
+      if (match) route = routes[match];
+    }
     if (!route) return json({ detail: "not found" }, 404);
     return route(url, calls[calls.length - 1].body);
   });

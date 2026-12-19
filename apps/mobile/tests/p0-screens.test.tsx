@@ -1,0 +1,477 @@
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { renderRouter } from "expo-router/testing-library";
+import * as SecureStore from "expo-secure-store";
+
+import { fakeCore, json, me, USERS } from "./fakeCore";
+
+jest.mock("../src/live", () => ({
+  LiveProvider: ({ children }: { children: React.ReactNode }) => children,
+  useLive: () => ({ requests: {}, offline: false, pulse: 0 }),
+}));
+
+let core: ReturnType<typeof fakeCore>;
+const original = global.fetch;
+afterEach(() => {
+  global.fetch = original;
+});
+
+async function signedInAs(role: string, name: string) {
+  await SecureStore.setItemAsync("yeti.dev-user", JSON.stringify({ role, name }));
+}
+
+beforeEach(async () => {
+  (SecureStore as unknown as { __store: Map<string, string> }).__store.clear();
+  jest.clearAllMocks();
+});
+
+async function start(routes: Parameters<typeof fakeCore>[0], url = "/") {
+  core = fakeCore(routes);
+  global.fetch = core.impl;
+  const view = await renderRouter("./app", { initialUrl: url });
+  jest.useRealTimers();
+  return view;
+}
+
+const NONE = {
+  "GET /v1/approvals": () => json([]),
+  "GET /v1/discord/link-requests": () => json([]),
+};
+
+describe("Today screen", () => {
+  const TODAY_DATA = {
+    leave_by: "08:24",
+    brief: {
+      text: "You have 2 meetings today starting at 10:00 AM.",
+      leave_by: "08:24",
+      legs: ["Walk to Angel station", "Northern line to Waterloo"],
+      weather: "18° · Partly cloudy",
+      weather_sub: "High 21° · Low 12°",
+      running_late: false,
+    },
+    office_week: {
+      week_start: "2026-10-12",
+      done: 2,
+      target: 3,
+      days: [
+        { day: "2026-10-12", planned: "office", actual: "office" },
+        { day: "2026-10-13", planned: "office", actual: "office" },
+        { day: "2026-10-14", planned: "office", actual: null },
+      ],
+    },
+    reminders: ["Dentist appointment"],
+    shopping_open: 3,
+  };
+
+  test("renders morning brief, leave-by time, weather, and office days", async () => {
+    await signedInAs("owner", "Arnav Bhattacharya");
+    await start(
+      {
+        ...NONE,
+        "GET /v1/today": () => json(TODAY_DATA),
+      },
+      "/today",
+    );
+
+    expect(await screen.findByText("08:24")).toBeTruthy();
+    expect(screen.getByText(/Northern line to Waterloo/)).toBeTruthy();
+    expect(screen.getByText("18° · Partly cloudy")).toBeTruthy();
+    expect(screen.getByText("You have 2 meetings today starting at 10:00 AM.")).toBeTruthy();
+    expect(screen.getByText("Dentist appointment")).toBeTruthy();
+    expect(screen.getByText("Office or home tomorrow?")).toBeTruthy();
+  });
+
+  test("marking a day off calls office-days API", async () => {
+    await signedInAs("owner", "Arnav Bhattacharya");
+    let called = false;
+    await start(
+      {
+        ...NONE,
+        "GET /v1/today": () => json(TODAY_DATA),
+        "PUT /v1/office-days/:day": () => {
+          called = true;
+          return json({ success: true });
+        },
+      },
+      "/today",
+    );
+
+    expect(await screen.findByText("08:24")).toBeTruthy();
+    const dayOffButton = screen.getByLabelText("Mark a day off");
+    await fireEvent.press(dayOffButton);
+    expect(called).toBe(true);
+  });
+});
+
+describe("Home screen", () => {
+  const ROOMS_DATA = [
+    {
+      id: "living-room",
+      name: "Living Room",
+      is_private: false,
+      devices: [
+        { id: "lamp-1", name: "Floor Lamp", domain: "light", state: "on", brightness: 80 },
+        { id: "switch-1", name: "Fan", domain: "switch", state: "off" },
+        { id: "scene-1", name: "Movie Night", domain: "scene", state: "scening" },
+      ],
+    },
+    {
+      id: "master-bed",
+      name: "Arnav's Bedroom",
+      is_private: true,
+      owner_id: "1",
+      devices: [{ id: "bed-light", name: "Nightstand Lamp", domain: "light", state: "off" }],
+    },
+  ];
+
+  test("owner sees all rooms, devices, scenes and can toggle devices", async () => {
+    await signedInAs("owner", "Arnav Bhattacharya");
+    let toggled = false;
+    await start(
+      {
+        ...NONE,
+        "GET /v1/home/rooms": () => json(ROOMS_DATA),
+        "POST /v1/home/actions": () => {
+          toggled = true;
+          return json({ success: true });
+        },
+      },
+      "/home",
+    );
+
+    expect(await screen.findByText(/LIVING ROOM/)).toBeTruthy();
+    expect(screen.getByText(/ARNAV'S BEDROOM/)).toBeTruthy();
+    expect(screen.getByText("Floor Lamp")).toBeTruthy();
+    expect(screen.getByText("Movie Night")).toBeTruthy();
+
+    const lampToggle = screen.getByLabelText("Floor Lamp");
+    await fireEvent(lampToggle, "valueChange", false);
+    expect(toggled).toBe(true);
+  });
+
+  test("flatmate cannot see private rooms belonging to others", async () => {
+    await signedInAs("flatmate", "Marco");
+    await start(
+      {
+        ...NONE,
+        "GET /v1/home/rooms": () => json(ROOMS_DATA),
+      },
+      "/home",
+    );
+
+    expect(await screen.findByText(/LIVING ROOM/)).toBeTruthy();
+    expect(screen.queryByText(/ARNAV'S BEDROOM/)).toBeNull();
+  });
+});
+
+describe("More Hub screen", () => {
+  test("owner sees complete toolset including People, Proposals, History, Connectors", async () => {
+    await signedInAs("owner", "Arnav Bhattacharya");
+    await start({ ...NONE }, "/more");
+
+    expect(await screen.findByText("Lists")).toBeTruthy();
+    expect(screen.getByText("Reminders & Timers")).toBeTruthy();
+    expect(screen.getByText("Notes")).toBeTruthy();
+    expect(screen.getByText("Memory")).toBeTruthy();
+    expect(screen.getByText("Media")).toBeTruthy();
+    expect(screen.getByText("People")).toBeTruthy();
+    expect(screen.getByText("Proposals")).toBeTruthy();
+    expect(screen.getByText("History")).toBeTruthy();
+    expect(screen.getByText("Connectors")).toBeTruthy();
+    expect(screen.getByText("Settings")).toBeTruthy();
+  });
+
+  test("flatmate does not see owner-only tools like People or Connectors", async () => {
+    await signedInAs("flatmate", "Marco");
+    await start({ ...NONE }, "/more");
+
+    expect(await screen.findByText("Lists")).toBeTruthy();
+    expect(screen.getByText("Reminders & Timers")).toBeTruthy();
+    expect(screen.queryByText("People")).toBeNull();
+    expect(screen.queryByText("Connectors")).toBeNull();
+  });
+});
+
+describe("Lists screen", () => {
+  const LISTS_DATA = [
+    {
+      id: "groceries",
+      name: "Groceries",
+      items: [
+        { id: "item-1", text: "Oat milk", done: false },
+        { id: "item-2", text: "Apples", done: true },
+      ],
+    },
+    { id: "todo", name: "To-do", items: [] },
+  ];
+
+  test("renders lists, toggles items, adds item", async () => {
+    await signedInAs("owner", "Arnav Bhattacharya");
+    let addedItem = false;
+    await start(
+      {
+        ...NONE,
+        "GET /v1/lists": () => json(LISTS_DATA),
+        "PATCH /v1/lists/items/:item_id": () => json({ id: "item-1", done: true }),
+        "POST /v1/lists/:list_id/items": () => {
+          addedItem = true;
+          return json({ id: "item-3", text: "Bread", done: false });
+        },
+      },
+      "/lists",
+    );
+
+    expect(await screen.findByText("Oat milk")).toBeTruthy();
+    expect(screen.getByText("Apples")).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText("Oat milk"));
+
+    const input = screen.getByLabelText("Add an item");
+    await fireEvent.changeText(input, "Bread");
+    await fireEvent(input, "submitEditing");
+    expect(addedItem).toBe(true);
+  });
+});
+
+describe("Reminders screen", () => {
+  const REMINDERS_DATA = [
+    { id: "rem-1", text: "Call mechanic", due_at: "2026-10-12T15:00:00Z", status: "pending" },
+  ];
+  const TIMERS_DATA = [
+    { id: "tm-1", label: "Pasta", seconds_left: 180, total_seconds: 600, running: true },
+  ];
+
+  test("renders reminders and active timers with cancel", async () => {
+    await signedInAs("owner", "Arnav Bhattacharya");
+    let cancelled = false;
+    await start(
+      {
+        ...NONE,
+        "GET /v1/reminders": () => json(REMINDERS_DATA),
+        "GET /v1/timers": () => json(TIMERS_DATA),
+        "DELETE /v1/timers/:timer_id": () => {
+          cancelled = true;
+          return json({ success: true });
+        },
+      },
+      "/reminders",
+    );
+
+    expect(await screen.findByText("Call mechanic")).toBeTruthy();
+    expect(screen.getByText("Timer · Pasta")).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText("Cancel timer Pasta"));
+    expect(cancelled).toBe(true);
+  });
+});
+
+describe("Notes screen", () => {
+  const NOTES_DATA = [
+    { id: "note-1", title: "Wifi Password", excerpt: "Guest wifi is...", is_shared: true, updated_at: "2026-10-10" },
+    { id: "note-2", title: "Secret gift ideas", excerpt: "Ideas for...", is_shared: false, updated_at: "2026-10-11" },
+  ];
+
+  test("renders notes and searches notes", async () => {
+    await signedInAs("owner", "Arnav Bhattacharya");
+    await start(
+      {
+        ...NONE,
+        "GET /v1/notes": () => json(NOTES_DATA),
+      },
+      "/notes",
+    );
+
+    expect(await screen.findByText("Wifi Password")).toBeTruthy();
+    expect(screen.getByText("Secret gift ideas")).toBeTruthy();
+
+    const searchInput = screen.getByLabelText("Search notes");
+    await fireEvent.changeText(searchInput, "Wifi");
+    expect(screen.getByText("Wifi Password")).toBeTruthy();
+    expect(screen.queryByText("Secret gift ideas")).toBeNull();
+  });
+});
+
+describe("Memory screen", () => {
+  const MEMORIES_DATA = [
+    { id: "mem-1", text: "Prefers oat milk in coffee", category: "preference", created_at: "2026-09-01" },
+    { id: "mem-2", text: "Lock front door at 11 PM", category: "home", created_at: "2026-09-10" },
+  ];
+
+  test("renders memories and allows forgetting with modal", async () => {
+    await signedInAs("owner", "Arnav Bhattacharya");
+    let forgotten = false;
+    await start(
+      {
+        ...NONE,
+        "GET /v1/memories": () => json(MEMORIES_DATA),
+        "DELETE /v1/memories/mem-1": () => {
+          forgotten = true;
+          return json({ success: true });
+        },
+      },
+      "/memory",
+    );
+
+    expect(await screen.findByText("Prefers oat milk in coffee")).toBeTruthy();
+    expect(screen.getByText("Lock front door at 11 PM")).toBeTruthy();
+
+    // Tap Forget on first item
+    await fireEvent.press(screen.getByLabelText("Forget Prefers oat milk in coffee"));
+    expect(await screen.findByText("Forget this?")).toBeTruthy();
+
+    // Confirm in modal
+    await fireEvent.press(screen.getByLabelText("Confirm forget"));
+    expect(forgotten).toBe(true);
+  });
+});
+
+describe("Media screen", () => {
+  const DOWNLOADS_DATA = [{ id: "dl-1", title: "Inception", progress: 65, status: "downloading" }];
+  const REQUESTS_DATA = [{ id: "req-1", title: "Dune Part 2", status: "pending" }];
+  const SPACE_DATA = { free_gb: 12, total_gb: 2000, delete_first: [{ title: "Avatar", size_gb: 40 }] };
+
+  test("renders downloads, requests and low space warning for owner", async () => {
+    await signedInAs("owner", "Arnav Bhattacharya");
+    await start(
+      {
+        ...NONE,
+        "GET /v1/media/requests": () => json(REQUESTS_DATA),
+        "GET /v1/media/downloads": () => json(DOWNLOADS_DATA),
+        "GET /v1/media/space": () => json(SPACE_DATA),
+      },
+      "/media",
+    );
+
+    expect(await screen.findByText("Inception")).toBeTruthy();
+    expect(screen.getByText("Dune Part 2")).toBeTruthy();
+    expect(screen.getByText(/Low disk space/)).toBeTruthy();
+  });
+});
+
+describe("People and Person Detail screens", () => {
+  test("people lists all household members", async () => {
+    await signedInAs("owner", "Arnav Bhattacharya");
+    await start(
+      {
+        ...NONE,
+        "GET /v1/people": () => json(USERS),
+      },
+      "/people",
+    );
+
+    expect(await screen.findByText("Arnav Bhattacharya")).toBeTruthy();
+    expect(screen.getByText("Marco")).toBeTruthy();
+    expect(screen.getByText("Jess")).toBeTruthy();
+  });
+});
+
+describe("History and Proposals screens", () => {
+  const HISTORY_DATA = [
+    { id: "cmd-1", text: "Turn off all lights", status: "ok", timestamp: "10 mins ago" },
+    { id: "cmd-2", text: "Unlock garage", status: "rejected", timestamp: "1 hour ago" },
+  ];
+
+  test("history lists command activity log with status", async () => {
+    await signedInAs("owner", "Arnav Bhattacharya");
+    await start(
+      {
+        ...NONE,
+        "GET /v1/history": () => json(HISTORY_DATA),
+      },
+      "/history",
+    );
+
+    expect(await screen.findByText("Turn off all lights")).toBeTruthy();
+    expect(screen.getByText("Unlock garage")).toBeTruthy();
+  });
+
+  const PROPOSALS_DATA = [
+    {
+      id: "prop-1",
+      title: "Update bedtime routine",
+      description: "Set lights to dim at 10:30 PM",
+      status: "pending",
+      diff: "--- routine.yaml\n+++ routine.yaml\n- time: 23:00\n+ time: 22:30",
+    },
+  ];
+
+  test("proposals shows diff and supports approve action", async () => {
+    await signedInAs("owner", "Arnav Bhattacharya");
+    let approved = false;
+    await start(
+      {
+        ...NONE,
+        "GET /v1/proposals": () => json(PROPOSALS_DATA),
+        "POST /v1/proposals/prop-1/decision": () => {
+          approved = true;
+          return json({ success: true });
+        },
+      },
+      "/proposals",
+    );
+
+    expect(await screen.findByText("Update bedtime routine")).toBeTruthy();
+    expect(screen.getByText(/routine.yaml/)).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText("Approve proposal Update bedtime routine"));
+    await waitFor(() => expect(approved).toBe(true));
+  });
+});
+
+describe("Connectors and Voice & Skills screens", () => {
+  const CONNECTORS_DATA = [
+    { id: "hass", name: "Home Assistant", status: "connected", last_sync: "Just now" },
+    { id: "sherpa", name: "Sherpa (Media)", status: "connected", last_sync: "1m ago" },
+    { id: "searxng", name: "SearXNG (Search)", status: "connected", last_sync: "5m ago" },
+    { id: "met_eireann", name: "Met Éireann (Weather)", status: "error", error_message: "Rate limit reached" },
+  ];
+
+  test("connectors shows integration health with real YETI connectors", async () => {
+    await signedInAs("owner", "Arnav Bhattacharya");
+    await start(
+      {
+        ...NONE,
+        "GET /v1/health/connectors": () => json(CONNECTORS_DATA),
+      },
+      "/connectors",
+    );
+
+    expect(await screen.findByText("Home Assistant")).toBeTruthy();
+    expect(screen.getByText("Sherpa (Media)")).toBeTruthy();
+    expect(screen.getByText("SearXNG (Search)")).toBeTruthy();
+    expect(screen.getByText("Met Éireann (Weather)")).toBeTruthy();
+    expect(screen.getByText("Rate limit reached")).toBeTruthy();
+  });
+
+  const ROUTINES_DATA = [
+    {
+      name: "morning",
+      enabled: true,
+    },
+    {
+      name: "bedtime",
+      enabled: false,
+    },
+  ];
+
+  test("voice-skills renders routines and toggles routine state via /v1/routines", async () => {
+    await signedInAs("owner", "Arnav Bhattacharya");
+    let updatedRoutine = false;
+    await start(
+      {
+        ...NONE,
+        "GET /v1/routines": () => json(ROUTINES_DATA),
+        "PATCH /v1/routines/:name": (url, body) => {
+          updatedRoutine = true;
+          return json({ success: true, routine: body });
+        },
+      },
+      "/voice-skills",
+    );
+
+    expect(await screen.findByText("Morning brief")).toBeTruthy();
+    expect(screen.getByText("bedtime")).toBeTruthy();
+
+    await fireEvent(screen.getByLabelText("Morning brief"), "valueChange", false);
+    await waitFor(() => expect(updatedRoutine).toBe(true));
+  });
+});
