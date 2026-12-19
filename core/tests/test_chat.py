@@ -1,9 +1,11 @@
 import json
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic_ai import OutputTokenLimitExceeded
 from pydantic_ai.messages import ToolReturnPart
 from pydantic_ai.models.function import DeltaToolCall, FunctionModel
 
@@ -364,6 +366,62 @@ async def test_a_failing_model_gives_a_short_apology_and_the_turn_is_stored(regi
 
     fake = FakeGateway(fail_with=httpx2.ReadTimeout("slow"))
     service = chat_service(fake.gateway())
+    evs = await run(service, registry)
+    assert evs == [("error", {"message": APOLOGY})]
+    assert only_turn(service)["status"] == "error"
+
+
+class LengthModel(FunctionModel):
+    """A FunctionModel whose reply ends with finish_reason 'length', as a capped model's does."""
+
+    @asynccontextmanager
+    async def request_stream(self, *args, **kwargs):
+        async with super().request_stream(*args, **kwargs) as response:
+            response.finish_reason = "length"
+            yield response
+
+
+class LengthModels(Models):
+    def model(self, role):
+        self.roles.append(role)
+        return LengthModel(stream_function=self.stream)
+
+
+async def test_a_reply_that_ends_at_the_output_limit_is_kept_and_marked_cut_off(registry):
+    # Mutation: ignore finish_reason and cut_off stays False, so the app shows the reply as whole.
+    service = chat_service(LengthModels(lambda m, i: _say("The first half of a long answer")))
+    evs = await run(service, registry)
+    assert text_of(evs) == "The first half of a long answer"
+    assert evs[-1][0] == "done" and evs[-1][1]["cut_off"] is True
+    turn = only_turn(service)
+    assert (turn["status"], turn["reply_text"]) == ("ok", "The first half of a long answer")
+
+
+async def test_a_reply_that_stops_normally_is_not_cut_off(registry):
+    service = chat_service(Models(lambda m, i: _say("All of it")))
+    evs = await run(service, registry)
+    assert evs[-1][1]["cut_off"] is False
+
+
+async def test_the_limit_error_after_text_has_streamed_keeps_the_text(registry):
+    async def stream(messages, info):
+        yield "Half an answer"
+        raise OutputTokenLimitExceeded("Model token limit exceeded")
+
+    service = chat_service(Models(stream))
+    evs = await run(service, registry)
+    assert [n for n, _ in evs] == ["text", "done"]  # no error event
+    assert text_of(evs) == "Half an answer" and evs[-1][1]["cut_off"] is True
+    turn = only_turn(service)
+    assert (turn["status"], turn["reply_text"]) == ("ok", "Half an answer")
+
+
+async def test_the_limit_error_with_no_text_is_still_a_failure(registry):
+    async def stream(messages, info):
+        raise OutputTokenLimitExceeded("Model token limit exceeded before any response")
+        yield ""
+
+    service = chat_service(Models(stream))
     evs = await run(service, registry)
     assert evs == [("error", {"message": APOLOGY})]
     assert only_turn(service)["status"] == "error"

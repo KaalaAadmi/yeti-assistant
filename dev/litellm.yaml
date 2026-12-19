@@ -5,15 +5,21 @@
 # Keep it on 127.0.0.1. yeti-private is deliberately unmapped: a private turn gets YETI's "can't do that" reply.
 # yeti-embed is local: Ollama on this laptop, nothing leaves it.
 #   brew install ollama && ollama serve &     then     ollama pull qwen3-embedding:0.6b
+# Output caps. Core sends no max_tokens, so these are the only limit. Groq documents a maximum of
+# 65,536 output tokens (and a 131,072 context window) for both models, read on 19 Dec 2026 at
+# console.groq.com/docs/model/openai/gpt-oss-20b and .../gpt-oss-120b. The reasoning tokens count
+# toward the cap, so these sit well under the maximum but far above a chat reply.
 model_list:
   - model_name: yeti-fast
     litellm_params:
       model: groq/openai/gpt-oss-20b
       api_key: os.environ/GROQ_API_KEY
+      max_tokens: 16384
   - model_name: yeti-deep
     litellm_params:
       model: groq/openai/gpt-oss-120b
       api_key: os.environ/GROQ_API_KEY
+      max_tokens: 32768
   - model_name: yeti-embed
     litellm_params:
       model: ollama/qwen3-embedding:0.6b

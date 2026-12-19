@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Protocol
 from uuid import UUID, uuid4  # ponytail: uuid4, not the spec's UUIDv7 (3.13 has none)
 from zoneinfo import ZoneInfo
 
-from pydantic_ai import Agent, AgentRunResultEvent
+from pydantic_ai import Agent, AgentRunResultEvent, OutputTokenLimitExceeded
 from pydantic_ai.messages import (
     ModelMessage,
     ModelRequest,
@@ -101,6 +101,7 @@ class Outcome:
     web_used: dict[str, int] = field(default_factory=dict)  # this turn's searches and fetches
     links: set[str] = field(default_factory=set)  # addresses the answer may carry (see `release`)
     sent: int = 0  # how much of `reply` the client has already been sent
+    cut_off: bool = False  # the model hit its output limit mid-reply: what streamed is kept
     prompt_versions: dict[str, str] = field(default_factory=dict)  # prompt file -> short hash
     error: Exception | None = None  # why a turn failed, for the eval runner; never stored or shown
 
@@ -623,6 +624,10 @@ class ChatService:
                                     out.tokens_in = event.result.usage.input_tokens
                                     out.tokens_out = event.result.usage.output_tokens
                                     model_name = event.result.response.model_name
+                                    out.cut_off = (
+                                        event.result.response.finish_reason == "length"
+                                        and bool(out.reply)
+                                    )
                                 if chunk:
                                     await status.set("writing")
                                     out.reply += chunk
@@ -650,6 +655,17 @@ class ChatService:
             approval = stop.spoken
             await status.set("writing")
             yield sse("text", {"text": chunk})
+        except OutputTokenLimitExceeded as exc:
+            if not out.reply:  # nothing streamed: this is a failure like any other
+                out.error = exc
+                out.reply = failure_reply(out.role, exc)
+                out.status = "refused" if out.role == PRIVATE else "error"
+                failed = True
+            else:  # keep what streamed; the person can ask for the rest
+                log.warning("Reply cut off on %s: %s", out.role, type(exc).__name__)
+                if out.read_web and (held := release(out)):
+                    yield sse("text", {"text": held})
+                out.status, out.cut_off = "ok", True
         except Exception as exc:  # boundary: any model failure becomes a short reply, not a trace
             out.error = exc
             out.reply = failure_reply(out.role, exc)
@@ -677,6 +693,7 @@ class ChatService:
                     "data_class": out.data_class,
                     "demo": out.used_fake_data,
                     "status": out.status,
+                    "cut_off": out.cut_off,  # the reply stopped at the model's output limit
                     "spoken": out.spoken,  # voice only; `text` above is always the full reply
                 },
             )
