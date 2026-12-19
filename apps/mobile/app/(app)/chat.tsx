@@ -15,7 +15,7 @@ import { type Message, useChat } from "../../src/useChat";
 const SUGGESTIONS = ["When should I leave?", "Lights off downstairs", "Add oat milk", "What's on tonight?"];
 const SOURCE = "Geist_400Regular";
 
-function Bubble({ m, onRetry }: { m: Message; onRetry: (text: string, replace: string) => void }) {
+function Bubble({ m, onRetry, live }: { m: Message; onRetry: (text: string, replace: string) => void; live: boolean }) {
   const reduce = useReduceMotion();
   const mine = m.from === "me";
   return (
@@ -34,6 +34,10 @@ function Bubble({ m, onRetry }: { m: Message; onRetry: (text: string, replace: s
         gap: space[1],
       }}
     >
+      {/* A reply that fails before core opens a turn sends no live event, so the bubble carries its own orb. */}
+      {!mine && (m.failed || (!m.text && !live)) && (
+        <Orb state={m.failed ? "failed" : "thinking"} size={20} label={m.failed ? "That didn't work" : "Thinking"} />
+      )}
       <Text style={[ty.body, { fontFamily: SOURCE }]} selectable>
         {m.text || "…"}
       </Text>
@@ -98,7 +102,7 @@ export default function Chat() {
             ref={list}
             data={chat.messages}
             keyExtractor={(m) => m.id}
-            renderItem={({ item }) => <Bubble m={item} onRetry={submit} />}
+            renderItem={({ item }) => <Bubble m={item} onRetry={submit} live={running.length > 0} />}
             contentContainerStyle={{ padding: space[4], gap: space[3] }}
             onScroll={(e) => {
               const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;

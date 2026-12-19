@@ -76,6 +76,20 @@ test("a failed reply shows the plain error and can be tried again", async () => 
   expect(await screen.findByText("Back.")).toBeTruthy();
 });
 
+test("a reply that fails at once still shows the orb first, then the failed state", async () => {
+  // Mutation: drop the orb from the reply bubble and the first assertion fails.
+  await signedInAs("owner", "Arnav Bhattacharya");
+  let fail: (r: Response) => void = () => {};
+  await start({ ...NONE, "POST /v1/chat": () => new Promise<Response>((r) => (fail = r)) }, "/chat");
+  await fireEvent.changeText(await screen.findByLabelText("Message"), "hi");
+  await fireEvent.press(screen.getByLabelText("Send"));
+  expect(await screen.findByTestId("orb-thinking")).toBeTruthy(); // before core has said anything
+  fail(new Response("", { status: 500 }));
+  expect(await screen.findByText("Something went wrong on the server. Please try again.")).toBeTruthy();
+  expect(screen.getByTestId("orb-failed")).toBeTruthy();
+  expect(screen.queryByTestId("orb-thinking")).toBeNull();
+});
+
 test("two failed messages in a row both stay in the history", async () => {
   await signedInAs("owner", "Arnav Bhattacharya");
   await start({ ...NONE, "POST /v1/chat": () => new Response("", { status: 500 }) }, "/chat");
