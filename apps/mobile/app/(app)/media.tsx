@@ -9,32 +9,21 @@ import {
   TextInput,
   View,
 } from "react-native";
+import type { components } from "@yeti/api-client";
 import { Check, ChevronLeft, Download, Film, HardDrive, Plus, Search } from "lucide-react-native";
 
 import { useSession } from "../../src/session";
 import { color, radius, space, ty } from "../../src/theme";
 import { Button, IconButton, Screen } from "../../src/ui";
 
-type MediaReq = {
-  id: string;
-  title: string;
-  kind: string;
-  status: string;
-  requested_by?: string;
-};
+type Kind = components["schemas"]["MediaRequest"]["kind"];
 
-type DownloadItem = {
-  id: string;
-  title: string;
-  progress: number;
-  speed?: string;
-};
+type MediaReq = { id: number; title: string; kind: string; status: string; requested_by_name?: string };
+type DownloadItem = { title: string; progress: number; eta?: string; state?: string };
+type SearchResult = { title: string; kind: Kind; ref: string };
+type SpaceInfo = { delete_first?: { title: string; size_bytes?: number; is_owner?: boolean }[] };
 
-type SpaceInfo = {
-  free_gb?: number;
-  total_gb?: number;
-  delete_first?: { title: string; size_gb?: number }[];
-};
+const GB = 1_000_000_000;
 
 export default function Media() {
   const { api, me } = useSession();
@@ -43,7 +32,7 @@ export default function Media() {
   const [downloads, setDownloads] = useState<DownloadItem[]>([]);
   const [spaceInfo, setSpaceInfo] = useState<SpaceInfo | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [searchResults, setSearchResults] = useState<{ title: string; kind: string; ref: string }[]>([]);
+  const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
   const [searching, setSearching] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -57,19 +46,13 @@ export default function Media() {
         api.GET("/v1/media/requests"),
         api.GET("/v1/media/downloads"),
       ]);
-      if (reqRes.data) {
-        const arr = Array.isArray(reqRes.data) ? reqRes.data : (reqRes.data as { requests?: MediaReq[] }).requests ?? [];
-        setRequests(arr as MediaReq[]);
-      }
-      if (downRes.data) {
-        const arr = Array.isArray(downRes.data) ? downRes.data : (downRes.data as { downloads?: DownloadItem[] }).downloads ?? [];
-        setDownloads(arr as DownloadItem[]);
-      }
+      if (reqRes.data) setRequests((reqRes.data.requests ?? []) as MediaReq[]);
+      if (downRes.data) setDownloads((downRes.data.downloads ?? []) as DownloadItem[]);
       if (isOwner) {
         try {
           const spRes = await api.GET("/v1/media/space");
           if (spRes.data) {
-            setSpaceInfo(spRes.data as unknown as SpaceInfo);
+            setSpaceInfo(spRes.data as SpaceInfo);
           }
         } catch {}
       }
@@ -98,7 +81,7 @@ export default function Media() {
         params: { query: { kind: "movie", q: searchQuery.trim() } },
       });
       if (res.data) {
-        setSearchResults(((res.data as { results?: { title: string; kind: string; ref: string }[] }).results ?? []));
+        setSearchResults((res.data.results ?? []) as SearchResult[]);
       }
     } catch {
       setNote("Search failed.");
@@ -107,11 +90,9 @@ export default function Media() {
     }
   };
 
-  const requestMedia = async (item: { title: string; kind: string; ref: string }) => {
+  const requestMedia = async (item: SearchResult) => {
     try {
-      await api.POST("/v1/media/requests", {
-        body: { kind: item.kind, ref: item.ref, title: item.title } as never,
-      });
+      await api.POST("/v1/media/requests", { body: { kind: item.kind, ref: item.ref } });
       setSearchResults([]);
       setSearchQuery("");
       setNote(`Requested ${item.title}.`);
@@ -120,6 +101,8 @@ export default function Media() {
       setNote("Could not request media.");
     }
   };
+
+  const deleteFirst = (spaceInfo?.delete_first ?? []).filter((r) => !r.is_owner).slice(0, 5);
 
   return (
     <Screen>
@@ -202,9 +185,9 @@ export default function Media() {
         {downloads.length > 0 && (
           <View style={{ gap: space[2] }}>
             <Text style={ty.caption}>ACTIVE DOWNLOADS</Text>
-            {downloads.map((d) => (
+            {downloads.map((d, i) => (
               <View
-                key={d.id}
+                key={`${d.title}-${i}`}
                 style={{
                   backgroundColor: color.surface.card,
                   borderRadius: radius.card,
@@ -217,10 +200,10 @@ export default function Media() {
                     <Download size={18} color={color.accent.text} strokeWidth={1.75} />
                     <Text style={ty.bodyMedium}>{d.title}</Text>
                   </View>
-                  <Text style={ty.caption}>{Math.round(d.progress * 100)}%</Text>
+                  <Text style={ty.caption}>{Math.round(d.progress)}%</Text>
                 </View>
                 <View style={{ height: 6, borderRadius: 3, backgroundColor: color.bg.raised, overflow: "hidden" }}>
-                  <View style={{ width: `${Math.round(d.progress * 100)}%`, height: "100%", backgroundColor: color.accent.primary }} />
+                  <View style={{ width: `${Math.round(d.progress)}%`, height: "100%", backgroundColor: color.accent.primary }} />
                 </View>
               </View>
             ))}
@@ -266,7 +249,7 @@ export default function Media() {
                   <View style={{ flex: 1, gap: 2 }}>
                     <Text style={ty.bodyMedium}>{r.title}</Text>
                     <Text style={ty.caption}>
-                      {r.kind}{r.requested_by ? ` · requested by ${r.requested_by}` : ""}
+                      {r.kind}{r.requested_by_name ? ` · requested by ${r.requested_by_name}` : ""}
                     </Text>
                     <View style={{ flexDirection: "row", gap: space[2], marginTop: 2 }}>
                       <View
@@ -290,7 +273,7 @@ export default function Media() {
         </View>
 
         {/* Low Space Alert for Owner */}
-        {isOwner && spaceInfo?.delete_first && spaceInfo.delete_first.length > 0 && (
+        {isOwner && deleteFirst.length > 0 && (
           <View
             style={{
               backgroundColor: color.surface.card,
@@ -306,10 +289,10 @@ export default function Media() {
               <Text style={ty.h3}>Low disk space</Text>
             </View>
             <Text style={ty.small}>Suggested items to remove first if space is needed:</Text>
-            {spaceInfo.delete_first.map((item, idx) => (
+            {deleteFirst.map((item, idx) => (
               <View key={idx} style={{ flexDirection: "row", justifyContent: "space-between" }}>
                 <Text style={ty.body}>{item.title}</Text>
-                {item.size_gb && <Text style={ty.muted}>{item.size_gb} GB</Text>}
+                {item.size_bytes ? <Text style={ty.muted}>{Math.round(item.size_bytes / GB)} GB</Text> : null}
               </View>
             ))}
           </View>
