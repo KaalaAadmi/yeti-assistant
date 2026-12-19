@@ -9,7 +9,7 @@ vi.mock("@/passkey", () => ({
   signWithPasskey: async () => ({}),
 }));
 
-const FRONT_DOOR = { server: "home-assistant", tool: "intent__HassTurnOn", input: { name: "front door" } };
+const FRONT_DOOR = { server: "home-assistant", tool: "intent__HassTurnOn", input: { name: "front door" }, device: "front door lock" };
 const row = (id: string, summary: string, status = "pending") => ({ action: FRONT_DOOR, id, category: "shared_house", area: "house_devices", result: null as string | null, summary, status, outcome: null, expires_at: "2030-01-01T00:00:00Z" });
 
 class FakeSocket {
@@ -65,7 +65,7 @@ test("a new approval appears when approval.created arrives, with no reload", asy
 test("the front door request is in plain words, with the raw lines folded", async () => {
   waiting = [row("a1", "Lock front door")];
   render(<Approvals me={{ id: "1", name: "Arnav", role: "owner" } as never} />);
-  expect(await screen.findByText("Device: Front door")).toBeInTheDocument();
+  expect(await screen.findByText("Device: Front door lock")).toBeInTheDocument();
   expect(screen.getByText("Action: Lock")).toBeInTheDocument();
   expect(screen.getByText("Signed by: This browser · Passkey")).toBeInTheDocument();
   const details = screen.getByText("Details").closest("details")!;

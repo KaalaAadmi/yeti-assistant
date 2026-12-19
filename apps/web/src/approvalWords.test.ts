@@ -11,6 +11,12 @@ test("the front door request is a device and a verb", () => {
   expect(SIGNED_BY_WEB).toBe("Signed by: This browser · Passkey");
 });
 
+test("core's own device words win, and the verb still comes from the name asked for", () => {
+  const lock = { ...FRONT_DOOR, device: "front door lock" };
+  expect(deviceOf(lock)).toBe("Front door lock");
+  expect(verbOf("Lock front door", lock)).toBe("Lock");
+});
+
 test("this copy is the phone's copy, apart from its header comment", () => {
   const body = (path: string) => {
     const text = readFileSync(new URL(path, import.meta.url), "utf8");

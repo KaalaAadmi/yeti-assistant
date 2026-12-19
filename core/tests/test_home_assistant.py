@@ -146,7 +146,27 @@ async def test_locking_closing_the_garage_and_arming_wait_for_an_approval(tool, 
     ha = HomeAssistant.make_fake()
     with pytest.raises(NeedsApproval) as needs:
         await ha.call(tool, {"name": name})
-    assert needs.value.action == {"server": "home-assistant", "tool": tool, "input": {"name": name}}
+    action = needs.value.action
+    assert {k: action[k] for k in ("server", "tool", "input")} == {
+        "server": "home-assistant",
+        "tool": tool,
+        "input": {"name": name},
+    }
+
+
+@pytest.mark.parametrize(
+    "tool,name,device",
+    [
+        (ON, "front door", "front door lock"),
+        (OFF, "garage door", "garage door"),
+        (ON, "house alarm", "house alarm"),
+    ],
+)
+async def test_the_stored_action_says_what_the_sheet_shows_as_the_device(tool, name, device):
+    ha = HomeAssistant.make_fake()
+    with pytest.raises(NeedsApproval) as needs:
+        await ha.call(tool, {"name": name})
+    assert needs.value.action["device"] == device
 
 
 @pytest.mark.parametrize("tool,name", SENSITIVE_CALLS[:2])

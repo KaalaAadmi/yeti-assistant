@@ -116,7 +116,7 @@ test("the owner sees all three tabs", async () => {
   expect(screen.getAllByText("More").length).toBeGreaterThan(0);
 });
 
-const FRONT_DOOR = { server: "home-assistant", tool: "intent__HassTurnOn", input: { name: "front door" } };
+const FRONT_DOOR = { server: "home-assistant", tool: "intent__HassTurnOn", input: { name: "front door" }, device: "front door lock" };
 const PENDING = {
   id: "ap1", summary: "Lock front door", action: FRONT_DOOR, category: "house", area: "front door", status: "pending",
   expires_at: new Date(Date.now() + 8 * 60000).toISOString(), requested_by: "2", approver_id: null, outcome: null, result: null,
@@ -141,8 +141,9 @@ async function openApprovalSheet() {
 
 test("the sheet says what it touches and what it does in plain words, with the raw lines folded", async () => {
   await openApprovalSheet();
-  expect(await screen.findByText("Front door")).toBeTruthy(); // DEVICE: what the action touches
+  expect(await screen.findByText("Front door lock")).toBeTruthy(); // DEVICE: what the action touches
   expect(screen.getByText("Lock")).toBeTruthy(); // ACTION: a plain verb
+  expect(screen.queryByText("This iPhone")).toBeNull(); // the phone is in "Signed by" only
   expect(screen.getByText("Signed by: This iPhone · Secure Enclave")).toBeTruthy(); // its own line
   for (const raw of ["Server: home-assistant", "Tool: intent__HassTurnOn"]) expect(screen.queryByText(raw)).toBeNull();
   await fireEvent.press(screen.getByLabelText("Details"));

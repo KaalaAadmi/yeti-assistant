@@ -221,8 +221,9 @@ Marco is a flatmate in the web app. Nothing here was run at work. The Simulator 
   say "Active" and the old key to be gone. Nobody should be locked out in between.
 - [ ] Offline chat queue. Put the phone in airplane mode, send a message. Expect "Queued · sends when connected". Reconnect and see it deliver automatically.
 - [ ] Approvals sheet in plain words. Tap an approval. Expect the plain summary first, the live "Expires in
-  Xm Ys" countdown, a Device row ("This iPhone") and an Action row (for example "Lock the front door"),
-  with the raw details folded under "Details", and "Signed by: This iPhone · Secure Enclave".
+  Xm Ys" countdown, a Device row ("Front door lock") and an Action row ("Lock"), with the raw details
+  folded under "Details", and "Signed by: This iPhone · Secure Enclave" under the buttons. "This iPhone"
+  appears only in "Signed by", except on the approval for a new phone, where it is the Device.
 - [ ] Approve with Face ID. **[2nd person]** or sign in to the web app as Marco and ask to lock the front
   door. See the request arrive on the iPhone under Approvals within a few seconds, with a badge on the
   tab. Open it, press Approve, use Face ID. Expect the "Approved" screen and a success buzz. Expect the web

@@ -330,6 +330,7 @@ async def test_locking_the_door_is_sensitive_and_unlocking_it_is_refused(registr
         "server": "home-assistant",
         "tool": "intent__HassTurnOn",
         "input": {"name": "front door"},
+        "device": "front door lock",
     }
     assert (waiting.category, waiting.area) == ("shared_house", "house_devices")
 

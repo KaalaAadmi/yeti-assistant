@@ -1,23 +1,31 @@
 // What an approval says to a person: what it touches and what it does, in plain words. The server,
 // the tool and the raw inputs are for "Details" only. One helper, so the phone and the web agree.
 
-export type StoredAction = { server?: string; tool?: string; input?: Record<string, unknown> } | null | undefined;
+export type StoredAction =
+  | { server?: string; tool?: string; input?: Record<string, unknown>; device?: string }
+  | null
+  | undefined;
 
 // core/yeti/gate.py adds this to a summary when YETI chose the action after reading something
 const AFTER_READ = " (YETI chose this";
 
 const sentence = (text: string) => (text ? text[0].toUpperCase() + text.slice(1) : text);
 
-/** The thing the action touches, from the stored action: `{name: "front door"}` is "Front door". */
-export function deviceOf(action: StoredAction): string | null {
+function nameOf(action: StoredAction): string | null {
   const name = action?.input?.name ?? action?.input?.entity ?? action?.input?.area;
   return typeof name === "string" && name.trim() ? sentence(name.trim()) : null;
+}
+
+/** The thing the action touches. Core says it ("front door lock"); else the name asked for. */
+export function deviceOf(action: StoredAction): string | null {
+  const said = action?.device?.trim();
+  return said ? sentence(said) : nameOf(action);
 }
 
 /** A plain verb: the summary without the device and without the "YETI chose this" note. "Lock front door" is "Lock". */
 export function verbOf(summary: string, action: StoredAction): string {
   const head = summary.split(AFTER_READ)[0].trim();
-  const device = deviceOf(action);
+  const device = nameOf(action);
   if (!device) return head;
   const escaped = device.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const rest = head.replace(new RegExp(`(the\\s+)?${escaped}`, "i"), "").replace(/\s+/g, " ").trim();

@@ -67,6 +67,7 @@ WORDS = {  # service -> (to do, done)
     "alarm_arm_away": ("Arm", "Armed"),
     "alarm_disarm": ("Disarm", "Disarmed"),
 }
+NOUN = {"lock": "lock", "alarm_control_panel": "alarm"}  # said after the name on an approval sheet
 FLATMATE_DOMAINS = frozenset({"light", "switch", "scene", "lock", "alarm_control_panel"})
 HEADER = "Live Context: An overview of the areas and the devices in this smart home:"
 
@@ -395,10 +396,11 @@ class HomeAssistant:
         if Risk.SENSITIVE in risks.values() and not approved:
             asking = [e for e in targets if risks[e.name] == Risk.SENSITIVE]
             to_do = words(base, asking[0].domain, SERVICE.get((base, asking[0].domain), base))[0]
-            return NeedsApproval(
-                f"{to_do} {', '.join(e.name for e in asking)}",
-                {"server": "home-assistant", "tool": tool, "input": arguments},
-            )
+            action = {"server": "home-assistant", "tool": tool, "input": arguments}
+            asked, noun = arguments.get("name"), NOUN.get(asking[0].domain, "")
+            if isinstance(asked, str) and asked.strip():  # what the sheet says it touches
+                action["device"] = asked if noun in asked.lower() else f"{asked} {noun}".strip()
+            return NeedsApproval(f"{to_do} {', '.join(e.name for e in asking)}", action)
         return None
 
     @staticmethod

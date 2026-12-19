@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import { detailsOf, deviceOf, verbOf } from "./approvalWords";
 
 const FRONT_DOOR = { server: "home-assistant", tool: "intent__HassTurnOn", input: { name: "front door" } };
+const DOOR_LOCK = { ...FRONT_DOOR, device: "front door lock" };
 
 describe("an approval in plain words", () => {
   test("the front door request is a device and a verb, with no server or tool in them", () => {
@@ -10,6 +11,11 @@ describe("an approval in plain words", () => {
     expect(verbOf("Lock front door", FRONT_DOOR)).toBe("Lock");
     for (const word of [deviceOf(FRONT_DOOR)!, verbOf("Lock front door", FRONT_DOOR)])
       expect(word).not.toMatch(/home-assistant|HassTurnOn|intent__/);
+  });
+
+  test("core's own device words win, and the verb still comes from the name asked for", () => {
+    expect(deviceOf(DOOR_LOCK)).toBe("Front door lock");
+    expect(verbOf("Lock front door", DOOR_LOCK)).toBe("Lock");
   });
 
   test("a leading 'the' goes with the device", () => {
