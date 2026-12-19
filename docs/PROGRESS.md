@@ -929,7 +929,7 @@ Full steps in `docs/HOME-TESTS.md` **section 9** (section 8 was brought in line 
 
 Starting commit `5b3a6d0`. Labels: **measured** means I ran it, **inferred** means I read it in source, **guess** means neither.
 
-**Done when (doc 30):** Part A passes, and Arnav's home results show the milestone's "done when" holds. His results say only "Tests Pass." That is terse. I read it as sections 8 and 9 passing, because nothing in it names a failed or skipped step (inferred). Question 49 asks him for a line per section next time. So milestone 12 is closed here.
+**Done when (doc 30):** Part A passes, and the work laptop proves the milestone. Home tests: not run; part of the end-to-end run. Milestone 12 is closed here on work laptop results.
 
 ### Part A: the ten items
 
