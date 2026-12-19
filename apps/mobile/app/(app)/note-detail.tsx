@@ -8,20 +8,13 @@ import {
   View,
 } from "react-native";
 import { ChevronLeft, Trash2 } from "lucide-react-native";
+import type { components } from "@yeti/api-client";
 
 import { useSession } from "../../src/session";
 import { color, radius, space, ty } from "../../src/theme";
 import { Button, IconButton, Screen } from "../../src/ui";
 
-type Note = {
-  id: string;
-  title: string | null;
-  body: string;
-  scope: "personal" | "shared";
-  created_at: string;
-  updated_at: string;
-  mine: boolean;
-};
+type Note = components["schemas"]["NoteOut"];
 
 export default function NoteDetail() {
   const { id, new: isNew } = useLocalSearchParams<{ id?: string; new?: string }>();
@@ -31,6 +24,7 @@ export default function NoteDetail() {
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [scope, setScope] = useState<"personal" | "shared">("personal");
+  const [mine, setMine] = useState(true); // only the author edits or deletes (core, test_brain)
   const [loading, setLoading] = useState(!!id);
   const [saving, setSaving] = useState(false);
   const [noteMsg, setNoteMsg] = useState<string | null>(null);
@@ -38,14 +32,14 @@ export default function NoteDetail() {
   const load = useCallback(async () => {
     if (!id) return;
     try {
-      const res = await api.GET("/v1/notes");
+      const res = await api.GET("/v1/notes/{note_id}", { params: { path: { note_id: id } } });
       if (res.data) {
-        const found = (res.data as unknown as Note[]).find((n) => n.id === id);
-        if (found) {
-          setTitle(found.title ?? "");
-          setBody(found.body);
-          setScope(found.scope);
-        }
+        setTitle(res.data.title ?? "");
+        setBody(res.data.body);
+        setScope(res.data.scope);
+        setMine(res.data.mine);
+      } else {
+        setNoteMsg("That note is not there any more.");
       }
     } catch {
       setNoteMsg("Could not load note.");
@@ -98,9 +92,9 @@ export default function NoteDetail() {
       <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space[2], paddingTop: space[2] }}>
         <IconButton icon={ChevronLeft} label="Back to Notes" onPress={() => router.back()} />
         <Text style={[ty.h3, { flex: 1, textAlign: "center" }]} accessibilityRole="header">
-          {id ? "Edit Note" : "New Note"}
+          {!id ? "New Note" : mine ? "Edit Note" : "Note"}
         </Text>
-        {id ? (
+        {id && mine ? (
           <IconButton icon={Trash2} label="Delete note" tint={color.state.danger} onPress={() => void deleteNote()} />
         ) : (
           <View style={{ width: 44 }} />
@@ -122,6 +116,7 @@ export default function NoteDetail() {
               placeholderTextColor={color.text.muted}
               value={title}
               onChangeText={setTitle}
+              editable={mine}
               style={[ty.h2, { color: color.text.primary, borderBottomWidth: 1, borderBottomColor: color.border.subtle, paddingBottom: space[2] }]}
             />
 
@@ -131,15 +126,20 @@ export default function NoteDetail() {
               placeholderTextColor={color.text.muted}
               value={body}
               onChangeText={setBody}
+              editable={mine}
               multiline
               style={[ty.body, { minHeight: 180, color: color.text.primary, textAlignVertical: "top" }]}
             />
 
-            <Button
-              title={saving ? "Saving..." : "Save Note"}
-              disabled={saving || !body.trim()}
-              onPress={() => void save()}
-            />
+            {mine ? (
+              <Button
+                title={saving ? "Saving..." : "Save Note"}
+                disabled={saving || !body.trim()}
+                onPress={() => void save()}
+              />
+            ) : (
+              <Text style={ty.muted}>Shared by someone else. Only they can change it.</Text>
+            )}
           </>
         )}
       </ScrollView>

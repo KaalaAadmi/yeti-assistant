@@ -10,22 +10,13 @@ import {
   View,
 } from "react-native";
 import { ChevronLeft, FileText, Lock, Plus, Search } from "lucide-react-native";
+import type { components } from "@yeti/api-client";
 
 import { useSession } from "../../src/session";
 import { color, radius, space, ty } from "../../src/theme";
 import { IconButton, Screen } from "../../src/ui";
 
-type Note = {
-  id: string;
-  title: string | null;
-  body?: string;
-  excerpt?: string;
-  scope?: "personal" | "shared";
-  is_shared?: boolean;
-  created_at?: string;
-  updated_at?: string;
-  mine?: boolean;
-};
+type Note = components["schemas"]["NoteOut"];
 
 export default function Notes() {
   const { api } = useSession();
@@ -40,7 +31,7 @@ export default function Notes() {
     try {
       const res = await api.GET("/v1/notes");
       if (res.data) {
-        setNotes(res.data as unknown as Note[]);
+        setNotes(res.data);
       }
     } catch {
       setNote("I can't reach YETI right now. Is core running?");
@@ -62,12 +53,12 @@ export default function Notes() {
   const filtered = notes.filter((n) => {
     if (!search.trim()) return true;
     const q = search.toLowerCase();
-    const bodyText = n.body ?? n.excerpt ?? "";
+    const bodyText = n.body;
     return ((n.title && n.title.toLowerCase().includes(q)) || bodyText.toLowerCase().includes(q));
   });
 
-  const personal = filtered.filter((n) => n.scope === "personal" || (!n.scope && !n.is_shared));
-  const shared = filtered.filter((n) => n.scope === "shared" || (!n.scope && !!n.is_shared));
+  const personal = filtered.filter((n) => n.scope === "personal");
+  const shared = filtered.filter((n) => n.scope === "shared");
 
   return (
     <Screen>
@@ -126,7 +117,7 @@ export default function Notes() {
               <View style={{ gap: space[2] }}>
                 <Text style={ty.caption}>PERSONAL</Text>
                 {personal.map((n) => {
-                  const preview = n.body ?? n.excerpt ?? "";
+                  const preview = n.body;
                   return (
                     <Pressable
                       key={n.id}
@@ -157,7 +148,7 @@ export default function Notes() {
               <View style={{ gap: space[2] }}>
                 <Text style={ty.caption}>SHARED WITH HOUSE</Text>
                 {shared.map((n) => {
-                  const preview = n.body ?? n.excerpt ?? "";
+                  const preview = n.body;
                   return (
                     <Pressable
                       key={n.id}
