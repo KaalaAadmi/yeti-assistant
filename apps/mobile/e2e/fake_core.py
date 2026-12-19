@@ -165,39 +165,19 @@ def set_office_day(day: str, request: Request):
 
 @app.get("/v1/home/rooms")
 def rooms(request: Request):
+    """Core's rooms_for already drops rooms this person may not enter. The fake does the same."""
     role = request.headers.get("x-dev-user", "owner")
+    dev = lambda name, domain, state, area: {"name": name, "domain": domain, "state": state, "area": area}  # noqa: E731
     all_rooms = [
-        {
-            "id": "living-room",
-            "name": "Living Room",
-            "is_private": False,
-            "devices": [
-                {"id": "lamp-1", "name": "Floor Lamp", "domain": "light", "state": "on", "brightness": 80},
-                {"id": "switch-1", "name": "Desk Fan", "domain": "switch", "state": "off"},
-                {"id": "scene-1", "name": "Evening Warm", "domain": "scene", "state": "scening"},
-            ],
-        },
-        {
-            "id": "kitchen",
-            "name": "Kitchen",
-            "is_private": False,
-            "devices": [
-                {"id": "k-light", "name": "Ceiling Light", "domain": "light", "state": "on", "brightness": 100},
-            ],
-        },
-        {
-            "id": "master-bed",
-            "name": "Arnav's Bedroom",
-            "is_private": True,
-            "owner_id": "1",
-            "devices": [
-                {"id": "bed-light", "name": "Nightstand Lamp", "domain": "light", "state": "off"},
-            ],
-        },
-    ]
-    if role != "owner":
-        return [r for r in all_rooms if not r.get("is_private")]
-    return all_rooms
+        {"id": "living-room", "ha_area_id": "living_room", "name": "Living Room", "private_to": None, "access": [],
+         "devices": [dev("Floor Lamp", "light", "on", "Living Room"), dev("Desk Fan", "switch", "off", "Living Room"),
+                     dev("Evening Warm", "scene", "scening", "Living Room")]},
+        {"id": "kitchen", "ha_area_id": "kitchen", "name": "Kitchen", "private_to": None, "access": [],
+         "devices": [dev("Ceiling Light", "light", "on", "Kitchen")]},
+        {"id": "master-bed", "ha_area_id": "master_bed", "name": "Arnav's Bedroom", "private_to": ME["id"], "access": [],
+         "devices": [dev("Nightstand Lamp", "light", "off", "Arnav's Bedroom")]},
+    ]  # fmt: skip
+    return all_rooms if role == "owner" else [r for r in all_rooms if r["private_to"] is None]
 
 
 @app.post("/v1/home/actions")
@@ -211,13 +191,14 @@ def get_lists():
         {
             "id": "groceries",
             "name": "Groceries",
+            "shared": True,
             "items": [
                 {"id": "item-1", "text": "Oat milk", "done": False},
                 {"id": "item-2", "text": "Sourdough bread", "done": False},
                 {"id": "item-3", "text": "Apples", "done": True},
             ],
         },
-        {"id": "hardware", "name": "Hardware store", "items": [{"id": "item-4", "text": "AA batteries", "done": False}]},
+        {"id": "hardware", "name": "Hardware store", "shared": True, "items": [{"id": "item-4", "text": "AA batteries", "done": False}]},
     ]
 
 
@@ -240,9 +221,10 @@ def delete_list_item(item_id: str):
 
 @app.get("/v1/reminders")
 def get_reminders():
+    base = {"repeats": False, "place": None, "event": None, "for_house": False, "status": "pending"}
     return [
-        {"id": "rem-1", "text": "Call mechanic for service", "due_at": "2026-10-15T15:00:00Z", "status": "pending"},
-        {"id": "rem-2", "text": "Water the plants", "due_at": "2026-10-16T09:00:00Z", "status": "pending"},
+        {**base, "id": "rem-1", "text": "Call mechanic for service", "due_at": "2026-10-15T15:00:00Z"},
+        {**base, "id": "rem-2", "text": "Water the plants", "due_at": "2026-10-16T09:00:00Z"},
     ]
 
 
@@ -259,15 +241,14 @@ def delete_reminder(reminder_id: str):
 
 @app.get("/v1/timers")
 def get_timers():
-    return [
-        {"id": "tm-1", "label": "Pasta timer", "seconds_left": 180, "total_seconds": 600, "running": True},
-    ]
+    return [{"id": "tm-1", "label": "Pasta timer", "due_at": (datetime.now(UTC) + timedelta(minutes=3)).isoformat()}]
 
 
 @app.post("/v1/timers")
 async def create_timer(request: Request):
     body = await request.json()
-    return {"id": f"tm-{uuid4().hex[:6]}", "label": body.get("label", "Timer"), "seconds_left": body.get("seconds", 300), "total_seconds": body.get("seconds", 300), "running": True}
+    due = datetime.now(UTC) + timedelta(seconds=body.get("seconds", 300))
+    return {"id": f"tm-{uuid4().hex[:6]}", "label": body.get("label", "Timer"), "due_at": due.isoformat()}
 
 
 @app.delete("/v1/timers/{timer_id}", status_code=204)
@@ -275,48 +256,41 @@ def delete_timer(timer_id: str):
     return Response(status_code=204)
 
 
+def note(id_: str, title: str, body: str, scope: str, day: str) -> dict:
+    stamp = f"{day}T09:00:00Z"
+    return {"id": id_, "title": title, "body": body, "scope": scope, "mine": True, "created_at": stamp, "updated_at": stamp}
+
+
 @app.get("/v1/notes")
 def get_notes(request: Request):
     return [
-        {"id": "note-1", "title": "Guest Wi-Fi Password", "body": "Network: YETI-Home\nPass: 84920481", "scope": "shared", "is_shared": True, "updated_at": "2026-10-10"},
-        {"id": "note-2", "title": "Secret Gift Ideas", "body": "Arnav birthday wishlist...", "scope": "personal", "is_shared": False, "updated_at": "2026-10-11"},
+        note("note-1", "Guest Wi-Fi Password", "Network: YETI-Home\nPass: 84920481", "shared", "2026-10-10"),
+        note("note-2", "Secret Gift Ideas", "Arnav birthday wishlist...", "personal", "2026-10-11"),
     ]
-
-
-@app.post("/v1/notes")
-async def create_note(request: Request):
-    body = await request.json()
-    return {"id": f"note-{uuid4().hex[:6]}", "title": body.get("title", ""), "body": body.get("body", ""), "scope": body.get("scope", "personal"), "updated_at": datetime.now(UTC).isoformat()}
 
 
 @app.get("/v1/notes/{note_id}")
 def get_note(note_id: str):
-    return {"id": note_id, "title": "Guest Wi-Fi Password", "body": "Network: YETI-Home\nPass: 84920481", "scope": "shared", "is_shared": True, "updated_at": "2026-10-10"}
+    return next((n for n in get_notes(None) if n["id"] == note_id), get_notes(None)[0])
 
 
-@app.put("/v1/notes/{note_id}")
-async def update_note(note_id: str, request: Request):
+@app.post("/v1/notes", status_code=201)
+async def create_note(request: Request):
     body = await request.json()
-    return {"id": note_id, **body, "updated_at": datetime.now(UTC).isoformat()}
+    return note(f"note-{uuid4().hex[:6]}", body.get("title") or "", body.get("body", ""), body.get("scope", "personal"), "2026-10-12")
 
 
-@app.delete("/v1/notes/{note_id}", status_code=204)
-def delete_note(note_id: str):
-    return Response(status_code=204)
+@app.patch("/v1/notes/{note_id}")
+async def patch_note(note_id: str, request: Request):
+    return {**get_note(note_id), **await request.json()}
 
 
 @app.get("/v1/memories")
 def get_memories(request: Request):
     return [
-        {"id": "mem-1", "text": "Prefers oat milk in coffee", "category": "preference", "created_at": "2026-09-01"},
-        {"id": "mem-2", "text": "Lock front door at 11 PM every night", "category": "home", "created_at": "2026-09-10"},
+        {"id": "mem-1", "text": "Prefers oat milk in coffee"},
+        {"id": "mem-2", "text": "Lock front door at 11 PM every night"},
     ]
-
-
-@app.post("/v1/memories")
-async def add_memory(request: Request):
-    body = await request.json()
-    return {"id": f"mem-{uuid4().hex[:6]}", "text": body.get("text", ""), "category": body.get("category", "preference"), "created_at": datetime.now(UTC).isoformat()}
 
 
 @app.delete("/v1/memories/{memory_id}", status_code=204)
@@ -326,39 +300,37 @@ def delete_memory(memory_id: str):
 
 @app.get("/v1/media/requests")
 def media_requests():
-    return [{"id": "req-1", "title": "Dune: Part Two", "status": "approved", "year": 2024, "type": "movie"}]
+    return {"requests": [{"id": 1, "title": "Dune: Part Two", "kind": "movie", "status": "approved", "requested_by_name": "Marco"}], "fake": True}
 
 
 @app.get("/v1/media/downloads")
 def media_downloads():
-    return [{"id": "dl-1", "title": "Inception (2010)", "progress": 82, "status": "downloading", "speed": "12.4 MB/s"}]
+    return {"downloads": [{"title": "Inception (2010)", "progress": 82, "eta": "6m", "state": "downloading"}]}
 
 
 @app.get("/v1/media/space")
 def media_space():
-    return {"free_gb": 450, "total_gb": 4000, "delete_first": []}
+    gb = 1024**3
+    return {"total_bytes": 4000 * gb, "used_bytes": 3550 * gb, "free_bytes": 450 * gb, "people": [], "delete_first": []}
 
 
 @app.get("/v1/media/search")
 def media_search(query: str = ""):
-    return [{"id": "res-1", "title": f"Result for {query}", "year": 2024, "type": "movie"}]
+    return {"results": [{"title": f"Result for {query}", "kind": "movie", "ref": "tmdb:1"}]}
 
 
-@app.post("/v1/media/requests")
+@app.post("/v1/media/requests", status_code=201)
 async def create_media_request(request: Request):
     body = await request.json()
-    return {"id": f"req-{uuid4().hex[:6]}", "title": body.get("title", ""), "status": "pending"}
+    return {"id": 2, "title": body.get("ref", ""), "kind": body.get("kind", "movie"), "status": "pending", "requested_by_name": "Arnav"}
 
 
 @app.get("/v1/people")
 def get_people():
-    return USERS
-
-
-@app.get("/v1/people/{person_id}")
-def get_person(person_id: str):
-    who = next((u for u in USERS if u["id"] == person_id), USERS[0])
-    return {**who, "personality": "composed", "address": "sir" if who["role"] == "owner" else None, "discord_linked": True}
+    return [
+        {**u, "email": None, "discord_linked": u["role"] == "owner", "grants": []}
+        for u in USERS
+    ]
 
 
 @app.patch("/v1/people/{person_id}")
@@ -369,9 +341,10 @@ async def patch_person(person_id: str, request: Request):
 
 @app.get("/v1/history")
 def get_history():
+    entry = {"user_id": "1", "user_name": "Arnav", "channel": "phone", "data_class": None, "used_fake_data": False, "tool_calls": []}
     return [
-        {"id": "cmd-1", "text": "Turn off living room lights", "status": "ok", "timestamp": "12 mins ago"},
-        {"id": "cmd-2", "text": "Lock the front door", "status": "approved", "timestamp": "1 hour ago"},
+        {**entry, "id": "cmd-1", "input_text": "Turn off living room lights", "reply_text": "Done", "status": "ok", "created_at": "2026-10-12T10:00:00Z"},
+        {**entry, "id": "cmd-2", "input_text": "Lock the front door", "reply_text": "Waiting for approval", "status": "ok", "created_at": "2026-10-12T09:00:00Z"},
     ]
 
 
@@ -380,9 +353,12 @@ def get_proposals():
     return [
         {
             "id": "prop-1",
-            "title": "Dim lights at 10:30 PM",
-            "description": "Adjust bedtime routine schedule by 30 minutes earlier",
-            "status": "pending",
+            "kind": "routine",
+            "target_path": "routines/bedtime.yaml",
+            "reason": "Adjust bedtime routine schedule by 30 minutes earlier",
+            "status": "open",
+            "created_at": "2026-10-12T09:00:00Z",
+            "decided_at": None,
             "diff": "--- routine.yaml\n+++ routine.yaml\n- time: 23:00\n+ time: 22:30",
         }
     ]
@@ -397,25 +373,25 @@ async def proposal_decision(proposal_id: str, request: Request):
 @app.get("/v1/health/connectors")
 def connectors_health():
     return [
-        {"id": "hass", "name": "Home Assistant", "status": "connected", "last_sync": "Just now"},
-        {"id": "sherpa", "name": "Sherpa (Media)", "status": "connected", "last_sync": "1m ago"},
-        {"id": "searxng", "name": "SearXNG (Search)", "status": "connected", "last_sync": "5m ago"},
-        {"id": "met_eireann", "name": "Met Éireann (Weather)", "status": "connected", "last_sync": "10m ago"},
+        {"name": "home-assistant", "state": "live", "host": "ha.local"},
+        {"name": "sherpa", "state": "live (read-only)", "host": "sherpa.local"},
+        {"name": "searxng", "state": "fake", "host": None},
+        {"name": "met-eireann", "state": "off (unreachable)", "host": "met.ie"},
     ]
 
 
 @app.get("/v1/routines")
 def routines():
     return [
-        {"name": "morning", "enabled": True},
-        {"name": "bedtime", "enabled": True},
+        {"name": "morning", "enabled": True, "config": {}},
+        {"name": "bedtime", "enabled": True, "config": {}},
     ]
 
 
 @app.patch("/v1/routines/{name}")
 async def update_routine(name: str, request: Request):
     body = await request.json()
-    return {"name": name, "enabled": body.get("enabled", True)}
+    return {"name": name, "enabled": body.get("enabled", True), "config": {}}
 
 
 @app.get("/v1/connect/google")
