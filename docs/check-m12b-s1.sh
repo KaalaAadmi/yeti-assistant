@@ -36,33 +36,39 @@ norm = lambda p: re.sub(r"\{[^}]+\}", "{}", p)
 real = {(m.upper(), norm(p)) for p, ops in paths.items() for m in ops}
 claimed = """
 GET /v1/today
+POST /v1/today/brief
 PUT /v1/office-days/{day}
 GET /v1/home/rooms
 POST /v1/home/actions
 GET /v1/lists
 POST /v1/lists/{id}/items
 PATCH /v1/lists/items/{id}
+DELETE /v1/lists/items/{id}
 GET /v1/reminders
+POST /v1/reminders
+PATCH /v1/reminders/{id}
+DELETE /v1/reminders/{id}
 GET /v1/timers
 DELETE /v1/timers/{id}
 GET /v1/notes
+POST /v1/notes
 GET /v1/notes/{id}
-PUT /v1/notes/{id}
-DELETE /v1/notes/{id}
+PATCH /v1/notes/{id}
 GET /v1/memories
 DELETE /v1/memories/{id}
 GET /v1/media/requests
+POST /v1/media/requests
+GET /v1/media/search
 GET /v1/media/downloads
 GET /v1/media/space
 GET /v1/people
-GET /v1/people/{id}
 PATCH /v1/people/{id}
+DELETE /v1/people/{id}
+DELETE /v1/people/{id}/discord
 GET /v1/history
 GET /v1/proposals
 POST /v1/proposals/{id}/decision
 GET /v1/health/connectors
-GET /v1/discord/link-requests
-POST /v1/discord/links
 GET /v1/routines
 PATCH /v1/routines/{name}
 """
@@ -80,8 +86,12 @@ cd ..
 
 echo
 echo "== Do the screens call core through the typed client, or raw fetch? =="
-grep -rnE "fetch\(|as never\)|as any" "apps/mobile/app/(app)" apps/mobile/src 2>/dev/null | grep -v router.push | head -20
+grep -rnE "fetch\(|as never\)|as any|as unknown as" "apps/mobile/app/(app)" apps/mobile/src 2>/dev/null | grep -v router.push | head -20
 
 echo
 echo "== Screenshots committed for 12b =="
-git log --name-only --format= origin/main..origin/m12b-parity -- docs/design/built 2>/dev/null | sort -u | head -30
+ls docs/design/built/m12b-*.png 2>/dev/null | sed 's/^/present  /'; ls docs/design/built/m12b-*.png 2>/dev/null | wc -l | sed 's/^/count: /'
+echo "-- every route the screens call is in the list above?"
+grep -rhoE '\.(GET|POST|PUT|PATCH|DELETE)\(\s*"/v1/[^"]+"' "apps/mobile/app/(app)/"{today,home,more,lists,reminders,notes,note-detail,memory,media,history,proposals,connectors,people,person-detail,voice-skills}.tsx | sed -E 's/\(\s*"/ /; s/"$//; s/^\.//; s/\{[a-z_]+\}/{}/g' | sort -u > /tmp/called.txt
+sed -E 's/\{[a-z_]+\}/{}/g' "$0" | grep -E '^(GET|POST|PUT|PATCH|DELETE) /v1/' | sort -u > /tmp/listed.txt
+comm -23 /tmp/called.txt /tmp/listed.txt | sed 's/^/NOT LISTED  /'; echo "unlisted: $(comm -23 /tmp/called.txt /tmp/listed.txt | wc -l | tr -d ' ')"
