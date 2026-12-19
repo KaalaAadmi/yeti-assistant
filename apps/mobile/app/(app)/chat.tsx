@@ -1,6 +1,6 @@
 import { SendHorizontal } from "lucide-react-native";
-import { useRef, useState } from "react";
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View } from "react-native";
 import Animated from "react-native-reanimated";
 
 import { Orb } from "../../src/Orb";
@@ -65,8 +65,18 @@ export default function Chat() {
   const [draft, setDraft] = useState("");
   const list = useRef<FlatList<Message>>(null);
   const atBottom = useRef(true);
+  const touching = useRef(false); // a finger is on the list, or it is still coasting from one
+  const toEnd = (animated: boolean) => list.current?.scrollToEnd({ animated });
   const running = Object.values(requests);
   const guest = me!.role === "guest";
+
+  useEffect(() => {
+    // iOS announces the move before it starts ("Will"), Android after ("Did"). The list is resized then, so it goes to the end again.
+    const [show, hide] = Platform.OS === "ios" ? ["keyboardWillShow", "keyboardWillHide"] : ["keyboardDidShow", "keyboardDidHide"];
+    const settle = () => setTimeout(() => atBottom.current && toEnd(false), 350);
+    const subs = [Keyboard.addListener(show as "keyboardWillShow", settle), Keyboard.addListener(hide as "keyboardWillHide", settle)];
+    return () => subs.forEach((x) => x.remove());
+  }, []);
 
   const submit = (text: string, replace?: string) => {
     setDraft("");
@@ -112,15 +122,27 @@ export default function Chat() {
               <Bubble m={item} onRetry={submit} live={running.length > 0} onContinue={index === chat.messages.length - 1 && !chat.busy ? () => submit("Continue") : undefined} />
             )}
             contentContainerStyle={{ padding: space[4], gap: space[3] }}
+            // atBottom follows the person's finger only. A scroll the list makes itself, while text streams in
+            // faster than it can follow, must not read as "scrolled up", or the list stops following for good.
+            onScrollBeginDrag={() => (touching.current = true)}
             onScroll={(e) => {
+              if (!touching.current) return;
               const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
               atBottom.current = layoutMeasurement.height + contentOffset.y >= contentSize.height - 20;
             }}
+            onMomentumScrollEnd={() => (touching.current = false)}
+            onScrollEndDrag={(e) => {
+              const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
+              atBottom.current = layoutMeasurement.height + contentOffset.y >= contentSize.height - 20;
+              if (!e.nativeEvent.velocity || Math.abs(e.nativeEvent.velocity.y) < 0.05) touching.current = false;
+            }}
             scrollEventThrottle={16}
             onContentSizeChange={() => {
-              if (atBottom.current) {
-                list.current?.scrollToEnd({ animated: true });
-              }
+              if (atBottom.current) toEnd(false);
+            }}
+            // The keyboard shrinks the list without changing its content, so this is what keeps the newest bubble in view.
+            onLayout={() => {
+              if (atBottom.current) toEnd(false);
             }}
             keyboardShouldPersistTaps="handled"
             ListFooterComponent={<View style={{ gap: space[3] }}>{running.map((r) => <StatusCard key={r.turn_id} request={r} />)}</View>}
