@@ -1,0 +1,38 @@
+# Item 7, first half. Run against e2e/fake_core.py with a plain Metro (no EXPO_PUBLIC_SIMULATOR_KEY), so the Simulator
+# really refuses to make a key. Hide the dev gear first:
+#   xcrun simctl spawn booted defaults write dev.yeti.assistant.dev EXDevMenuShowFloatingActionButton -bool false
+#   xcrun simctl spawn booted defaults write dev.yeti.assistant.dev EXDevMenuIsOnboardingFinished -bool true
+appId: dev.yeti.assistant.dev
+---
+- runFlow: _open.yaml
+- tapOn: "Approvals, tab.*"
+- assertVisible: "Lock the front door.*"
+- takeScreenshot: shot-approvals-waiting
+- tapOn: "Lock the front door.*"
+# The sheet is a native Modal that Maestro's hierarchy does not list, so the sheet is driven by screen position
+# (measured on the iPhone 17: Details 10% / 82%, Approve 75% / 87%).
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: shot-sheet
+- tapOn:
+    point: "10%,82%"
+- takeScreenshot: shot-sheet-details
+- tapOn:
+    point: "10%,82%"
+# Not registered here, so Approve says to register again. The Register card then tries a key and meets the Simulator.
+- tapOn:
+    point: "75%,87%"
+- assertVisible: ".*Register it again.*"
+- takeScreenshot: shot-not-registered
+- tapOn: "Register this iPhone for approvals.*"
+- tapOn: "Register with Face ID"
+- assertVisible: "Approvals need a real iPhone"
+- takeScreenshot: shot-simulator-refusal
+- tapOn: "Back to chat"
+- tapOn: "More, tab.*"
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element: "THIS IPHONE.*"
+    direction: DOWN
+    timeout: 20000
+- takeScreenshot: shot-this-iphone

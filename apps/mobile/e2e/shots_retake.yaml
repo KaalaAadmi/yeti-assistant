@@ -1,0 +1,41 @@
+# Item 7: the eight screens first shot on 15 Dec with the dev gear showing. Run with the dev gear hidden (see
+# shots_plain.yaml) and the fake core reset with POST "http://localhost:8000/__reset?approval=0".
+# It signs out first, which deletes the phone's key, so the Register screens show the unregistered state.
+appId: dev.yeti.assistant.dev
+---
+- runFlow: _open.yaml
+- tapOn: "More, tab.*"
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element: "Sign out.*"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "Sign out.*"
+- assertVisible: "Who's this phone for?"
+- takeScreenshot: shot-picker
+- tapOn: "Jess, guest"
+- assertVisible: "Message Ask YETI.*"
+- takeScreenshot: shot-guest-chat
+# A guest has no tab bar, so the way out is the deep link. The signed-out screen is shown the same way,
+# because nothing in the app removes access yet.
+- openLink: "dev.yeti.assistant.dev:///signed-out"
+- assertVisible: "You've been signed out"
+- takeScreenshot: shot-signed-out
+- tapOn: "Sign in again"
+- extendedWaitUntil:
+    visible: "Who's this phone for?"
+    timeout: 10000
+- tapOn: "Arnav.*owner"
+- assertVisible: "Chat, tab.*"
+- takeScreenshot: shot-chat-empty
+- tapOn: "Approvals, tab.*"
+- assertVisible: "Nothing is waiting for you.*"
+- takeScreenshot: shot-approvals-empty
+- tapOn: "Register this iPhone for approvals.*"
+- assertVisible: "Approve from this iPhone"
+- takeScreenshot: shot-register
+- tapOn: "Not now"
+- tapOn: "More, tab.*"
+- takeScreenshot: shot-more
+- tapOn: "Settings"
+- takeScreenshot: shot-settings

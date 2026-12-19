@@ -6,7 +6,7 @@ It answers the routes the phone's screens call, with one waiting front-door appr
 registered phone. It accepts any signature: this proves the screens, not core's check of the proof
 (core's own tests do that). A chat reply streams slowly, with live status events over the socket, so a
 flow can look at the status card while text arrives. A message containing "cutoff" ends cut off, one containing "fast" streams at once.
-POST /__reset puts the seed back.
+POST /__reset puts the seed back. /__reset?devices=0 keeps the registered phones, /__reset?approval=0 leaves nothing waiting.
 """
 
 import asyncio
@@ -22,6 +22,7 @@ app = FastAPI()
 USERS = [
     {"id": "1", "display_name": "Arnav Bhattacharya", "role": "owner"},
     {"id": "2", "display_name": "Marco", "role": "flatmate"},
+    {"id": "3", "display_name": "Jess", "role": "guest"},
 ]
 ME = {
     "id": "1", "display_name": "Arnav Bhattacharya", "role": "owner",
@@ -31,8 +32,8 @@ state: dict = {}
 sockets: list[WebSocket] = []
 
 
-def seed() -> None:
-    state["approval"] = {
+def seed(devices: bool = True, approval: bool = True) -> None:
+    state["approval"] = None if not approval else {
         "id": "ap1", "summary": "Lock the front door", "category": "house", "area": "front door",
         "status": "pending", "requested_by": "2", "approver_id": None, "outcome": None, "result": None,
         "action": {
@@ -41,15 +42,16 @@ def seed() -> None:
         },
         "expires_at": (datetime.now(UTC) + timedelta(minutes=30)).isoformat(),
     }  # fmt: skip
-    state["devices"] = [{"id": "dev-android", "platform": "android", "person": "Arnav", "yours": True, "status": "active"}]
+    if devices:
+        state["devices"] = [{"id": "dev-android", "platform": "android", "person": "Arnav", "yours": True, "status": "active"}]
 
 
 seed()
 
 
 @app.post("/__reset")
-def reset():
-    seed()
+def reset(devices: int = 1, approval: int = 1):
+    seed(bool(devices), bool(approval))
     return {"ok": True}
 
 
@@ -64,13 +66,15 @@ def sign_in():
 
 
 @app.get("/v1/me")
-def me():
-    return ME
+def me(request: Request):
+    role = request.headers.get("x-dev-user", "owner")
+    who = next((u for u in USERS if u["role"] == role), USERS[0])
+    return {**ME, **who, "address": ME["address"] if who["role"] == "owner" else None}
 
 
 @app.get("/v1/approvals")
 def approvals():
-    return [state["approval"]]
+    return [state["approval"]] if state["approval"] else []
 
 
 @app.get("/v1/discord/link-requests")

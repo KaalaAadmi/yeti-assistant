@@ -7,5 +7,5 @@ appId: dev.yeti.assistant.dev
     when:
       visible: "Who's this phone for?"
     commands:
-      - tapOn: "Arnav, owner"
+      - tapOn: "Arnav.*owner"
 - assertVisible: "Chat, tab.*"

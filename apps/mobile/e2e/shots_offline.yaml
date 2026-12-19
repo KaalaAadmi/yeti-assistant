@@ -1,0 +1,14 @@
+# Item 7: offline with a queued message. Stop the fake core before running (kill the process on port 8000);
+# the app is already open and signed in, so nothing needs the network until the send.
+appId: dev.yeti.assistant.dev
+---
+- launchApp:
+    clearState: false
+- assertVisible: "Chat, tab.*"
+- tapOn: "Message Ask YETI.*"
+- inputText: "Is the front door locked?"
+- tapOn: "Send"
+- extendedWaitUntil:
+    visible: "Queued.*"
+    timeout: 20000
+- takeScreenshot: shot-offline-queued
