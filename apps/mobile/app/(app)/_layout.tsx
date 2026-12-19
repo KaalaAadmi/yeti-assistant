@@ -42,6 +42,7 @@ export default function AppLayout() {
 
   return (
     <Tabs
+      backBehavior="history"
       screenOptions={{
         headerShown: false,
         sceneStyle: { backgroundColor: color.bg.base },
