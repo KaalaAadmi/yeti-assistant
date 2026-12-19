@@ -3,30 +3,24 @@ import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Modal,
-  Pressable,
   RefreshControl,
   ScrollView,
   Text,
   View,
 } from "react-native";
 import { ChevronLeft, Trash2 } from "lucide-react-native";
+import type { components } from "@yeti/api-client";
 
 import { useSession } from "../../src/session";
 import { color, overlay, radius, space, ty } from "../../src/theme";
 import { Button, IconButton, Screen } from "../../src/ui";
 
-type MemoryFact = {
-  id: string;
-  text: string;
-  source?: string;
-  is_private?: boolean;
-};
+type MemoryFact = components["schemas"]["MemoryOut"];
 
 export default function Memory() {
   const { api } = useSession();
   const router = useRouter();
   const [facts, setFacts] = useState<MemoryFact[]>([]);
-  const [filter, setFilter] = useState<"all" | "personal" | "private">("all");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [forgetTarget, setForgetTarget] = useState<MemoryFact | null>(null);
@@ -36,7 +30,7 @@ export default function Memory() {
     try {
       const res = await api.GET("/v1/memories");
       if (res.data) {
-        setFacts(res.data as unknown as MemoryFact[]);
+        setFacts(res.data);
       }
     } catch {
       setNote("I can't reach YETI right now. Is core running?");
@@ -69,15 +63,6 @@ export default function Memory() {
     }
   };
 
-  const personalCount = facts.filter((f) => !f.is_private).length;
-  const privateCount = facts.filter((f) => f.is_private).length;
-
-  const filtered = facts.filter((f) => {
-    if (filter === "personal") return !f.is_private;
-    if (filter === "private") return !!f.is_private;
-    return true;
-  });
-
   return (
     <Screen>
       <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space[2], paddingTop: space[2] }}>
@@ -98,57 +83,15 @@ export default function Memory() {
 
         {note && <Text accessibilityRole="alert" style={ty.small}>{note}</Text>}
 
-        {/* Filter Radios */}
-        <View
-          style={{
-            flexDirection: "row",
-            backgroundColor: color.bg.raised,
-            borderRadius: radius.button,
-            padding: 3,
-            gap: 4,
-          }}
-        >
-          {(
-            [
-              { key: "all", label: `All · ${facts.length}` },
-              { key: "personal", label: `Personal · ${personalCount}` },
-              { key: "private", label: `Private · ${privateCount}` },
-            ] as const
-          ).map((tab) => {
-            const selected = filter === tab.key;
-            return (
-              <Pressable
-                key={tab.key}
-                accessibilityRole="button"
-                accessibilityLabel={tab.label}
-                accessibilityState={{ selected }}
-                onPress={() => setFilter(tab.key)}
-                style={{
-                  flex: 1,
-                  minHeight: 36,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  borderRadius: radius.sm,
-                  backgroundColor: selected ? color.surface.card : "transparent",
-                }}
-              >
-                <Text style={[ty.caption, { color: selected ? color.text.primary : color.text.muted }]}>
-                  {tab.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-
         {loading && facts.length === 0 ? (
           <View style={{ paddingVertical: space[8], alignItems: "center" }}>
             <ActivityIndicator size="large" color={color.accent.primary} />
           </View>
-        ) : filtered.length === 0 ? (
+        ) : facts.length === 0 ? (
           <Text style={[ty.muted, { textAlign: "center", paddingVertical: space[6] }]}>No facts in memory.</Text>
         ) : (
           <View style={{ gap: space[2] }}>
-            {filtered.map((f) => (
+            {facts.map((f) => (
               <View
                 key={f.id}
                 style={{
@@ -162,7 +105,6 @@ export default function Memory() {
               >
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={ty.bodyMedium}>{f.text}</Text>
-                  {f.source && <Text style={ty.caption}>{f.source}</Text>}
                 </View>
                 <Button
                   title="Forget"

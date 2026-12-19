@@ -10,6 +10,7 @@ import {
   View,
 } from "react-native";
 import { Check, ChevronLeft, Plus, Trash2 } from "lucide-react-native";
+import type { components } from "@yeti/api-client";
 
 import { useSession } from "../../src/session";
 import { color, radius, space, ty } from "../../src/theme";
@@ -21,12 +22,7 @@ type ListItem = {
   done: boolean;
 };
 
-type ListData = {
-  id: string;
-  name: string;
-  shared: boolean;
-  items: ListItem[];
-};
+type ListData = components["schemas"]["ListOut"];
 
 export default function Lists() {
   const { api } = useSession();
@@ -42,7 +38,7 @@ export default function Lists() {
     try {
       const res = await api.GET("/v1/lists");
       if (res.data) {
-        setLists(res.data as unknown as ListData[]);
+        setLists(res.data);
       }
     } catch {
       setNote("I can't reach YETI right now. Is core running?");

@@ -57,7 +57,7 @@ export default function Today() {
     try {
       const res = await api.GET("/v1/today");
       if (res.data) {
-        setData(res.data as unknown as TodayData);
+        setData(res.data);
       }
     } catch {
       setNote("I can't reach YETI right now. Is core running?");
@@ -81,7 +81,7 @@ export default function Today() {
     try {
       const res = await api.POST("/v1/today/brief");
       if (res.data) {
-        setData(res.data as unknown as TodayData);
+        setData(res.data);
       }
     } catch {
       setNote("Could not make brief.");

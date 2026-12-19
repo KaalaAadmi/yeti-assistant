@@ -8,23 +8,13 @@ import {
   View,
 } from "react-native";
 import { Check, ChevronLeft, Cpu, Link } from "lucide-react-native";
+import type { components } from "@yeti/api-client";
 
 import { useSession } from "../../src/session";
 import { color, radius, space, ty } from "../../src/theme";
 import { IconButton, Screen } from "../../src/ui";
 
-type Connector = {
-  name: string;
-  state?: string;
-  status?: string;
-  configured?: boolean;
-  connected?: boolean;
-  error?: string | null;
-  error_message?: string | null;
-  details?: string | null;
-  last_sync?: string | null;
-  host?: string | null;
-};
+type Connector = components["schemas"]["ConnectorState"];
 
 export default function Connectors() {
   const { api, me } = useSession();
@@ -40,7 +30,7 @@ export default function Connectors() {
     try {
       const res = await api.GET("/v1/health/connectors");
       if (res.data) {
-        setConnectors(res.data as unknown as Connector[]);
+        setConnectors(res.data);
       }
     } catch {
       setNote("I can't reach YETI right now. Is core running?");
@@ -106,10 +96,11 @@ export default function Connectors() {
         ) : (
           <View style={{ gap: space[2] }}>
             {connectors.map((c) => {
-              const isConnected = c.connected || c.status === "connected" || c.state === "connected" || c.state === "healthy" || c.state === "ok";
-              const isError = c.status === "error" || c.state === "error" || !!c.error || !!c.error_message;
-              const status = isConnected ? "Connected" : isError ? "Error" : c.configured ? "Needs attention" : (c.state || c.status || "Off");
-              const details = c.error_message || c.error || c.details || c.last_sync || c.host || null;
+              // Core's states: live, live (read-only), fake, off (no credential), off (unreachable).
+              const isConnected = c.state.startsWith("live");
+              const isError = c.state === "off (unreachable)";
+              const status = isConnected ? "Connected" : isError ? "Error" : c.state === "fake" ? "Demo data" : "Off";
+              const details = c.state === "live (read-only)" ? "Read-only" : isError ? "Unreachable" : c.host;
               return (
                 <View
                   key={c.name}

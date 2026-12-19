@@ -8,22 +8,13 @@ import {
   View,
 } from "react-native";
 import { Check, ChevronLeft, Sparkles, X } from "lucide-react-native";
+import type { components } from "@yeti/api-client";
 
 import { useSession } from "../../src/session";
 import { color, radius, space, ty } from "../../src/theme";
 import { Button, IconButton, Screen } from "../../src/ui";
 
-type Proposal = {
-  id: string;
-  title?: string;
-  target_path?: string;
-  summary?: string;
-  reason?: string;
-  description?: string;
-  diff?: string | null;
-  source?: string | null;
-  status?: string;
-};
+type Proposal = components["schemas"]["ProposalOut"];
 
 export default function Proposals() {
   const { api, me } = useSession();
@@ -39,7 +30,7 @@ export default function Proposals() {
     try {
       const res = await api.GET("/v1/proposals");
       if (res.data) {
-        setProposals(res.data as unknown as Proposal[]);
+        setProposals(res.data);
       }
     } catch {
       setNote("I can't reach YETI right now. Is core running?");
@@ -88,7 +79,7 @@ export default function Proposals() {
     );
   }
 
-  const openProposals = proposals.filter((p) => p.status === "open" || p.status === "pending" || !p.status);
+  const openProposals = proposals.filter((p) => p.status === "open");
 
   return (
     <Screen>
@@ -119,8 +110,8 @@ export default function Proposals() {
         ) : (
           <View style={{ gap: space[3] }}>
             {openProposals.map((p) => {
-              const title = p.title || p.target_path || "Proposal";
-              const desc = p.summary || p.reason || p.description || "";
+              const title = p.target_path;
+              const desc = p.reason;
               return (
                 <View
                   key={p.id}
@@ -146,7 +137,7 @@ export default function Proposals() {
                     </View>
                   )}
 
-                  {p.source && <Text style={ty.caption}>Source: {p.source}</Text>}
+                  <Text style={ty.caption}>{p.kind}</Text>
 
                   <View style={{ flexDirection: "row", gap: space[2], marginTop: space[1] }}>
                     <Button

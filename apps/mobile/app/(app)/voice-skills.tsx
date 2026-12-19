@@ -7,6 +7,7 @@ import {
   View,
 } from "react-native";
 import { ChevronLeft, Mic, Moon, Sparkles, Volume2 } from "lucide-react-native";
+import type { components } from "@yeti/api-client";
 
 import { useSession } from "../../src/session";
 import { color, radius, space, ty } from "../../src/theme";
@@ -19,11 +20,7 @@ type Skill = {
   description?: string;
 };
 
-type Routine = {
-  name: string;
-  enabled: boolean;
-  config?: Record<string, unknown>;
-};
+type Routine = components["schemas"]["RoutineOut"];
 
 export default function VoiceSkills() {
   const { api } = useSession();
@@ -35,7 +32,7 @@ export default function VoiceSkills() {
     try {
       const routinesRes = await api.GET("/v1/routines");
       if (routinesRes && routinesRes.data) {
-        setRoutines(routinesRes.data as unknown as Routine[]);
+        setRoutines(routinesRes.data);
       }
     } catch {
       setNote("I can't reach YETI right now. Is core running?");

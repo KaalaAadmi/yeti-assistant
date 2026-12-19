@@ -9,6 +9,7 @@ import {
   View,
 } from "react-native";
 import { ChevronLeft } from "lucide-react-native";
+import type { components } from "@yeti/api-client";
 
 import { useSession } from "../../src/session";
 import { color, radius, space, ty } from "../../src/theme";
@@ -22,18 +23,7 @@ type ToolCall = {
   risk: string;
 };
 
-type HistoryItem = {
-  id: string;
-  input_text?: string;
-  text?: string;
-  summary?: string;
-  action?: string;
-  reply_text?: string | null;
-  created_at?: string;
-  timestamp?: string;
-  status?: string;
-  tool_calls?: ToolCall[];
-};
+type HistoryItem = components["schemas"]["HistoryEntry"];
 
 export default function History() {
   const { api } = useSession();
@@ -48,7 +38,7 @@ export default function History() {
     try {
       const res = await api.GET("/v1/history");
       if (res.data) {
-        setItems(res.data as unknown as HistoryItem[]);
+        setItems(res.data);
       }
     } catch {
       setNote("I can't reach YETI right now. Is core running?");
@@ -143,14 +133,10 @@ export default function History() {
         ) : (
           <View style={{ gap: space[2] }}>
             {filtered.map((item) => {
-              const label = item.input_text || item.text || item.summary || item.action || "";
+              const label = item.input_text;
               let time = "";
-              if (item.created_at) {
-                const d = new Date(item.created_at);
-                time = isNaN(d.getTime()) ? item.created_at : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-              } else if (item.timestamp) {
-                time = item.timestamp;
-              }
+              const d = new Date(item.created_at);
+              time = isNaN(d.getTime()) ? item.created_at : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
               const tool = item.tool_calls?.[0];
               const isFailed = item.status === "failed" || item.status === "rejected" || item.status === "error" || item.tool_calls?.some((t) => t.result === "error" || t.result === "failed");
 
