@@ -300,8 +300,25 @@ work in five tries at work. So tapping a push is a home test.
 - [ ] The orb through a long reply. With a real model, watch the orb from Send through thinking and writing.
   At work it appeared about 1 s after Send, but the card sat under the keyboard and only the top of the
   orb showed. Check the layout on the iPhone. Also check ten orbs at 60 fps, which was not measured.
-- [ ] A long answer through the gateway. A second long request failed with `OutputTokenLimitExceeded` from the
-  provider default. Core must not set `max_tokens` (the spec), so see whether it happens on your model, and
-  whether the app then says "That didn't work" with "Try again".
+- [ ] A long answer through the gateway. Core sets no `max_tokens`. The caps live in `dev/litellm.yaml`
+  (`yeti-fast` 16384, `yeti-deep` 32768). Ask for something long, such as "write 3000 words about Dublin".
+  Expect the text to stream. If it hits the cap, expect "Cut off" under the reply and a Continue button, on the
+  phone and on the web, and **not** "That didn't work". Press Continue and expect the rest in the same
+  conversation. If it never gets cut off, lower the cap in `dev/litellm.yaml` to 200 for one run to see it.
+- [ ] The keyboard on a real iPhone. Open Chat, tap the field so the keyboard opens, and send a long request.
+  Expect the newest bubble and the orb card above the keyboard, and the list to follow the reply down. Scroll
+  up while it streams, expect the list to stay where you left it. Close the keyboard and expect no jump.
+  (The Simulator Maestro flow `e2e/keyboard.yaml` passes. Only a real keyboard is left.)
 - [ ] Android. Not tried, because Android Studio is not installed at work. The Kotlin module has never been
   compiled.
+
+
+**Simulator runs (work laptop, not a home test)**
+Optional. They need Xcode, JDK 17 and Maestro. They show the screens in `docs/design/built/` again.
+- Start the fake core from `core/`: `uv run python ../apps/mobile/e2e/fake_core.py` (port 8000). `POST /__reset` puts the seed
+  back, `?devices=0` keeps registered phones, `?approval=0` leaves nothing waiting.
+- Start Metro without `CI` from `apps/mobile`: `EXPO_PUBLIC_API_URL=http://localhost:8000 npx expo start --dev-client --port 8081 --host localhost`.
+  Add `EXPO_PUBLIC_SIMULATOR_KEY=1` for `shots_signed.yaml` and `shots_rejected.yaml`. That is a stand-in key for the
+  Simulator only. Core would refuse its signatures, so it proves the screens and not the signing.
+- Maestro needs `JAVA_HOME=/opt/homebrew/opt/openjdk@17`. Run `maestro test apps/mobile/e2e/<flow>.yaml`.
+- The approval sheet is a native Modal that Maestro cannot read, so the flows tap it by screen position (measured on the iPhone 17).

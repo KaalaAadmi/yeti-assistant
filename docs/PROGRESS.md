@@ -924,3 +924,69 @@ Full steps in `docs/HOME-TESTS.md` **section 9** (section 8 was brought in line 
 4. Reminder buttons act once. Night-before buttons set tomorrow.
 5. Discord-only routing, badge, phone removal, reinstall, second phone and its announcement.
 6. The checks I could not make at work: a real tap carrying `notice_id` and `kind`, the orb layout and 60 fps on the iPhone, the long-answer token limit, and that the DomWebView toast is gone.
+
+## Milestone 12 session 3: last fixes, close milestone 12 (branch `m12-phone`, prompt `docs/30-close-m12.md`)
+
+Starting commit `5b3a6d0`. Labels: **measured** means I ran it, **inferred** means I read it in source, **guess** means neither.
+
+**Done when (doc 30):** Part A passes, and Arnav's home results show the milestone's "done when" holds. His results say only "Tests Pass." That is terse. I read it as sections 8 and 9 passing, because nothing in it names a failed or skipped step (inferred). Question 49 asks him for a line per section next time. So milestone 12 is closed here.
+
+### Part A: the ten items
+
+| Item | Result | Commit | Proof |
+|---|---|---|---|
+| 1 Fix what failed at home | Nothing failed in the results, so nothing to fix. | none | "Tests Pass." only. |
+| 2 `httpx2` | **Legitimate. No switch.** `httpx2` is Pydantic's continuation of `httpx` (github.com/pydantic/httpx2, BSD-3). `openai` 3.60, `pydantic-ai-slim`, `mcp` and `genai-prices` all depend on it. `core/pyproject.toml` has `httpx2[http2]`. `uv.lock` pins 2.16.2 and its hashes match PyPI. Plain `httpx` is not in the lock, and `import httpx` fails. The previous report's name was right. | none | measured |
+| 3 Keyboard and follow | Fixed. The old `chat.tsx` set `atBottom` from `onScroll`, so scrolls it made itself (streaming, keyboard resize) read as "scrolled up". It now changes only while a finger is on the list, and scrolls to the end on layout, on content growth and 350 ms after a keyboard event. | `4fa1596` | Maestro `e2e/keyboard.yaml` fails twice on the old code and passes twice on the fix, with position assertions (measured). A1b is now an assertion. |
+| 4 Cut off replies | Caps `yeti-fast` 16384 and `yeti-deep` 32768 in `dev/litellm.yaml`. Groq's docs (read 19 Dec 2026): 65,536 output and 131,072 context for both gpt-oss models. Core keeps the streamed text, stores the turn as `ok`, and sends `done.cut_off`. Two detections: `finish_reason == "length"`, and `OutputTokenLimitExceeded` with text already streamed. With no text it is still a failure. Phone and web show "Cut off" and a Continue button that sends "Continue" in the same conversation. | `df6f994`, `1aa07cd` | 4 core tests, a mobile test, 2 web tests, an api-client test, each mutation-checked (measured). |
+| 5 Tapping a push | `noticeOf` reads `content.data`, then `trigger.payload.body`, then `trigger.payload`. | `fece7df`, `02fe390` | 4 Jest tests, both shapes (measured). |
+| 6 Device row | Core stores `action.device` ("front door lock") for the Home Assistant lock and alarm. `add_device` stores "This iPhone". The sheet prefers it. HOME-TESTS wording fixed. | `b5b1c65`, `ef8c541` | Core, web, mobile and api-client tests (measured). |
+| 7 Screenshots | All captured and the 8 old ones retaken without the dev gear. See below. | `64ec2c9` | Maestro runs on the iPhone 17 Simulator (measured). |
+| 8 Fast failure shows the orb | A reply bubble carries its own orb, so a failure under 100 ms shows the orb and then the failed state. | `bbd521d` | Jest test, mutation-checked (measured). |
+| 9 Dev routes off in production | A real gap. `/v1/dev/sign-in` answered **501** in production. It now answers 404 like `/v1/dev/users`. | `099b8e0` | Tests for both routes (measured). |
+| 10 "Address" and the commute start | Done, A5 ("YETI calls you") is built. The commute config holds only stop names and walk minutes (`routines.py`). The start is the Home Assistant Home zone: `leave.at_home` reads the latest `location_events` row and counts home when `zone == "home"` and `event == "arrive"`, falling back to the home Wi-Fi, then to home. | none | grep and reading `leave.py` and `night.py` (measured). |
+
+**Item 7, what the screenshots are, honestly.** New in `docs/design/built/`: `approvals-waiting`, `sheet`, `sheet-details`, `not-registered`, `simulator-refusal`, `this-iphone-devices`, `this-iphone-registered`, `approved`, `rejected`, `offline-queued`. Retaken: `picker`, `guest-chat`, `signed-out`, `chat-empty`, `approvals-empty`, `register`, `more`, `settings`.
+- The Simulator has no Secure Enclave, so `simulator-refusal` is the real refusal.
+- `approved`, `rejected` and `this-iphone-registered` use a **stand-in key**: `EXPO_PUBLIC_SIMULATOR_KEY=1`, in `DeviceKeyModule.ts`, only when `__DEV__`. Core would refuse those signatures. They prove the screens, not the signing. Real signing is a home test.
+- Maestro cannot read the approval sheet (a native Modal), so flows tap it by screen position. This is measured on the iPhone 17 only.
+- `signed-out` is shown by a deep link, because nothing in the app removes access yet.
+- The fake core is `apps/mobile/e2e/fake_core.py`, a Simulator aid and not a test of core.
+
+### Test counts (measured, end of session)
+- **Core:** plain **1077 passed, 22 skipped**. With `DATABASE_TEST_URL=postgresql://yeti_dev:yeti_dev@localhost:5433/yeti_scratch`: **1086 passed, 13 skipped**. `ruff check` and `ruff format --check` clean.
+- **Web:** 63 passed (10 files). **Mobile:** 68 passed in 6 suites, `tsc` clean. **`packages/api-client`:** 18 passed. **Discord:** 76 passed. `design-tokens --check` current.
+- Before this session: core 1070 and 1079, web 59, mobile 62, api-client 16, discord 76.
+
+### What I could not do, and why
+- Tap a real notification, run real Face ID, run on a real keyboard: the Simulator has none of them. They are in HOME-TESTS sections 8 and 9.
+- See "Cut off" with a real model: it needs an answer longer than 16384 tokens. HOME-TESTS says how to lower the cap to see it.
+
+### Principles that shaped this
+Test first, then a mutation check on every new test (the keyboard fix was proved by failing the old code twice). Smallest fix per item. State what a screenshot proves and what it does not.
+
+### Questions added
+47 (the output caps), 48 (what Continue sends), 49 ("Tests Pass." is terse).
+
+### Spec changes to make
+- **Technical design, chat stream:** the `done` event carries `"cut_off": bool`.
+- **Data model, approvals:** `action` may carry `device`, a plain name such as "front door lock", and `add_device` approvals carry "This iPhone".
+- **Technical design, routes:** `/v1/dev/sign-in` answers 404, not 501, when development login is off.
+
+### To test at home
+Full steps in `docs/HOME-TESTS.md` sections 8 and 9, plus two new ones.
+1. A long answer: expect "Cut off" and Continue if it hits the cap, not "That didn't work".
+2. The keyboard on a real iPhone: the bubble and orb card above it, the list follows, and it stays put when scrolled up.
+3. Real Face ID approve and reject, and a tap on a real push (unchanged from section 9).
+
+## Milestone 12 closed
+
+Merged `m12-phone` into `main` with a normal merge. `AGENTS.md` section 2 now says "Done: milestones 0 and 2 to 12".
+
+**What milestone 12 delivered:** the iPhone app chats with YETI and streams the same steps as the web app. It registers a Secure Enclave key, approves and rejects with Face ID (the key is checked by core), and takes pushes with buttons. New phones need approval. The cut-off, keyboard and offline cases are handled.
+
+### Still open
+- **Android.** The Kotlin module has never been compiled, because Android Studio is not installed at work.
+- **60 fps** on the iPhone with ten orbs. Not measured.
+- **The household install**, which comes with milestone 13 (real sign-in with Authentik, and the web app).
+- **Milestone 12b** has not been started. It gets its own prompt.

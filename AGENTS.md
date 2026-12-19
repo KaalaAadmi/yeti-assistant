@@ -37,10 +37,10 @@ the old ones: always read the current files.
 ## 2. Where things stand
 
 Read the last entry of `docs/PROGRESS.md` for the details. In short:
-- Done: milestones 0 and 2 to 11. Milestone 1 (prompt 2 checked against a real Vaultwarden) and the
+- Done: milestones 0 and 2 to 12. Milestone 1 (prompt 2 checked against a real Vaultwarden) and the
   home tests are still open: `docs/HOME-TESTS.md` lists every home step, in the order to run it.
 - The AI box serves the roles at home. LiteLLM sets thinking per role and YETI sends no thinking
-  setting and no `max_tokens`. Phone device keys for approvals are milestone 12.
+  setting and no `max_tokens`. Output caps live in `dev/litellm.yaml`. Phone approval keys are built (milestone 12). Android, 60 fps and the household install are still open.
 - The home laptop's LiteLLM is the box's gateway at `http://homelab:4000`, using the `yeti-dev` key.
 - Development happens on **two machines**, through the same GitHub repo:
   - **Work laptop (where you run):** no Tailscale, no homelab access, and no homelab credential,
