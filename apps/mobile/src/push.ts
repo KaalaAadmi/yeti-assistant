@@ -68,10 +68,24 @@ export async function clearPushToken(api: Api): Promise<void> {
 type Router = { push: (href: never) => void };
 type Notice = { notice_id?: string; kind?: string };
 
+const complete = (n: unknown): n is Required<Notice> => {
+  const { notice_id, kind } = (n ?? {}) as Notice;
+  return typeof notice_id === "string" && !!notice_id && typeof kind === "string" && !!kind;
+};
+
+/** Which notice a tap is about. iOS may hand it over as `content.data`, or only as the raw APNs payload
+ * in `trigger.payload` (where core's `body` sits beside `aps`). Look in `content.data` first. */
+export function noticeOf(response: Notifications.NotificationResponse): Required<Notice> | null {
+  const { content, trigger } = response.notification.request;
+  const payload = trigger && "payload" in trigger ? (trigger.payload as Record<string, unknown> | undefined) : undefined;
+  return [content.data, payload?.body, payload].find(complete) ?? null;
+}
+
 /** A tap opens the right place. A button runs its action, because the app is open now. */
 export async function handleResponse(response: Notifications.NotificationResponse, api: Api, router: Router): Promise<void> {
-  const { notice_id, kind } = (response.notification.request.content.data ?? {}) as Notice;
-  if (!notice_id || !kind) return;
+  const notice = noticeOf(response);
+  if (!notice) return;
+  const { notice_id, kind } = notice;
   if (response.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER) {
     router.push((APPROVAL_KINDS.includes(kind) ? `/approvals?open=${notice_id}` : `/notice?id=${notice_id}&kind=${kind}`) as never);
     return;

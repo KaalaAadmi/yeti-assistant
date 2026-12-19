@@ -107,6 +107,40 @@ test("a tap on an approval opens its sheet", async () => {
   expect(screen.getByLabelText("Approve")).toBeTruthy();
 });
 
+const fromTrigger = (payload: unknown, kind = "approval") => ({
+  actionIdentifier: "expo.modules.notifications.actions.DEFAULT",
+  notification: { request: { content: { data: {} }, trigger: { type: "push", payload } } },
+});
+
+test("a tap whose data is empty still opens the sheet from the raw APNs payload under body", async () => {
+  const waiting = { id: "n1", summary: "Lock front door", category: "house", area: null, status: "pending", expires_at: new Date(Date.now() + 8 * 60000).toISOString(), requested_by: null, approver_id: null, outcome: null, result: null, action: { server: "ha", tool: "t", input: { name: "front door" } } };
+  await start({ "GET /v1/approvals": () => json([waiting]) });
+  await receive(fromTrigger({ aps: { alert: { title: "YETI" } }, body: { notice_id: "n1", kind: "approval" } }));
+  expect(await screen.findByLabelText("Approve")).toBeTruthy();
+});
+
+test("a tap whose data is empty reads a flat raw payload too", async () => {
+  await start({});
+  await receive(fromTrigger({ aps: {}, notice_id: "n1", kind: "reminder" }));
+  expect(await screen.findByText("Reminder")).toBeTruthy();
+});
+
+test("content.data wins over the raw payload", async () => {
+  await start({});
+  const r = fromTrigger({ body: { notice_id: "other", kind: "approval" } });
+  r.notification.request.content.data = { notice_id: "n1", kind: "reminder" } as never;
+  await receive(r);
+  expect(await screen.findByText("Reminder")).toBeTruthy();
+});
+
+test("a tap with neither shape does nothing", async () => {
+  await start({});
+  await receive(fromTrigger({ aps: {} }));
+  await new Promise((r) => setTimeout(r, 50));
+  expect(screen.queryByText("Reminder")).toBeNull();
+  expect(screen.queryByLabelText("Approve")).toBeNull();
+});
+
 test("a tap on any other notice opens a simple notice screen with the fixed line", async () => {
   await start({});
   await receive(response("reminder"));
