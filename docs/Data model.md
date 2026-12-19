@@ -648,14 +648,14 @@ CREATE TABLE discord_origins (
 -- Job expire_approvals (every minute) expires approvals and link requests (1 hour) and posts the outcome
 ```
 
-**As built in milestone 12, session 1** (the phone app), accepted: migration 22 adds `device_keys`, one row per phone registered for approvals: the person, the platform, the P-256 public key, and when it was added and removed. Columns as in the migration. A removed or replaced key stops verifying at once.
+**As built in milestone 12** (the phone app, sessions 1 and 2), accepted:
 
-**Decided for milestone 12, session 2:**
-
-- A key gets a status: pending, active or removed.
-- A new or replacing key starts pending. It becomes active only through an approval signed by the same person's passkey or another active phone. The approval records which one signed it.
-- A person with no approval method yet may activate their first one straight away, but only within 10 minutes of a fresh sign-in.
-- Each phone keeps its APNs push token, replaced whenever iOS issues a new one and cleared when Apple reports it unregistered.
+- **Phone keys** use the milestone 2 seam, `devices.approval_pubkey`, with `devices.status` (`pending`, `active`, `removed`) and `devices.created_at` (migrations 22 and 23). There is no separate keys table.
+- A new or replacing key starts `pending` and makes an `add_device` approval. Only the same person's passkey or another active phone of theirs can decide it, and the approval records which key signed.
+- A person with no passkey and no active phone may activate their first key only within 10 minutes of signing in. A replacement keeps the old key active until the new one is, then removes the old one.
+- **Notices** (migration 23): `notice_settings` (each person's channel per kind: phone, Discord or both), `notices` and `notice_actions` (one action per notice).
+- **The outbox** gains a `push` kind with `attempts` and `retry_at` (migration 24). Each phone keeps its APNs push token, which is cleared when Apple answers 410.
+- **Approvals** store the plain name of what the action touches in `action.device` (“front door lock”); an `add_device` approval stores “This iPhone”. The sheet shows it as the Device row.
 
 **Credentials and email.** Service credentials are read from the Vaultwarden `YETI` collection and cached here encrypted, so YETI starts even when Vaultwarden is down. `connector_configs.source` becomes `vaultwarden` or `app`; `.env` no longer holds service secrets.
 
