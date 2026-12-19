@@ -106,20 +106,23 @@ describe("Home screen", () => {
   const ROOMS_DATA = [
     {
       id: "living-room",
+      ha_area_id: "living_room",
       name: "Living Room",
-      is_private: false,
+      private_to: null,
+      access: [],
       devices: [
-        { id: "lamp-1", name: "Floor Lamp", domain: "light", state: "on", brightness: 80 },
-        { id: "switch-1", name: "Fan", domain: "switch", state: "off" },
-        { id: "scene-1", name: "Movie Night", domain: "scene", state: "scening" },
+        { name: "Floor Lamp", domain: "light", state: "on", area: "Living Room" },
+        { name: "Fan", domain: "switch", state: "off", area: "Living Room" },
+        { name: "Movie Night", domain: "scene", state: "scening", area: "Living Room" },
       ],
     },
     {
       id: "master-bed",
+      ha_area_id: "master_bed",
       name: "Arnav's Bedroom",
-      is_private: true,
-      owner_id: "1",
-      devices: [{ id: "bed-light", name: "Nightstand Lamp", domain: "light", state: "off" }],
+      private_to: "11111111-1111-1111-1111-111111111111",
+      access: [],
+      devices: [{ name: "Nightstand Lamp", domain: "light", state: "off", area: "Arnav's Bedroom" }],
     },
   ];
 
@@ -148,12 +151,13 @@ describe("Home screen", () => {
     expect(toggled).toBe(true);
   });
 
-  test("flatmate cannot see private rooms belonging to others", async () => {
+  // Who gets which room is decided in core (core/tests/test_home.py). The screen shows what core sends.
+  test("a flatmate sees only the rooms core sends, and a private room is marked", async () => {
     await signedInAs("flatmate", "Marco");
     await start(
       {
         ...NONE,
-        "GET /v1/home/rooms": () => json(ROOMS_DATA),
+        "GET /v1/home/rooms": () => json(ROOMS_DATA.slice(0, 1)),
       },
       "/home",
     );
@@ -237,7 +241,7 @@ describe("Reminders screen", () => {
     { id: "rem-1", text: "Call mechanic", due_at: "2026-10-12T15:00:00Z", status: "pending" },
   ];
   const TIMERS_DATA = [
-    { id: "tm-1", label: "Pasta", seconds_left: 180, total_seconds: 600, running: true },
+    { id: "tm-1", label: "Pasta", due_at: new Date(Date.now() + 180_000).toISOString() },
   ];
 
   test("renders reminders and active timers with cancel", async () => {
@@ -266,8 +270,8 @@ describe("Reminders screen", () => {
 
 describe("Notes screen", () => {
   const NOTES_DATA = [
-    { id: "note-1", title: "Wifi Password", excerpt: "Guest wifi is...", is_shared: true, updated_at: "2026-10-10" },
-    { id: "note-2", title: "Secret gift ideas", excerpt: "Ideas for...", is_shared: false, updated_at: "2026-10-11" },
+    { id: "note-1", title: "Wifi Password", body: "Guest wifi is...", scope: "shared", mine: true, created_at: "2026-10-10T09:00:00Z", updated_at: "2026-10-10T09:00:00Z" },
+    { id: "note-2", title: "Secret gift ideas", body: "Ideas for...", scope: "personal", mine: true, created_at: "2026-10-11T09:00:00Z", updated_at: "2026-10-11T09:00:00Z" },
   ];
 
   test("renders notes and searches notes", async () => {
@@ -325,9 +329,16 @@ describe("Memory screen", () => {
 });
 
 describe("Media screen", () => {
-  const DOWNLOADS_DATA = [{ id: "dl-1", title: "Inception", progress: 65, status: "downloading" }];
-  const REQUESTS_DATA = [{ id: "req-1", title: "Dune Part 2", status: "pending" }];
-  const SPACE_DATA = { free_gb: 12, total_gb: 2000, delete_first: [{ title: "Avatar", size_gb: 40 }] };
+  const DOWNLOADS_DATA = { downloads: [{ title: "Inception", progress: 65, eta: "10m", state: "downloading" }] };
+  const REQUESTS_DATA = { requests: [{ id: 1, title: "Dune Part 2", kind: "movie", status: "pending", requested_by_name: "Marco" }], fake: false };
+  const GB = 1024 ** 3;
+  const SPACE_DATA = {
+    total_bytes: 2000 * GB,
+    used_bytes: 1988 * GB,
+    free_bytes: 12 * GB,
+    people: [],
+    delete_first: [{ title: "Avatar", size_bytes: 40 * GB, is_owner: false }],
+  };
 
   test("renders downloads, requests and low space warning for owner", async () => {
     await signedInAs("owner", "Arnav Bhattacharya");
@@ -366,8 +377,8 @@ describe("People and Person Detail screens", () => {
 
 describe("History and Proposals screens", () => {
   const HISTORY_DATA = [
-    { id: "cmd-1", text: "Turn off all lights", status: "ok", timestamp: "10 mins ago" },
-    { id: "cmd-2", text: "Unlock garage", status: "rejected", timestamp: "1 hour ago" },
+    { id: "cmd-1", user_id: null, user_name: "Arnav", channel: "phone", input_text: "Turn off all lights", reply_text: "Done", status: "ok", data_class: null, used_fake_data: false, created_at: "2026-10-12T10:00:00Z", tool_calls: [] },
+    { id: "cmd-2", user_id: null, user_name: "Marco", channel: "phone", input_text: "Unlock garage", reply_text: "No", status: "rejected", data_class: null, used_fake_data: false, created_at: "2026-10-12T09:00:00Z", tool_calls: [] },
   ];
 
   test("history lists command activity log with status", async () => {
@@ -387,9 +398,12 @@ describe("History and Proposals screens", () => {
   const PROPOSALS_DATA = [
     {
       id: "prop-1",
-      title: "Update bedtime routine",
-      description: "Set lights to dim at 10:30 PM",
-      status: "pending",
+      kind: "routine",
+      target_path: "Update bedtime routine",
+      reason: "Set lights to dim at 10:30 PM",
+      status: "open",
+      created_at: "2026-10-12T09:00:00Z",
+      decided_at: null,
       diff: "--- routine.yaml\n+++ routine.yaml\n- time: 23:00\n+ time: 22:30",
     },
   ];
@@ -419,10 +433,10 @@ describe("History and Proposals screens", () => {
 
 describe("Connectors and Voice & Skills screens", () => {
   const CONNECTORS_DATA = [
-    { id: "hass", name: "Home Assistant", status: "connected", last_sync: "Just now" },
-    { id: "sherpa", name: "Sherpa (Media)", status: "connected", last_sync: "1m ago" },
-    { id: "searxng", name: "SearXNG (Search)", status: "connected", last_sync: "5m ago" },
-    { id: "met_eireann", name: "Met Éireann (Weather)", status: "error", error_message: "Rate limit reached" },
+    { name: "Home Assistant", state: "live", host: "ha.local" },
+    { name: "Sherpa (Media)", state: "live (read-only)", host: "sherpa.local" },
+    { name: "SearXNG (Search)", state: "fake", host: null },
+    { name: "Met Éireann (Weather)", state: "off (unreachable)", host: "met.ie" },
   ];
 
   test("connectors shows integration health with real YETI connectors", async () => {
@@ -439,7 +453,7 @@ describe("Connectors and Voice & Skills screens", () => {
     expect(screen.getByText("Sherpa (Media)")).toBeTruthy();
     expect(screen.getByText("SearXNG (Search)")).toBeTruthy();
     expect(screen.getByText("Met Éireann (Weather)")).toBeTruthy();
-    expect(screen.getByText("Rate limit reached")).toBeTruthy();
+    expect(screen.getByText("Unreachable")).toBeTruthy();
   });
 
   const ROUTINES_DATA = [
