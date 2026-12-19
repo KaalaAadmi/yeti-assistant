@@ -815,7 +815,7 @@ Starting commit `4d413a1`. Labels: **measured** means I ran it, **inferred** mea
 | A2 source of truth | done | `devices.approval_pubkey` plus `devices.status` | No `device_keys` table exists. See "Source of truth". |
 | A3 Devices in both apps, no curl | done | phone `settings.tsx`, web `Settings.tsx`, `People.tsx`, `HOME-TESTS.md` section 8 | Mobile `screens.test.tsx` "Settings says Not registered..."; web `Screens.test.tsx` "Settings lists your phones in plain words...". 4 mutants killed (measured). |
 | A4a Sheet: summary, Device row, Action row, Details | done | `approvals.tsx`, `Approvals.tsx`, `approvalWords.ts` (shared copy in `packages/api-client`) | `screens.test.tsx` "the sheet says what it touches...", `approvalWords.test.ts`. |
-| A4b Sheet: countdown | done | `approvals.tsx` `formatCountdown` | Rendered in the sheet. Covered by the sheet test. |
+| A4b Sheet: countdown | done | `approvals.tsx` `formatCountdown` | `screens.test.tsx` "the sheet shows a live expiry countdown". 1 mutant killed. |
 | A4c Sheet: screenshot | not done | `approvals.tsx` has the `screenshot_url` type only | Core makes no screenshot and the sheet draws none. |
 | A5 Settings rows: address | partly done | `settings.tsx` ("YETI calls you") | The web has no commute home address setting, so I found nothing to copy (measured by grep). |
 | A5 Mornings, Calendars, Location sharing | done | `src/personalSettings.tsx` | `screens.test.tsx` "settings has the web's rows..."; 3 mutants killed. |
@@ -843,7 +843,7 @@ Starting commit `4d413a1`. Labels: **measured** means I ran it, **inferred** mea
 | B3 Web Settings, Notices | done | `Settings.tsx` | `Screens.test.tsx` "Settings, Notices lets you pick the channel...". 2 mutants killed. |
 | B4 Android | not done | none | Not tried. No Android Studio is installed. The Kotlin module has never been compiled. |
 | B5a Core tests | done | see "Test counts" | 1070 passed, 22 skipped plain. 1079 passed, 13 skipped with the database (measured). |
-| B5b Mobile Jest | done | `push.test.tsx` | 61 passed in 6 suites (measured). |
+| B5b Mobile Jest | done | `push.test.tsx` | 62 passed in 6 suites (measured). |
 | B5c Maestro with `simctl push` | partly done | `e2e/*.apns` (one per kind), `notify.yaml`, `tap_notice.yaml` | `simctl push` delivered and the notification centre showed "Reminder" (measured). The tap flow did not open the app, so "tapping opens the sheet" and "Done acts once" are not proven on the Simulator. |
 
 ### What was built
@@ -879,7 +879,7 @@ New settings: `APNS_KEY_PATH`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID`, 
 ### Test counts (measured)
 - **Core:** plain **1070 passed, 22 skipped**. With `DATABASE_TEST_URL=postgresql://yeti_dev:yeti_dev@localhost:5433/yeti_scratch`: **1079 passed, 13 skipped**. `ruff check` and `ruff format --check` are clean.
 - **Web:** 59 passed (9 files), `tsc` clean.
-- **Mobile:** 61 passed in 6 suites, `tsc` clean.
+- **Mobile:** 62 passed in 6 suites, `tsc` clean.
 - **`packages/api-client`:** 16 passed, `tsc` clean. **Discord:** 76 passed. `design-tokens --check` is current.
 - **1018/13 versus 1017/14 (doc 28 A10).** Neither figure reproduces. At the starting commit I measured 1019 passed, 13 skipped and 2 failed with the database. The 2 failures were tests that still expected the old key lifecycle, fixed in `4a63b54`. The 13 skips with the database on are the true count. The 14 in session 1's entry and the 1017 were wrong or from a different state (inferred). I could not find the run that gave them.
 

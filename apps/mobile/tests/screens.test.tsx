@@ -150,6 +150,12 @@ test("the sheet says what it touches and what it does in plain words, with the r
   expect(screen.getByText("Tool: intent__HassTurnOn")).toBeTruthy();
 });
 
+test("the sheet shows a live expiry countdown", async () => {
+  // Mutation: print the minutes only, or drop the seconds padding.
+  await openApprovalSheet();
+  expect(await screen.findByText(/^Expires in [78]m \d\ds$/)).toBeTruthy();
+});
+
 test("approving signs the challenge with the device key and sends the proof", async () => {
   const proofs = await openApprovalSheet();
   await fireEvent.press(await screen.findByLabelText("Approve"));
