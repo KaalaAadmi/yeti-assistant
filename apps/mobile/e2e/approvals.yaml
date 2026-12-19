@@ -1,0 +1,6 @@
+appId: dev.yeti.assistant.dev
+---
+- runFlow: _open.yaml
+- tapOn: "Approvals, tab.*"
+- assertVisible: "Approvals"
+- takeScreenshot: e2e-approvals-list

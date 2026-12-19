@@ -120,8 +120,8 @@ The orb is YETI's face. One orb appears per running request. It shows one of the
 
 - **How it is drawn:**
   - a radial gradient with the highlight at about 34%/30%;
-  - a soft outer glow in the body colour, at 40–65% opacity, blurred to about half the orb's
-    size;
+  - a soft outer glow in the body colour, with opacity per state: idle 0.25, thinking 0.6, tools 0.65,
+    writing 0.55, waiting 0.5, done 0.4, failed 0.45, private 0.45;
   - a small white highlight on top.
 - The CSS in `ios-source/*.dc.html` (`.orb`, `.o-*`) is the reference.
 - The TRD says `thinking-orbs` draws the orbs, inside a DOM component (`'use dom'`) on the phone.

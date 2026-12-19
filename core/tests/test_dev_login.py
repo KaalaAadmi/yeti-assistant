@@ -92,6 +92,7 @@ def test_in_production_nothing_is_seeded_and_there_is_no_picker(make_settings, m
     with client:
         assert users.users == {}
         assert client.get("/v1/dev/users").status_code == 404
+        assert client.post("/v1/dev/sign-in", headers={"X-Dev-User": "owner"}).status_code == 404
         sign_in = client.get("/v1/health/connectors", headers={"X-Dev-User": "owner"})
         assert (sign_in.status_code, sign_in.json()["detail"]) == (501, "Sign-in is not set up yet")
 
@@ -100,6 +101,7 @@ def test_with_the_flag_off_in_development_there_is_no_picker_either(make_setting
     client, _ = booted(make_settings, monkeypatch, yeti_dev_login=False)
     with client:
         assert client.get("/v1/dev/users").status_code == 404
+        assert client.post("/v1/dev/sign-in", headers={"X-Dev-User": "owner"}).status_code == 404
         assert (
             client.get("/v1/health/connectors", headers={"X-Dev-User": "owner"}).status_code == 501
         )

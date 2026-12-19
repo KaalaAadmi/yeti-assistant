@@ -29,6 +29,7 @@ SERVER_CATEGORY = {
     "web": "homelab",
     "office": "own",
     "calendar": "own",
+    "devices": "own",
 }
 
 # What each role may use at all. Owner: everything. A server missing here is owner-only
@@ -47,6 +48,7 @@ ROLE_SERVERS = {
         "media",
         "downloads",
         "web",
+        "devices",
     },  # fmt: skip
     "flatmate": {
         "home-assistant",
@@ -61,6 +63,7 @@ ROLE_SERVERS = {
         "media",
         "downloads",
         "web",
+        "devices",
     },  # fmt: skip
     "guest": set(),
 }

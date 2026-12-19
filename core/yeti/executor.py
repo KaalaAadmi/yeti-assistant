@@ -94,6 +94,11 @@ def make_executor(app: FastAPI, email_store):
                 if requester and app.state.memory:
                     return await app.state.memory.forget_approved(requester, given["document_id"])
                 return ToolResult("No such user or memory.", False)
+            case "devices" if tool in ("AddDevice", "add_device"):
+                await app.state.device_keys.activate(
+                    UUID(given["device_id"]), UUID(given["user_id"])
+                )
+                return ToolResult("Phone approved and activated for approvals.", False)
             case _:
                 raise Refused(NOT_ALLOWED)
 

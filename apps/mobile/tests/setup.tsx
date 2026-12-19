@@ -1,0 +1,46 @@
+// Nothing here touches a device, the network or Apple. Native modules are faked.
+jest.mock("expo-secure-store", () => {
+  const store = new Map<string, string>();
+  return {
+    getItemAsync: jest.fn(async (k: string) => store.get(k) ?? null),
+    setItemAsync: jest.fn(async (k: string, v: string) => void store.set(k, v)),
+    deleteItemAsync: jest.fn(async (k: string) => void store.delete(k)),
+    __store: store,
+  };
+});
+jest.mock("expo-haptics", () => ({
+  impactAsync: jest.fn(),
+  notificationAsync: jest.fn(),
+  ImpactFeedbackStyle: { Light: "light" },
+  NotificationFeedbackType: { Success: "success", Warning: "warning" },
+}));
+jest.mock("../modules/device-key", () => ({
+  __esModule: true,
+  default: {
+    isSecureHardwareAvailable: jest.fn(() => true),
+    createKey: jest.fn(async () => "PUBLICKEY"),
+    sign: jest.fn(async () => "SIGNATURE"),
+    deleteKey: jest.fn(async () => undefined),
+  },
+}));
+jest.mock("react-native-reanimated", () => require("./reanimatedFake"));
+// expo/fetch is the streaming fetch. In tests it forwards to whatever fake core the test installed.
+jest.mock("expo/fetch", () => ({ fetch: (...a: Parameters<typeof fetch>) => global.fetch(...a) }));
+// Notifications: nothing reaches Apple. `__state` holds what iOS would answer and the APNs token.
+jest.mock("expo-notifications", () => {
+  const state = { granted: false, token: "APNS-TOKEN-1", listeners: [] as unknown[], last: null as unknown };
+  return {
+    __state: state,
+    DEFAULT_ACTION_IDENTIFIER: "expo.modules.notifications.actions.DEFAULT",
+    getPermissionsAsync: jest.fn(async () => ({ granted: state.granted })),
+    requestPermissionsAsync: jest.fn(async () => ({ granted: (state.granted = true) })),
+    getDevicePushTokenAsync: jest.fn(async () => ({ type: "ios", data: state.token })),
+    addPushTokenListener: jest.fn(() => ({ remove: jest.fn() })),
+    addNotificationResponseReceivedListener: jest.fn((fn) => (state.listeners.push(fn), { remove: jest.fn() })),
+    getLastNotificationResponse: jest.fn(() => state.last),
+    clearLastNotificationResponse: jest.fn(),
+    setNotificationCategoryAsync: jest.fn(async () => ({})),
+    setNotificationHandler: jest.fn(),
+    setBadgeCountAsync: jest.fn(async () => true),
+  };
+});

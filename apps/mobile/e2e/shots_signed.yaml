@@ -1,0 +1,32 @@
+# Item 7, second half. Needs a Metro started with EXPO_PUBLIC_SIMULATOR_KEY=1 (a stand-in key) and e2e/fake_core.py.
+# POST http://localhost:8000/__reset first, so the approval is waiting again.
+appId: dev.yeti.assistant.dev
+---
+- runFlow: _open.yaml
+- tapOn: "More, tab.*"
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element: "Register this iPhone"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "Register this iPhone"
+- tapOn: "Register with Face ID"
+- assertVisible: "Chat, tab.*"
+- tapOn: "More, tab.*"
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element: "THIS IPHONE.*"
+    direction: DOWN
+    timeout: 20000
+- assertVisible: "Active"
+- takeScreenshot: shot-this-iphone-registered
+- tapOn: "Chat, tab.*"
+- tapOn: "Approvals, tab.*"
+- tapOn: "Lock the front door.*"
+- waitForAnimationToEnd:
+    timeout: 5000
+# The sheet is a native Modal Maestro cannot see into, so the buttons are tapped by position (iPhone 17).
+- tapOn:
+    point: "75%,87%"
+- assertVisible: "Approved"
+- takeScreenshot: shot-approved

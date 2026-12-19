@@ -13,7 +13,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import cbor2
-from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi.testclient import TestClient
 
@@ -22,6 +22,7 @@ from yeti.approvals import Approval
 from yeti.auth import User
 from yeti.connectors.registry import build_registry
 from yeti.credentials import Credentials
+from yeti.device_keys import parse as phone_parse
 from yeti.discord_links import MemoryDiscordLinks
 from yeti.google_store import MemoryGoogleStore
 from yeti.home import MemoryRooms
@@ -51,6 +52,11 @@ class MemoryAccess:
         self.grants: dict[UUID, set[str]] = {}
         self.keys: dict[UUID, list[Passkey]] = {}
         self.owner_of_key: dict[UUID, UUID] = {}
+        # device id -> user_id, platform, key, status, last_seen, created_at, push_token
+        self.phone_rows: dict[UUID, dict] = {}
+        self.notice_rows: dict[UUID, dict] = {}
+        self.notice_action_rows: set[tuple[UUID, str]] = set()
+        self.notice_setting_rows: dict[tuple[UUID, str], str] = {}
         self.settings: dict[str, object] = {}
         self.idem: dict[tuple, tuple] = {}
         self.emails: dict[UUID, str | None] = {}
@@ -72,7 +78,7 @@ class MemoryAccess:
         if a is None or a.status != "pending" or a.expires_at <= now:
             return None
         self.approvals[approval_id] = won = replace(
-            a, status=status, decided_by=decided_by, decided_at=now
+            a, status=status, decided_by=decided_by, decided_at=now, decided_device=device_id
         )
         return won
 
@@ -179,6 +185,127 @@ class MemoryAccess:
                 if k.device_id == device_id:
                     keys[i] = replace(k, sign_count=count)
 
+    # phone keys
+    async def phone_keys_of(self, user_id):
+        return [
+            phone_parse(d, r["platform"], r["key"], r.get("status", "active"))
+            for d, r in self.phone_rows.items()
+            if r["user_id"] == user_id and r.get("status", "active") == "active"
+        ]
+
+    async def add_phone_key(self, user_id, platform, stored, status="active"):
+        device = uuid4()
+        self.phone_rows[device] = dict(
+            user_id=user_id,
+            platform=platform,
+            key=stored,
+            status=status,
+            last_seen=datetime.now(UTC),
+            created_at=datetime.now(UTC),
+            push_token=None,
+        )
+        return device
+
+    async def activate_phone_key(self, device_id, user_id):
+        row = self.phone_rows.get(device_id)
+        if not row:
+            return
+        platform = row["platform"]
+        for d, r in self.phone_rows.items():
+            is_match = (
+                r["user_id"] == user_id
+                and r["platform"] == platform
+                and r.get("status") == "active"
+                and d != device_id
+            )
+            if is_match:
+                r["status"] = "removed"
+        row["status"] = "active"
+        row["last_seen"] = datetime.now(UTC)
+
+    async def phones(self, user_id):
+        return [
+            {
+                "id": d,
+                "user_id": r["user_id"],
+                "person": (
+                    self.users.users[r["user_id"]].display_name
+                    if self.users and r["user_id"] in self.users.users
+                    else "Unknown"
+                ),
+                "platform": r["platform"],
+                "status": r.get("status", "active"),
+                "last_seen": r["last_seen"],
+                "created_at": r.get("created_at", datetime.now(UTC)),
+            }
+            for d, r in self.phone_rows.items()
+            if (user_id is None or r["user_id"] == user_id)
+            and r.get("status", "active") != "removed"
+        ]
+
+    async def phone_owner(self, device_id):
+        row = self.phone_rows.get(device_id)
+        if not row or row.get("status") == "removed":
+            return None
+        return row["user_id"]
+
+    async def remove_phone(self, device_id):
+        if device_id in self.phone_rows:
+            self.phone_rows[device_id]["status"] = "removed"
+            self.phone_rows[device_id]["push_token"] = None
+
+    async def touch_device(self, device_id):
+        if device_id in self.phone_rows:
+            self.phone_rows[device_id]["last_seen"] = datetime.now(UTC)
+
+    async def set_push_token(self, device_id, token):
+        if device_id in self.phone_rows:
+            self.phone_rows[device_id]["push_token"] = token
+
+    async def clear_push_token(self, token):
+        for r in self.phone_rows.values():
+            if r.get("push_token") == token:
+                r["push_token"] = None
+
+    async def active_push_tokens(self, user_id):
+        return [
+            r["push_token"]
+            for r in self.phone_rows.values()
+            if r["user_id"] == user_id
+            and r.get("status", "active") == "active"
+            and r.get("push_token")
+        ]
+
+    # notices
+    async def create_notice(self, notice_id, user_id, kind, summary=None, action_data=None):
+        if notice_id not in self.notice_rows:
+            self.notice_rows[notice_id] = {
+                "id": notice_id,
+                "user_id": user_id,
+                "kind": kind,
+                "summary": summary,
+                "action_data": action_data,
+                "status": "unread",
+                "created_at": datetime.now(UTC),
+            }
+
+    async def get_notice(self, notice_id):
+        return self.notice_rows.get(notice_id)
+
+    async def record_notice_action(self, notice_id, action, acted_by):
+        row = self.notice_rows.get(notice_id)
+        if row is None or row["status"] == "acted":
+            return False
+        row["status"] = "acted"
+        self.notice_action_rows.add((notice_id, action))
+        return True
+
+    async def get_notice_settings(self, user_id):
+        return {k: c for (u, k), c in self.notice_setting_rows.items() if u == user_id}
+
+    async def set_notice_setting(self, user_id, kind, channel):
+        self.notice_setting_rows[(user_id, kind)] = channel
+
     # people and settings
     async def people(self):
         return [
@@ -229,6 +356,7 @@ class MemoryAccess:
         self.purged.append(person_id)
         self.grants.pop(person_id, None)
         self.keys.pop(person_id, None)
+        self.phone_rows = {d: r for d, r in self.phone_rows.items() if r["user_id"] != person_id}
 
     async def setting(self, key, default):
         return self.settings.get(key, default)
@@ -298,6 +426,25 @@ class SoftwarePasskey:
                 "signature": b64(signature),
             },
         }
+
+
+class SoftwarePhone:
+    """A phone's approval key in software: P-256, ECDSA SHA-256, DER. The same shape as the
+    Secure Enclave key, minus the Enclave. Tests only: the app refuses to do this."""
+
+    def __init__(self, platform="ios"):
+        self.platform = platform
+        self.key = ec.generate_private_key(ec.SECP256R1())
+        self.device_id: str | None = None
+
+    def public_key(self) -> str:
+        point = self.key.public_key().public_bytes(
+            serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint
+        )
+        return b64(point)
+
+    def sign(self, message: str, key=None) -> str:
+        return b64((key or self.key).sign(message.encode(), ec.ECDSA(hashes.SHA256())))
 
 
 class Clock:

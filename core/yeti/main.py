@@ -60,6 +60,7 @@ from yeti.db import (
 )
 from yeti.delivery import Delivery
 from yeti.dev_seed import seed_dev_users
+from yeti.device_keys import DeviceKeys
 from yeti.discord_links import NOT_LINKED, DiscordLinks, PgDiscordLinks
 from yeti.discord_out import Outcomes, PgOrigins
 from yeti.embed import GatewayEmbedder, LateEmbedder
@@ -85,6 +86,7 @@ from yeti.outbox import Outbox, PgOutbox
 from yeti.passkeys import Passkeys
 from yeti.policy import Call
 from yeti.prompts import default_prompts
+from yeti.push import ACTIONS, make_sender
 from yeti.reminders import PgReminders, Reminder, Reminders
 from yeti.removal import Removal, export_link
 from yeti.routines import PgRoutines, Routines
@@ -96,6 +98,7 @@ from yeti.schemas import (
     ConversationSummary,
     DecisionIn,
     DecisionOut,
+    DeviceChallenge,
     DevUser,
     DevZoneIn,
     HistoryEntry,
@@ -110,13 +113,19 @@ from yeti.schemas import (
     NoteIn,
     NoteOut,
     NotePatch,
+    NoticeActionOut,
+    NoticeSettingOut,
+    NoticeSettingsPatch,
     PasskeyCount,
     PersonIn,
     PersonOut,
     PersonPatch,
+    PhoneKeyIn,
+    PhoneOut,
     PhoneSignal,
     ProposalDecision,
     ProposalOut,
+    PushTokenIn,
     Reloaded,
     ReminderAct,
     ReminderIn,
@@ -227,17 +236,40 @@ async def build_daily(app: FastAPI, pool, live: Live) -> None:
     st.timers = ValkeyTimers(st.settings.valkey_url)
     st.lists = Lists(PgLists(pool))
     st.clock = clk.system_clock
-    st.outbox = Outbox(PgOutbox(pool), st.users, st.clock, live.bus, st.settings.discord_owner_id)
+    st.outbox = Outbox(
+        PgOutbox(pool),
+        st.users,
+        st.clock,
+        live.bus,
+        st.settings.discord_owner_id,
+        access=st.access,
+        push_sender=getattr(st, "push_sender", None),
+        badge=(lambda uid: st.approvals.waiting_count(uid))
+        if getattr(st, "approvals", None)
+        else None,
+    )
     st.delivery = Delivery(
-        st.reminders, st.timers, st.users, live, open_items=st.lists.open_texts,
+        st.reminders,
+        st.timers,
+        st.users,
+        live,
+        open_items=st.lists.open_texts,
         dm=st.outbox.dm_linked,
-    )  # fmt: skip
+        outbox=st.outbox,
+    )
     st.outcomes = Outcomes(PgOrigins(pool), st.outbox, st.clock)
     if getattr(st, "approvals", None):  # core has it; the worker makes one for the expiry sweep
         st.approvals.on_closed = st.outcomes.closed
+        st.approvals.outbox = st.outbox
+    if getattr(st, "device_keys", None):
+        st.device_keys.approvals = getattr(st, "approvals", None)
+        st.device_keys.outbox = st.outbox
+        st.device_keys.live = live
     st.links = DiscordLinks(
         PgDiscordLinks(pool), st.users, st.outbox, live, st.clock,
-        {"passkey": st.passkeys} if getattr(st, "passkeys", None) else {},
+        {"passkey": st.passkeys, "device_key": st.device_keys}
+        if getattr(st, "passkeys", None)
+        else {},
         lambda: st.settings.discord_owner_id,
     )  # fmt: skip
     st.announced = PgAnnounced(pool)
@@ -280,14 +312,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.location = Location(PgLocation(pool), app.state.users)
         app.state.bus = bus = ValkeyBus(s.valkey_url)
         app.state.live = live = Live(bus)
+        app.state.push_sender = make_sender(s)
         app.state.passkeys = Passkeys(s, access, bus)
+        app.state.device_keys = DeviceKeys(access, bus)
         app.state.approvals = ApprovalService(
             access,
             app.state.users,
             make_executor(app, PgEmailStore(pool)),
-            {"passkey": app.state.passkeys},  # milestone 12 adds "device_key" here
+            {"passkey": app.state.passkeys, "device_key": app.state.device_keys},
             live=live,
         )
+        app.state.device_keys.approvals = app.state.approvals
+        app.state.device_keys.live = live
         await app.state.approvals.sweep()
         if await app.state.chat_store.fail_unfinished():
             log.warning("Requests a crash left running were marked failed")
@@ -336,6 +372,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:
         return {"status": "ok"}
+
+    def dev_login_only() -> None:
+        if not app.state.settings.dev_login_enabled:
+            raise HTTPException(404, "Not found")
+
+    @app.post("/v1/dev/sign-in", status_code=204, dependencies=[Depends(dev_login_only)])
+    async def dev_sign_in(user: Annotated[User, Depends(current_user)]) -> None:
+        """The picker calls this when someone picks who they are. The dev login keeps no session,
+        so this is where the login time for the 10 minute first-phone window comes from. Does not
+        exist unless development login is on (the check runs before the sign-in)."""
+        await app.state.device_keys.signed_in(user)
 
     @app.get("/v1/dev/users")
     async def dev_users() -> list[DevUser]:
@@ -654,6 +701,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise link_error(err) from None
         return await app.state.passkeys.decision_options(user, request_id, decision)
 
+    @app.get("/v1/discord/link-requests/{request_id}/device-challenge")
+    async def link_device_challenge(
+        request_id: UUID,
+        decision: Annotated[str, Query(pattern="^(approve|reject)$")],
+        device_id: UUID,
+        user: Annotated[User, Depends(current_user)],
+    ) -> DeviceChallenge:
+        try:
+            await app.state.links.yours(user, request_id)
+        except ApprovalError as err:
+            raise link_error(err) from None
+        return await device_challenge(user, request_id, decision, device_id)
+
     @app.post("/v1/discord/link-requests/{request_id}/decision")
     async def link_decision(
         request_id: UUID, body: DecisionIn, user: Annotated[User, Depends(current_user)]
@@ -737,6 +797,32 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise refuse(err) from None
         return await app.state.passkeys.decision_options(user, approval_id, decision)
 
+    async def device_challenge(
+        user: User, subject: UUID, decision: str, device_id: UUID
+    ) -> DeviceChallenge:
+        from yeti.approvals import BadProof
+
+        try:
+            return DeviceChallenge(
+                **await app.state.device_keys.challenge(user, subject, decision, device_id)
+            )
+        except BadProof:
+            raise HTTPException(403, "That isn't one of your phones.") from None
+
+    @app.get("/v1/approvals/{approval_id}/device-challenge")
+    async def approval_device_challenge(
+        approval_id: UUID,
+        decision: Annotated[str, Query(pattern="^(approve|reject)$")],
+        device_id: UUID,
+        user: Annotated[User, Depends(current_user)],
+    ) -> DeviceChallenge:
+        """What this phone signs for this one approval and decision. Good for two minutes, once."""
+        try:
+            await app.state.approvals.yours(user, approval_id)
+        except ApprovalError as err:
+            raise refuse(err) from None
+        return await device_challenge(user, approval_id, decision, device_id)
+
     @app.post("/v1/approvals/{approval_id}/decision")
     async def approval_decision(
         approval_id: UUID, body: DecisionIn, user: Annotated[User, Depends(current_user)]
@@ -772,6 +858,151 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except BadProof:
             raise HTTPException(400, "That passkey didn't check out. Try again.") from None
         return PasskeyCount(count=len(await app.state.access.passkeys_of(user.id)))
+
+    # --- phones: the key that signs approvals ---
+    @app.post("/v1/devices/approval-key")
+    @app.post("/v1/devices")
+    async def register_phone(
+        body: PhoneKeyIn, user: Annotated[User, Depends(current_user)]
+    ) -> PhoneOut:
+        """Keep this phone's public key for the signed-in person.
+        A new or replacing key starts pending and becomes active only through an approval,
+        unless it is the person's first approval method registered within 10 minutes of sign-in."""
+        from yeti.approvals import BadProof
+
+        try:
+            device, status = await app.state.device_keys.register(
+                user, body.platform, body.public_key
+            )
+        except BadProof:
+            raise HTTPException(400, "That key can't be used for approvals.") from None
+        mine = [p for p in await app.state.access.phones(user.id) if p["id"] == device]
+        if not mine:
+            return PhoneOut(
+                id=device,
+                person=user.display_name,
+                platform=body.platform,
+                status=status,
+                last_seen=datetime.now(UTC),
+                created_at=datetime.now(UTC),
+                yours=True,
+            )
+        return PhoneOut(**mine[0], yours=True)
+
+    @app.put("/v1/devices/{device_id}/push-token")
+    async def set_push_token(
+        device_id: UUID, body: PushTokenIn, user: Annotated[User, Depends(current_user)]
+    ) -> dict[str, bool]:
+        owner = await app.state.access.phone_owner(device_id)
+        if owner is None or (owner != user.id and user.role != "owner"):
+            raise HTTPException(404, "No such phone")
+        await app.state.access.set_push_token(device_id, body.token)
+        return {"ok": True}
+
+    @app.delete("/v1/devices/{device_id}/push-token", status_code=204)
+    async def delete_push_token(
+        device_id: UUID, user: Annotated[User, Depends(current_user)]
+    ) -> None:
+        owner = await app.state.access.phone_owner(device_id)
+        if owner is None or (owner != user.id and user.role != "owner"):
+            raise HTTPException(404, "No such phone")
+        await app.state.access.set_push_token(device_id, None)
+
+    @app.get("/v1/devices")
+    async def phones(user: Annotated[User, Depends(current_user)]) -> list[PhoneOut]:
+        """Your phones. Arnav sees everyone's."""
+        rows = await app.state.access.phones(None if user.role == "owner" else user.id)
+        return [PhoneOut(**r, yours=r["user_id"] == user.id) for r in rows]
+
+    @app.delete("/v1/devices/{device_id}", status_code=204)
+    async def remove_phone(device_id: UUID, user: Annotated[User, Depends(current_user)]) -> None:
+        """A person removes their own phone. Arnav can remove anyone's."""
+        owner = await app.state.access.phone_owner(device_id)
+        if owner is None or (owner != user.id and user.role != "owner"):
+            raise HTTPException(404, "No such phone")
+        await app.state.device_keys.remove(device_id, user)
+
+    # --- notices and notification actions ---
+    @app.post("/v1/notices/{notice_id}/actions/{action}")
+    async def notice_action(
+        notice_id: UUID, action: str, user: Annotated[User, Depends(current_user)]
+    ) -> NoticeActionOut:
+        """Act on a notification button (Done, In 1 hour, Office, Home, Off, Go in, Work from home).
+        Approval notices have no buttons and actions on them are refused.
+        Each action executes once idempotently.
+        """
+        notice = await app.state.access.get_notice(notice_id)
+        if not notice or notice["user_id"] != user.id:
+            raise HTTPException(404, "No such notice")
+        norm_action = action.lower().replace("-", "_")
+        if norm_action not in ACTIONS.get(notice["kind"], ()):  # approvals have no buttons at all
+            raise HTTPException(400, "That button doesn't belong to this notice.")
+
+        # one action per notice: a second, even a different one, runs nothing
+        first_time = await app.state.access.record_notice_action(notice_id, norm_action, user.id)
+        if not first_time:
+            return NoticeActionOut(ok=True, action=action, notice_id=notice_id, already_acted=True)
+
+        data = notice.get("action_data") or {}
+
+        if not data.get("test"):
+            if notice["kind"] == "reminder":
+                reminder_id = UUID(data["reminder_id"]) if "reminder_id" in data else notice_id
+                if norm_action == "done":
+                    await app.state.reminders.done(user, reminder_id)
+                elif norm_action in ("in_1_hour", "snooze", "in_1_hr"):
+                    await app.state.reminders.snooze(user, reminder_id, 60)
+                elif norm_action in ("accept", "decline"):
+                    await app.state.reminders.accept(user, reminder_id, norm_action == "accept")
+            elif notice["kind"] == "night_before":
+                from datetime import timedelta
+
+                now = app.state.clock()
+                tomorrow = now.date() + timedelta(days=1)
+                if norm_action in ("office", "home", "off"):
+                    await app.state.office.plan(user.id, tomorrow, norm_action)
+            elif notice["kind"] == "running_late":
+                now = app.state.clock()
+                today = now.date()
+                if norm_action == "go_in":
+                    await app.state.office.plan(user.id, today, "office")
+                elif norm_action in ("work_from_home", "home"):
+                    await app.state.office.plan(user.id, today, "home")
+
+        return NoticeActionOut(ok=True, action=action, notice_id=notice_id, already_acted=False)
+
+    @app.get("/v1/notices/settings")
+    async def get_notice_settings(
+        user: Annotated[User, Depends(current_user)],
+    ) -> list[NoticeSettingOut]:
+        stored = await app.state.access.get_notice_settings(user.id)
+        kinds = ["reminder", "brief", "night_before", "running_late"]
+        return [NoticeSettingOut(kind=k, channel=stored.get(k, "phone")) for k in kinds]
+
+    @app.patch("/v1/notices/settings")
+    @app.put("/v1/notices/settings")
+    async def update_notice_settings(
+        body: NoticeSettingsPatch, user: Annotated[User, Depends(current_user)]
+    ) -> list[NoticeSettingOut]:
+        for s in body.settings:
+            await app.state.access.set_notice_setting(user.id, s.kind, s.channel)
+        return await get_notice_settings(user)
+
+    @app.post("/v1/notices/test")
+    async def send_test_notice(
+        user: Annotated[User, Depends(current_user)],
+        kind: str = "reminder",
+    ) -> dict[str, str]:
+        test_id = uuid4()
+        if hasattr(app.state, "outbox") and app.state.outbox:
+            await app.state.outbox.notify(
+                user.id,
+                kind,
+                test_id,
+                "This is a test notification from YETI.",
+                action_data={"test": True},
+            )
+        return {"status": "sent", "notice_id": str(test_id)}
 
     # --- people (Arnav only) ---
     @app.get("/v1/people", dependencies=[Depends(require_owner)])

@@ -10,7 +10,7 @@ dependencies = [
   "cryptography",       # Fernet for the encrypted credential cache
   "aiosmtplib",         # email over implicit TLS (named in prompt 2)
   "mcp",                # MCP client for Home Assistant's Device control URL, and the fake house
-  "httpx2",             # the MCP SDK takes its HTTP client from here (sets the Bearer header)
+  "httpx2[http2]",      # the MCP SDK takes its HTTP client from here; [http2] adds h2 for APNs, which only speaks HTTP/2
   "pydantic-ai-slim[openai]>=2.77.0",
   "webauthn>=3.0.1",
   "valkey>=6.2.0",
@@ -20,6 +20,7 @@ dependencies = [
   "python-dateutil>=4.0.0",
   "holidays>=0.110",
   "gtfs-realtime-bindings>=3.0.0",
+  "pyjwt[crypto]>=2.15.1",  # signs the APNs provider token (ES256 over the .p8 key)
 ]
 
 [build-system]

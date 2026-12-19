@@ -648,6 +648,15 @@ CREATE TABLE discord_origins (
 -- Job expire_approvals (every minute) expires approvals and link requests (1 hour) and posts the outcome
 ```
 
+**As built in milestone 12, session 1** (the phone app), accepted: migration 22 adds `device_keys`, one row per phone registered for approvals: the person, the platform, the P-256 public key, and when it was added and removed. Columns as in the migration. A removed or replaced key stops verifying at once.
+
+**Decided for milestone 12, session 2:**
+
+- A key gets a status: pending, active or removed.
+- A new or replacing key starts pending. It becomes active only through an approval signed by the same person's passkey or another active phone. The approval records which one signed it.
+- A person with no approval method yet may activate their first one straight away, but only within 10 minutes of a fresh sign-in.
+- Each phone keeps its APNs push token, replaced whenever iOS issues a new one and cleared when Apple reports it unregistered.
+
 **Credentials and email.** Service credentials are read from the Vaultwarden `YETI` collection and cached here encrypted, so YETI starts even when Vaultwarden is down. `connector_configs.source` becomes `vaultwarden` or `app`; `.env` no longer holds service secrets.
 
 ```sql

@@ -10,12 +10,14 @@ type Person = components["schemas"]["PersonOut"];
 type Removed = components["schemas"]["RemovedPerson"];
 type Block = components["schemas"]["DiscordBlock"];
 type Role = "partner" | "flatmate" | "guest";
+type Device = { id: string; platform: string; person: string; yours: boolean; status?: string };
 const GRANTS = ["shared_calendar", "shared_lists", "shared_notes", "house_routines", "house_devices"] as const;
 
 export function People({ me }: { me: Me }) {
   const [rows, setRows] = useState<Person[] | null>(null);
   const [removed, setRemoved] = useState<Removed[]>([]);
   const [blocks, setBlocks] = useState<Block[]>([]);
+  const [devices, setDevices] = useState<Device[]>([]);
   const [note, setNote] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [role, setRole] = useState<Role>("flatmate");
@@ -23,15 +25,17 @@ export function People({ me }: { me: Me }) {
   const [key, setKey] = useState(() => crypto.randomUUID());
 
   const load = useCallback(async () => {
-    const [people, waiting, blocked] = await Promise.all([
+    const [people, waiting, blocked, devs] = await Promise.all([
       api(me.role).GET("/v1/people"),
       api(me.role).GET("/v1/people/removed"),
       api(me.role).GET("/v1/people/discord-blocks"),
+      api(me.role).GET("/v1/devices"),
     ]);
     if (people.data && waiting.data && blocked.data) {
       setRows(people.data);
       setRemoved(waiting.data);
       setBlocks(blocked.data);
+      if (devs.data) setDevices(devs.data as Device[]);
     } else setNote("Something went wrong on the server. Please try again.");
   }, [me.role]);
 
@@ -86,6 +90,14 @@ export function People({ me }: { me: Me }) {
     await load();
   }
 
+  async function removeDevice(id: string) {
+    const { response } = await api(me.role).DELETE("/v1/devices/{device_id}", { params: { path: { device_id: id } } });
+    if (response.ok) {
+      setNote("Phone removed.");
+      await load();
+    } else setNote("I couldn't remove that phone.");
+  }
+
   if (me.role !== "owner") return <p role="alert">Only the owner can see this page.</p>;
   return (
     <section>
@@ -126,6 +138,19 @@ export function People({ me }: { me: Me }) {
           ))}
         </tbody>
       </table>
+      {devices.length > 0 && (
+        <>
+          <h2>Registered phones for approvals</h2>
+          <ul>
+            {devices.map((d) => (
+              <li key={d.id}>
+                <strong>{d.person}</strong>: {d.platform.toUpperCase()} ({d.status === "pending" ? "waiting for approval" : "active"}){" "}
+                <button onClick={() => void removeDevice(d.id)} aria-label={`Remove phone for ${d.person}`}>Remove phone</button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {blocks.length > 0 && (
         <>
           <h2>Blocked Discord accounts</h2>

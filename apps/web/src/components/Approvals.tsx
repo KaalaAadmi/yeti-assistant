@@ -5,10 +5,11 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/api/client";
 import { watchEvents } from "@/api/events";
 import { createPasskey, passkeysSupported, signWithPasskey } from "@/passkey";
+import { SIGNED_BY_WEB, detailsOf, deviceOf, verbOf } from "@/approvalWords";
 import type { Me } from "@/session";
 
 type LinkRequest = { id: string; discord_name: string; expires_at: string };
-type Approval = { id: string; category: string; summary: string; status: string; area?: string | null; outcome: string | null; result?: string | null; expires_at: string };
+type Approval = { id: string; category: string; summary: string; status: string; area?: string | null; outcome?: string | null; result?: string | null; expires_at: string; action?: { server?: string; tool?: string; input?: Record<string, unknown> } | null };
 
 export function Approvals({ me }: { me: Me }) {
   const [rows, setRows] = useState<Approval[] | null>(null);
@@ -113,12 +114,23 @@ export function Approvals({ me }: { me: Me }) {
         {(rows ?? []).map((r) => (
           <li key={r.id}>
             <strong>{r.summary}</strong> <span className="muted">({r.category}, {r.status})</span>
+            {deviceOf(r.action) && <div>Device: {deviceOf(r.action)}</div>}
+            {r.action && <div>Action: {verbOf(r.summary, r.action)}</div>}
             {r.status === "pending" && (
               <>
                 {" "}
                 <button onClick={() => void decide(r.id, "approve")}>Approve</button>{" "}
                 <button onClick={() => void decide(r.id, "reject")}>Reject</button>
+                <div className="muted">{SIGNED_BY_WEB}</div>
               </>
+            )}
+            {detailsOf(r.action).length > 0 && (
+              <details>
+                <summary>Details</summary>
+                {detailsOf(r.action).map((line) => (
+                  <pre key={line}>{line}</pre>
+                ))}
+              </details>
             )}
             {r.result && <div className="muted">{r.result}</div>}
           </li>

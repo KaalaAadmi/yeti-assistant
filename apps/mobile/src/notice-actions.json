@@ -1,0 +1,17 @@
+{
+  "_about": "The buttons on each kind of notice: [action id, label]. The ids are the ones core accepts (core/yeti/push.py ACTIONS), and core/tests/test_push.py checks they match. Approvals have no buttons. `lines` are the fixed words a push shows.",
+  "categories": {
+    "reminder": [["done", "Done"], ["in_1_hour", "In 1 hour"]],
+    "night_before": [["office", "Office"], ["home", "Home"], ["off", "Off"]],
+    "running_late": [["go_in", "Go in"], ["work_from_home", "Work from home"]],
+    "approval": []
+  },
+  "lines": {
+    "approval": "Something needs your approval",
+    "reminder": "Reminder",
+    "brief": "Your morning brief is ready",
+    "night_before": "Office or home tomorrow?",
+    "running_late": "You're running late",
+    "device_announcement": "Your approval phones changed. Not you? Open Settings."
+  }
+}

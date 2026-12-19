@@ -1,0 +1,44 @@
+# Item 3 and A1b. Needs e2e/fake_core.py running (core.url http://localhost:8000) and the Simulator's hardware keyboard off:
+#   defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false   then restart the Simulator,
+#   or I/O > Keyboard > untick Connect Hardware Keyboard.
+# The on-screen keyboard stays open for the whole flow.
+appId: dev.yeti.assistant.dev
+---
+- runFlow: _open.yaml
+- tapOn: "Chat, tab.*"
+- tapOn: "Message Ask YETI.*"
+# Fill the list so the newest content reaches the keyboard. "fast" streams at once.
+- repeat:
+    times: 4
+    commands:
+      - inputText: "fill the screen fast"
+      - tapOn: "Send"
+      - extendedWaitUntil:
+          visible: "Done"
+          timeout: 15000
+      - extendedWaitUntil:
+          notVisible: "Done"
+          timeout: 15000
+# A slow reply: the status card must sit above the composer, which sits above the keyboard.
+- inputText: "now a slow one"
+- tapOn: "Send"
+- extendedWaitUntil:
+    visible:
+      text: "Writing"
+      above: "Message Ask YETI.*"
+    timeout: 8000
+- takeScreenshot: e2e-keyboard-status
+# A1b, part one: while the reply streams the list follows it, so the last line stays above the composer.
+- extendedWaitUntil:
+    visible:
+      text: ".*Line 1[0-9] of the reply.*"
+      above: "Message Ask YETI.*"
+    timeout: 20000
+# A1b, part two: scroll up mid-stream. The list stays where it was left, so the first bubble is not forced back.
+- swipe:
+    start: 50%, 30%
+    end: 50%, 60%
+- assertNotVisible:
+    text: "Writing"
+    above: "Message Ask YETI.*"
+- takeScreenshot: e2e-keyboard-scrolled-up

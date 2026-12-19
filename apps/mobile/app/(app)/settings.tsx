@@ -1,0 +1,204 @@
+import { useRouter } from "expo-router";
+import { ChevronLeft } from "lucide-react-native";
+import { useCallback, useEffect, useState } from "react";
+import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+
+import { thisDeviceId } from "../../src/approvals";
+import { notificationsAllowed } from "../../src/push";
+import { useSession } from "../../src/session";
+import { color, family, radius, space, ty } from "../../src/theme";
+import { Calendars, LocationSharing, Mornings } from "../../src/personalSettings";
+import { Button, IconButton, Screen, Section } from "../../src/ui";
+
+type Style = "composed" | "tired";
+const BLURB: Record<Style, { text: string; example: string }> = {
+  composed: { text: "A calm, precise, quietly witty butler who sees what you'll need next.", example: "The living room lights are off, sir. The kettle, I assume, is next." },
+  tired: { text: "The original weary deadpan.", example: "Lights off, sir. Like my enthusiasm." },
+};
+
+const KIND_NAME: Record<string, string> = { reminder: "Reminders", brief: "Morning brief", night_before: "Office or home tomorrow", running_late: "Running late" };
+
+type DeviceItem = { id: string; platform: string; person: string; yours: boolean; status?: string };
+const PHONE_STATUS: Record<string, string> = { active: "Active", pending: "Waiting for approval from your web app" };
+type NoticeSetting = { kind: string; channel: "phone" | "discord" | "both" };
+
+export default function Settings() {
+  const { api, me, signOut } = useSession();
+  const router = useRouter();
+  const [name, setName] = useState("");
+  const [address, setAddress] = useState("");
+  const [style, setStyle] = useState<Style>("composed");
+  const [linked, setLinked] = useState(false);
+  const [deviceId, setDeviceId] = useState<string | null>(null);
+  const [noticesOn, setNoticesOn] = useState(true);
+  const [devices, setDevices] = useState<DeviceItem[]>([]);
+  const mine = devices.some((d) => d.id === deviceId);
+  const [noticeSettings, setNoticeSettings] = useState<NoticeSetting[]>([]);
+  const [note, setNote] = useState<string | null>(null);
+  const say = useCallback((text: string) => setNote(text), []);
+
+  const load = async () => {
+    void api.GET("/v1/me").then(({ data }) => {
+      if (!data) return setNote("Something went wrong on the server. Please try again.");
+      setName(data.display_name);
+      setAddress(data.address ?? "");
+      setStyle(data.personality);
+      setLinked(data.discord_linked);
+    }, () => setNote("I can't reach YETI right now. Is core running?"));
+    void thisDeviceId().then(setDeviceId);
+    void notificationsAllowed().then(setNoticesOn).catch(() => {});
+    void api.GET("/v1/devices").then(({ data }) => {
+      if (data) setDevices(data as DeviceItem[]);
+    });
+    void api.GET("/v1/notices/settings").then(({ data }) => {
+      if (data) setNoticeSettings(data as NoticeSetting[]);
+    });
+  };
+
+  useEffect(() => {
+    void load();
+  }, [api]);
+
+  async function save() {
+    const { data } = await api.PATCH("/v1/me/settings", { body: { personality: style, address } });
+    setNote(data ? "Saved." : "That form of address isn't allowed. Use letters, spaces, ' - or . only, up to 30.");
+  }
+
+  async function removeDevice(id: string) {
+    const res = await api.DELETE("/v1/devices/{device_id}", { params: { path: { device_id: id } } });
+    if (res.response.ok) {
+      setNote("Device removed.");
+      void load();
+    } else {
+      setNote("Could not remove device.");
+    }
+  }
+
+  async function setChannel(kind: string, channel: "phone" | "discord" | "both") {
+    const updated = noticeSettings.map((s) => (s.kind === kind ? { ...s, channel } : s));
+    setNoticeSettings(updated);
+    await api.PATCH("/v1/notices/settings", { body: { settings: [{ kind, channel }] } });
+  }
+
+  async function sendTestNotice() {
+    const res = await api.POST("/v1/notices/test", { params: { query: { kind: "reminder" } } });
+    if (res.response.ok) {
+      setNote("Test notice sent.");
+    } else {
+      setNote("Failed to send test notice.");
+    }
+  }
+
+  async function unlink() {
+    const { response } = await api.DELETE("/v1/me/discord");
+    if (response.ok) {
+      setLinked(false);
+      setNote("Unlinked. Discord treats you as a guest until you link again with /link.");
+    } else setNote("That didn't work. Please try again.");
+  }
+
+  return (
+    <Screen>
+      <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space[2] }}>
+        <IconButton icon={ChevronLeft} label="Back to More" onPress={() => router.back()} />
+        <Text style={[ty.h3, { flex: 1, textAlign: "center", marginRight: 44 }]} accessibilityRole="header">Settings</Text>
+      </View>
+      <ScrollView contentContainerStyle={{ padding: space[5], gap: space[5] }} keyboardShouldPersistTaps="handled">
+        {note && <Text accessibilityRole="alert" style={ty.small}>{note}</Text>}
+        <Section title="You">
+          <Text style={ty.muted}>Name</Text>
+          <Text style={ty.body}>{name}</Text>
+          <Text style={ty.muted}>YETI calls you</Text>
+          <TextInput
+            accessibilityLabel="YETI calls you"
+            value={address}
+            onChangeText={setAddress}
+            maxLength={30}
+            placeholder="your first name"
+            placeholderTextColor={color.text.muted}
+            style={[ty.body, { minHeight: 44, borderBottomWidth: 1, borderBottomColor: color.border.strong }]}
+          />
+        </Section>
+        <Mornings api={api} say={say} />
+        <Calendars api={api} say={say} />
+        <LocationSharing api={api} say={say} />
+        <Section title="Personality">
+          <View style={{ flexDirection: "row", backgroundColor: color.bg.raised, borderRadius: radius.button, padding: 3 }}>
+            {(["composed", "tired"] as const).map((s) => (
+              <Pressable
+                key={s}
+                accessibilityRole="button"
+                accessibilityState={{ selected: style === s }}
+                accessibilityLabel={s === "composed" ? "Composed" : "Tired"}
+                onPress={() => setStyle(s)}
+                style={{ flex: 1, minHeight: 40, alignItems: "center", justifyContent: "center", borderRadius: radius.sm, backgroundColor: style === s ? color.surface.elevated : "transparent" }}
+              >
+                <Text style={[ty.small, { color: style === s ? color.text.primary : color.text.muted }]}>{s === "composed" ? "Composed" : "Tired"}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <Text style={ty.small}>{BLURB[style].text}</Text>
+          <Text style={[ty.muted, { fontStyle: "italic" }]}>“{BLURB[style].example}”</Text>
+          <Button title="Save" onPress={() => void save()} />
+        </Section>
+        <Section title="This iPhone & Devices">
+          <Text style={ty.body}>Approvals with Face ID</Text>
+          <Text style={ty.muted}>{PHONE_STATUS[devices.find((d) => d.id === deviceId)?.status ?? ""] ?? "Not registered"}</Text>
+          <Button title={mine ? "Register this iPhone again" : "Register this iPhone"} tone="secondary" onPress={() => router.push("/register")} />
+          {devices.length > 0 && (
+            <View style={{ gap: space[2], marginTop: space[2] }}>
+              <Text style={ty.caption}>REGISTERED PHONES</Text>
+              {devices.map((d) => (
+                <View key={d.id} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: space[1] }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={ty.body}>{d.platform.toUpperCase()} · {d.yours ? "Your phone" : d.person}</Text>
+                    <Text style={ty.muted}>{PHONE_STATUS[d.status ?? "active"] ?? d.status}</Text>
+                  </View>
+                  <Button title="Remove" tone="danger" onPress={() => void removeDevice(d.id)} />
+                </View>
+              ))}
+            </View>
+          )}
+        </Section>
+        <Section title="Notices">
+          <Text style={ty.body}>Notification Channels</Text>
+          <Text style={ty.muted}>Choose where YETI reaches you for each type of update.</Text>
+          {!noticesOn && <Button title="Turn on notices on this iPhone" tone="secondary" onPress={() => router.push("/notify")} />}
+          {noticeSettings.map((s) => (
+            <View key={s.kind} style={{ gap: space[1], paddingVertical: space[1] }}>
+              <Text style={[ty.body, { fontFamily: family.bodyMedium }]}>{(KIND_NAME[s.kind] ?? s.kind).toUpperCase()}</Text>
+              <View style={{ flexDirection: "row", backgroundColor: color.bg.raised, borderRadius: radius.button, padding: 3 }}>
+                {(["phone", "discord", "both"] as const).map((ch) => (
+                  <Pressable
+                    key={ch}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${KIND_NAME[s.kind] ?? s.kind}: ${ch === "phone" ? "iPhone" : ch === "discord" ? "Discord" : "Both"}`}
+                    accessibilityState={{ selected: s.channel === ch }}
+                    onPress={() => void setChannel(s.kind, ch)}
+                    style={{ flex: 1, minHeight: 36, alignItems: "center", justifyContent: "center", borderRadius: radius.sm, backgroundColor: s.channel === ch ? color.surface.elevated : "transparent" }}
+                  >
+                    <Text style={[ty.caption, { color: s.channel === ch ? color.text.primary : color.text.muted }]}>{ch === "phone" ? "iPhone" : ch === "discord" ? "Discord" : "Both"}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          ))}
+          <Button title="Send test notice" tone="secondary" onPress={() => void sendTestNotice()} />
+        </Section>
+        <Section title="Accounts">
+          <Text style={ty.body}>Discord</Text>
+          <Text style={ty.muted}>{linked ? "Linked." : "Not linked. Type /link in the house server."}</Text>
+          {linked && <Button title="Unlink Discord" tone="danger" onPress={() => void unlink()} />}
+        </Section>
+        <Button
+          title={`Sign out ${me?.name.split(" ")[0] ?? ""}`.trim()}
+          tone="danger"
+          onPress={async () => {
+            await signOut();
+            router.replace("/sign-in");
+          }}
+        />
+      </ScrollView>
+    </Screen>
+  );
+}

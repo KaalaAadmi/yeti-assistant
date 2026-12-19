@@ -99,6 +99,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/approvals/{approval_id}/device-challenge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Approval Device Challenge
+         * @description What this phone signs for this one approval and decision. Good for two minutes, once.
+         */
+        get: operations["approval_device_challenge_v1_approvals__approval_id__device_challenge_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/chat": {
         parameters: {
             query?: never;
@@ -226,6 +246,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/dev/sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dev Sign In
+         * @description The picker calls this when someone picks who they are. The dev login keeps no session,
+         *     so this is where the login time for the 10 minute first-phone window comes from.
+         */
+        post: operations["dev_sign_in_v1_dev_sign_in_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/dev/users": {
         parameters: {
             query?: never;
@@ -262,6 +303,92 @@ export interface paths {
          */
         post: operations["dev_zone_v1_dev_zone_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Phones
+         * @description Your phones. Arnav sees everyone's.
+         */
+        get: operations["phones_v1_devices_get"];
+        put?: never;
+        /**
+         * Register Phone
+         * @description Keep this phone's public key for the signed-in person.
+         *     A new or replacing key starts pending and becomes active only through an approval,
+         *     unless it is the person's first approval method registered within 10 minutes of sign-in.
+         */
+        post: operations["register_phone_v1_devices_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/devices/approval-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Register Phone
+         * @description Keep this phone's public key for the signed-in person.
+         *     A new or replacing key starts pending and becomes active only through an approval,
+         *     unless it is the person's first approval method registered within 10 minutes of sign-in.
+         */
+        post: operations["register_phone_v1_devices_approval_key_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/devices/{device_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Phone
+         * @description A person removes their own phone. Arnav can remove anyone's.
+         */
+        delete: operations["remove_phone_v1_devices__device_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/devices/{device_id}/push-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Push Token */
+        put: operations["set_push_token_v1_devices__device_id__push_token_put"];
+        post?: never;
+        /** Delete Push Token */
+        delete: operations["delete_push_token_v1_devices__device_id__push_token_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -339,6 +466,23 @@ export interface paths {
          * @description Approve or reject with a signature from your own device. Discord has no way here.
          */
         post: operations["link_decision_v1_discord_link_requests__request_id__decision_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/discord/link-requests/{request_id}/device-challenge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Link Device Challenge */
+        get: operations["link_device_challenge_v1_discord_link_requests__request_id__device_challenge_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -997,6 +1141,64 @@ export interface paths {
         patch: operations["change_note_v1_notes__note_id__patch"];
         trace?: never;
     };
+    "/v1/notices/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Notice Settings */
+        get: operations["get_notice_settings_v1_notices_settings_get"];
+        /** Update Notice Settings */
+        put: operations["update_notice_settings_v1_notices_settings_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Notice Settings */
+        patch: operations["update_notice_settings_v1_notices_settings_patch"];
+        trace?: never;
+    };
+    "/v1/notices/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send Test Notice */
+        post: operations["send_test_notice_v1_notices_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notices/{notice_id}/actions/{action}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Notice Action
+         * @description Act on a notification button (Done, In 1 hour, Office, Home, Off, Go in, Work from home).
+         *     Approval notices have no buttons and actions on them are refused.
+         *     Each action executes once idempotently.
+         */
+        post: operations["notice_action_v1_notices__notice_id__actions__action__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/office-days": {
         parameters: {
             query?: never;
@@ -1444,12 +1646,18 @@ export interface components {
         };
         /** ApprovalOut */
         ApprovalOut: {
+            /** Action */
+            action?: {
+                [key: string]: unknown;
+            } | null;
             /** Approver Id */
             approver_id: string | null;
             /** Area */
             area: string | null;
             /** Category */
             category: string;
+            /** Decided Device */
+            decided_device?: string | null;
             /**
              * Expires At
              * Format: date-time
@@ -1461,11 +1669,11 @@ export interface components {
              */
             id: string;
             /** Outcome */
-            outcome: string | null;
+            outcome?: string | null;
             /** Requested By */
             requested_by: string | null;
             /** Result */
-            result: string | null;
+            result?: string | null;
             /** Status */
             status: string;
             /** Summary */
@@ -1587,6 +1795,20 @@ export interface components {
             event: string;
             /** Zone */
             zone: string;
+        };
+        /** DeviceChallenge */
+        DeviceChallenge: {
+            /**
+             * Device Id
+             * Format: uuid
+             */
+            device_id: string;
+            /** Expires In */
+            expires_in: number;
+            /** Message */
+            message: string;
+            /** Nonce */
+            nonce: string;
         };
         /** DiscordBlock */
         DiscordBlock: {
@@ -1840,6 +2062,35 @@ export interface components {
             /** Title */
             title?: string | null;
         };
+        /** NoticeActionOut */
+        NoticeActionOut: {
+            /** Action */
+            action?: string | null;
+            /**
+             * Already Acted
+             * @default false
+             */
+            already_acted: boolean;
+            /** Notice Id */
+            notice_id?: string | null;
+            /** Ok */
+            ok: boolean;
+        };
+        /** NoticeSettingOut */
+        NoticeSettingOut: {
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "phone" | "discord" | "both";
+            /** Kind */
+            kind: string;
+        };
+        /** NoticeSettingsPatch */
+        NoticeSettingsPatch: {
+            /** Settings */
+            settings: components["schemas"]["NoticeSettingOut"][];
+        };
         /** OfficeDayIn */
         OfficeDayIn: {
             /** Actual */
@@ -1939,6 +2190,43 @@ export interface components {
             /** Role */
             role?: ("partner" | "flatmate" | "guest") | null;
         };
+        /** PhoneKeyIn */
+        PhoneKeyIn: {
+            /**
+             * Platform
+             * @enum {string}
+             */
+            platform: "ios" | "android";
+            /** Public Key */
+            public_key: string;
+        };
+        /** PhoneOut */
+        PhoneOut: {
+            /** Created At */
+            created_at?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Last Seen */
+            last_seen?: string | null;
+            /** Person */
+            person: string;
+            /**
+             * Platform
+             * @enum {string}
+             */
+            platform: "ios" | "android";
+            /**
+             * Status
+             * @default active
+             * @enum {string}
+             */
+            status: "pending" | "active" | "removed";
+            /** Yours */
+            yours: boolean;
+        };
         /**
          * PhoneSignal
          * @description What the Companion app reports. No field for a Wi-Fi name: `extra=forbid` refuses one.
@@ -1991,6 +2279,11 @@ export interface components {
             status: "open" | "approved" | "rejected";
             /** Target Path */
             target_path: string;
+        };
+        /** PushTokenIn */
+        PushTokenIn: {
+            /** Token */
+            token: string;
         };
         /** RecentMessage */
         RecentMessage: {
@@ -2523,6 +2816,42 @@ export interface operations {
             };
         };
     };
+    approval_device_challenge_v1_approvals__approval_id__device_challenge_get: {
+        parameters: {
+            query: {
+                decision: string;
+                device_id: string;
+            };
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path: {
+                approval_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceChallenge"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     chat_v1_chat_post: {
         parameters: {
             query?: never;
@@ -2789,6 +3118,35 @@ export interface operations {
             };
         };
     };
+    dev_sign_in_v1_dev_sign_in_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     dev_users_v1_dev_users_get: {
         parameters: {
             query?: never;
@@ -2832,6 +3190,208 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ZoneOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    phones_v1_devices_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    register_phone_v1_devices_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhoneKeyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    register_phone_v1_devices_approval_key_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhoneKeyIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_phone_v1_devices__device_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path: {
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_push_token_v1_devices__device_id__push_token_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path: {
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushTokenIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_push_token_v1_devices__device_id__push_token_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path: {
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -2972,6 +3532,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LinkRequestOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    link_device_challenge_v1_discord_link_requests__request_id__device_challenge_get: {
+        parameters: {
+            query: {
+                decision: string;
+                device_id: string;
+            };
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceChallenge"];
                 };
             };
             /** @description Validation Error */
@@ -4338,6 +4934,176 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NoteOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_notice_settings_v1_notices_settings_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoticeSettingOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_notice_settings_v1_notices_settings_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoticeSettingsPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoticeSettingOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_notice_settings_v1_notices_settings_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoticeSettingsPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoticeSettingOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_test_notice_v1_notices_test_post: {
+        parameters: {
+            query?: {
+                kind?: string;
+            };
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    notice_action_v1_notices__notice_id__actions__action__post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path: {
+                notice_id: string;
+                action: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoticeActionOut"];
                 };
             };
             /** @description Validation Error */

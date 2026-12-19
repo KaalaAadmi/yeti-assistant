@@ -1,0 +1,13 @@
+# Item 7: the rejected screen. Needs the stand-in key (EXPO_PUBLIC_SIMULATOR_KEY=1) and a registered phone, so run it
+# after shots_signed.yaml, with POST "http://localhost:8000/__reset?devices=0" in between (that keeps the registration).
+appId: dev.yeti.assistant.dev
+---
+- runFlow: _open.yaml
+- tapOn: "Approvals, tab.*"
+- tapOn: "Lock the front door.*"
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn:
+    point: "27%,87%"
+- assertVisible: "Rejected"
+- takeScreenshot: shot-rejected

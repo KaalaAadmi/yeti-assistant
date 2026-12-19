@@ -41,6 +41,7 @@ class Approval:
     area: str | None = None  # the shared-house area, when category is shared_house
     decided_by: UUID | None = None
     decided_at: datetime | None = None
+    decided_device: UUID | None = None  # the key that signed the decision (a phone or a passkey)
     outcome: str | None = None  # ran | failed | interrupted, once an approved action has finished
     result: str | None = None  # what the action answered, in words
     told_at: datetime | None = None  # when its asker was told it expired or didn't run
@@ -128,10 +129,12 @@ class ApprovalService:
         verifiers: dict[str, Verifier],
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         live: Live | None = None,
+        outbox=None,
     ):
         self.store, self.users, self._execute = store, users, execute
         self.verifiers, self.now = verifiers, now
         self.live = live or Live(MemoryBus())
+        self.outbox = outbox
         # told when an approval ends, whoever ended it (`discord_out.Outcomes.closed`)
         self.on_closed: Callable[[Approval], Awaitable] | None = None
 
@@ -172,6 +175,17 @@ class ApprovalService:
                 "expires_at": approval.expires_at.isoformat(),
             },
         )
+        if self.outbox and approver.id:
+            try:
+                await self.outbox.notify(
+                    approver.id,
+                    "approval",
+                    approval.id,
+                    f"Approval needed: {summary}",
+                    action_data={"approval_id": str(approval.id)},
+                )
+            except Exception:
+                log.exception("Could not send approval notice")
         return approval
 
     async def sweep(self) -> int:
@@ -214,6 +228,11 @@ class ApprovalService:
         grants = await self.store.grants_of(user.id)
         rows = await self.store.waiting_for(user, grants, self.now())
         return [a for a in rows if self._may_decide(user, a, grants)]
+
+    async def waiting_count(self, user_id: UUID) -> int:
+        """The badge: how many approvals are waiting for this person."""
+        user = await self.users.by_id(user_id)
+        return len(await self.waiting(user)) if user else 0
 
     @staticmethod
     def _may_decide(user: User, a: Approval, grants: set[str]) -> bool:

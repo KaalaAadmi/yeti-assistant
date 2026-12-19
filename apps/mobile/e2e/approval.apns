@@ -1,0 +1,16 @@
+{
+  "Simulator Target Bundle": "dev.yeti.assistant.dev",
+  "aps": {
+    "alert": {
+      "title": "YETI",
+      "body": "Something needs your approval"
+    },
+    "badge": 1,
+    "sound": "default",
+    "category": "approval"
+  },
+  "body": {
+    "notice_id": "00000004-0000-0000-0000-000000000000",
+    "kind": "approval"
+  }
+}

@@ -30,6 +30,7 @@ SCHEDULE = {
     "purge_removed": "0 * * * * 0",  # hourly
     "expire_approvals": "* * * * * 0",  # every minute: an undecided approval ends, Discord is told
     "purge_outbox": "45 3 * * * 0",  # 03:45 daily: sent, failed and expired messages after 7 days
+    "send_pushes": "* * * * * */15",  # every 15 seconds: a push Apple refused is tried again
     "check_media": "*/15 * * * * 0",  # "it's ready": a finished media request, said once
     "sync_rooms": "*/5 * * * * 0",  # every 5 minutes: `rooms` follows Home Assistant's areas
     "routine_tick": "* * * * * 0",  # every minute: the night and evening routines, and waking up
@@ -87,6 +88,13 @@ def make_jobs(st, connector) -> App:
     async def purge_outbox(timestamp: int):
         gone = await st.outbox.purge(datetime.fromtimestamp(timestamp, UTC))
         log.info("Outbox messages past 7 days deleted: %s", gone)
+
+    @job("send_pushes")
+    async def send_pushes(timestamp: int):
+        try:
+            await st.outbox.send_pushes()
+        except Exception:  # boundary: one bad round never stops the worker
+            log.exception("Sending pushes failed")
 
     @job("expire_approvals")
     async def expire_approvals(timestamp: int):

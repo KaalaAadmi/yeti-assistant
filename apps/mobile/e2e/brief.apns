@@ -1,0 +1,15 @@
+{
+  "Simulator Target Bundle": "dev.yeti.assistant.dev",
+  "aps": {
+    "alert": {
+      "title": "YETI",
+      "body": "Your morning brief is ready"
+    },
+    "badge": 0,
+    "sound": "default"
+  },
+  "body": {
+    "notice_id": "00000005-0000-0000-0000-000000000000",
+    "kind": "brief"
+  }
+}

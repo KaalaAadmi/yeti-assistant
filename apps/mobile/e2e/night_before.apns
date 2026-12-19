@@ -1,0 +1,16 @@
+{
+  "Simulator Target Bundle": "dev.yeti.assistant.dev",
+  "aps": {
+    "alert": {
+      "title": "YETI",
+      "body": "Office or home tomorrow?"
+    },
+    "badge": 0,
+    "sound": "default",
+    "category": "night_before"
+  },
+  "body": {
+    "notice_id": "00000002-0000-0000-0000-000000000000",
+    "kind": "night_before"
+  }
+}

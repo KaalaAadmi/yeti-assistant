@@ -1,0 +1,16 @@
+{
+  "Simulator Target Bundle": "dev.yeti.assistant.dev",
+  "aps": {
+    "alert": {
+      "title": "YETI",
+      "body": "Reminder"
+    },
+    "badge": 0,
+    "sound": "default",
+    "category": "reminder"
+  },
+  "body": {
+    "notice_id": "00000001-0000-0000-0000-000000000000",
+    "kind": "reminder"
+  }
+}

@@ -1,0 +1,29 @@
+# Needs the device unlocked and a reminder push already delivered while the app is in the background:
+#   xcrun simctl launch booted com.apple.Preferences
+#   (the flow unlocks the Simulator first, because a locked device opens no app from a tap)
+#   xcrun simctl push booted dev.yeti.assistant.dev e2e/reminder.apns; sleep 8
+#   maestro test e2e/tap_notice.yaml
+# NOT PROVEN ON THE SIMULATOR: the notification arrives with its fixed line, but a tap on it in the
+# notification centre did not open the app in five tries (label, bounds, single and stacked). Treat the
+# tap as a home test (HOME-TESTS section 9). The notice screen shows the reminder's fixed line only when notice_id and kind reached the handler
+# in notification.request.content.data.
+appId: dev.yeti.assistant.dev
+---
+- swipe:
+    start: 50%, 98%
+    end: 50%, 30%
+    duration: 400
+- swipe:
+    start: 20%, 0%
+    end: 20%, 70%
+- extendedWaitUntil:
+    visible: "Reminder"
+    timeout: 10000
+- takeScreenshot: e2e-notification-center
+- tapOn:
+    point: 50%,73%
+- extendedWaitUntil:
+    visible: "Open Chat"
+    timeout: 10000
+- assertVisible: "Reminder"
+- takeScreenshot: e2e-notice-screen

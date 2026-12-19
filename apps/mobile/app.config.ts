@@ -1,0 +1,60 @@
+import type { ExpoConfig } from "expo/config";
+
+// Plain http to core is allowed only in the development build, and only for core's own host.
+// Release profiles (preview, production) get no exception, so they need an https address.
+const dev = process.env.APP_VARIANT === "development";
+const apiUrl = process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:8000";
+const host = new URL(apiUrl).hostname;
+// ATS already lets plain http through to IP addresses and to localhost. A Tailscale name needs an entry.
+const needsException = dev && !/^[\d.]+$/.test(host) && host !== "localhost";
+
+const config: ExpoConfig = {
+  name: dev ? "YETI Dev" : "YETI",
+  slug: "yeti",
+  scheme: "yeti",
+  version: "0.1.0",
+  orientation: "portrait",
+  userInterfaceStyle: "dark",
+  icon: "./assets/icon.png",
+  ios: {
+    bundleIdentifier: dev ? "dev.yeti.assistant.dev" : "dev.yeti.assistant",
+    supportsTablet: false,
+    infoPlist: {
+      NSFaceIDUsageDescription: "YETI asks for Face ID to approve things from this iPhone.",
+      ITSAppUsesNonExemptEncryption: false,
+      ...(needsException && {
+        NSAppTransportSecurity: {
+          NSExceptionDomains: { [host]: { NSExceptionAllowsInsecureHTTPLoads: true } },
+        },
+      }),
+    },
+  },
+  android: {
+    package: dev ? "dev.yeti.assistant.dev" : "dev.yeti.assistant",
+    permissions: ["USE_BIOMETRIC"],
+  },
+  plugins: [
+    "expo-router",
+    "expo-secure-store",
+    // development builds use Apple's sandbox, preview and production the real service
+    ["expo-notifications", { mode: dev ? "development" : "production" }],
+    ["expo-build-properties", { android: { usesCleartextTraffic: dev } }],
+    [
+      "expo-font",
+      {
+        fonts: [
+          "./node_modules/@expo-google-fonts/sora/600SemiBold/Sora_600SemiBold.ttf",
+          "./node_modules/@expo-google-fonts/sora/700Bold/Sora_700Bold.ttf",
+          "./node_modules/@expo-google-fonts/geist/400Regular/Geist_400Regular.ttf",
+          "./node_modules/@expo-google-fonts/geist/500Medium/Geist_500Medium.ttf",
+          "./node_modules/@expo-google-fonts/geist/600SemiBold/Geist_600SemiBold.ttf",
+          "./node_modules/@expo-google-fonts/geist-mono/400Regular/GeistMono_400Regular.ttf",
+        ],
+      },
+    ],
+  ],
+  experiments: { typedRoutes: true },
+  extra: { apiUrl },
+};
+
+export default config;

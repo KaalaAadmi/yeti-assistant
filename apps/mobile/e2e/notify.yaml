@@ -1,0 +1,21 @@
+# Turns notices on from Settings and accepts the system prompt. When notices are already
+# allowed on this Simulator the button is hidden, so the flow only checks the Notices section.
+appId: dev.yeti.assistant.dev
+---
+- runFlow: _open.yaml
+- tapOn: "More, tab.*"
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element: "Send test notice"
+    direction: DOWN
+    timeout: 20000
+- runFlow:
+    when:
+      visible: "Turn on notices on this iPhone"
+    commands:
+      - tapOn: "Turn on notices on this iPhone"
+      - tapOn:
+          text: "Turn on notices"
+          index: 1
+      - tapOn: "Allow"
+- takeScreenshot: e2e-notices

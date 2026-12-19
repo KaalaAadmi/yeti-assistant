@@ -104,13 +104,17 @@ class ApprovalOut(BaseModel):
     expires_at: datetime
     requested_by: UUID | None
     approver_id: UUID | None
-    outcome: str | None  # ran | failed | interrupted, once an approved action has finished
-    result: str | None  # what the action answered, in words
+    action: dict | None = None  # exactly {server, tool, input}
+    outcome: str | None = None  # ran | failed | interrupted, once an approved action has finished
+    result: str | None = None  # what the action answered, in words
+    decided_device: UUID | None = None  # which phone key signed the decision, if a phone did
 
 
 class DecisionIn(BaseModel):
     decision: Literal["approve", "reject"]
-    proof: dict  # {"kind": "passkey", "credential": {...}}; phones will send "device_key"
+    # {"kind": "passkey", "credential": {...}} from the web,
+    # {"kind": "device_key", "device_id", "nonce", "signature"} from a phone
+    proof: dict
 
 
 class DecisionOut(BaseModel):
@@ -120,6 +124,57 @@ class DecisionOut(BaseModel):
 
 class PasskeyCount(BaseModel):
     count: int
+
+
+class PhoneKeyIn(BaseModel):
+    platform: Literal["ios", "android"]
+    public_key: Annotated[str, Field(min_length=40, max_length=400)]  # base64url, P-256
+
+
+class PhoneOut(BaseModel):
+    id: UUID
+    person: str
+    platform: Literal["ios", "android"]
+    status: Literal["pending", "active", "removed"] = "active"
+    last_seen: datetime | None = None
+    created_at: datetime | None = None
+    yours: bool
+
+
+class PushTokenIn(BaseModel):
+    token: Annotated[str, Field(min_length=1, max_length=256)]
+
+
+class NoticeSettingOut(BaseModel):
+    kind: str
+    channel: Literal["phone", "discord", "both"]
+
+
+class NoticeSettingsPatch(BaseModel):
+    settings: list[NoticeSettingOut]
+
+
+class NoticeOut(BaseModel):
+    id: UUID
+    kind: str
+    summary: str | None = None
+    action_data: dict | None = None
+    status: str
+    created_at: datetime
+
+
+class NoticeActionOut(BaseModel):
+    ok: bool
+    action: str | None = None
+    notice_id: UUID | None = None
+    already_acted: bool = False
+
+
+class DeviceChallenge(BaseModel):
+    device_id: UUID
+    nonce: str
+    message: str  # exactly what the phone signs
+    expires_in: int
 
 
 class MeOut(BaseModel):

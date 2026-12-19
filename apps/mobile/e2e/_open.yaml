@@ -1,0 +1,11 @@
+# Shared start: open the dev client on Metro, sign in as Arnav if the picker shows.
+appId: dev.yeti.assistant.dev
+---
+- launchApp:
+    clearState: false
+- runFlow:
+    when:
+      visible: "Who's this phone for?"
+    commands:
+      - tapOn: "Arnav.*owner"
+- assertVisible: "Chat, tab.*"

@@ -35,6 +35,8 @@ export function LoginPicker({ onPick }: { onPick: (me: Me) => void }) {
               onClick={() => {
                 const me = { role: u.role, name: u.display_name };
                 setMe(me);
+                // starts the 10-minute window in which a first phone can become active
+                void api(u.role).POST("/v1/dev/sign-in").catch(() => {});
                 onPick(me);
               }}
             >
