@@ -214,12 +214,54 @@ def test_a_shared_note_is_read_by_all_and_edited_only_by_its_author(app):
     ).json()
     assert (
         c.patch(f"/v1/notes/{note['id']}", json={"body": "hacked"}, headers=MARCO).status_code
-        == 404
+        == 403
     )
+    assert c.get(f"/v1/notes/{note['id']}", headers=PRIYA).json()["body"] == "Wifi is on the fridge"
     assert (
         c.patch(f"/v1/notes/{note['id']}", json={"deleted": True}, headers=PRIYA).status_code == 200
     )
     assert c.get("/v1/notes", headers=MARCO).json() == []
+
+
+def test_who_may_delete_a_shared_note(app):
+    """Q50 option B: the author, Arnav, or a `shared_notes` grantee. Anyone else reads it only."""
+    c, access = app
+    marco = next(u for u in access.users.users.values() if u.role == "flatmate")
+
+    def shared(by):
+        return c.post("/v1/notes", json={"body": "Bins", "scope": "shared"}, headers=by).json()
+
+    def delete(note, by):
+        return c.patch(f"/v1/notes/{note['id']}", json={"deleted": True}, headers=by).status_code
+
+    # a flatmate without the grant reads it, and cannot delete it (403, not 404: they can see it)
+    note = shared(PRIYA)
+    assert c.get(f"/v1/notes/{note['id']}", headers=MARCO).status_code == 200
+    assert delete(note, MARCO) == 403
+    assert c.get(f"/v1/notes/{note['id']}", headers=PRIYA).status_code == 200
+    # a guest never gets that far
+    assert delete(note, JESS) == 403
+    # the grantee deletes it
+    access.grants[marco.id] = {"shared_notes"}
+    assert delete(note, MARCO) == 200
+    assert c.get(f"/v1/notes/{note['id']}", headers=PRIYA).status_code == 404
+    # the author deletes their own, and so does Arnav, who did not write it
+    own = shared(MARCO)
+    assert delete(own, MARCO) == 200
+    theirs = shared(PRIYA)
+    assert delete(theirs, ARNAV) == 200
+    assert c.get("/v1/notes", headers=PRIYA).json() == []
+    # Priya is a partner, and a partner with no grant may not delete a flatmate's shared note
+    access.grants.pop(marco.id)
+    access.grants[marco.id] = {"shared_notes"}
+    marcos = shared(MARCO)
+    assert delete(marcos, PRIYA) == 403
+    # a personal note is its author's alone: Arnav and a grantee get a 404, as for a missing one
+    mine = c.post("/v1/notes", json={"body": "Priya's secret"}, headers=PRIYA).json()
+    assert delete(mine, ARNAV) == 404
+    assert delete(mine, MARCO) == 404
+    assert c.get(f"/v1/notes/{mine['id']}", headers=PRIYA).status_code == 200
+    assert delete(mine, PRIYA) == 200
 
 
 def test_reading_one_note_by_id_follows_the_same_privacy_as_the_list(app):

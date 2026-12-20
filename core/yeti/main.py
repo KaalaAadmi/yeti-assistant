@@ -1463,11 +1463,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # --- notes: your own, and the house's ---
     @app.get("/v1/notes")
     async def list_notes(user: Annotated[User, Depends(not_a_guest)]) -> list[NoteOut]:
-        return [note_out(n, user) for n in await app.state.notes.visible_to(user)]
+        return [await note_out(n, user) for n in await app.state.notes.visible_to(user)]
 
-    def note_out(n: dict, user: User) -> NoteOut:
+    async def may_delete_shared(user: User) -> bool:
+        return user.role == "owner" or "shared_notes" in await app.state.access.grants_of(user.id)
+
+    async def note_out(n: dict, user: User) -> NoteOut:
+        mine = n["author_id"] == user.id
+        fields = {k: n[k] for k in NoteOut.model_fields if k not in ("mine", "can_delete")}
         return NoteOut(
-            **{k: n[k] for k in NoteOut.model_fields if k != "mine"}, mine=n["author_id"] == user.id
+            **fields,
+            mine=mine,
+            can_delete=mine or (n["scope"] == "shared" and await may_delete_shared(user)),
         )
 
     @app.get("/v1/notes/{note_id}")
@@ -1477,13 +1484,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         note = await app.state.notes.read(user, note_id)
         if note is None:
             raise HTTPException(404, "No such note")
-        return note_out(note, user)
+        return await note_out(note, user)
 
     @app.post("/v1/notes", status_code=201)
     async def add_note(body: NoteIn, user: Annotated[User, Depends(not_a_guest)]) -> NoteOut:
         if body.scope == "shared" and not (await shares_notes(user)):
             raise HTTPException(403, "You need Arnav's permission to write shared notes")
-        return note_out(await app.state.notes.add(user, body.body, body.title, body.scope), user)
+        return await note_out(
+            await app.state.notes.add(user, body.body, body.title, body.scope), user
+        )
 
     @app.patch("/v1/notes/{note_id}")
     async def change_note(
@@ -1491,12 +1500,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ) -> NoteOut:
         if body.scope == "shared" and not (await shares_notes(user)):
             raise HTTPException(403, "You need Arnav's permission to write shared notes")
+        seen = await app.state.notes.read(user, note_id)
+        if seen is None:
+            raise HTTPException(404, "No such note")  # another's personal note looks the same
+        if seen["author_id"] != user.id:  # a shared note: everyone reads it, few change it
+            if not (body.deleted and await may_delete_shared(user)):
+                raise HTTPException(403, "Only its author edits a shared note")
+            await app.state.notes.delete_shared(user, note_id)
+            return await note_out(dict(seen, deleted_at=datetime.now(UTC)), user)
         note = await app.state.notes.edit(
             user, note_id, title=body.title, body=body.body, scope=body.scope, deleted=body.deleted
         )
         if note is None:
-            raise HTTPException(404, "No such note")  # not yours looks the same as not there
-        return note_out(note, user)
+            raise HTTPException(404, "No such note")
+        return await note_out(note, user)
 
     # --- memory: your own bank only ---
     def memory_of() -> Memory:

@@ -1093,6 +1093,10 @@
             "title": "Body",
             "type": "string"
           },
+          "can_delete": {
+            "title": "Can Delete",
+            "type": "boolean"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -1138,6 +1142,7 @@
           "title",
           "body",
           "mine",
+          "can_delete",
           "created_at",
           "updated_at"
         ],

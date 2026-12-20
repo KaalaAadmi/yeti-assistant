@@ -262,6 +262,7 @@ class NoteOut(BaseModel):
     title: str | None
     body: str
     mine: bool  # only the author edits, a shared note included
+    can_delete: bool  # the author, Arnav, or a `shared_notes` grantee
     created_at: datetime
     updated_at: datetime
 

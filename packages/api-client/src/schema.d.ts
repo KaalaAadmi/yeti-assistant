@@ -2060,6 +2060,8 @@ export interface components {
         NoteOut: {
             /** Body */
             body: string;
+            /** Can Delete */
+            can_delete: boolean;
             /**
              * Created At
              * Format: date-time

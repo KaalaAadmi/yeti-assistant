@@ -29,6 +29,7 @@ class NotAllowed(Exception):
 class NoteStore(Protocol):
     async def insert(self, user_id: UUID, note: dict, chunks: list) -> None: ...
     async def replace(self, user_id: UUID, note: dict, chunks: list | None) -> bool: ...
+    async def delete_shared(self, user_id: UUID, note_id: UUID, at: datetime) -> bool: ...
     async def visible(self, user_id: UUID) -> list[dict]: ...
     async def get(self, user_id: UUID, note_id: UUID) -> dict | None: ...
     async def keyword(self, user_id: UUID, query: str, limit: int) -> list[dict]: ...
@@ -89,6 +90,15 @@ class Notes:
         )
         chunks = await self._chunks(note["body"]) if (body is not None or scope) else None
         return note if await self.store.replace(uid, note, chunks) else None
+
+    async def delete_shared(self, user: User, note_id: UUID) -> bool:
+        """Arnav or a `shared_notes` grantee deleting a shared note they did not write. The route
+        decides who may; a personal note is never reachable here."""
+        uid = _check(user)
+        note = await self.read(user, note_id)
+        if note is None or note["scope"] != "shared":
+            return False
+        return await self.store.delete_shared(uid, note_id, datetime.now(UTC))
 
     async def read(self, user: User, note_id: UUID) -> dict | None:
         """One note: a personal one only for its author, a shared one for the household."""
@@ -239,6 +249,18 @@ class PgNotes:
                 await self._write_chunks(conn, note, chunks)
             return True
 
+    async def delete_shared(self, user_id, note_id, at):
+        async with as_user(self._pool, user_id) as conn:
+            done = await conn.execute(
+                "UPDATE household_notes SET deleted_at = $2, updated_at = $2"
+                " WHERE id = $1 AND scope = 'shared' AND deleted_at IS NULL",
+                note_id, at,
+            )  # fmt: skip
+            if done != "UPDATE 1":
+                return False
+            await conn.execute("DELETE FROM household_note_chunks WHERE note_id = $1", note_id)
+            return True
+
     async def delete_personal_of(self, user_id):
         """Their personal notes and chunks. Shared notes stay: they are the house's."""
         async with as_user(self._pool, user_id) as conn:
@@ -306,6 +328,14 @@ class MemoryNotes:
             self.chunks.pop(note["id"], None)
         elif chunks is not None:
             self.chunks[note["id"]] = chunks
+        return True
+
+    async def delete_shared(self, user_id, note_id, at):
+        note = self.notes.get(note_id)
+        if note is None or note["scope"] != "shared" or note["deleted_at"]:
+            return False
+        self.notes[note_id] = dict(note, deleted_at=at, updated_at=at)
+        self.chunks.pop(note_id, None)
         return True
 
     async def delete_personal_of(self, user_id):

@@ -24,7 +24,8 @@ export default function NoteDetail() {
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [scope, setScope] = useState<"personal" | "shared">("personal");
-  const [mine, setMine] = useState(true); // only the author edits or deletes (core, test_brain)
+  const [mine, setMine] = useState(true); // only the author edits (Q50)
+  const [canDelete, setCanDelete] = useState(true); // the author, Arnav, or a shared_notes grantee
   const [loading, setLoading] = useState(!!id);
   const [saving, setSaving] = useState(false);
   const [noteMsg, setNoteMsg] = useState<string | null>(null);
@@ -38,6 +39,7 @@ export default function NoteDetail() {
         setBody(res.data.body);
         setScope(res.data.scope);
         setMine(res.data.mine);
+        setCanDelete(res.data.can_delete);
       } else {
         setNoteMsg("That note is not there any more.");
       }
@@ -94,7 +96,7 @@ export default function NoteDetail() {
         <Text style={[ty.h3, { flex: 1, textAlign: "center" }]} accessibilityRole="header">
           {!id ? "New Note" : mine ? "Edit Note" : "Note"}
         </Text>
-        {id && mine ? (
+        {id && canDelete ? (
           <IconButton icon={Trash2} label="Delete note" tint={color.state.danger} onPress={() => void deleteNote()} />
         ) : (
           <View style={{ width: 44 }} />

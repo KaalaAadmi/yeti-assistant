@@ -270,8 +270,8 @@ describe("Reminders screen", () => {
 
 describe("Notes screen", () => {
   const NOTES_DATA = [
-    { id: "note-1", title: "Wifi Password", body: "Guest wifi is...", scope: "shared", mine: true, created_at: "2026-10-10T09:00:00Z", updated_at: "2026-10-10T09:00:00Z" },
-    { id: "note-2", title: "Secret gift ideas", body: "Ideas for...", scope: "personal", mine: true, created_at: "2026-10-11T09:00:00Z", updated_at: "2026-10-11T09:00:00Z" },
+    { id: "note-1", title: "Wifi Password", body: "Guest wifi is...", scope: "shared", mine: true, can_delete: true, created_at: "2026-10-10T09:00:00Z", updated_at: "2026-10-10T09:00:00Z" },
+    { id: "note-2", title: "Secret gift ideas", body: "Ideas for...", scope: "personal", mine: true, can_delete: true, created_at: "2026-10-11T09:00:00Z", updated_at: "2026-10-11T09:00:00Z" },
   ];
 
   test("renders notes and searches notes", async () => {
@@ -291,6 +291,39 @@ describe("Notes screen", () => {
     await fireEvent.changeText(searchInput, "Wifi");
     expect(screen.getByText("Wifi Password")).toBeTruthy();
     expect(screen.queryByText("Secret gift ideas")).toBeNull();
+  });
+});
+
+describe("Note detail: who may edit and delete (Q50)", () => {
+  const note = (over: Record<string, unknown>) => ({
+    id: "n1", title: "Bins", body: "Tuesday night", scope: "shared", mine: false, can_delete: false,
+    created_at: "2026-10-10T09:00:00Z", updated_at: "2026-10-10T09:00:00Z", ...over,
+  });
+  const open = async (role: string, name: string, n: object) => {
+    await signedInAs(role, name);
+    await start({ ...NONE, "GET /v1/notes/n1": () => json(n) }, "/note-detail?id=n1");
+    await screen.findByLabelText("Note content");
+  };
+
+  test("a flatmate without the grant reads it, cannot edit or delete", async () => {
+    await open("flatmate", "Marco", note({}));
+    expect(screen.queryByLabelText("Delete note")).toBeNull();
+    expect(screen.queryByText("Save Note")).toBeNull();
+    expect(screen.getByLabelText("Note content").props.editable).toBe(false);
+  });
+
+  test("Arnav, or a grantee, may delete a shared note but still cannot edit it", async () => {
+    await open("owner", "Arnav Bhattacharya", note({ can_delete: true }));
+    expect(screen.getByLabelText("Delete note")).toBeTruthy();
+    expect(screen.queryByText("Save Note")).toBeNull();
+    expect(screen.getByLabelText("Note content").props.editable).toBe(false);
+  });
+
+  test("the author edits and deletes", async () => {
+    await open("partner", "Priya", note({ mine: true, can_delete: true }));
+    expect(screen.getByLabelText("Delete note")).toBeTruthy();
+    expect(screen.getByText("Save Note")).toBeTruthy();
+    expect(screen.getByLabelText("Note content").props.editable).toBe(true);
   });
 });
 
