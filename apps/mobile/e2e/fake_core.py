@@ -26,7 +26,7 @@ USERS = [
 ]
 ME = {
     "id": "1", "display_name": "Arnav Bhattacharya", "role": "owner",
-    "personality": "composed", "address": "sir", "discord_linked": True,
+    "personality": "composed", "address": "sir", "discord_linked": True, "discord_name": "arnav#42",
 }  # fmt: skip
 state: dict = {}
 sockets: list[WebSocket] = []
@@ -100,8 +100,13 @@ async def decision(approval_id: str, request: Request):
 
 
 @app.get("/v1/devices")
-def devices():
-    return state["devices"]
+def devices(person: str | None = None):
+    # core filters on the person's own phones; Arnav has the seeded Android phone, Marco an iPhone, Jess none
+    if person in (None, "1"):
+        return state["devices"]
+    if person == "2":
+        return [{"id": "dev-iphone", "platform": "ios", "person": "Marco", "yours": False, "status": "active"}]
+    return []
 
 
 @app.post("/v1/devices/approval-key")
@@ -241,14 +246,14 @@ def delete_reminder(reminder_id: str):
 
 @app.get("/v1/timers")
 def get_timers():
-    return [{"id": "tm-1", "label": "Pasta timer", "due_at": (datetime.now(UTC) + timedelta(minutes=3)).isoformat()}]
+    return [{"id": "tm-1", "label": "Pasta timer", "seconds": 600, "due_at": (datetime.now(UTC) + timedelta(minutes=3)).isoformat()}]
 
 
 @app.post("/v1/timers")
 async def create_timer(request: Request):
     body = await request.json()
     due = datetime.now(UTC) + timedelta(seconds=body.get("seconds", 300))
-    return {"id": f"tm-{uuid4().hex[:6]}", "label": body.get("label", "Timer"), "due_at": due.isoformat()}
+    return {"id": f"tm-{uuid4().hex[:6]}", "label": body.get("label", "Timer"), "seconds": body.get("seconds", 300), "due_at": due.isoformat()}
 
 
 @app.delete("/v1/timers/{timer_id}", status_code=204)
@@ -288,8 +293,9 @@ async def patch_note(note_id: str, request: Request):
 @app.get("/v1/memories")
 def get_memories(request: Request):
     return [
-        {"id": "mem-1", "text": "Prefers oat milk in coffee"},
-        {"id": "mem-2", "text": "Lock front door at 11 PM every night"},
+        {"id": "mem-1", "text": "Prefers oat milk in coffee", "data_class": "personal", "source": "Coffee order", "source_at": "2026-12-14"},
+        {"id": "mem-2", "text": "Lock front door at 11 PM every night", "data_class": "personal", "source": None, "source_at": None},
+        {"id": "mem-3", "text": "Has a physio appointment on Thursdays", "data_class": "private", "source": "Health chat", "source_at": "2026-12-10"},
     ]
 
 
@@ -328,9 +334,24 @@ async def create_media_request(request: Request):
 @app.get("/v1/people")
 def get_people():
     return [
-        {**u, "email": None, "discord_linked": u["role"] == "owner", "grants": []}
+        {**u, "email": None, "discord_linked": u["role"] != "guest", "discord_name": {"1": "arnav#42", "2": "marco.d"}.get(u["id"]), "grants": []}
         for u in USERS
     ]
+
+
+@app.get("/v1/people/discord-blocks")
+def discord_blocks():
+    return [{"discord_id": "9", "discord_name": "sam#1234", "rejections": 3}]
+
+
+@app.delete("/v1/people/discord-blocks/{discord_id}", status_code=204)
+def clear_block(discord_id: str):
+    return Response(status_code=204)
+
+
+@app.delete("/v1/me/discord", status_code=204)
+def unlink_me():
+    return Response(status_code=204)
 
 
 @app.patch("/v1/people/{person_id}")

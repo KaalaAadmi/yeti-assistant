@@ -22,6 +22,8 @@ const config: ExpoConfig = {
     infoPlist: {
       NSFaceIDUsageDescription: "YETI asks for Face ID to approve things from this iPhone.",
       ITSAppUsesNonExemptEncryption: false,
+      // The dev client draws a floating gear over every screen. It is not part of the app, so it starts off.
+      ...(dev && { EXDevMenuShowFloatingActionButton: false }),
       ...(needsException && {
         NSAppTransportSecurity: {
           NSExceptionDomains: { [host]: { NSExceptionAllowsInsecureHTTPLoads: true } },
