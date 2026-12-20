@@ -200,12 +200,12 @@ Service callers (`yeti-discord`, Home Assistant, the alert sources) each have th
 | `POST /v1/webhooks/ha`, `/alerts`, `/shortcuts` | Home Assistant events (including zone changes), alerts from Grafana, Uptime Kuma, Diun and Scrutiny at /alerts/{source}, iOS Shortcuts | Signed callers only. Home Assistant sends a bearer secret (`HA_WEBHOOK_SECRET`), because its `rest_command` can't compute a signature; the route is off (404) until the secret is set |
 | `GET /metrics`, `GET /healthz` | Prometheus metrics, health check | Tailscale only |
 | `GET /v1/requests/{id}` | A request's status and its sub-agents | Own; Arnav all |
-| `GET /v1/notes, POST /v1/notes, PATCH /v1/notes/{id}` | Personal and shared house notes | Everyone (own personal notes; shared for all) |
+| `GET /v1/notes, POST /v1/notes, GET /v1/notes/{id}, PATCH /v1/notes/{id}` | Personal and shared house notes | Everyone (own personal notes; shared for all) |
 | `POST /v1/usage/budget` | Raise this month's cap or change the monthly cap; needs a fresh Face ID check | Arnav, Tailscale only |
 | `GET /v1/wardrobe, POST /v1/wardrobe/items` | Items, today's outfit, add a photographed item | Arnav |
 | `GET /v1/tesla` | Car card data, or not\_connected | Arnav |
 | POST /v1/voice/turn | Hold-to-talk from an app: audio in, text and spoken reply out | Everyone |
-| GET /v1/reminders, POST /v1/reminders, PATCH /v1/reminders/{id}, DELETE /v1/reminders/{id}, POST /v1/timers | Reminders and timers | Everyone (own; shared reminders for all) |
+| GET /v1/reminders, POST /v1/reminders, PATCH /v1/reminders/{id}, DELETE /v1/reminders/{id}, POST /v1/timers, GET /v1/timers, DELETE /v1/timers/{id} (a person cancels only their own timers) | Reminders and timers | Everyone (own; shared reminders for all) |
 | GET /v1/memories, PATCH /v1/memories/{id}, DELETE /v1/memories/{id} | What YETI remembers about you | Everyone (own) |
 | GET /v1/location/shares, POST /v1/location/shares, DELETE /v1/location/shares/{viewer\_id}, GET /v1/location/people | Who can see your location (grant: your own approval; withdraw: one tap, at once); the people who share with you, with their current zone and today's changes since the grant | Everyone except guests (own grants only) |
 | POST /v1/approvals/{id}/decision body | The approval ID signed by the device key (phone apps) or a passkey assertion (web app); anything else is refused | The approver's registered device |

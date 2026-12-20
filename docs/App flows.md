@@ -103,6 +103,8 @@ Example: Arnav types "Plan my week".
 
 Guests (unknown voices) can't add notes.
 
+Everyone in the house reads a shared note, and only its author edits it. Its author, Arnav, or someone he has granted shared notes may delete it. A personal note is read, edited and deleted by its author only.
+
 ## Raising the budget
 
 1. At 80% of the monthly cloud cap Arnav gets a notification. At 100%, cloud fallback stops and YETI stays on local and free models.
