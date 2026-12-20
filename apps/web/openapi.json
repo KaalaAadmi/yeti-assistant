@@ -1020,9 +1020,40 @@
       },
       "MemoryOut": {
         "properties": {
+          "data_class": {
+            "enum": [
+              "personal",
+              "private"
+            ],
+            "title": "Data Class",
+            "type": "string"
+          },
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "source_at": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source At"
           },
           "text": {
             "title": "Text",
@@ -1031,7 +1062,8 @@
         },
         "required": [
           "id",
-          "text"
+          "text",
+          "data_class"
         ],
         "title": "MemoryOut",
         "type": "object"
@@ -1493,6 +1525,17 @@
           "discord_linked": {
             "title": "Discord Linked",
             "type": "boolean"
+          },
+          "discord_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discord Name"
           },
           "display_name": {
             "title": "Display Name",
@@ -2481,12 +2524,17 @@
           "label": {
             "title": "Label",
             "type": "string"
+          },
+          "seconds": {
+            "title": "Seconds",
+            "type": "integer"
           }
         },
         "required": [
           "id",
           "label",
-          "due_at"
+          "due_at",
+          "seconds"
         ],
         "title": "TimerOut",
         "type": "object"
@@ -3783,9 +3831,26 @@
     },
     "/v1/devices": {
       "get": {
-        "description": "Your phones. Arnav sees everyone's.",
+        "description": "Your phones. Arnav sees everyone's, or one person's with `person`.",
         "operationId": "phones_v1_devices_get",
         "parameters": [
+          {
+            "in": "query",
+            "name": "person",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Person"
+            }
+          },
           {
             "in": "header",
             "name": "x-dev-user",

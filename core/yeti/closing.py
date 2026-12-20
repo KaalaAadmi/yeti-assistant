@@ -107,14 +107,14 @@ class Closer:
             if self._wait.get(conv.id, now) > now:
                 continue
             try:
-                await self._close(conv, models)
+                await self._close(conv, models, now)
                 done += 1
             except Exception as exc:  # boundary: one bad conversation never stops the others
                 log.warning("Closing a conversation failed, will retry: %s", type(exc).__name__)
                 self._wait[conv.id] = now + RETRY_AFTER
         return done
 
-    async def _close(self, conv: Idle, models) -> None:
+    async def _close(self, conv: Idle, models, now: datetime) -> None:
         user = await self.users.by_id(conv.user_id)
         turns = await self.store.turns(conv.id)
         if user is None or user.role == "guest" or not turns:
@@ -137,16 +137,19 @@ class Closer:
         if not isinstance(data, dict):
             await self.store.close(conv.id, None, None)  # unreadable: close it, no facts
             return
-        if self.memory:
-            await self._retain(conv, user, data.get("facts"), text)
         title, summary = data.get("title"), data.get("summary")
+        if self.memory:
+            source = title.strip()[:80] if isinstance(title, str) and title.strip() else None
+            await self._retain(conv, user, data.get("facts"), text, source, now.date().isoformat())
         await self.store.close(
             conv.id,
             title[:200] if isinstance(title, str) else None,
             summary[:2000] if isinstance(summary, str) else None,
         )
 
-    async def _retain(self, conv: Idle, user: User, facts, text: str) -> None:
+    async def _retain(
+        self, conv: Idle, user: User, facts, text: str, source: str | None, source_at: str
+    ) -> None:
         if not isinstance(facts, list):
             return
         others = [u.display_name for u in await self.users.all() if u.id != user.id]
@@ -165,7 +168,10 @@ class Closer:
                 if item.get("kind") == "update" and isinstance(old, str)
                 else None
             ) or str(uuid5(conv.id, fact.strip().lower()))
-            await self.memory.retain(user, fact, document_id=doc, tag=tag_for(item, fact))
+            await self.memory.retain(
+                user, fact, document_id=doc, tag=tag_for(item, fact),
+                source=source, source_at=source_at,
+            )  # fmt: skip
 
 
 class PgClosing:

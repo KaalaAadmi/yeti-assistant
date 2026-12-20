@@ -318,7 +318,7 @@ export interface paths {
         };
         /**
          * Phones
-         * @description Your phones. Arnav sees everyone's.
+         * @description Your phones. Arnav sees everyone's, or one person's with `person`.
          */
         get: operations["phones_v1_devices_get"];
         put?: never;
@@ -2033,8 +2033,17 @@ export interface components {
         };
         /** MemoryOut */
         MemoryOut: {
+            /**
+             * Data Class
+             * @enum {string}
+             */
+            data_class: "personal" | "private";
             /** Id */
             id: string;
+            /** Source */
+            source?: string | null;
+            /** Source At */
+            source_at?: string | null;
             /** Text */
             text: string;
         };
@@ -2206,6 +2215,8 @@ export interface components {
         PersonOut: {
             /** Discord Linked */
             discord_linked: boolean;
+            /** Discord Name */
+            discord_name?: string | null;
             /** Display Name */
             display_name: string;
             /** Email */
@@ -2567,6 +2578,8 @@ export interface components {
             id: string;
             /** Label */
             label: string;
+            /** Seconds */
+            seconds: number;
         };
         /** TodayOut */
         TodayOut: {
@@ -3258,7 +3271,9 @@ export interface operations {
     };
     phones_v1_devices_get: {
         parameters: {
-            query?: never;
+            query?: {
+                person?: string | null;
+            };
             header?: {
                 "x-dev-user"?: string | null;
             };

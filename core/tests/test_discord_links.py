@@ -267,7 +267,13 @@ def test_the_account_is_shown_as_linked_in_people_and_me(world):
         p for p in c.get("/v1/people", headers=ARNAV).json() if p["id"] == str(people["partner"].id)
     )
     assert row["discord_linked"] is True
+    assert row["discord_name"] == "sam#1234"
     assert c.get("/v1/me", headers=MARCO).json()["discord_linked"] is False
+    assert c.delete("/v1/me/discord", headers=SAM).status_code == 204
+    gone = next(
+        p for p in c.get("/v1/people", headers=ARNAV).json() if p["id"] == str(people["partner"].id)
+    )
+    assert (gone["discord_linked"], gone["discord_name"]) == (False, None)
 
 
 def test_a_challenge_is_only_for_the_person_it_is_for(world):

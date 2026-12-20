@@ -4,7 +4,7 @@ import json
 import logging
 from contextlib import asynccontextmanager
 from dataclasses import asdict, replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from functools import partial
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
@@ -75,7 +75,7 @@ from yeti.live import Live, ValkeyBus, current, running, visible_to
 from yeti.location import Location, PgLocation, event_of
 from yeti.logs import redact_tickets
 from yeti.media_ready import PgAnnounced
-from yeti.memory import HindsightBackend, Memory
+from yeti.memory import Fact, HindsightBackend, Memory
 from yeti.memory_sync import PgLinks, VaultMemory
 from yeti.models import Gateway
 from yeti.mornings import Mornings
@@ -910,9 +910,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         await app.state.access.set_push_token(device_id, None)
 
     @app.get("/v1/devices")
-    async def phones(user: Annotated[User, Depends(current_user)]) -> list[PhoneOut]:
-        """Your phones. Arnav sees everyone's."""
-        rows = await app.state.access.phones(None if user.role == "owner" else user.id)
+    async def phones(
+        user: Annotated[User, Depends(current_user)], person: UUID | None = None
+    ) -> list[PhoneOut]:
+        """Your phones. Arnav sees everyone's, or one person's with `person`."""
+        if person is not None and person != user.id and user.role != "owner":
+            raise HTTPException(403, "Only Arnav lists another person's phones")
+        rows = await app.state.access.phones(
+            person if person else (None if user.role == "owner" else user.id)
+        )
         return [PhoneOut(**r, yours=r["user_id"] == user.id) for r in rows]
 
     @app.delete("/v1/devices/{device_id}", status_code=204)
@@ -1525,7 +1531,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def list_memories(user: Annotated[User, Depends(not_a_guest)]) -> list[MemoryOut]:
         if app.state.memory is None:
             return []
-        return [MemoryOut(id=f.id, text=f.text) for f in await app.state.memory.list_for(user)]
+        return [memory_out(f) for f in await app.state.memory.list_for(user)]
+
+    def memory_out(f: Fact) -> MemoryOut:
+        return MemoryOut(
+            id=f.id, text=f.text, data_class=f.tag, source=f.source,
+            source_at=date.fromisoformat(f.source_at) if f.source_at else None,
+        )  # fmt: skip
 
     async def own_fact(user: User, memory_id: str):
         fact = next((f for f in await memory_of().list_for(user) if f.id == memory_id), None)
@@ -1538,8 +1550,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         memory_id: str, body: MemoryPatch, user: Annotated[User, Depends(not_a_guest)]
     ) -> MemoryOut:
         fact = await own_fact(user, memory_id)
-        await memory_of().retain(user, body.text, document_id=memory_id, tag=fact.tag)
-        return MemoryOut(id=memory_id, text=body.text.strip())
+        await memory_of().retain(
+            user, body.text, document_id=memory_id, tag=fact.tag,
+            source=fact.source, source_at=fact.source_at,
+        )  # fmt: skip
+        return memory_out(replace(fact, text=body.text.strip()))
 
     @app.delete("/v1/memories/{memory_id}")
     async def forget_memory(

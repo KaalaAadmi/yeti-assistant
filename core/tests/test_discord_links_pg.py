@@ -81,3 +81,30 @@ async def test_the_second_update_waits_for_the_first_then_finds_nothing_pending(
         assert not waiting.done(), "the second UPDATE should be waiting on the row lock"
         await tx.commit()
         assert await asyncio.wait_for(waiting, 5) == []
+
+
+async def test_people_shows_the_handle_of_the_account_that_is_linked_now(pool):
+    from yeti.access import PgAccess
+
+    pool, user_id = pool
+    old, new = f"old{uuid4().hex[:8]}", f"new{uuid4().hex[:8]}"
+    now = datetime.now(UTC)
+    for discord_id, name, at in (
+        (old, "old#1", now - timedelta(days=2)),
+        (new, "new#2", now - timedelta(days=1)),
+    ):
+        await pool.execute(
+            "INSERT INTO discord_link_requests"
+            " (id, discord_id, discord_name, user_id, status, created_at, decided_at)"
+            " VALUES ($1, $2, $3, $4, 'approved', $5, $5)",
+            uuid4(), discord_id, name, user_id, at,
+        )  # fmt: skip
+
+    async def row():
+        return next(p for p in await PgAccess(pool).people() if p["id"] == user_id)
+
+    assert (await row())["discord_name"] is None  # approved once, but not linked now
+    await pool.execute("UPDATE users SET discord_id = $2 WHERE id = $1", user_id, new)
+    assert (await row())["discord_name"] == "new#2" and (await row())["discord_linked"] is True
+    await pool.execute("UPDATE users SET discord_id = $2 WHERE id = $1", user_id, old)
+    assert (await row())["discord_name"] == "old#1"  # the request for the account that is linked

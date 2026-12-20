@@ -263,6 +263,14 @@ async def tags_after(reply, said="tea please"):
     return list(backend.tags.values())
 
 
+async def test_a_fact_remembers_the_conversation_it_came_from():
+    closer, store, backend, _ = setup(facts("Likes tea"))
+    store.add(uuid4(), PARTNER.id, "web", NOW - timedelta(hours=7), turns(("tea please", "ok")))
+    await closer.run_once(NOW)
+    [fact] = await closer.memory.list_for(PARTNER)
+    assert (fact.source, fact.source_at) == ("Tea", NOW.date().isoformat())
+
+
 async def test_the_summarisers_tag_is_stored_with_the_fact():
     assert await tags_after(facts("Likes tea")) == ["personal"]
     assert await tags_after(facts("Lives near the canal", tag="private")) == ["private"]

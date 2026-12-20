@@ -2,7 +2,7 @@
 from core's OpenAPI instead of written by hand. The chat stream is not here: OpenAPI cannot describe
 server-sent events, so `apps/web/src/api/stream.ts` documents `text`, `done` and `error`."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -206,6 +206,7 @@ class PersonOut(BaseModel):
     role: str
     email: str | None
     discord_linked: bool
+    discord_name: str | None = None  # the name the linked account asked with; null for Arnav
     grants: list[str]
 
 
@@ -283,6 +284,9 @@ class NotePatch(BaseModel):
 class MemoryOut(BaseModel):
     id: str
     text: str
+    data_class: Literal["personal", "private"]
+    source: str | None = None  # the conversation it came from; null for an older fact
+    source_at: date | None = None
 
 
 class MemoryPatch(BaseModel):
@@ -341,6 +345,7 @@ class TimerOut(BaseModel):
     id: UUID
     label: str
     due_at: datetime
+    seconds: int  # the whole duration it was set for; 0 for a timer set before core kept it
 
 
 class ItemOut(BaseModel):

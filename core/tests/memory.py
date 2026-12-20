@@ -65,6 +65,7 @@ class MemoryAccess:
         self.turns: dict[UUID, dict] = {}  # filled by MemoryChat in the route tests
         self.reminder_rows, self.list_rows = MemoryReminders(), MemoryLists()
         self.timer_rows = MemoryTimers()
+        self.links = MemoryDiscordLinks()
 
     # approvals
     async def create_approval(self, a):
@@ -315,6 +316,17 @@ class MemoryAccess:
                 "role": u.role,
                 "email": self.emails.get(u.id),
                 "discord_linked": any(v.id == u.id for v in self.users.linked.values()),
+                "discord_name": next(
+                    (
+                        r.discord_name
+                        for r in sorted(self.links.rows.values(), key=lambda r: r.created_at)[::-1]
+                        if r.user_id == u.id
+                        and r.status == "approved"
+                        and self.users.linked.get(r.discord_id, None) is not None
+                        and self.users.linked[r.discord_id].id == u.id
+                    ),
+                    None,
+                ),
                 "grants": sorted(self.grants.get(u.id, set())),
             }
             for u in await self.users.all()
@@ -519,7 +531,7 @@ def boot(make_settings, monkeypatch, chat=None, models=None, **overrides):
     monkeypatch.setattr("yeti.main.PgOffice", lambda p: MemoryOffice())
     monkeypatch.setattr("yeti.main.PgRuns", lambda p: MemoryRuns())
     monkeypatch.setattr("yeti.main.PgOutbox", lambda p: MemoryOutbox())
-    monkeypatch.setattr("yeti.main.PgDiscordLinks", lambda p: MemoryDiscordLinks())
+    monkeypatch.setattr("yeti.main.PgDiscordLinks", lambda p: access.links)
     monkeypatch.setattr("yeti.main.PgGoogleStore", lambda p: MemoryGoogleStore())
     access.transitions = MemoryTransitions()
     monkeypatch.setattr("yeti.main.PgTransitions", lambda p: access.transitions)

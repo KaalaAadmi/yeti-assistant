@@ -335,8 +335,14 @@ def test_memories_are_your_own_to_list_edit_and_delete(app):
     bank[f"person-{users['partner'].id}"] = {"d1": "Priya likes oat milk"}
     bank[f"person-{users['flatmate'].id}"] = {"d2": "Marco likes whole milk"}
     assert c.get("/v1/memories", headers=PRIYA).json() == [
-        {"id": "d1", "text": "Priya likes oat milk"}
-    ]
+        {
+            "id": "d1",
+            "text": "Priya likes oat milk",
+            "data_class": "private",
+            "source": None,
+            "source_at": None,
+        }
+    ]  # fmt: skip  (filed with no tag and no source: private, and no source line)
     assert c.delete("/v1/memories/d2", headers=PRIYA).status_code == 404  # Marco's, not hers
     assert c.patch("/v1/memories/d2", json={"text": "x"}, headers=PRIYA).status_code == 404
     assert bank[f"person-{users['flatmate'].id}"] == {"d2": "Marco likes whole milk"}
@@ -347,6 +353,23 @@ def test_memories_are_your_own_to_list_edit_and_delete(app):
     assert c.get("/v1/memories", headers=PRIYA).json()[0]["text"] == "Priya likes soy milk"
     assert c.delete("/v1/memories/d1", headers=PRIYA).json() == {"forgotten": True}
     assert c.get("/v1/memories", headers=PRIYA).json() == []
+
+
+def test_a_memory_lists_its_class_and_where_it_came_from_and_an_edit_keeps_both(app):
+    c, access = app
+    priya = {u.role: u for u in access.users.users.values()}["partner"]
+    bank = f"person-{priya.id}"
+    be = access.backend
+    be.banks[bank] = {"new": "Likes the Luas", "old": "Has a cat"}
+    be.tags[bank, "new"] = "personal"
+    be.sources[bank, "new"] = ("Morning plans", "2026-12-03")
+    got = {m["id"]: m for m in c.get("/v1/memories", headers=PRIYA).json()}
+    assert got["new"]["data_class"] == "personal"
+    assert (got["new"]["source"], got["new"]["source_at"]) == ("Morning plans", "2026-12-03")
+    assert got["old"]["data_class"] == "private" and got["old"]["source"] is None  # filed before
+    edited = c.patch("/v1/memories/new", json={"text": "Loves the Luas"}, headers=PRIYA).json()
+    assert (edited["data_class"], edited["source"]) == ("personal", "Morning plans")
+    assert be.sources[bank, "new"] == ("Morning plans", "2026-12-03")
 
 
 async def _propose(c):

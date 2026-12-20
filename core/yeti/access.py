@@ -388,6 +388,9 @@ class PgAccess:
         rows = await self._pool.fetch(
             "SELECT u.id, u.display_name, u.role, u.email,"
             " u.discord_id IS NOT NULL AS discord_linked,"
+            " (SELECT r.discord_name FROM discord_link_requests r WHERE r.user_id = u.id"
+            "   AND r.discord_id = u.discord_id AND r.status = 'approved'"
+            "   ORDER BY r.decided_at DESC LIMIT 1) AS discord_name,"
             " COALESCE(array_agg(g.category ORDER BY g.category)"
             "          FILTER (WHERE g.category IS NOT NULL), '{}') AS grants"
             " FROM users u LEFT JOIN approval_grants g ON g.user_id = u.id"

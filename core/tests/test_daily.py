@@ -2,6 +2,7 @@
 channel never hears."""
 
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 from tests.conftest import MemoryUsers
 from tests.memory import Clock, boot
@@ -284,6 +285,26 @@ def test_a_flatmate_cannot_see_anyone_elses_list_or_reminders_over_the_api(
         assert http.get("/v1/reminders", headers={"X-Dev-User": "guest"}).status_code == 403
         lists = http.get("/v1/lists", headers=marco).json()
         assert [row["shared"] for row in lists] == [True]  # only the house's list
+
+
+def test_a_timer_says_how_long_it_was_set_for(make_settings, monkeypatch):
+    http, _, _ = boot(make_settings, monkeypatch)
+    with http:
+        priya = {"X-Dev-User": "partner"}
+        made = http.post("/v1/timers", json={"minutes": 10, "label": "pasta"}, headers=priya)
+        assert made.json()["seconds"] == 600
+        assert http.get("/v1/timers", headers=priya).json()[0]["seconds"] == 600
+
+
+def test_a_timer_stored_before_the_duration_was_kept_still_loads():
+    import json
+
+    from yeti.timers import _load
+
+    old = json.dumps(
+        {"id": str(uuid4()), "owner_id": str(uuid4()), "label": "x", "due_at": "2026-01-01T09:00"}
+    )
+    assert _load(old).seconds == 0
 
 
 def test_a_person_cancels_only_their_own_timer_over_the_api(make_settings, monkeypatch):
