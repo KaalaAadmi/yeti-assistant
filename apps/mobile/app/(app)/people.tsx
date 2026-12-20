@@ -13,14 +13,31 @@ import { ChevronLeft, ChevronRight } from "lucide-react-native";
 
 import { useSession } from "../../src/session";
 import { color, radius, space, ty } from "../../src/theme";
-import { IconButton, Screen } from "../../src/ui";
+import { Button, IconButton, Screen } from "../../src/ui";
 
 type Person = components["schemas"]["PersonOut"];
+type Phone = components["schemas"]["PhoneOut"];
+type Block = components["schemas"]["DiscordBlock"];
+
+/** "iPhone · Android phone", or "Web only" when they have no phone with a key. */
+function phonesLine(phones: Phone[]): string {
+  if (phones.length === 0) return "Web only";
+  return phones.map((p) => (p.platform === "ios" ? "iPhone" : "Android phone")).join(" · ");
+}
+
+/** The line under a name: their phones, then their Discord account. */
+function accountLine(p: Person, phones: Phone[]): string {
+  if (p.role === "guest") return phones.length ? phonesLine(phones) : "Web only";
+  const discord = p.discord_name ? `${p.discord_name} on Discord` : p.discord_linked ? "Discord linked" : null;
+  return [phonesLine(phones), discord].filter(Boolean).join(" · ");
+}
 
 export default function People() {
   const { api, me } = useSession();
   const router = useRouter();
   const [people, setPeople] = useState<Person[]>([]);
+  const [phones, setPhones] = useState<Record<string, Phone[]>>({});
+  const [blocked, setBlocked] = useState<Block[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -29,10 +46,15 @@ export default function People() {
 
   const load = useCallback(async () => {
     try {
-      const res = await api.GET("/v1/people");
+      const [res, blocks] = await Promise.all([api.GET("/v1/people"), api.GET("/v1/people/discord-blocks")]);
       if (res.data) {
         setPeople(res.data);
+        const lists = await Promise.all(
+          res.data.map((p) => api.GET("/v1/devices", { params: { query: { person: p.id } } })),
+        );
+        setPhones(Object.fromEntries(res.data.map((p, i) => [p.id, lists[i].data ?? []])));
       }
+      if (blocks.data) setBlocked(blocks.data);
     } catch {
       setNote("I can't reach YETI right now. Is core running?");
     } finally {
@@ -48,6 +70,17 @@ export default function People() {
       setLoading(false);
     }
   }, [isOwner, load]);
+
+  const allow = async (b: Block) => {
+    try {
+      await api.DELETE("/v1/people/discord-blocks/{discord_id}", {
+        params: { path: { discord_id: b.discord_id } },
+      });
+      setBlocked((prev) => prev.filter((x) => x.discord_id !== b.discord_id));
+    } catch {
+      setNote("Could not allow that account.");
+    }
+  };
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -97,7 +130,7 @@ export default function People() {
             {people.map((p) => {
               const initial = p.display_name ? p.display_name[0].toUpperCase() : "?";
               const roleTitle = p.role.charAt(0).toUpperCase() + p.role.slice(1);
-              const accountSummary = p.discord_linked ? "Discord linked" : "Discord not linked";
+              const accountSummary = accountLine(p, phones[p.id] ?? []);
 
               return (
                 <Pressable
@@ -146,6 +179,49 @@ export default function People() {
                 </Pressable>
               );
             })}
+          </View>
+        )}
+
+        {blocked.length > 0 && (
+          <View style={{ gap: space[2] }}>
+            <Text style={ty.caption} accessibilityRole="header">BLOCKED</Text>
+            {blocked.map((b) => (
+              <View
+                key={b.discord_id}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: space[3],
+                  backgroundColor: color.surface.card,
+                  borderRadius: radius.card,
+                  padding: space[4],
+                }}
+              >
+                <View
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: radius.full,
+                    backgroundColor: color.state.dangerSubtle,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Text style={[ty.bodyMedium, { color: color.state.danger }]}>?</Text>
+                </View>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={ty.code}>{b.discord_name}</Text>
+                  <Text style={ty.caption}>Declined {b.rejections} times · can’t ask to link</Text>
+                </View>
+                <Button
+                  title="Allow"
+                  accessibilityLabel={`Allow ${b.discord_name}`}
+                  tone="ghost"
+                  style={{ minHeight: 36, paddingHorizontal: space[3] }}
+                  onPress={() => void allow(b)}
+                />
+              </View>
+            ))}
           </View>
         )}
       </ScrollView>

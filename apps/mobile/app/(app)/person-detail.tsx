@@ -16,6 +16,14 @@ import { color, overlay, radius, space, ty } from "../../src/theme";
 import { Button, IconButton, Screen, Section } from "../../src/ui";
 
 type Person = components["schemas"]["PersonOut"];
+type Phone = components["schemas"]["PhoneOut"];
+
+const lastSeen = (at: string | null | undefined): string => {
+  if (!at) return "Not seen yet";
+  const hours = Math.floor((Date.now() - new Date(at).getTime()) / 3_600_000);
+  if (hours < 1) return "Last seen just now";
+  return hours < 48 ? `Last seen ${hours} h ago` : `Last seen ${Math.floor(hours / 24)} days ago`;
+};
 
 export default function PersonDetail() {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -23,6 +31,7 @@ export default function PersonDetail() {
   const router = useRouter();
 
   const [person, setPerson] = useState<Person | null>(null);
+  const [phones, setPhones] = useState<Phone[]>([]);
   const [loading, setLoading] = useState(true);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -37,6 +46,8 @@ export default function PersonDetail() {
         const found = res.data.find((p) => p.id === id);
         if (found) setPerson(found);
       }
+      const list = await api.GET("/v1/devices", { params: { query: { person: id } } });
+      if (list.data) setPhones(list.data);
     } catch {
       setNote("Could not load person.");
     } finally {
@@ -72,6 +83,15 @@ export default function PersonDetail() {
       router.back();
     } catch {
       setNote("Could not remove person.");
+    }
+  };
+
+  const removePhone = async (phone: Phone) => {
+    try {
+      await api.DELETE("/v1/devices/{device_id}", { params: { path: { device_id: phone.id } } });
+      setPhones((prev) => prev.filter((p) => p.id !== phone.id));
+    } catch {
+      setNote("Could not remove that phone.");
     }
   };
 
@@ -173,6 +193,29 @@ export default function PersonDetail() {
               </View>
             )}
 
+            <Section title="Devices">
+              {phones.length === 0 ? (
+                <Text style={ty.caption}>Web only. No phone is registered.</Text>
+              ) : (
+                phones.map((ph) => (
+                  <View key={ph.id} style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                    <View>
+                      <Text style={ty.bodyMedium}>{ph.platform === "ios" ? "iPhone" : "Android phone"}</Text>
+                      <Text style={ty.caption}>{lastSeen(ph.last_seen)}</Text>
+                    </View>
+                    {isOwner && (
+                      <Button
+                        title="Remove"
+                        accessibilityLabel={`Remove ${ph.platform === "ios" ? "iPhone" : "Android phone"}`}
+                        tone="ghost"
+                        onPress={() => void removePhone(ph)}
+                      />
+                    )}
+                  </View>
+                ))
+              )}
+            </Section>
+
             <Section title="Accounts">
               {person.email && (
                 <View>
@@ -183,7 +226,9 @@ export default function PersonDetail() {
               <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: space[2] }}>
                 <View>
                   <Text style={ty.bodyMedium}>Discord</Text>
-                  <Text style={ty.caption}>{person.discord_linked ? "Linked" : "Not linked"}</Text>
+                  <Text style={ty.caption}>
+                    {person.discord_linked ? `${person.discord_name ?? "Account"} · linked` : "Not linked"}
+                  </Text>
                 </View>
                 {isOwner && person.discord_linked && (
                   <Button title="Unlink" tone="ghost" onPress={() => void removeDiscord()} />

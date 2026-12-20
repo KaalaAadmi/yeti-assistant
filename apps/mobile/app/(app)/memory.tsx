@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Modal,
+  Pressable,
   RefreshControl,
   ScrollView,
   Text,
@@ -16,6 +17,22 @@ import { color, overlay, radius, space, ty } from "../../src/theme";
 import { Button, IconButton, Screen } from "../../src/ui";
 
 type MemoryFact = components["schemas"]["MemoryOut"];
+type Filter = "all" | "personal" | "private";
+
+const FILTERS: { key: Filter; label: string }[] = [
+  { key: "all", label: "All" },
+  { key: "personal", label: "Personal" },
+  { key: "private", label: "Private" },
+];
+
+/** "From 'Morning plans' · 3 Dec". A fact filed before core kept its source has no line. */
+function sourceLine(f: MemoryFact): string | null {
+  if (!f.source) return null;
+  const day = f.source_at
+    ? new Date(`${f.source_at}T12:00:00`).toLocaleDateString("en-IE", { day: "numeric", month: "short" })
+    : null;
+  return `From “${f.source}”${day ? ` · ${day}` : ""}`;
+}
 
 export default function Memory() {
   const { api } = useSession();
@@ -23,6 +40,7 @@ export default function Memory() {
   const [facts, setFacts] = useState<MemoryFact[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [filter, setFilter] = useState<Filter>("all");
   const [forgetTarget, setForgetTarget] = useState<MemoryFact | null>(null);
   const [note, setNote] = useState<string | null>(null);
 
@@ -63,6 +81,9 @@ export default function Memory() {
     }
   };
 
+  const count = (k: Filter) => (k === "all" ? facts.length : facts.filter((f) => f.data_class === k).length);
+  const shown = filter === "all" ? facts : facts.filter((f) => f.data_class === filter);
+
   return (
     <Screen>
       <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space[2], paddingTop: space[2] }}>
@@ -83,28 +104,71 @@ export default function Memory() {
 
         {note && <Text accessibilityRole="alert" style={ty.small}>{note}</Text>}
 
+        <View
+          accessibilityRole="radiogroup"
+          style={{
+            flexDirection: "row",
+            gap: 4,
+            padding: 4,
+            borderRadius: radius.button,
+            backgroundColor: color.bg.raised,
+            borderWidth: 1,
+            borderColor: color.border.subtle,
+          }}
+        >
+          {FILTERS.map(({ key, label }) => {
+            const selected = filter === key;
+            return (
+              <Pressable
+                key={key}
+                accessibilityRole="radio"
+                accessibilityLabel={`${label}, ${count(key)}`}
+                accessibilityState={{ selected, checked: selected }}
+                onPress={() => setFilter(key)}
+                style={{
+                  flex: 1,
+                  minHeight: 36,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  borderRadius: radius.sm,
+                  backgroundColor: selected ? color.surface.card : "transparent",
+                }}
+              >
+                <Text style={[ty.bodyMedium, { color: selected ? color.text.primary : color.text.muted }]}>
+                  {label} · {count(key)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
         {loading && facts.length === 0 ? (
           <View style={{ paddingVertical: space[8], alignItems: "center" }}>
             <ActivityIndicator size="large" color={color.accent.primary} />
           </View>
-        ) : facts.length === 0 ? (
+        ) : shown.length === 0 ? (
           <Text style={[ty.muted, { textAlign: "center", paddingVertical: space[6] }]}>No facts in memory.</Text>
         ) : (
           <View style={{ gap: space[2] }}>
-            {facts.map((f) => (
+            {shown.map((f) => (
               <View
                 key={f.id}
+                testID={`memory-${f.data_class}`}
                 style={{
                   flexDirection: "row",
                   alignItems: "center",
                   gap: space[3],
-                  backgroundColor: color.surface.card,
+                  backgroundColor: f.data_class === "private" ? color.state.privateSubtle : color.surface.card,
                   borderRadius: radius.card,
-                  padding: space[4],
+                  borderWidth: 1,
+                  borderColor: f.data_class === "private" ? color.state.private : color.surface.card,
+                  paddingVertical: space[3],
+                  paddingHorizontal: space[4],
                 }}
               >
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={ty.bodyMedium}>{f.text}</Text>
+                  {sourceLine(f) && <Text style={ty.muted}>{sourceLine(f)}</Text>}
                 </View>
                 <Button
                   title="Forget"

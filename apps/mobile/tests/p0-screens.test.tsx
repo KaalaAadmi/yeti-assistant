@@ -241,7 +241,8 @@ describe("Reminders screen", () => {
     { id: "rem-1", text: "Call mechanic", due_at: "2026-10-12T15:00:00Z", status: "pending" },
   ];
   const TIMERS_DATA = [
-    { id: "tm-1", label: "Pasta", due_at: new Date(Date.now() + 180_000).toISOString() },
+    { id: "tm-1", label: "Pasta", due_at: new Date(Date.now() + 180_000).toISOString(), seconds: 720 },
+    { id: "tm-2", label: "Old", due_at: new Date(Date.now() + 60_000).toISOString(), seconds: 0 },
   ];
 
   test("renders reminders and active timers with cancel", async () => {
@@ -262,6 +263,10 @@ describe("Reminders screen", () => {
 
     expect(await screen.findByText("Call mechanic")).toBeTruthy();
     expect(screen.getByText("Timer · Pasta")).toBeTruthy();
+    // 3 of 12 minutes left: 75% elapsed. A timer stored with no duration draws no bar.
+    const bars = screen.getAllByTestId("timer-progress");
+    expect(bars).toHaveLength(1);
+    expect(bars[0].props.style.width).toBe("75%");
 
     await fireEvent.press(screen.getByLabelText("Cancel timer Pasta"));
     expect(cancelled).toBe(true);
@@ -329,8 +334,9 @@ describe("Note detail: who may edit and delete (Q50)", () => {
 
 describe("Memory screen", () => {
   const MEMORIES_DATA = [
-    { id: "mem-1", text: "Prefers oat milk in coffee", category: "preference", created_at: "2026-09-01" },
-    { id: "mem-2", text: "Lock front door at 11 PM", category: "home", created_at: "2026-09-10" },
+    { id: "mem-1", text: "Prefers oat milk in coffee", data_class: "personal", source: "Morning plans", source_at: "2026-12-03" },
+    { id: "mem-2", text: "Lock front door at 11 PM", data_class: "private", source: null, source_at: null },
+    { id: "mem-3", text: "Resting heart rate target is under 60", data_class: "private", source: "Health chat", source_at: "2026-11-20" },
   ];
 
   test("renders memories and allows forgetting with modal", async () => {
@@ -342,7 +348,7 @@ describe("Memory screen", () => {
         "GET /v1/memories": () => json(MEMORIES_DATA),
         "DELETE /v1/memories/mem-1": () => {
           forgotten = true;
-          return json({ success: true });
+          return json({ forgotten: true });
         },
       },
       "/memory",
@@ -351,13 +357,33 @@ describe("Memory screen", () => {
     expect(await screen.findByText("Prefers oat milk in coffee")).toBeTruthy();
     expect(screen.getByText("Lock front door at 11 PM")).toBeTruthy();
 
-    // Tap Forget on first item
     await fireEvent.press(screen.getByLabelText("Forget Prefers oat milk in coffee"));
     expect(await screen.findByText("Forget this?")).toBeTruthy();
 
-    // Confirm in modal
     await fireEvent.press(screen.getByLabelText("Confirm forget"));
     expect(forgotten).toBe(true);
+  });
+
+  test("filters by data class, counts each, marks private ones and shows where a fact came from", async () => {
+    await signedInAs("partner", "Priya");
+    await start({ ...NONE, "GET /v1/memories": () => json(MEMORIES_DATA) }, "/memory");
+    await screen.findByText("Prefers oat milk in coffee");
+
+    expect(screen.getByLabelText("All, 3")).toBeTruthy();
+    expect(screen.getByLabelText("Personal, 1")).toBeTruthy();
+    expect(screen.getByLabelText("Private, 2")).toBeTruthy();
+    expect(screen.getAllByTestId("memory-private")).toHaveLength(2);
+    expect(screen.getByText("From “Morning plans” · 3 Dec")).toBeTruthy();
+    expect(screen.getByText("From “Health chat” · 20 Nov")).toBeTruthy();
+    expect(screen.queryByText(/From “null”/)).toBeNull(); // a fact with no source has no line
+
+    await fireEvent.press(screen.getByLabelText("Private, 2"));
+    expect(screen.queryByText("Prefers oat milk in coffee")).toBeNull();
+    expect(screen.getByText("Lock front door at 11 PM")).toBeTruthy();
+
+    await fireEvent.press(screen.getByLabelText("Personal, 1"));
+    expect(screen.getByText("Prefers oat milk in coffee")).toBeTruthy();
+    expect(screen.queryByText("Lock front door at 11 PM")).toBeNull();
   });
 });
 
@@ -392,19 +418,75 @@ describe("Media screen", () => {
 });
 
 describe("People and Person Detail screens", () => {
-  test("people lists all household members", async () => {
+  const PEOPLE = [
+    { id: "1", display_name: "Arnav", role: "owner", email: null, discord_linked: false, discord_name: null, grants: [] },
+    { id: "2", display_name: "Priya", role: "partner", email: null, discord_linked: true, discord_name: "priya.s", grants: [] },
+    { id: "3", display_name: "Marco", role: "flatmate", email: null, discord_linked: false, discord_name: null, grants: [] },
+  ];
+  const PHONES: Record<string, object[]> = {
+    "1": [
+      { id: "p1", person: "Arnav", platform: "ios", status: "active", last_seen: "2026-12-01T10:00:00Z", yours: true },
+      { id: "p2", person: "Arnav", platform: "ios", status: "active", last_seen: null, yours: true },
+    ],
+    "2": [{ id: "p3", person: "Priya", platform: "android", status: "active", last_seen: "2026-12-01T10:00:00Z", yours: false }],
+    "3": [],
+  };
+  const SAM = { discord_id: "9", discord_name: "sam#1234", rejections: 3 };
+  const routes = (blocks: object[]) => ({
+    ...NONE,
+    "GET /v1/people": () => json(PEOPLE),
+    "GET /v1/people/discord-blocks": () => json(blocks),
+    "GET /v1/devices": (url: URL) => json(PHONES[url.searchParams.get("person") ?? ""] ?? []),
+  });
+
+  test("each person shows their phones and Discord handle", async () => {
     await signedInAs("owner", "Arnav Bhattacharya");
+    await start(routes([]), "/people");
+    expect(await screen.findByText("iPhone · iPhone")).toBeTruthy();
+    expect(screen.getByText("Android phone · priya.s on Discord")).toBeTruthy();
+    expect(screen.getByText("Web only")).toBeTruthy();
+    expect(screen.queryByText("BLOCKED")).toBeNull();
+    expect(core.calls.filter((c) => c.path === "/v1/devices").map((c) => c.method)).toEqual(["GET", "GET", "GET"]);
+  });
+
+  test("a blocked account is listed, and Allow clears the block", async () => {
+    await signedInAs("owner", "Arnav Bhattacharya");
+    let cleared = "";
     await start(
       {
-        ...NONE,
-        "GET /v1/people": () => json(USERS),
+        ...routes([SAM]),
+        "DELETE /v1/people/discord-blocks/:id": (url: URL) => {
+          cleared = url.pathname.split("/").pop() ?? "";
+          return new Response(null, { status: 204 });
+        },
       },
       "/people",
     );
+    expect(await screen.findByText("sam#1234")).toBeTruthy();
+    expect(screen.getByText("BLOCKED")).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("Allow sam#1234"));
+    await waitFor(() => expect(cleared).toBe("9"));
+    await waitFor(() => expect(screen.queryByText("sam#1234")).toBeNull());
+  });
 
-    expect(await screen.findByText("Arnav Bhattacharya")).toBeTruthy();
-    expect(screen.getByText("Marco")).toBeTruthy();
-    expect(screen.getByText("Jess")).toBeTruthy();
+  test("a person's detail lists their phones, and Arnav removes one", async () => {
+    await signedInAs("owner", "Arnav Bhattacharya");
+    let removed = "";
+    await start(
+      {
+        ...routes([]),
+        "DELETE /v1/devices/:id": (url: URL) => {
+          removed = url.pathname.split("/").pop() ?? "";
+          return new Response(null, { status: 204 });
+        },
+      },
+      "/person-detail?id=2",
+    );
+    expect(await screen.findByText("Android phone")).toBeTruthy();
+    expect(screen.getByText("priya.s · linked")).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("Remove Android phone"));
+    await waitFor(() => expect(removed).toBe("p3"));
+    expect(await screen.findByText("Web only. No phone is registered.")).toBeTruthy();
   });
 });
 

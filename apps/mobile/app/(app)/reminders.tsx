@@ -186,6 +186,18 @@ export default function Reminders() {
                   <Text style={[ty.display, { color: color.accent.text }]}>
                     {formatSeconds(secondsLeft)}
                   </Text>
+                  {t.seconds > 0 && (
+                    <View style={{ height: 6, borderRadius: 3, backgroundColor: color.bg.raised, overflow: "hidden" }}>
+                      <View
+                        testID="timer-progress"
+                        style={{
+                          width: `${Math.round(Math.min(1, Math.max(0, 1 - secondsLeft / t.seconds)) * 100)}%`,
+                          height: "100%",
+                          backgroundColor: color.accent.primary,
+                        }}
+                      />
+                    </View>
+                  )}
                 </View>
               );
             })}
