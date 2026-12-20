@@ -184,6 +184,7 @@ class MeOut(BaseModel):
     personality: Literal["composed", "tired"]
     address: str | None  # null: YETI uses their first name
     discord_linked: bool  # false for Arnav too: his account is set in the config, not linked
+    discord_name: str | None = None  # the name the linked account asked with; null for Arnav
 
 
 class MeSettings(BaseModel):

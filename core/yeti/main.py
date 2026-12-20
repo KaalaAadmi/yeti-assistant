@@ -476,12 +476,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             vault=st.vault, notes=st.notes, memory=st.memory, can_share=await shares_notes(user)
         )
 
-    def me_out(user: User) -> MeOut:
-        return MeOut(**asdict(user), discord_linked=user.discord_id is not None)
+    async def me_out(user: User) -> MeOut:
+        mine = await app.state.access.person(user.id) if user.id else None
+        return MeOut(
+            **asdict(user),
+            discord_linked=user.discord_id is not None,
+            discord_name=mine["discord_name"] if mine else None,
+        )
 
     @app.get("/v1/me")
     async def me(user: Annotated[User, Depends(current_user)]) -> MeOut:
-        return me_out(user)
+        return await me_out(user)
 
     @app.patch("/v1/me/settings")
     async def change_my_settings(
@@ -490,7 +495,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """Your own style and form of address, never anyone else's."""
         address = (body.address or "").strip() or None
         await app.state.users.set_settings(user.id, body.personality, address)
-        return me_out(replace(user, personality=body.personality, address=address))
+        return await me_out(replace(user, personality=body.personality, address=address))
 
     # --- live status ---
     @app.post("/v1/events/ticket")

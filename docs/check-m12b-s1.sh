@@ -92,6 +92,6 @@ echo
 echo "== Screenshots committed for 12b =="
 ls docs/design/built/m12b-*.png 2>/dev/null | sed 's/^/present  /'; ls docs/design/built/m12b-*.png 2>/dev/null | wc -l | sed 's/^/count: /'
 echo "-- every route the screens call is in the list above?"
-grep -rhoE '\.(GET|POST|PUT|PATCH|DELETE)\(\s*"/v1/[^"]+"' "apps/mobile/app/(app)/"{today,home,more,lists,reminders,notes,note-detail,memory,media,history,proposals,connectors,people,person-detail,voice-skills}.tsx | sed -E 's/\(\s*"/ /; s/"$//; s/^\.//; s/\{[a-z_]+\}/{}/g' | sort -u > /tmp/called.txt
+grep -rhoE '\.(GET|POST|PUT|PATCH|DELETE)\(\s*"/v1/[^"]+"' "apps/mobile/app/(app)/"{today,home,more,lists,reminders,notes,note-detail,memory,media,history,proposals,connectors,people,person-detail,discord-link,settings}.tsx | sed -E 's/\(\s*"/ /; s/"$//; s/^\.//; s/\{[a-z_]+\}/{}/g' | sort -u > /tmp/called.txt
 sed -E 's/\{[a-z_]+\}/{}/g' "$0" | grep -E '^(GET|POST|PUT|PATCH|DELETE) /v1/' | sort -u > /tmp/listed.txt
 comm -23 /tmp/called.txt /tmp/listed.txt | sed 's/^/NOT LISTED  /'; echo "unlisted: $(comm -23 /tmp/called.txt /tmp/listed.txt | wc -l | tr -d ' ')"

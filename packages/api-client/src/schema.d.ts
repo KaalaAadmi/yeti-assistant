@@ -1982,6 +1982,8 @@ export interface components {
             address: string | null;
             /** Discord Linked */
             discord_linked: boolean;
+            /** Discord Name */
+            discord_name?: string | null;
             /** Display Name */
             display_name: string;
             /**

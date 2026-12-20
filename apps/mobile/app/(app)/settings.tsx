@@ -89,14 +89,6 @@ export default function Settings() {
     }
   }
 
-  async function unlink() {
-    const { response } = await api.DELETE("/v1/me/discord");
-    if (response.ok) {
-      setLinked(false);
-      setNote("Unlinked. Discord treats you as a guest until you link again with /link.");
-    } else setNote("That didn't work. Please try again.");
-  }
-
   return (
     <Screen>
       <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space[2] }}>
@@ -186,9 +178,15 @@ export default function Settings() {
           <Button title="Send test notice" tone="secondary" onPress={() => void sendTestNotice()} />
         </Section>
         <Section title="Accounts">
-          <Text style={ty.body}>Discord</Text>
-          <Text style={ty.muted}>{linked ? "Linked." : "Not linked. Type /link in the house server."}</Text>
-          {linked && <Button title="Unlink Discord" tone="danger" onPress={() => void unlink()} />}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Discord account"
+            onPress={() => router.push("/discord-link" as never)}
+            style={{ minHeight: 44, justifyContent: "center" }}
+          >
+            <Text style={ty.body}>Discord</Text>
+            <Text style={ty.muted}>{linked ? "Linked" : "Not linked"}</Text>
+          </Pressable>
         </Section>
         <Button
           title={`Sign out ${me?.name.split(" ")[0] ?? ""}`.trim()}

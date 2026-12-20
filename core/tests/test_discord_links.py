@@ -263,6 +263,7 @@ def test_the_account_is_shown_as_linked_in_people_and_me(world):
     decide(c, ask(c, people).json()["id"])
     me = c.get("/v1/me", headers=SAM).json()
     assert me["discord_linked"] is True
+    assert me["discord_name"] == "sam#1234"
     row = next(
         p for p in c.get("/v1/people", headers=ARNAV).json() if p["id"] == str(people["partner"].id)
     )

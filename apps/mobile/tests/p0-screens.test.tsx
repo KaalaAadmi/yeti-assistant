@@ -546,7 +546,7 @@ describe("History and Proposals screens", () => {
   });
 });
 
-describe("Connectors and Voice & Skills screens", () => {
+describe("Connectors screen", () => {
   const CONNECTORS_DATA = [
     { name: "Home Assistant", state: "live", host: "ha.local" },
     { name: "Sherpa (Media)", state: "live (read-only)", host: "sherpa.local" },
@@ -570,37 +570,39 @@ describe("Connectors and Voice & Skills screens", () => {
     expect(screen.getByText("Met Éireann (Weather)")).toBeTruthy();
     expect(screen.getByText("Unreachable")).toBeTruthy();
   });
+});
 
-  const ROUTINES_DATA = [
-    {
-      name: "morning",
-      enabled: true,
-    },
-    {
-      name: "bedtime",
-      enabled: false,
-    },
-  ];
-
-  test("voice-skills renders routines and toggles routine state via /v1/routines", async () => {
+describe("Discord link status", () => {
+  test("Settings, Accounts opens the status page, which shows the handle and unlinks", async () => {
     await signedInAs("owner", "Arnav Bhattacharya");
-    let updatedRoutine = false;
+    let unlinked = false;
     await start(
       {
         ...NONE,
-        "GET /v1/routines": () => json(ROUTINES_DATA),
-        "PATCH /v1/routines/:name": (url, body) => {
-          updatedRoutine = true;
-          return json({ success: true, routine: body });
+        "GET /v1/me": () => json(me({ discord_linked: !unlinked, discord_name: unlinked ? null : "arnav#42" })),
+        "GET /v1/devices": () => json([]),
+        "GET /v1/notices/settings": () => json([]),
+        "DELETE /v1/me/discord": () => {
+          unlinked = true;
+          return new Response(null, { status: 204 });
         },
       },
-      "/voice-skills",
+      "/settings",
     );
+    fireEvent.press(await screen.findByLabelText("Discord account"));
+    expect(await screen.findByText(/how linking works/i)).toBeTruthy();
+    expect(await screen.findByText("arnav#42")).toBeTruthy();
+    fireEvent.press(screen.getByText("Unlink Discord"));
+    expect(await screen.findByText(/^Unlinked\./)).toBeTruthy();
+    expect(screen.queryByText("Unlink Discord")).toBeNull();
+    expect(core.calls.filter((c) => c.method === "DELETE").map((c) => c.path)).toEqual(["/v1/me/discord"]);
+  });
 
-    expect(await screen.findByText("Morning brief")).toBeTruthy();
-    expect(screen.getByText("bedtime")).toBeTruthy();
-
-    await fireEvent(screen.getByLabelText("Morning brief"), "valueChange", false);
-    await waitFor(() => expect(updatedRoutine).toBe(true));
+  test("the page never creates a link", async () => {
+    await signedInAs("owner", "Arnav Bhattacharya");
+    await start({ ...NONE, "GET /v1/me": () => json(me({ discord_linked: false })) }, "/discord-link");
+    expect(await screen.findByText("Not linked")).toBeTruthy();
+    expect(screen.queryByText("Unlink Discord")).toBeNull();
+    expect(core.calls.filter((c) => c.method !== "GET")).toEqual([]);
   });
 });

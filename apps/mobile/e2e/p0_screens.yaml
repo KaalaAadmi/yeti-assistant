@@ -87,7 +87,11 @@ appId: dev.yeti.assistant.dev
 - tapOn: "Back to People"
 - tapOn: "Back to More"
 
-# Nothing in the app links to these two yet, so they are opened by their address.
-- openLink: "dev.yeti.assistant.dev:///voice-skills"
-- assertVisible: "Voice and skills"
-- takeScreenshot: m12b-voice-skills
+# Discord link status is reached from Settings, under More.
+- tapOn: "More"
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element: "Discord account"
+- tapOn: "Discord account"
+- assertVisible: "(?i)how linking works"
+- takeScreenshot: m12b-discord-link

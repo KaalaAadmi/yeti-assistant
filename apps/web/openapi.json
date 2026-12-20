@@ -880,6 +880,17 @@
             "title": "Discord Linked",
             "type": "boolean"
           },
+          "discord_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discord Name"
+          },
           "display_name": {
             "title": "Display Name",
             "type": "string"

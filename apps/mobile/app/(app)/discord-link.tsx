@@ -16,7 +16,7 @@ export default function DiscordLink() {
   const { api, me } = useSession();
   const router = useRouter();
   const [linked, setLinked] = useState<boolean>(false);
-  const [username, setUsername] = useState<string>("");
+  const [handle, setHandle] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [note, setNote] = useState<string | null>(null);
 
@@ -25,7 +25,7 @@ export default function DiscordLink() {
       const res = await api.GET("/v1/me");
       if (res.data) {
         setLinked(res.data.discord_linked);
-        setUsername(res.data.display_name);
+        setHandle(res.data.discord_name ?? null);
       }
     } catch {
       setNote("I can't reach YETI right now. Is core running?");
@@ -43,7 +43,8 @@ export default function DiscordLink() {
       const res = await api.DELETE("/v1/me/discord");
       if (res.response.ok) {
         setLinked(false);
-        setNote("Discord account unlinked.");
+        setHandle(null);
+        setNote("Unlinked. Discord treats you as a guest until you link again with /link.");
       } else {
         setNote("Could not unlink Discord.");
       }
@@ -94,12 +95,12 @@ export default function DiscordLink() {
                   }}
                 >
                   <Text style={[ty.h3, { color: color.accent.text }]}>
-                    {username ? username[0].toUpperCase() : "D"}
+                    {handle ? handle[0].toUpperCase() : "D"}
                   </Text>
                 </View>
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={ty.bodyMedium}>{username}</Text>
-                  <Text style={ty.caption}>{linked ? "Linked to house Discord" : "Not linked"}</Text>
+                  <Text style={ty.bodyMedium}>{linked ? (handle ?? "House Discord") : "Not linked"}</Text>
+                  <Text style={ty.caption}>{linked ? "Linked to the house Discord" : "Type /link in the house server"}</Text>
                 </View>
                 <View
                   style={{
@@ -117,7 +118,7 @@ export default function DiscordLink() {
 
               {linked && (
                 <Button
-                  title="Unlink"
+                  title="Unlink Discord"
                   tone="danger"
                   onPress={() => void handleUnlink()}
                 />
