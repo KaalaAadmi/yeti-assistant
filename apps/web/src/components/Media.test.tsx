@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -27,7 +27,11 @@ function respond(request: Request) {
   const { pathname } = new URL(request.url);
   if (pathname === "/v1/media/search") return json({ results });
   if (pathname === "/v1/media/requests" && request.method === "POST") return json({ request: { id: 9 }, fake: true }, 201);
-  if (pathname === "/v1/media/requests") return json({ requests: [{ id: 9, kind: "movie", title: "The Matrix", year: 1999, status: "requested" }], fake: true });
+  if (pathname === "/v1/media/requests") return json({ requests: [
+    { id: 9, kind: "movie", title: "The Matrix", year: 1999, status: "requested" },
+    { id: 10, kind: "series", title: "Arcane", year: 2021, status: "processing" },
+    { id: 11, kind: "movie", title: "Inception", year: 2010, status: "available" },
+  ], fake: true });
   if (pathname === "/v1/media/downloads") return json({ downloads: [{ app: "sonarr", title: "Arcane", progress: 42, eta: "00:12:30" }] });
   if (pathname === "/v1/media/space") return json(SPACE);
   return json({}, 404);
@@ -59,8 +63,16 @@ async function search(text: string) {
 describe("Media", () => {
   it("shows my requests and the downloads", async () => {
     render(<Media me={priya} />);
-    expect(await screen.findByText(/The Matrix \(1999\): requested/)).toBeInTheDocument();
+    expect(await screen.findByText("The Matrix")).toBeInTheDocument();
     expect(await screen.findByText(/Arcane: 42%/)).toBeInTheDocument();
+  });
+
+  it("puts a status chip on each request card", async () => {
+    render(<Media me={priya} />);
+    const card = async (title: string) => (await screen.findByRole("heading", { name: title, level: 3 })).closest(".media-card") as HTMLElement;
+    expect(within(await card("The Matrix")).getByText("requested")).toBeInTheDocument();
+    expect(within(await card("Arcane")).getByText("Downloading 42%")).toBeInTheDocument();
+    expect(within(await card("Inception")).getByText("Available")).toBeInTheDocument();
   });
 
   it("searches, requests a film and says so", async () => {
@@ -99,7 +111,7 @@ describe("Media", () => {
     unmount();
     calls = [];
     render(<Media me={priya} />);
-    await screen.findByText(/The Matrix/);
+    await screen.findByText("The Matrix");
     expect(screen.queryByLabelText("Space")).not.toBeInTheDocument();
     expect(calls.some((c) => c.url === "/v1/media/space")).toBe(false);
   });
