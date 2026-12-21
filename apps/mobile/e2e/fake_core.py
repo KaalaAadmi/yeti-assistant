@@ -306,7 +306,11 @@ def delete_memory(memory_id: str):
 
 @app.get("/v1/media/requests")
 def media_requests():
-    return {"requests": [{"id": 1, "title": "Dune: Part Two", "kind": "movie", "status": "approved", "requested_by_name": "Marco"}], "fake": True}
+    return {"requests": [
+        {"id": 1, "title": "Arrival (2016)", "kind": "movie", "status": "available", "requested_by_name": "Arnav"},
+        {"id": 2, "title": "Inception (2010)", "kind": "movie", "status": "approved", "requested_by_name": "Marco"},
+        {"id": 3, "title": "Dune: Part Two", "kind": "movie", "status": "pending", "requested_by_name": "Marco"},
+    ], "fake": True}
 
 
 @app.get("/v1/media/downloads")
