@@ -1,5 +1,6 @@
 "use client";
 
+import { Check, Lock, Plus, Search, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { api } from "@/api/client";
@@ -14,6 +15,8 @@ export function Notes({ me }: { me: Me }) {
   const [body, setBody] = useState("");
   const [scope, setScope] = useState<"personal" | "shared">("personal");
   const [note, setNote] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [find, setFind] = useState("");
   const fail = "Something went wrong on the server. Please try again.";
 
   const load = useCallback(async () => {
@@ -35,31 +38,64 @@ export function Notes({ me }: { me: Me }) {
     void load();
   }
 
-  return (
-    <section>
-      <h2>Notes</h2>
-      <p className="muted">Personal notes are only for you. Shared notes are for the whole house.</p>
-      {note && <p role="status">{note}</p>}
-      <label>
-        New note <textarea value={body} onChange={(e) => setBody(e.target.value)} />
-      </label>
-      <label>
-        Who can read it{" "}
-        <select value={scope} onChange={(e) => setScope(e.target.value as "personal" | "shared")}>
-          <option value="personal">Just me</option>
-          <option value="shared">The house</option>
-        </select>
-      </label>
-      <button onClick={() => void add()} disabled={!body.trim()}>Add note</button>
-      {notes.length === 0 && <p className="muted">No notes yet.</p>}
-      <ul>
-        {notes.map((n) => (
-          <li key={n.id}>
-            <span className="muted">[{n.scope === "shared" ? "house" : "just you"}]</span> {n.title ?? n.body}
-            {n.mine && <button onClick={() => void remove(n.id)} aria-label={`Delete note ${n.title ?? n.body}`}>Delete</button>}
-          </li>
+  const shown = notes.filter((n) => `${n.title ?? ""} ${n.body}`.toLowerCase().includes(find.trim().toLowerCase()));
+  const open = notes.find((n) => n.id === picked) ?? null;
+  const updated = (n: Note) => new Date(n.updated_at).toLocaleDateString("en-IE", { day: "numeric", month: "short" });
+  const group = (title: string, scoped: Note[]) =>
+    scoped.length > 0 && (
+      <>
+        <h3 className="caption">{title}</h3>
+        {scoped.map((n) => (
+          <div key={n.id} className={`note-row${n.id === picked ? " on" : ""}`}>
+            <button className="pick" onClick={() => setPicked(n.id)} aria-current={n.id === picked}>
+              <strong>{n.title ?? n.body}</strong>
+              <span className="muted">{n.scope === "personal" ? "Just you" : "Shared"} · Updated {updated(n)}</span>
+            </button>
+            {n.mine && <button className="icon" onClick={() => void remove(n.id)} aria-label={`Delete note ${n.title ?? n.body}`}><Trash2 size={16} /></button>}
+          </div>
         ))}
-      </ul>
+      </>
+    );
+  return (
+    <section className="notes">
+      <div className="notes-list">
+        <div className="page-head">
+          <h1>Notes</h1>
+          <button onClick={() => setPicked(null)}><Plus size={16} /> New</button>
+        </div>
+        <label className="search"><Search size={16} /><input aria-label="Search notes" placeholder="Search notes" value={find} onChange={(e) => setFind(e.target.value)} /></label>
+        {notes.length === 0 && <p className="muted">No notes yet.</p>}
+        {group("Personal", shown.filter((n) => n.scope === "personal"))}
+        {group("Shared house", shown.filter((n) => n.scope === "shared"))}
+      </div>
+      <div className="notes-detail">
+        {note && <p role="status" className="notice">{note}</p>}
+        {open ? (
+          <>
+            <div className="acts">
+              <span className="chip">{open.scope === "personal" ? <><Lock size={14} /> Personal</> : "Shared with the house"}</span>
+              <span className="chip"><Check size={14} /> Updated {updated(open)}</span>
+            </div>
+            <h2 className="note-title">{open.title ?? open.body.split("\n")[0]}</h2>
+            <p className="note-body">{open.title ? open.body : open.body.split("\n").slice(1).join("\n")}</p>
+          </>
+        ) : (
+          <>
+            <p className="muted">Personal notes are only for you. Shared notes are for the whole house.</p>
+            <label>
+              New note <textarea value={body} onChange={(e) => setBody(e.target.value)} />
+            </label>
+            <label>
+              Who can read it{" "}
+              <select value={scope} onChange={(e) => setScope(e.target.value as "personal" | "shared")}>
+                <option value="personal">Just me</option>
+                <option value="shared">The house</option>
+              </select>
+            </label>
+            <div className="acts"><button className="primary" onClick={() => void add()} disabled={!body.trim()}>Add note</button></div>
+          </>
+        )}
+      </div>
     </section>
   );
 }

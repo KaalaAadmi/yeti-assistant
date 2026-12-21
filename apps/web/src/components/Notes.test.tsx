@@ -1,0 +1,48 @@
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach } from "vitest";
+
+import { Notes } from "./Notes";
+
+const at = { created_at: "2030-01-01T00:00:00Z", updated_at: "2030-01-02T00:00:00Z", can_delete: true };
+const NOTES = [
+  { ...at, id: "a", title: "Gift ideas", body: "Linocut workshop\nWatch strap", scope: "personal", mine: true },
+  { ...at, id: "b", title: "Bin days", body: "Tuesday", scope: "shared", mine: false },
+  { ...at, id: "c", title: null, body: "Call the plumber\nabout the tap", scope: "personal", mine: true },
+];
+
+beforeEach(() => {
+  vi.stubGlobal("fetch", async () => new Response(JSON.stringify(NOTES), { status: 200, headers: { "Content-Type": "application/json" } }));
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const me = { role: "owner", name: "Arnav" };
+
+test("notes are listed under Personal and Shared house, and picking one opens it", async () => {
+  render(<Notes me={me} />);
+  await screen.findByText("Gift ideas");
+  expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Personal", "Shared house"]);
+  await userEvent.click(screen.getByRole("button", { name: /^Gift ideas/ }));
+  expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Gift ideas");
+  expect(screen.getByText(/Watch strap/)).toBeInTheDocument();
+  expect(screen.getByText("Personal", { selector: ".chip" })).toBeInTheDocument();
+});
+
+test("a note with no title opens with its first line as the title and the rest below", async () => {
+  render(<Notes me={me} />);
+  await userEvent.click(await screen.findByRole("button", { name: /^Call the plumber/ }));
+  expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Call the plumber");
+  expect(screen.getByText("about the tap")).toBeInTheDocument();
+});
+
+test("search narrows the list, and only your own notes have a delete button", async () => {
+  render(<Notes me={me} />);
+  await screen.findByText("Bin days");
+  expect(screen.queryByRole("button", { name: "Delete note Bin days" })).not.toBeInTheDocument();
+  await userEvent.type(screen.getByLabelText("Search notes"), "bin");
+  expect(screen.queryByText("Gift ideas")).not.toBeInTheDocument();
+  expect(within(screen.getByText("Bin days").closest(".note-row") as HTMLElement).getByText(/Shared/)).toBeInTheDocument();
+});
