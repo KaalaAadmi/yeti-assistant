@@ -1,11 +1,14 @@
 "use client";
 
+import { Plug } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { api } from "@/api/client";
 import type { Me } from "@/session";
 
 type Row = { name: string; state: string; host: string | null };
+// The chip shows core's own state string; only its colour depends on it.
+const tone = (state: string) => (state.startsWith("live") ? " ok" : state.startsWith("off") ? " warn-chip" : "");
 
 export function Connectors({ me }: { me: Me }) {
   const [rows, setRows] = useState<Row[] | null>(null);
@@ -29,20 +32,23 @@ export function Connectors({ me }: { me: Me }) {
 
   if (me.role !== "owner") return <p role="alert">Only the owner can see this page.</p>;
   return (
-    <section>
-      <h1>Connectors</h1>
-      <button onClick={() => void reload()}>Reload credentials</button>
-      {note && <p role="status">{note}</p>}
-      <table>
-        <thead>
-          <tr><th>Connector</th><th>State</th><th>Host</th></tr>
-        </thead>
-        <tbody>
-          {(rows ?? []).map((r) => (
-            <tr key={r.name}><td>{r.name}</td><td>{r.state}</td><td>{r.host ?? "–"}</td></tr>
-          ))}
-        </tbody>
-      </table>
+    <section className="wide">
+      <div className="page-head">
+        <div>
+          <h1>Connectors</h1>
+          <p className="muted">Outside services YETI may read or act through.</p>
+        </div>
+        <button onClick={() => void reload()}>Reload credentials</button>
+      </div>
+      {note && <p role="status" className="notice">{note}</p>}
+      <div className="connectors">
+        {(rows ?? []).map((r) => (
+          <article key={r.name} className="card">
+            <h2><Plug size={18} aria-hidden="true" /><span>{r.name}</span><span className={`chip${tone(r.state)}`}>{r.state}</span></h2>
+            <p className="muted">{r.host ?? "No host"}</p>
+          </article>
+        ))}
+      </div>
     </section>
   );
 }

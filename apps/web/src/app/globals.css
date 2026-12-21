@@ -307,3 +307,7 @@ h1 .chip { margin-left: var(--space-2); vertical-align: middle; }
 .person { display: flex; align-items: center; gap: var(--space-3); }
 .grants { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
 .grants label { display: inline-flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
+
+.content > section.wide { max-width: 1040px; }
+.connectors { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--space-4); }
+.connectors h2 { font-size: var(--type-web-h3-size); line-height: var(--type-web-h3-line); }
