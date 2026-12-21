@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { api } from "@/api/client";
-import type { components } from "@/api/schema";
+import type { components } from "@yeti/api-client";
 import type { Me } from "@/session";
 
 type Entry = components["schemas"]["HistoryEntry"];

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/api/client";
 import type { Me } from "@/session";
 
-import type { components } from "@/api/schema";
+import type { components } from "@yeti/api-client";
 
 type Shares = components["schemas"]["Shares"];
 type Seen = components["schemas"]["SharedLocation"];

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/api/client";
 import { watchEvents } from "@/api/events";
 import { createPasskey, passkeysSupported, signWithPasskey } from "@/passkey";
-import { SIGNED_BY_WEB, detailsOf, deviceOf, verbOf } from "@/approvalWords";
+import { SIGNED_BY_WEB, detailsOf, deviceOf, verbOf } from "@yeti/api-client";
 import type { Me } from "@/session";
 
 type LinkRequest = { id: string; discord_name: string; expires_at: string };
