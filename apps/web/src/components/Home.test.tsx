@@ -201,6 +201,19 @@ describe("Home component", () => {
     expect(await screen.findByText("Lock asks for approval")).toBeInTheDocument();
   });
 
+  it("calls a scene a scene, whatever state core reports, and offers only Activate", async () => {
+    ROOMS[0].devices.push({ name: "movie night", domain: "scene", state: "scening", area: "Hall" });
+    try {
+      render(<Home me={{ name: "Arnav", role: "owner" }} />);
+      expect(await screen.findByRole("button", { name: "Activate movie night" })).toBeInTheDocument();
+      expect(screen.getByText("Scene")).toBeInTheDocument();
+      expect(screen.queryByText(/scening/i)).toBeNull();
+      expect(screen.queryByText(/Polled/)).toBeNull();
+    } finally {
+      ROOMS[0].devices.pop();
+    }
+  });
+
   it("shows a guest no rooms", async () => {
     render(<Home me={{ name: "Jess", role: "guest" }} />);
     expect(await screen.findByText("No rooms accessible to you.")).toBeInTheDocument();

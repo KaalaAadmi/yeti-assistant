@@ -26,7 +26,8 @@ const textOf = (body: unknown, key: "text" | "detail") => {
 };
 
 const ICON: Record<string, typeof Power> = { light: Lightbulb, lock: Lock, cover: House, alarm_control_panel: ShieldCheck };
-const stateText = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+// A scene or a script has no state worth reading ("scening"): the row says what it is.
+const stateText = (d: Device) => (d.domain === "scene" ? "Scene" : d.domain === "script" ? "Script" : d.state.charAt(0).toUpperCase() + d.state.slice(1));
 
 export function Home({ me }: { me: Me }) {
   const [rooms, setRooms] = useState<RoomData[] | null>(null);
@@ -135,7 +136,7 @@ export function Home({ me }: { me: Me }) {
       <div className="page-head">
         <div>
           <h1>Home</h1>
-          <p className="muted">Devices exposed to YETI through Home Assistant. Polled every 5 s.</p>
+          <p className="muted">Devices exposed to YETI through Home Assistant.</p>
         </div>
       </div>
       {note && <p role="status" className="notice">{note}</p>}
@@ -202,11 +203,11 @@ export function Home({ me }: { me: Me }) {
                   {room.devices.map((d) => {
                     const Icon = ICON[d.domain] ?? Power;
                     return (
-                      <div key={d.name} className="row">
+                      <div key={d.name} className={`row${d.state === "off" ? " off" : ""}`}>
                         <Icon size={18} />
                         <div className="grow">
                           <div>{d.name}</div>
-                          <div className="muted">{stateText(d.state)}</div>
+                          <div className="muted">{stateText(d)}</div>
                         </div>
                         {control(d)}
                       </div>

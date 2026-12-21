@@ -297,3 +297,4 @@ h1 .chip { margin-left: var(--space-2); vertical-align: middle; }
 .note-editor textarea { flex: 1; resize: none; border-color: transparent; background: transparent; padding: var(--space-3) 0; font-size: var(--type-web-h3-size); line-height: var(--type-web-h3-line); }
 .note-editor textarea:focus { border-color: var(--border-subtle); box-shadow: none; padding-inline: var(--space-3); }
 .note-editor .who { display: flex; align-items: center; gap: var(--space-2); color: var(--text-muted); }
+.row.off > svg { color: var(--text-muted); }
