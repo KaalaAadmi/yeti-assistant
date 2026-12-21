@@ -199,4 +199,21 @@ button.danger { background: var(--state-danger-subtle); border-color: var(--stat
 .warn { padding: var(--space-3) var(--space-4); border-radius: var(--radius-sm); background: var(--state-warning-subtle); color: var(--state-warning); }
 .notice { padding: var(--space-3) var(--space-4); border-radius: var(--radius-sm); background: var(--surface-card); }
 .caption { font-size: var(--type-web-caption-size); line-height: var(--type-web-caption-line); letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); }
+
+/* Today */
+.today-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-4); }
+.today-grid .card, .content > section > .card { align-content: start; }
+.card .caption { display: flex; align-items: center; gap: var(--space-2); }
+.card .big { font-size: var(--type-web-h2-size); line-height: var(--type-web-h2-line); font-weight: 600; }
+.card .big.accent { color: var(--accent-text); }
+.card .mono { font-family: "Geist Mono", var(--font-mono), monospace; font-size: var(--type-web-small-size); color: var(--text-secondary); }
+.chip.warn-chip { background: var(--state-warning-subtle); color: var(--state-warning); justify-self: start; }
+.content .week { list-style: none; margin: 0; padding: 0; display: flex; gap: var(--space-3); }
+.content .week li { background: none; padding: 0; display: grid; justify-items: center; gap: var(--space-1); color: var(--text-muted); font-size: var(--type-web-small-size); }
+.week .dot { width: var(--space-7); height: var(--space-7); border-radius: var(--radius-full); display: grid; place-items: center; background: var(--surface-elevated); }
+.week .done .dot { background: var(--accent-primary); color: var(--text-on-accent); }
+.week .now .dot { border: 2px solid var(--accent-primary); }
+.tabs button[aria-pressed="true"] { background: var(--accent-primary); color: var(--text-on-accent); }
+@media (max-width: 899px) { .today-grid { grid-template-columns: 1fr; } }
+
 @media (max-width: 899px) { .split { grid-template-columns: 1fr; } .page-head { flex-direction: column; } }
