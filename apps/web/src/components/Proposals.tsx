@@ -1,5 +1,6 @@
 "use client";
 
+import { Check, FilePen } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { api } from "@/api/client";
@@ -30,16 +31,27 @@ export function Proposals({ me }: { me: Me }) {
   const open = rows.filter((r) => r.status === "open");
   return (
     <section>
-      <h2>Proposals</h2>
-      {note && <p role="status">{note}</p>}
+      <div className="page-head">
+        <div>
+          <h1>Proposals</h1>
+          <p className="muted">Changes YETI suggests to your notes. Nothing is written until you approve.</p>
+        </div>
+      </div>
+      {note && <p role="status" className="notice">{note}</p>}
       {open.length === 0 && <p className="muted">Nothing is waiting.</p>}
       {open.map((r) => (
-        <article key={r.id}>
-          <h3>{r.target_path}</h3>
+        <article key={r.id} className="card">
+          <h2><FilePen size={20} aria-hidden="true" /><span>{r.target_path}</span></h2>
           <p>{r.reason}</p>
-          <pre>{r.diff}</pre>
-          <button onClick={() => void decide(r.id, "approve")}>Approve {r.target_path}</button>
-          <button onClick={() => void decide(r.id, "reject")}>Reject {r.target_path}</button>
+          <pre className="diff">
+            {r.diff.split("\n").map((line, i) => (
+              <span key={i} className={line.startsWith("+") ? "add" : line.startsWith("-") ? "del" : undefined}>{line + "\n"}</span>
+            ))}
+          </pre>
+          <div className="acts">
+            <button className="danger" onClick={() => void decide(r.id, "reject")} aria-label={`Reject ${r.target_path}`}>Reject</button>
+            <button className="primary" onClick={() => void decide(r.id, "approve")} aria-label={`Approve ${r.target_path}`}><Check size={16} aria-hidden="true" />Approve</button>
+          </div>
         </article>
       ))}
     </section>

@@ -327,3 +327,8 @@ h1 .chip { margin-left: var(--space-2); vertical-align: middle; }
 .state.done { color: var(--state-success); }
 .state.waiting { color: var(--state-warning); }
 .state.failed { color: var(--state-danger); }
+
+/* Proposal diff */
+.diff { margin: 0; padding: var(--space-3) var(--space-4); background: var(--bg-raised); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); overflow-x: auto; font-size: var(--type-web-mono-size); }
+.diff .add { color: var(--state-success); }
+.diff .del { color: var(--state-danger); }

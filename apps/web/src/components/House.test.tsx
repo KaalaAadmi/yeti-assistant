@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Connectors } from "./Connectors";
 import { History } from "./History";
+import { Proposals } from "./Proposals";
 
 function serve(routes: Record<string, unknown>) {
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -43,5 +44,15 @@ describe("History", () => {
     await userEvent.click(await screen.findByRole("tab", { name: "Failures" }));
     expect(screen.getByText("ask bad")).toBeInTheDocument();
     expect(screen.queryByText("ask good")).toBeNull();
+  });
+});
+
+describe("Proposals", () => {
+  it("shows Approve and Reject, and keeps the path in each button's name", async () => {
+    serve({ "/v1/proposals": [{ id: "p", target_path: "Home/Heating.md", reason: "r", diff: "+++ b\n+on\n-off", status: "open" }] });
+    render(<Proposals me={owner} />);
+    expect(await screen.findByRole("button", { name: "Approve Home/Heating.md" })).toHaveTextContent(/^Approve$/);
+    expect(screen.getByRole("button", { name: "Reject Home/Heating.md" })).toHaveTextContent(/^Reject$/);
+    expect(screen.getByRole("heading", { level: 1, name: "Proposals" })).toBeInTheDocument();
   });
 });
