@@ -14,3 +14,4 @@ dev-data/vault/YETI/
 dev/homeassistant/config/*
 !dev/homeassistant/config/configuration.yaml
 client_secret*.json
+graphify-out/
