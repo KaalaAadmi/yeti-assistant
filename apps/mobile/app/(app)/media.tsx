@@ -25,6 +25,20 @@ type SpaceInfo = { delete_first?: { title: string; size_bytes?: number; is_owner
 
 const GB = 1_000_000_000;
 
+type Chip = { label: string; fg: string; bg: string };
+
+// Seerr's status plus the download queue decide the chip. Core has no "not released yet" or "needs you" signal for media yet.
+function chipOf(r: MediaReq, downloads: DownloadItem[]): Chip {
+  const status = r.status.toLowerCase();
+  const dl = downloads.find((d) => d.title === r.title);
+  if (status === "ready" || status === "available")
+    return { label: "Ready", fg: color.state.success, bg: color.state.successSubtle };
+  if (dl) return { label: `Downloading ${Math.round(dl.progress)}%`, fg: color.accent.text, bg: color.bg.raised };
+  if (status === "pending")
+    return { label: "Waiting for approval", fg: color.state.warning, bg: color.bg.raised };
+  return { label: r.status, fg: color.text.muted, bg: color.bg.raised };
+}
+
 export default function Media() {
   const { api, me } = useSession();
   const router = useRouter();
@@ -221,7 +235,7 @@ export default function Media() {
             <Text style={[ty.muted, { textAlign: "center", paddingVertical: space[4] }]}>No media requests yet.</Text>
           ) : (
             requests.map((r) => {
-              const isReady = r.status.toLowerCase() === "ready";
+              const chip = chipOf(r, downloads);
               return (
                 <View
                   key={r.id}
@@ -257,11 +271,11 @@ export default function Media() {
                           paddingHorizontal: space[2],
                           paddingVertical: 2,
                           borderRadius: radius.full,
-                          backgroundColor: isReady ? color.state.successSubtle : color.bg.raised,
+                          backgroundColor: chip.bg,
                         }}
                       >
-                        <Text style={[ty.caption, { color: isReady ? color.state.success : color.text.muted }]}>
-                          {r.status}
+                        <Text style={[ty.caption, { color: chip.fg }]}>
+                          {chip.label}
                         </Text>
                       </View>
                     </View>

@@ -236,7 +236,7 @@ export default function Today() {
                 }}
               >
                 <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-                  <Text style={ty.h3}>
+                  <Text style={ty.h3} accessibilityRole="header">
                     Office week · {data.office_week.done ?? 0} of {data.office_week.target ?? 3}
                   </Text>
                   <Pressable accessibilityRole="button" accessibilityLabel="Mark a day off" onPress={() => void markDayOff()}>
@@ -304,7 +304,7 @@ export default function Today() {
                 gap: space[2],
               }}
             >
-              <Text style={ty.caption}>MORNING BRIEF</Text>
+              <Text style={ty.caption} accessibilityRole="header">MORNING BRIEF</Text>
               {data?.brief?.text ? (
                 <Text style={ty.body}>{data.brief.text}</Text>
               ) : (
@@ -327,7 +327,7 @@ export default function Today() {
                   gap: space[3],
                 }}
               >
-                <Text style={ty.caption}>COMING UP</Text>
+                <Text style={ty.caption} accessibilityRole="header">COMING UP</Text>
                 {data.reminders.map((rem, idx) => {
                   const label = typeof rem === "string" ? rem : (rem.title ?? rem.text ?? "");
                   return (

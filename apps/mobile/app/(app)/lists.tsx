@@ -1,7 +1,8 @@
 import { useRouter } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  LayoutAnimation,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -10,10 +11,11 @@ import {
   View,
 } from "react-native";
 import { Check, ChevronLeft, Plus, Trash2 } from "lucide-react-native";
+import Swipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import type { components } from "@yeti/api-client";
 
 import { useSession } from "../../src/session";
-import { color, radius, space, ty } from "../../src/theme";
+import { color, motion, radius, space, ty } from "../../src/theme";
 import { IconButton, Screen } from "../../src/ui";
 
 type ListItem = {
@@ -23,6 +25,30 @@ type ListItem = {
 };
 
 type ListData = components["schemas"]["ListOut"];
+
+// Swipe right to tick, left to delete. The checkbox and trash button stay: a swipe is not reachable by a screen reader.
+function SwipeRow({ onTick, onDelete, children }: { onTick: () => void; onDelete: () => void; children: React.ReactNode }) {
+  const ref = useRef<SwipeableMethods>(null);
+  const panel = (bg: string, Icon: typeof Check, side: "flex-start" | "flex-end") => () => (
+    <View style={{ flex: 1, backgroundColor: bg, borderRadius: radius.card, justifyContent: "center", alignItems: side, paddingHorizontal: space[5] }}>
+      <Icon size={20} color={color.text.primary} strokeWidth={2} />
+    </View>
+  );
+  return (
+    <Swipeable
+      ref={ref}
+      renderLeftActions={panel(color.state.successSubtle, Check, "flex-start")}
+      renderRightActions={panel(color.state.dangerSubtle, Trash2, "flex-end")}
+      onSwipeableOpen={(direction) => {
+        // "right" means the left panel opened: the user swiped right.
+        (direction === "right" ? onTick : onDelete)();
+        ref.current?.close();
+      }}
+    >
+      {children}
+    </Swipeable>
+  );
+}
 
 export default function Lists() {
   const { api } = useSession();
@@ -80,6 +106,7 @@ export default function Lists() {
         params: { path: { item_id: item.id } },
         body: { done: !item.done },
       });
+      LayoutAnimation.configureNext({ duration: motion.standardMs, update: { type: "easeInEaseOut" } });
       void load();
     } catch {
       setNote("Could not update item.");
@@ -184,9 +211,9 @@ export default function Lists() {
           <Text style={[ty.muted, { textAlign: "center", paddingVertical: space[6] }]}>No items in this list.</Text>
         ) : (
           <View style={{ gap: space[2] }}>
-            {currentList.items.map((item) => (
+            {[...currentList.items].sort((a, b) => Number(a.done) - Number(b.done)).map((item) => (
+              <SwipeRow key={item.id} onTick={() => void toggleItem(item)} onDelete={() => void deleteItem(item.id)}>
               <View
-                key={item.id}
                 style={{
                   flexDirection: "row",
                   alignItems: "center",
@@ -235,6 +262,7 @@ export default function Lists() {
                   onPress={() => void deleteItem(item.id)}
                 />
               </View>
+              </SwipeRow>
             ))}
           </View>
         )}

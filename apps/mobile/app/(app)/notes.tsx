@@ -115,7 +115,7 @@ export default function Notes() {
           <>
             {personal.length > 0 && (
               <View style={{ gap: space[2] }}>
-                <Text style={ty.caption}>PERSONAL</Text>
+                <Text style={ty.caption} accessibilityRole="header">PERSONAL</Text>
                 {personal.map((n) => {
                   const preview = n.body;
                   return (
@@ -146,7 +146,7 @@ export default function Notes() {
 
             {shared.length > 0 && (
               <View style={{ gap: space[2] }}>
-                <Text style={ty.caption}>SHARED WITH HOUSE</Text>
+                <Text style={ty.caption} accessibilityRole="header">SHARED HOUSE</Text>
                 {shared.map((n) => {
                   const preview = n.body;
                   return (

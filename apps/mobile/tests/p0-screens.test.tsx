@@ -9,6 +9,19 @@ jest.mock("../src/live", () => ({
   useLive: () => ({ requests: {}, offline: false, pulse: 0 }),
 }));
 
+// The real Swipeable needs native gestures. This stand-in keeps its props so a test can fire onSwipeableOpen.
+jest.mock("react-native-gesture-handler/ReanimatedSwipeable", () => {
+  const React = require("react");
+  const { View } = require("react-native");
+  return {
+    __esModule: true,
+    default: React.forwardRef((p: { children: React.ReactNode; onSwipeableOpen: unknown }, ref: React.Ref<unknown>) => {
+      React.useImperativeHandle(ref, () => ({ close: () => undefined }));
+      return <View testID="swipe-row" onSwipeableOpen={p.onSwipeableOpen}>{p.children}</View>;
+    }),
+  };
+});
+
 let core: ReturnType<typeof fakeCore>;
 const original = global.fetch;
 afterEach(() => {
@@ -78,6 +91,8 @@ describe("Today screen", () => {
     expect(screen.getByText("You have 2 meetings today starting at 10:00 AM.")).toBeTruthy();
     expect(screen.getByText("Dentist appointment")).toBeTruthy();
     expect(screen.getByText("Office or home tomorrow?")).toBeTruthy();
+    // Section titles are headings, so a screen reader can jump between them.
+    for (const t of [/^Office week/, "MORNING BRIEF", "COMING UP"]) expect(screen.getByRole("header", { name: t })).toBeTruthy();
   });
 
   test("marking a day off calls office-days API", async () => {
@@ -234,6 +249,35 @@ describe("Lists screen", () => {
     await fireEvent(input, "submitEditing");
     expect(addedItem).toBe(true);
   });
+
+  test("swipe right ticks, swipe left deletes, and ticked items sit at the bottom", async () => {
+    await signedInAs("owner", "Arnav Bhattacharya");
+    const calls: string[] = [];
+    await start(
+      {
+        ...NONE,
+        "GET /v1/lists": () =>
+          json([{ id: "g", name: "Groceries", items: [{ id: "done-1", text: "Apples", done: true }, { id: "open-1", text: "Oat milk", done: false }] }]),
+        "PATCH /v1/lists/items/:item_id": (url: URL) => {
+          calls.push(`PATCH ${url.pathname.split("/").pop()}`);
+          return json({});
+        },
+        "DELETE /v1/lists/items/:item_id": (url: URL) => {
+          calls.push(`DELETE ${url.pathname.split("/").pop()}`);
+          return json({});
+        },
+      },
+      "/lists",
+    );
+    await screen.findByText("Oat milk");
+    const rows = screen.getAllByTestId("swipe-row");
+    expect(rows[0]).toHaveTextContent("Oat milk");
+    expect(rows[1]).toHaveTextContent("Apples");
+
+    await fireEvent(rows[0], "swipeableOpen", "right");
+    await fireEvent(rows[1], "swipeableOpen", "left");
+    await waitFor(() => expect(calls).toEqual(["PATCH open-1", "DELETE done-1"]));
+  });
 });
 
 describe("Reminders screen", () => {
@@ -296,6 +340,14 @@ describe("Notes screen", () => {
     await fireEvent.changeText(searchInput, "Wifi");
     expect(screen.getByText("Wifi Password")).toBeTruthy();
     expect(screen.queryByText("Secret gift ideas")).toBeNull();
+  });
+
+  test("notes sit under Personal and Shared house headings", async () => {
+    await signedInAs("owner", "Arnav Bhattacharya");
+    await start({ ...NONE, "GET /v1/notes": () => json(NOTES_DATA) }, "/notes");
+    await screen.findByText("Wifi Password");
+    expect(screen.getByRole("header", { name: /^personal$/i })).toBeTruthy();
+    expect(screen.getByRole("header", { name: /^shared house$/i })).toBeTruthy();
   });
 });
 
@@ -415,6 +467,24 @@ describe("Media screen", () => {
     expect(screen.getByText("Dune Part 2")).toBeTruthy();
     expect(screen.getByText(/Low disk space/)).toBeTruthy();
   });
+
+  test("a request's chip says Ready, Downloading N% or Waiting for approval", async () => {
+    await signedInAs("owner", "Arnav Bhattacharya");
+    const req = (id: number, title: string, status: string) => ({ id, title, kind: "movie", status });
+    await start(
+      {
+        ...NONE,
+        "GET /v1/media/requests": () =>
+          json({ requests: [req(1, "Arrival", "available"), req(2, "Inception", "approved"), req(3, "Dune Part 2", "pending")] }),
+        "GET /v1/media/downloads": () => json(DOWNLOADS_DATA),
+        "GET /v1/media/space": () => json(SPACE_DATA),
+      },
+      "/media",
+    );
+    expect(await screen.findByText("Ready")).toBeTruthy();
+    expect(screen.getByText("Downloading 65%")).toBeTruthy();
+    expect(screen.getByText("Waiting for approval")).toBeTruthy();
+  });
 });
 
 describe("People and Person Detail screens", () => {
@@ -508,6 +578,29 @@ describe("History and Proposals screens", () => {
 
     expect(await screen.findByText("Turn off all lights")).toBeTruthy();
     expect(screen.getByText("Unlock garage")).toBeTruthy();
+  });
+
+  test("each row shows its state, and the chips narrow the list", async () => {
+    await signedInAs("owner", "Arnav Bhattacharya");
+    const call = (over: object) => ({ server: "ha", tool: "lock", risk: "high", result: "ok", output_summary: null, duration_ms: 1, approval_id: null, approval_status: null, created_at: "2026-10-12T09:00:00Z", ...over });
+    const row = (id: string, input_text: string, over: object) => ({ ...HISTORY_DATA[0], id, input_text, tool_calls: [], ...over });
+    const data = [
+      row("h1", "Lights off", { tool_calls: [call({})] }),
+      row("h2", "Lock the front door", { tool_calls: [call({ approval_id: "a1", approval_status: "pending" })] }),
+      row("h3", "Private request", { data_class: "private" }),
+      row("h4", "Jellyfin refresh", { status: "failed" }),
+    ];
+    await start({ ...NONE, "GET /v1/history": () => json(data) }, "/history");
+    await screen.findByText("Lights off");
+    expect(screen.getByText("Waiting")).toBeTruthy();
+    expect(screen.getByText("Private")).toBeTruthy();
+    expect(screen.getAllByText("Failed")).toHaveLength(2); // the chip, and the one failed row
+    await fireEvent.press(screen.getByLabelText("Approvals"));
+    await waitFor(() => expect(screen.queryByText("Lights off")).toBeNull());
+    expect(screen.getByText("Lock the front door")).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("Failed"));
+    await waitFor(() => expect(screen.queryByText("Lock the front door")).toBeNull());
+    expect(screen.getByText("Jellyfin refresh")).toBeTruthy();
   });
 
   const PROPOSALS_DATA = [

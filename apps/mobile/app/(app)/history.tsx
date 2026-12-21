@@ -29,7 +29,7 @@ export default function History() {
   const { api } = useSession();
   const router = useRouter();
   const [items, setItems] = useState<HistoryItem[]>([]);
-  const [filter, setFilter] = useState<"all" | "actions" | "failed">("all");
+  const [filter, setFilter] = useState<"all" | "actions" | "approvals" | "failed">("all");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -57,11 +57,20 @@ export default function History() {
     void load();
   };
 
+  const failedOf = (item: HistoryItem) =>
+    item.status === "failed" || item.status === "rejected" || item.status === "error" || item.tool_calls?.some((t) => t.result === "error" || t.result === "failed");
+  const needsApproval = (item: HistoryItem) => item.tool_calls?.some((t) => t.approval_id);
+  const stateOf = (item: HistoryItem) => {
+    if (failedOf(item)) return { label: "Failed", tint: color.state.danger };
+    if (item.tool_calls?.some((t) => t.approval_status === "pending")) return { label: "Waiting", tint: color.state.warning };
+    if (item.data_class === "private") return { label: "Private", tint: color.state.private };
+    return { label: "Done", tint: color.state.success };
+  };
+
   const filtered = items.filter((item) => {
-    const hasTools = item.tool_calls && item.tool_calls.length > 0;
-    const isFailed = item.status === "failed" || item.status === "rejected" || item.status === "error" || item.tool_calls?.some((t) => t.result === "error" || t.result === "failed");
-    if (filter === "actions") return hasTools;
-    if (filter === "failed") return isFailed;
+    if (filter === "actions") return item.tool_calls && item.tool_calls.length > 0;
+    if (filter === "approvals") return needsApproval(item);
+    if (filter === "failed") return failedOf(item);
     return true;
   });
 
@@ -96,6 +105,7 @@ export default function History() {
             [
               { key: "all", label: "All" },
               { key: "actions", label: "Actions" },
+              { key: "approvals", label: "Approvals" },
               { key: "failed", label: "Failed" },
             ] as const
           ).map((tab) => {
@@ -138,7 +148,7 @@ export default function History() {
               const d = new Date(item.created_at);
               time = isNaN(d.getTime()) ? item.created_at : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
               const tool = item.tool_calls?.[0];
-              const isFailed = item.status === "failed" || item.status === "rejected" || item.status === "error" || item.tool_calls?.some((t) => t.result === "error" || t.result === "failed");
+              const state = stateOf(item);
 
               return (
                 <View
@@ -158,16 +168,14 @@ export default function History() {
                       width: 10,
                       height: 10,
                       borderRadius: radius.full,
-                      backgroundColor: isFailed ? color.state.danger : color.state.success,
+                      backgroundColor: state.tint,
                     }}
                   />
                   <View style={{ flex: 1, gap: 2 }}>
                     <Text style={ty.bodyMedium}>{label}</Text>
                     {tool?.output_summary && <Text style={ty.caption}>{tool.output_summary}</Text>}
                   </View>
-                  <Text style={[ty.caption, { color: isFailed ? color.state.danger : color.state.success }]}>
-                    {isFailed ? "Failed" : "Done"}
-                  </Text>
+                  <Text style={[ty.caption, { color: state.tint }]}>{state.label}</Text>
                 </View>
               );
             })}

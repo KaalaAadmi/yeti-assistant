@@ -24,6 +24,8 @@ jest.mock("../modules/device-key", () => ({
   },
 }));
 jest.mock("react-native-reanimated", () => require("./reanimatedFake"));
+// Gestures are native. The root view is a plain View under Jest.
+jest.mock("react-native-gesture-handler", () => ({ GestureHandlerRootView: require("react-native").View }));
 // expo/fetch is the streaming fetch. In tests it forwards to whatever fake core the test installed.
 jest.mock("expo/fetch", () => ({ fetch: (...a: Parameters<typeof fetch>) => global.fetch(...a) }));
 // Notifications: nothing reaches Apple. `__state` holds what iOS would answer and the APNs token.
