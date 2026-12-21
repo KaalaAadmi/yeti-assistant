@@ -311,3 +311,19 @@ h1 .chip { margin-left: var(--space-2); vertical-align: middle; }
 .content > section.wide { max-width: 1040px; }
 .connectors { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--space-4); }
 .connectors h2 { font-size: var(--type-web-h3-size); line-height: var(--type-web-h3-line); }
+
+/* History rows */
+.history { padding: 0; }
+.history details { border-bottom: 1px solid var(--border-subtle); }
+.history details:last-child { border-bottom: 0; }
+.history summary { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); cursor: pointer; list-style: none; }
+.history .grow { flex: 1; min-width: 0; }
+.history .when { min-width: var(--space-10); }
+.history details > p { padding: 0 var(--space-4) var(--space-3); }
+.dot { width: var(--space-3); height: var(--space-3); border-radius: var(--radius-full); background: var(--text-muted); flex: none; }
+.dot.done { background: var(--state-success); }
+.dot.waiting { background: var(--state-warning); }
+.dot.failed { background: var(--state-danger); }
+.state.done { color: var(--state-success); }
+.state.waiting { color: var(--state-warning); }
+.state.failed { color: var(--state-danger); }

@@ -109,6 +109,8 @@ async def main() -> None:
         await asyncio.sleep(0.1)
     async with httpx2.AsyncClient(base_url="http://127.0.0.1:8000", trust_env=False) as http:
         await seed(app, http)
+        if not (await http.get("/v1/history", headers={"X-Dev-User": "owner"})).json():
+            await http.post("/v1/chat", headers={"X-Dev-User": "owner"}, json={"message": "What is on the shopping list?"}, timeout=60)
         # Timers live in Valkey and run out, so there is always a fresh one.
         await http.post("/v1/timers", headers={"X-Dev-User": "owner"}, json={"label": "Pasta timer", "minutes": 600})
     print("dev core ready on http://127.0.0.1:8000", flush=True)

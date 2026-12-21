@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Connectors } from "./Connectors";
+import { History } from "./History";
 
 function serve(routes: Record<string, unknown>) {
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -22,5 +23,25 @@ describe("Connectors", () => {
     render(<Connectors me={owner} />);
     expect(await screen.findByText("live (read-only)")).toHaveClass("chip", "ok");
     expect(screen.getByText("off (unreachable)")).toHaveClass("chip", "warn-chip");
+  });
+});
+
+const turn = (id: string, status: string, channel: string) => ({ id, user_name: "Marco", channel, input_text: `ask ${id}`, reply_text: null, status, created_at: "2026-03-05T08:12:00Z", tool_calls: [] });
+
+describe("History", () => {
+  it("says the surface and outcome in words, with an Irish date", async () => {
+    serve({ "/v1/history": [turn("one", "awaiting_approval", "ios")] });
+    render(<History me={owner} />);
+    expect(await screen.findByText("Phone")).toHaveClass("chip");
+    expect(screen.getByText("Waiting")).toBeInTheDocument();
+    expect(screen.getByText(/^5 Mar \d\d:\d\d$/)).toBeInTheDocument();
+  });
+
+  it("narrows to failures", async () => {
+    serve({ "/v1/history": [turn("good", "ok", "web"), turn("bad", "error", "web")] });
+    render(<History me={owner} />);
+    await userEvent.click(await screen.findByRole("tab", { name: "Failures" }));
+    expect(screen.getByText("ask bad")).toBeInTheDocument();
+    expect(screen.queryByText("ask good")).toBeNull();
   });
 });
