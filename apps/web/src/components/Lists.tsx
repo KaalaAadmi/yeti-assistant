@@ -1,5 +1,6 @@
 "use client";
 
+import { Lock, Plus, Trash2, Users } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { api } from "@/api/client";
@@ -36,10 +37,9 @@ export function Lists({ me }: { me: Me }) {
     const res = await api(me.role).DELETE("/v1/lists/items/{item_id}", {
       params: { path: { item_id: item.id } },
     });
-    const d = res.data as { waiting_approval?: boolean } | undefined;
     if (!res.response.ok) {
       setNote("I couldn't delete that item.");
-    } else if (d?.waiting_approval) {
+    } else if (res.data?.waiting_approval === true) {
       setNote("Asked for approval to remove that item from the shared list.");
     } else {
       setNote(null);
@@ -49,27 +49,33 @@ export function Lists({ me }: { me: Me }) {
 
   return (
     <section>
-      <h1>Lists</h1>
-      {note && <p role="status">{note}</p>}
-      {(lists ?? []).map((l) => (
-        <div key={l.id}>
-          <h2>{l.name} <span className="muted">{l.shared ? "shared with the house" : "only you"}</span></h2>
-          <ul>
-            {l.items.map((i) => (
-              <li key={i.id}>
-                <label>
-                  <input type="checkbox" checked={i.done} onChange={() => void tick(i)} /> {i.text}
-                </label>{" "}
-                <button type="button" onClick={() => void remove(i)} aria-label={`Delete ${i.text}`}>Delete</button>
-              </li>
-            ))}
-          </ul>
-          <form onSubmit={(e) => void add(e, l)}>
-            <input aria-label={`Add to ${l.name}`} value={text[l.id] ?? ""} onChange={(e) => setText({ ...text, [l.id]: e.target.value })} required />
-            <button type="submit">Add</button>
-          </form>
-        </div>
-      ))}
+      <div className="page-head"><h1>Lists</h1></div>
+      {note && <p role="status" className="notice">{note}</p>}
+      <div className="list-grid">
+        {(lists ?? []).map((l) => (
+          <div key={l.id} className="card">
+            <h2>
+              <span>{l.name}</span>
+              <span className="chip">{l.shared ? <><Users size={14} /> Shared with the house</> : <><Lock size={14} /> Only you</>}</span>
+            </h2>
+            <form className="add-row" onSubmit={(e) => void add(e, l)}>
+              <Plus size={16} />
+              <input aria-label={`Add to ${l.name}`} placeholder="Add an item" value={text[l.id] ?? ""} onChange={(e) => setText({ ...text, [l.id]: e.target.value })} required />
+              <button type="submit">Add</button>
+            </form>
+            <ul className="items">
+              {[...l.items].sort((a, b) => Number(a.done) - Number(b.done)).map((i) => (
+                <li key={i.id} className={i.done ? "done" : ""}>
+                  <label>
+                    <input type="checkbox" checked={i.done} onChange={() => void tick(i)} /> <span>{i.text}</span>
+                  </label>
+                  <button type="button" className="icon" onClick={() => void remove(i)} aria-label={`Delete ${i.text}`}><Trash2 size={16} /></button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
     </section>
   );
 }
