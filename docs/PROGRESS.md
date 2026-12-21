@@ -1061,3 +1061,32 @@ The entry above overstated the work. It said every route exists and all 14 scree
 - Core: 1082 passed, 22 skipped. ruff clean.
 - Mobile: `tsc` clean, jest 84 passed in 7 suites. Web: 63 passed. `packages/api-client`: 18 passed.
 
+
+## Milestone 12b session 2: the web restyle (prompts 34 and 36, branch `m12b-parity`)
+
+### Prompt 34, recorded from the previous agent's handoff
+
+Claimed by that agent, not re-proven here: Part A of prompt 34 (Q50 delete rule, each privacy layer
+tested alone, timer seconds, memory class and source, phones per person, `voice-skills` removed,
+`discord-link` reachable) and, for the web, tokens with a lint, the sidebar shell, the CSS orb, the
+move to `packages/api-client`, and restyles of Chat, sign-in, Approvals, Today, Lists, Reminders,
+Notes, Memory and Media. Its last commit, `e2e2fab`, was a half-finished Home restyle.
+
+Verified on Arnav's Mac (measured, at `719aa12`): core 1096 passed and 17 skipped, plus the four
+`.env`-database SQL test files run against a scratch database (110 passed); ruff, every `tsc` and
+`design-tokens --check` clean; web 87; mobile 95 (the first run failed 5 in 3 suites, the rerun
+passed all, so treat the suite as flaky); api-client 18; `check-m12b-s1.sh` 0 missing routes, 15
+phone screenshots, 0 unlisted. Media's tests fail when mutated and its screenshot is committed.
+Not verified: anything on the simulator (Maestro was not run).
+
+Differences from the web pictures that the previous agent listed, still open:
+- Chat: no mascot, mic or plus; no conversation search, grouping, subtitles or tags.
+- Sign-in: no mascot; subtitle wording.
+- Approvals: no requester or channel line.
+- Today: no calendar card, "feels like", wind warning, source count or leg times (no API). The
+  Tomorrow card shows at all hours and does not read the saved plan. Extra shopping card.
+- Lists: no "New list", per-item person, slide or Undo; chip wording.
+- Reminders: "Repeats" not "Weekly" (no frequency); no "rings in the kitchen"; extra "Went off".
+- Notes: no autosave, proposal banner, vault search or private log row; detail is read-only.
+- Memory: no Search, no Forget confirmation; Edit kept though the picture has none.
+- Media: core gives no requester or poster for requests.

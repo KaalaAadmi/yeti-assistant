@@ -41,18 +41,14 @@ Read the last entry of `docs/PROGRESS.md` for the details. In short:
 - The AI box serves the roles at home. LiteLLM sets thinking per role and YETI sends no thinking
   setting and no `max_tokens`. Output caps live in `dev/litellm.yaml`. Phone approval keys are built (milestone 12). Android, 60 fps and the household install are still open.
 - The home laptop's LiteLLM is the box's gateway at `http://homelab:4000`, using the `yeti-dev` key.
-- Development happens on **two machines**, through the same GitHub repo:
-  - **Work laptop (where you run):** no Tailscale, no homelab access, and no homelab credential,
-    ever. `BW_*` point at a **local test Vaultwarden** on this laptop (`dev/vaultwarden/`) holding
-    only test items: the `discord` item is a separate "YETI Dev" bot that lives in a test Discord
-    server with only Arnav in it, plus fake service items. `CONNECTORS_LIVE` stays empty, so every
-    connector is fake. Models go through a LiteLLM gateway on the laptop (`dev/litellm.yaml`, Groq
-    for `yeti-fast` and `yeti-deep`, fake data only; `yeti-private` unmapped). Its own Postgres
-    (with pgvector) and Valkey. YETI must also start cleanly with `BW_*` empty.
-  - **Personal laptop (Arnav, at home):** pulls the latest code and tests end to end: Tailscale,
-    the real Vaultwarden collection and the real YETI bot in Base Camp, `CONNECTORS_LIVE`, LiteLLM
-    on the box at `http://homelab:4000`
-    (see "Addresses" in the connectors spec). Same commands, a different `.env`.
+- Development happens on **Arnav's personal Mac**, in Claude Code (the earlier work laptop is retired).
+  - **This Mac can reach the homelab over Tailscale.** Never call a homelab host, read `.env` or any
+    credential, or run `tailscale` or `ssh`. Tailscale is off during agent sessions.
+  - Development runs only against the dev stack on localhost: Postgres on 5433 with pgvector, Valkey,
+    and a local LiteLLM (`dev/litellm.yaml`, Groq, fake data only; `yeti-private` unmapped). The dev
+    `.env` holds dev values only.
+  - **Arnav** runs the end-to-end test with real services and local models (`docs/HOME-TESTS.md`),
+    once the apps are complete. "Work laptop" elsewhere in this file and in `docs/` means the dev setup.
   - So everything must run with homelab access and without it, chosen only by `.env`. Code that
     only works with the homelab is a bug.
 - Production comes later, as a compose project on the box using YETI's own database (`yeti`) in
@@ -135,6 +131,13 @@ met. P1 features (voice, sensors, parallel agents, Neohabit, openGym, Nextcloud,
 tickets and the rest) wait for Gate 0, even when they look quick.
 
 ## 4. How to work
+
+- **Branch:** stay on the branch the session prompt names. No git worktrees, new branches or PRs,
+  even if a skill suggests one. Commit small, then push as a separate command.
+- **Commits carry no AI attribution:** no `Co-Authored-By`, no `Claude-Session`, no "Generated with"
+  line. Arnav is the only author. Add files by name, never `git add .` or `git add -A`.
+- **Agent files:** Claude Code reads this `AGENTS.md` directly. Don't create a `CLAUDE.md`. If one is
+  ever added, it must start with `@AGENTS.md`.
 
 - **Start of a session:** `git pull` first (Arnav may have pushed fixes from home), then read this
   file, `docs/QUESTIONS.md` and the last entry of `docs/PROGRESS.md`, including any home-test

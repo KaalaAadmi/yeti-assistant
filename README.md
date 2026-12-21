@@ -3,6 +3,38 @@
 A self-hosted household assistant. Python core in `core/`, the Discord bot in `discord/`, the web
 app in `apps/web/`. The spec lives in `docs/`; start with `AGENTS.md`.
 
+## Arnav's Mac (the dev machine now)
+
+What differs from the retired work laptop:
+
+- Tools come from Homebrew: `uv`, `dbmate`, `postgresql@17`, `pgvector`, `valkey`, `gitleaks`,
+  `pre-commit`. Node comes from nvm (v24). Run `pre-commit install` once, for the secret scan.
+- JavaScript uses `npm ci` in `apps/web`, `apps/mobile` and `packages/api-client`. There is no pnpm
+  workspace.
+- This Mac can reach the homelab. Agents keep Tailscale off and never call it. A VS Code port forward
+  may be listening on 4000, so check who owns the port before starting LiteLLM there.
+- Settings use `env_ignore_empty`, so an empty shell variable does **not** override `.env`.
+  `apps/web/e2e/dev_core.py` skips `.env` altogether.
+- `yeti_dev` cannot create databases. The SQL tests and web screenshots use a scratch cluster:
+
+```bash
+B=/opt/homebrew/opt/postgresql@17/bin; D=$(mktemp -d)
+$B/initdb -D $D -U postgres --auth=trust && $B/pg_ctl -D $D -o "-p 5544 -k /tmp" -l $D/log start
+$B/psql -h localhost -p 5544 -U postgres -c "create role yeti_dev login" \
+  -c "create database yeti_scratch owner yeti_dev" -c "create database yeti_shots owner yeti_dev"
+for d in yeti_scratch yeti_shots; do $B/psql -h localhost -p 5544 -U postgres -d $d -c "create extension vector"; done
+DATABASE_URL="postgres://yeti_dev@localhost:5544/yeti_scratch?sslmode=disable" dbmate --no-dump-schema -d core/migrations up
+(cd core && DATABASE_TEST_URL=postgresql://yeti_dev@localhost:5544/yeti_scratch uv run pytest)
+```
+
+Web screenshots, against real core with seeded fake data:
+
+```bash
+SHOTS_DATABASE_URL=postgresql+asyncpg://yeti_dev@localhost:5544/yeti_shots core/.venv/bin/python apps/web/e2e/dev_core.py
+(cd apps/web && npm run dev)     # port 3000
+(cd apps/web && node e2e/shoot.mjs owner ../../docs/design/built web- 1440 Today Home)
+```
+
 ## Three setups
 
 Same setting names in `.env` everywhere, only the values change. Code that works only with the
