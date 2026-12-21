@@ -1,7 +1,10 @@
 "use client";
 
+import { Bell, FilePen, Film, History as HistoryIcon, House, Lightbulb, ListChecks, Menu, MessageCircle, Notebook, Plug, ShieldCheck, SlidersHorizontal, Sun, Users, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { api } from "@/api/client";
+import { watchEvents } from "@/api/events";
 import { type Me, getMe, setMe } from "@/session";
 
 import { Approvals } from "./Approvals";
@@ -12,6 +15,7 @@ import { Home } from "./Home";
 import { Media } from "./Media";
 import { LoginPicker } from "./LoginPicker";
 import { Memory } from "./Memory";
+import { Orb } from "./Orb";
 import { Lists } from "./Lists";
 import { Notes } from "./Notes";
 import { People } from "./People";
@@ -22,11 +26,58 @@ import { Toasts } from "./Toasts";
 import { TodayScreen } from "./Today";
 
 type Page = "chat" | "today" | "home" | "media" | "approvals" | "history" | "people" | "connectors" | "settings" | "notes" | "reminders" | "lists" | "memory" | "proposals";
+type Item = { page: Page; label: string; icon: typeof Sun };
+
+const MAIN: Item[] = [
+  { page: "chat", label: "Chat", icon: MessageCircle },
+  { page: "today", label: "Today", icon: Sun },
+  { page: "approvals", label: "Approvals", icon: ShieldCheck },
+  { page: "home", label: "Home", icon: House },
+  { page: "lists", label: "Lists", icon: ListChecks },
+  { page: "reminders", label: "Reminders", icon: Bell },
+  { page: "notes", label: "Notes", icon: Notebook },
+  { page: "memory", label: "Memory", icon: Lightbulb },
+  { page: "media", label: "Media", icon: Film },
+];
+// History shows to every signed-in person (core scopes it to their own requests). The rest of the group is the owner's.
+const HOUSE: Item[] = [
+  { page: "people", label: "People", icon: Users },
+  { page: "connectors", label: "Connectors", icon: Plug },
+  { page: "history", label: "History", icon: HistoryIcon },
+  { page: "proposals", label: "Proposals", icon: FilePen },
+];
+const OWNER_ONLY: Page[] = ["people", "connectors", "proposals"];
+
+/** What waits for this person: pending approvals plus Discord link requests. Refreshes on the live stream. */
+function useWaiting(me: Me | null): number {
+  const [n, setN] = useState(0);
+  const [pulse, setPulse] = useState(0);
+  const role = me?.role;
+  useEffect(() => {
+    if (!role || role === "guest") return;
+    return watchEvents(role, (e) => {
+      if (e.type === "ready" || e.type === "link.requested" || e.type.startsWith("approval.")) setPulse((p) => p + 1);
+    });
+  }, [role]);
+  useEffect(() => {
+    if (!role || role === "guest") return setN(0);
+    let live = true;
+    void Promise.all([api(role).GET("/v1/approvals"), api(role).GET("/v1/discord/link-requests")])
+      .then(([a, l]) => live && setN((a.data ?? []).filter((r) => r.status === "pending").length + (Array.isArray(l.data) ? l.data.length : 0)))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [role, pulse]);
+  return n;
+}
 
 export function Shell() {
   const [me, setMeState] = useState<Me | null>(null);
   const [ready, setReady] = useState(false);
   const [page, setPage] = useState<Page>("chat");
+  const [menu, setMenu] = useState(false);
+  const waiting = useWaiting(me);
 
   useEffect(() => {
     setMeState(getMe());
@@ -35,64 +86,63 @@ export function Shell() {
 
   if (!ready) return null;
   if (!me) return <LoginPicker onPick={setMeState} />;
+  const guest = me.role === "guest";
+  const go = (p: Page) => {
+    setPage(p);
+    setMenu(false);
+  };
+  const item = ({ page: p, label, icon: Icon }: Item) => (
+    <button key={p} onClick={() => go(p)} aria-current={page === p}>
+      <Icon size={18} aria-hidden="true" />
+      {label}
+      {p === "approvals" && waiting > 0 && <span className="badge">{waiting}</span>}
+    </button>
+  );
   return (
-    <>
-      <header>
-        <strong>YETI</strong>
-        <nav>
-          <button onClick={() => setPage("chat")} aria-current={page === "chat"}>Chat</button>
-          {me.role !== "guest" && (
-            <button onClick={() => setPage("today")} aria-current={page === "today"}>Today</button>
-          )}
-          {me.role !== "guest" && (
-            <button onClick={() => setPage("home")} aria-current={page === "home"}>Home</button>
-          )}
-          {me.role !== "guest" && (
-            <button onClick={() => setPage("media")} aria-current={page === "media"}>Media</button>
-          )}
-          {me.role !== "guest" && (
-            <button onClick={() => setPage("approvals")} aria-current={page === "approvals"}>Approvals</button>
-          )}
-          {me.role !== "guest" && (
+    <div className="shell">
+      <header className="topbar">
+        <span className="brand"><Orb state="idle" size={24} />YETI</span>
+        <button onClick={() => setMenu((m) => !m)} aria-expanded={menu} aria-label={menu ? "Close menu" : "Menu"}>
+          {menu ? <X size={18} aria-hidden="true" /> : <Menu size={18} aria-hidden="true" />}
+        </button>
+      </header>
+      <div className={`side${menu ? " open" : ""}`}>
+        <div className="brand"><Orb state="idle" size={28} />YETI</div>
+        <nav aria-label="Main">
+          {guest ? item(MAIN[0]) : MAIN.map(item)}
+          {!guest && (
             <>
-              <button onClick={() => setPage("notes")} aria-current={page === "notes"}>Notes</button>
-              <button onClick={() => setPage("reminders")} aria-current={page === "reminders"}>Reminders</button>
-              <button onClick={() => setPage("lists")} aria-current={page === "lists"}>Lists</button>
-              <button onClick={() => setPage("memory")} aria-current={page === "memory"}>Memory</button>
-            </>
-          )}
-          <button onClick={() => setPage("history")} aria-current={page === "history"}>History</button>
-          {me.role !== "guest" && (
-            <button onClick={() => setPage("settings")} aria-current={page === "settings"}>Settings</button>
-          )}
-          {me.role === "owner" && (
-            <>
-              <button onClick={() => setPage("proposals")} aria-current={page === "proposals"}>Proposals</button>
-              <button onClick={() => setPage("people")} aria-current={page === "people"}>People</button>
-              <button onClick={() => setPage("connectors")} aria-current={page === "connectors"}>Connectors</button>
+              <div className="nav-caption">House</div>
+              {HOUSE.filter((i) => me.role === "owner" || !OWNER_ONLY.includes(i.page)).map(item)}
             </>
           )}
         </nav>
-        <span>
-          {me.name} <span className="muted">({me.role})</span>{" "}
-          <button onClick={() => { setMe(null); setMeState(null); setPage("chat"); }}>Switch user</button>
-        </span>
-      </header>
-      {me.role !== "guest" && <Toasts me={me} />}
-      {page === "chat" && <Chat me={me} />}
-      {page === "today" && <TodayScreen me={me} />}
-      {page === "home" && <Home me={me} />}
-      {page === "media" && <Media me={me} />}
-      {page === "approvals" && <Approvals me={me} />}
-      {page === "history" && <History me={me} />}
-      {page === "notes" && <Notes me={me} />}
-      {page === "reminders" && <Reminders me={me} />}
-      {page === "lists" && <Lists me={me} />}
-      {page === "memory" && <Memory me={me} />}
-      {page === "proposals" && <Proposals me={me} />}
-      {page === "settings" && <Settings me={me} />}
-      {page === "people" && <People me={me} />}
-      {page === "connectors" && <Connectors me={me} />}
-    </>
+        {!guest && item({ page: "settings", label: "Settings", icon: SlidersHorizontal })}
+        <div className="me">
+          <span className="avatar" aria-hidden="true">{me.name.slice(0, 1)}</span>
+          <strong>{me.name}</strong>
+          <span className="muted">{me.role}</span>
+          <button onClick={() => { setMe(null); setMeState(null); setPage("chat"); setMenu(false); }}>Switch user</button>
+        </div>
+      </div>
+      <div className="content">
+        {guest && <p className="guest-banner">You are a guest. You can chat with YETI and nothing else.</p>}
+        {!guest && <Toasts me={me} />}
+        {page === "chat" && <Chat me={me} />}
+        {page === "today" && <TodayScreen me={me} />}
+        {page === "home" && <Home me={me} />}
+        {page === "media" && <Media me={me} />}
+        {page === "approvals" && <Approvals me={me} />}
+        {page === "history" && <History me={me} />}
+        {page === "notes" && <Notes me={me} />}
+        {page === "reminders" && <Reminders me={me} />}
+        {page === "lists" && <Lists me={me} />}
+        {page === "memory" && <Memory me={me} />}
+        {page === "proposals" && <Proposals me={me} />}
+        {page === "settings" && <Settings me={me} />}
+        {page === "people" && <People me={me} />}
+        {page === "connectors" && <Connectors me={me} />}
+      </div>
+    </div>
   );
 }

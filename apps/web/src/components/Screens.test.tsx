@@ -118,7 +118,7 @@ async function signInAs(name: RegExp) {
 
 test("approving asks for a challenge, signs it, then sends the decision", async () => {
   await signInAs(/Marco/);
-  await userEvent.click(await screen.findByRole("button", { name: "Approvals" }));
+  await userEvent.click(await screen.findByRole("button", { name: /^Approvals/ }));
   await userEvent.click(await screen.findByRole("button", { name: "Approve" }));
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Garage lights are on."));
   const paths = calls.map((c) => `${c.method} ${c.url}`);
@@ -129,7 +129,7 @@ test("approving asks for a challenge, signs it, then sends the decision", async 
 test("a browser with no passkey is asked to register one", async () => {
   passkeys = 0;
   await signInAs(/Marco/);
-  await userEvent.click(await screen.findByRole("button", { name: "Approvals" }));
+  await userEvent.click(await screen.findByRole("button", { name: /^Approvals/ }));
   await userEvent.click(await screen.findByRole("button", { name: "Register this browser" }));
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("This browser is registered."));
 });
@@ -137,7 +137,7 @@ test("a browser with no passkey is asked to register one", async () => {
 test("guests have no Approvals page", async () => {
   await signInAs(/Jess/);
   await screen.findByLabelText("Message");
-  expect(screen.queryByRole("button", { name: "Approvals" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^Approvals/ })).not.toBeInTheDocument();
 });
 
 test("history shows a request with its tool call", async () => {
@@ -258,7 +258,7 @@ test("calendar: connect sends you to Google, then you tick calendars and can dis
 test("a Discord link request is approved with a passkey", async () => {
   linkRequests = [{ id: "r1", discord_name: "marco#1", expires_at: "2030-01-01T00:00:00Z" }];
   await signInAs(/Marco/);
-  await userEvent.click(await screen.findByRole("button", { name: "Approvals" }));
+  await userEvent.click(await screen.findByRole("button", { name: /^Approvals/ }));
   expect(await screen.findByText("Link Discord account marco#1 to you?")).toBeInTheDocument();
   await userEvent.click(screen.getAllByRole("button", { name: "Approve" })[0]);
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Linked."));

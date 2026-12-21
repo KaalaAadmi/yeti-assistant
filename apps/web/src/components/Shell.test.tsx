@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach } from "vitest";
 
@@ -112,4 +112,56 @@ test("when dev login is off the picker says so", async () => {
   vi.stubGlobal("fetch", async () => new Response("{}", { status: 404 }));
   render(<Shell />);
   expect(await screen.findByRole("alert")).toHaveTextContent("Dev login is switched off");
+});
+
+async function signInAs(name: RegExp) {
+  render(<Shell />);
+  await userEvent.click(await screen.findByRole("button", { name }));
+  await screen.findByLabelText("Message");
+}
+const navButtons = () => within(screen.getByRole("navigation", { name: "Main" })).getAllByRole("button").map((b) => b.textContent);
+
+test("the sidebar shows the owner every screen, with House as its own group", async () => {
+  await signInAs(/Arnav/);
+  expect(navButtons()).toEqual(["Chat", "Today", "Approvals", "Home", "Lists", "Reminders", "Notes", "Memory", "Media", "People", "Connectors", "History", "Proposals"]);
+  expect(screen.getByText("House")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Settings" })).toBeInTheDocument();
+});
+
+test("a flatmate sees History but not the owner's three, and a guest sees only Chat", async () => {
+  await signInAs(/Marco/);
+  expect(navButtons()).toEqual(["Chat", "Today", "Approvals", "Home", "Lists", "Reminders", "Notes", "Memory", "Media", "History"]);
+  cleanup();
+  window.sessionStorage.clear();
+  await signInAs(/Jess/);
+  expect(navButtons()).toEqual(["Chat"]);
+  expect(screen.queryByRole("button", { name: "Settings" })).not.toBeInTheDocument();
+  expect(screen.getByText(/You are a guest/)).toBeInTheDocument();
+});
+
+test("the person card shows the initial, name and role", async () => {
+  await signInAs(/Priya/);
+  expect(screen.getByText("P")).toBeInTheDocument();
+  expect(screen.getByText("partner")).toBeInTheDocument();
+});
+
+test("the Approvals badge counts pending approvals and link requests", async () => {
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const r = input instanceof Request ? input : new Request(input, init);
+    if (r.url.endsWith("/v1/approvals")) return new Response(JSON.stringify([{ id: "a", status: "pending" }, { id: "c", status: "pending" }, { id: "b", status: "approved" }]), { headers: { "Content-Type": "application/json" } });
+    if (r.url.endsWith("/v1/discord/link-requests")) return new Response(JSON.stringify([{ id: "l1" }]), { headers: { "Content-Type": "application/json" } });
+    return respond(r.url, r.method);
+  });
+  await signInAs(/Marco/);
+  expect(await screen.findByRole("button", { name: /^Approvals\s*3$/ })).toBeInTheDocument();
+});
+
+test("the menu button opens and closes the sheet below 900 px", async () => {
+  await signInAs(/Marco/);
+  const side = document.querySelector(".side")!;
+  expect(side).not.toHaveClass("open");
+  await userEvent.click(screen.getByRole("button", { name: "Menu" }));
+  expect(side).toHaveClass("open");
+  await userEvent.click(within(side as HTMLElement).getByRole("button", { name: "Lists" }));
+  expect(side).not.toHaveClass("open");
 });
