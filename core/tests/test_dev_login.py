@@ -123,3 +123,13 @@ def test_only_the_listed_web_origin_may_call_core(make_settings, monkeypatch):
         assert ok.headers["access-control-allow-origin"] == "http://localhost:3000"
         other = client.options("/v1/chat", headers={"Origin": "http://evil.example", **ask})
         assert "access-control-allow-origin" not in other.headers
+
+
+def test_the_web_app_may_use_every_method_core_serves(make_settings, monkeypatch):
+    """A browser asks before a PUT or DELETE; a method missing from CORS fails only in a browser."""
+    client, _ = booted(make_settings, monkeypatch, yeti_allowed_origins=["http://localhost:3000"])
+    served = {m.upper() for ops in client.app.openapi()["paths"].values() for m in ops}
+    with client:
+        for method in sorted(served):
+            ask = {"Origin": "http://localhost:3000", "Access-Control-Request-Method": method}
+            assert client.options("/v1/chat", headers=ask).status_code == 200, method

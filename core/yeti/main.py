@@ -357,7 +357,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         CORSMiddleware,
         allow_origins=app.state.settings.yeti_allowed_origins,
         allow_headers=["Content-Type", "X-Dev-User", "Idempotency-Key"],
-        allow_methods=["GET", "POST", "PATCH", "DELETE"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     )
 
     @app.exception_handler(Refused)
