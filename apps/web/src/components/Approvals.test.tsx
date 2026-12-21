@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach } from "vitest";
 
@@ -80,8 +81,11 @@ test("a decided approval loses its buttons when approval.decided arrives", async
   await waitFor(() => expect(FakeSocket.all).toHaveLength(1));
   waiting = [{ ...row("a1", "Lock the front door", "approved"), result: "Door locked." }];
   act(() => FakeSocket.all[0].send({ type: "approval.decided", approval_id: "a1", turn_id: "t1", status: "approved", outcome: "ran" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument());
+  expect(screen.queryByText("Door locked.")).not.toBeInTheDocument(); // it left the Waiting tab
+  await userEvent.click(screen.getByRole("tab", { name: "Decided" }));
   expect(await screen.findByText("Door locked.")).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: /^Waiting · 0/ })).toBeInTheDocument();
 });
 
 test("a link request arrives live on link.requested", async () => {
