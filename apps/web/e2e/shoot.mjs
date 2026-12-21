@@ -20,7 +20,7 @@ for (const screen of screens) {
     }
     await page.waitForTimeout(1200);
   }
-  await page.screenshot({ path: `${dir}/${prefix}${screen.toLowerCase().replace(/\W+/g, "-")}.png` });
+  await page.screenshot({ path: `${dir}/${prefix}${screen.toLowerCase().replace(/\W+/g, "-")}.png`, fullPage: true });
   await page.close();
 }
 await browser.close();

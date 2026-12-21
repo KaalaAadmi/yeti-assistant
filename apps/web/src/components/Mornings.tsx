@@ -32,18 +32,18 @@ export function Mornings({ me }: { me: Me }) {
   }
 
   return (
-    <>
+    <div className="card settings">
       <h2>Mornings</h2>
       {note && <p role="alert">{note}</p>}
       <ul>
         {rows.map((r) => (
           <li key={r.name}>
             <label>
-              <input type="checkbox" checked={r.enabled} onChange={() => void toggle(r)} /> {LABELS[r.name] ?? r.name}
+              <input type="checkbox" checked={r.enabled} onChange={() => void toggle(r)} /> {LABELS[r.name] ?? r.name.charAt(0).toUpperCase() + r.name.slice(1).replace(/_/g, " ")}
             </label>
           </li>
         ))}
       </ul>
-    </>
+    </div>
   );
 }

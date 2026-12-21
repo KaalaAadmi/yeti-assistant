@@ -37,20 +37,20 @@ export function Location({ me }: { me: Me }) {
   }
 
   return (
-    <section>
-      <h2>Location</h2>
+    <div className="card settings">
+      <h2>Location sharing</h2>
       <p className="muted">Only you decide who sees where you are. Each person is one direction: sharing with someone doesn't share theirs with you.</p>
       {note && <p role="status">{note}</p>}
       <h3>You share with</h3>
       <ul>
         {shares?.shared_with.map((s) => (
           <li key={s.viewer_id}>
-            {s.viewer_name} <button onClick={() => void stop(s.viewer_id)} aria-label={`Stop sharing with ${s.viewer_name}`}>Stop</button>
+            {s.viewer_name}<button onClick={() => void stop(s.viewer_id)} aria-label={`Stop sharing with ${s.viewer_name}`}>Stop</button>
           </li>
         ))}
         {shares?.could_share_with.map((c) => (
           <li key={c.id}>
-            {c.display_name} <button onClick={() => void share(c.id)} aria-label={`Share with ${c.display_name}`}>Share</button>
+            {c.display_name}<button onClick={() => void share(c.id)} aria-label={`Share with ${c.display_name}`}>Share</button>
           </li>
         ))}
       </ul>
@@ -64,6 +64,6 @@ export function Location({ me }: { me: Me }) {
           </li>
         ))}
       </ul>
-    </section>
+    </div>
   );
 }

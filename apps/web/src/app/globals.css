@@ -332,3 +332,9 @@ h1 .chip { margin-left: var(--space-2); vertical-align: middle; }
 .diff { margin: 0; padding: var(--space-3) var(--space-4); background: var(--bg-raised); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); overflow-x: auto; font-size: var(--type-web-mono-size); }
 .diff .add { color: var(--state-success); }
 .diff .del { color: var(--state-danger); }
+
+/* Settings cards */
+.settings { display: grid; gap: var(--space-3); }
+.setting { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.settings li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); background: var(--surface-elevated); }
+.settings li label { display: flex; align-items: center; gap: var(--space-3); }

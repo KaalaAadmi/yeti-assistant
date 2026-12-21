@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Connectors } from "./Connectors";
 import { History } from "./History";
 import { Proposals } from "./Proposals";
+import { Settings } from "./Settings";
 
 function serve(routes: Record<string, unknown>) {
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -54,5 +55,22 @@ describe("Proposals", () => {
     expect(await screen.findByRole("button", { name: "Approve Home/Heating.md" })).toHaveTextContent(/^Approve$/);
     expect(screen.getByRole("button", { name: "Reject Home/Heating.md" })).toHaveTextContent(/^Reject$/);
     expect(screen.getByRole("heading", { level: 1, name: "Proposals" })).toBeInTheDocument();
+  });
+});
+
+describe("Settings", () => {
+  it("names notices, phones and routines in words", async () => {
+    serve({
+      "/v1/notices/settings": [{ kind: "night_before", channel: "phone" }],
+      "/v1/devices": [{ id: "d", person: "Arnav", platform: "android", status: "active", yours: true }],
+      "/v1/routines": [{ name: "bedtime", enabled: false }],
+      "/v1/location/shares": { shared_with: [], could_share_with: [] },
+      "/v1/location/people": [],
+    });
+    render(<Settings me={owner} />);
+    expect(await screen.findByLabelText("Night before channel")).toBeInTheDocument();
+    expect(await screen.findByText("Android")).toBeInTheDocument();
+    expect(await screen.findByLabelText("Bedtime")).toBeInTheDocument();
+    expect(screen.queryByText(/ANDROID|night_before|^bedtime/)).toBeNull();
   });
 });

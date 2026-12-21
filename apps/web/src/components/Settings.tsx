@@ -3,16 +3,22 @@
 import { useEffect, useState } from "react";
 
 import { api } from "@/api/client";
+import type { components } from "@yeti/api-client";
 import type { Me } from "@/session";
 
 import { Calendars } from "./Calendars";
 import { Location } from "./Location";
 import { Mornings } from "./Mornings";
+import { PHONE } from "./People";
 
 type Style = "composed" | "tired";
 
-type Device = { id: string; platform: string; person: string; yours: boolean; status?: string };
-type NoticeSetting = { kind: string; channel: "phone" | "discord" | "both" };
+type Device = components["schemas"]["PhoneOut"];
+type NoticeSetting = components["schemas"]["NoticeSettingOut"];
+type Channel = NoticeSetting["channel"];
+const CHANNEL: Record<Channel, string> = { phone: "Phone", discord: "Discord", both: "Both" };
+const NOTICE: Record<string, string> = { reminder: "Reminders", brief: "Morning brief", night_before: "Night before", running_late: "Running late" };
+const noticeName = (kind: string) => NOTICE[kind] ?? kind.replace(/_/g, " ");
 
 export function Settings({ me }: { me: Me }) {
   const [style, setStyle] = useState<Style>("composed");
@@ -34,12 +40,12 @@ export function Settings({ me }: { me: Me }) {
     void api(me.role)
       .GET("/v1/devices")
       .then(({ data }) => {
-        if (data) setDevices(data as Device[]);
+        if (data) setDevices(data);
       });
     void api(me.role)
       .GET("/v1/notices/settings")
       .then(({ data }) => {
-        if (data) setNotices(data as NoticeSetting[]);
+        if (data) setNotices(data);
       });
   };
 
@@ -69,7 +75,7 @@ export function Settings({ me }: { me: Me }) {
     } else setNote("Could not remove device.");
   }
 
-  async function setNoticeChannel(kind: string, channel: "phone" | "discord" | "both") {
+  async function setNoticeChannel(kind: string, channel: Channel) {
     const updated = notices.map((n) => (n.kind === kind ? { ...n, channel } : n));
     setNotices(updated);
     await api(me.role).PATCH("/v1/notices/settings", { body: { settings: [{ kind, channel }] } });
@@ -83,63 +89,68 @@ export function Settings({ me }: { me: Me }) {
 
   return (
     <section>
-      <h1>Settings</h1>
-      <p className="muted">These are yours only. YETI answers you in this style.</p>
-      {note && <p role="status">{note}</p>}
-      <form onSubmit={(e) => void save(e)}>
-        <label>
-          Style{" "}
-          <select aria-label="Style" value={style} onChange={(e) => setStyle(e.target.value as Style)}>
+      <div className="page-head">
+        <div>
+          <h1>Settings</h1>
+          <p className="muted">These are yours only. YETI answers you in this style.</p>
+        </div>
+      </div>
+      {note && <p role="status" className="notice">{note}</p>}
+      <form className="card settings" onSubmit={(e) => void save(e)}>
+        <h2>Personality</h2>
+        <label className="setting">
+          Style
+          <select aria-label="Style" value={style} onChange={(e) => setStyle(e.target.value === "tired" ? "tired" : "composed")}>
             <option value="composed">Composed</option>
             <option value="tired">Tired</option>
           </select>
-        </label>{" "}
-        <label>
-          Call me{" "}
+        </label>
+        <label className="setting">
+          Call me
           <input aria-label="Call me" value={address} maxLength={30} placeholder="your first name" onChange={(e) => setAddress(e.target.value)} />
-        </label>{" "}
-        <button type="submit">Save</button>
+        </label>
+        <div className="acts"><button type="submit">Save</button></div>
       </form>
       {me.role !== "owner" && (
-        <>
+        <div className="card settings">
           <h2>Discord</h2>
           {linked ? (
-            <p>
+            <div className="setting">
               Your Discord account is linked. <button onClick={() => void unlink()}>Unlink Discord</button>
-            </p>
+            </div>
           ) : (
             <p className="muted">Not linked. Type /link in the house server to link your account.</p>
           )}
-        </>
+        </div>
       )}
-      <h2>Devices & Passkeys</h2>
-      {devices.length === 0 ? (
-        <p className="muted">No phones registered for approvals yet.</p>
-      ) : (
-        <ul>
-          {devices.map((d) => (
-            <li key={d.id}>
-              <strong>{d.platform.toUpperCase()}</strong> ({d.yours ? "Your phone" : d.person}) <span className="muted">· {d.status === "pending" ? "Waiting for approval from your web app" : "Active"}</span>{" "}
-              <button onClick={() => void removeDevice(d.id)} aria-label={`Remove device ${d.id}`}>Remove</button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <h2>Notices</h2>
-      <p className="muted">Choose which channel YETI uses for each notice type.</p>
-      {notices.map((n) => (
-        <div key={n.kind} style={{ marginBottom: "0.5rem" }}>
-          <label>
-            <strong>{n.kind.replace("_", " ")}: </strong>
-            <select aria-label={`${n.kind} channel`} value={n.channel} onChange={(e) => void setNoticeChannel(n.kind, e.target.value as "phone" | "discord" | "both")}>
-              <option value="phone">phone</option>
-              <option value="discord">discord</option>
-              <option value="both">both</option>
+      <div className="card settings">
+        <h2>Devices &amp; passkeys</h2>
+        {devices.length === 0 && <p className="muted">No phones registered for approvals yet.</p>}
+        {devices.map((d) => (
+          <div key={d.id} className="setting">
+            <div>
+              <strong>{PHONE[d.platform]}</strong> ({d.yours ? "Your phone" : d.person}){" "}
+              <span className="muted">· {d.status === "pending" ? "Waiting for approval from your web app" : "Active"}</span>
+            </div>
+            <button onClick={() => void removeDevice(d.id)} aria-label={`Remove device ${d.id}`}>Remove</button>
+          </div>
+        ))}
+      </div>
+      <div className="card settings">
+        <h2>Notifications</h2>
+        <p className="muted">Choose which channel YETI uses for each notice.</p>
+        {notices.map((n) => (
+          <label key={n.kind} className="setting">
+            {noticeName(n.kind)}
+            <select aria-label={`${noticeName(n.kind)} channel`} value={n.channel} onChange={(e) => void setNoticeChannel(n.kind, e.target.value === "discord" ? "discord" : e.target.value === "both" ? "both" : "phone")}>
+              {(["phone", "discord", "both"] as const).map((c) => (
+                <option key={c} value={c}>{CHANNEL[c]}</option>
+              ))}
             </select>
           </label>
-        </div>
-      ))}
-      <button type="button" onClick={() => void sendTestNotice()}>Send test notice</button>
+        ))}
+        <div className="acts"><button type="button" onClick={() => void sendTestNotice()}>Send test notice</button></div>
+      </div>
       <Location me={me} />
       <Calendars me={me} />
       <Mornings me={me} />

@@ -319,7 +319,7 @@ test("Settings, Notices lets you pick the channel for a kind and send a test not
   noticeRows = [{ kind: "reminder", channel: "phone" }];
   await signInAs(/Marco/);
   await userEvent.click(await screen.findByRole("button", { name: "Settings" }));
-  await userEvent.selectOptions(await screen.findByLabelText("reminder channel"), "discord");
+  await userEvent.selectOptions(await screen.findByLabelText("Reminders channel"), "discord");
   await waitFor(() => expect(calls.find((c) => c.method === "PATCH" && c.url === "/v1/notices/settings")?.body).toEqual({ settings: [{ kind: "reminder", channel: "discord" }] }));
   await userEvent.click(screen.getByRole("button", { name: "Send test notice" }));
   await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.url === "/v1/notices/test")).toBe(true));

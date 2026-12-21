@@ -13,7 +13,7 @@ type Role = "partner" | "flatmate" | "guest";
 type Device = components["schemas"]["PhoneOut"];
 const GRANTS = ["shared_calendar", "shared_lists", "shared_notes", "house_routines", "house_devices"] as const;
 const GRANT: Record<(typeof GRANTS)[number], string> = { shared_calendar: "Calendar", shared_lists: "Lists", shared_notes: "Notes", house_routines: "Routines", house_devices: "Devices" };
-const PHONE = { ios: "iPhone", android: "Android" };
+export const PHONE = { ios: "iPhone", android: "Android" };
 const word = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function People({ me }: { me: Me }) {

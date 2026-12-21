@@ -52,8 +52,8 @@ export function Calendars({ me }: { me: Me }) {
 
   if (!state?.configured) return null; // not set up on this server: nothing to offer
   return (
-    <>
-      <h2>Calendar</h2>
+    <div className="card settings">
+      <h2>Calendars</h2>
       {note && <p role="alert">{note}</p>}
       {state.needs_reconnect && <p role="alert">Google Calendar needs reconnecting.</p>}
       {state.unreachable && <p role="alert">Google can't be reached right now.</p>}
@@ -73,6 +73,6 @@ export function Calendars({ me }: { me: Me }) {
       ) : (
         <button type="button" onClick={() => void connect()}>{state.needs_reconnect ? "Reconnect Google" : "Connect Google"}</button>
       )}
-    </>
+    </div>
   );
 }
