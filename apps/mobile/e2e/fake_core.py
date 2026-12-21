@@ -229,10 +229,11 @@ def delete_list_item(item_id: str):
 
 @app.get("/v1/reminders")
 def get_reminders():
-    base = {"repeats": False, "place": None, "event": None, "for_house": False, "status": "pending"}
+    base = {"repeats": False, "place": None, "event": None, "for_house": False, "status": "scheduled"}
     return [
         {**base, "id": "rem-1", "text": "Call mechanic for service", "due_at": "2026-10-15T15:00:00Z"},
-        {**base, "id": "rem-2", "text": "Water the plants", "due_at": "2026-10-16T09:00:00Z"},
+        {**base, "id": "rem-2", "text": "Water the plants", "due_at": "2026-10-16T09:00:00Z", "repeats": True, "for_house": True},
+        {**base, "id": "rem-3", "text": "Pick up the parcel", "due_at": None, "place": "Tesco Rialto", "event": "arrive"},
     ]
 
 
