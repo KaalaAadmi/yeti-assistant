@@ -71,6 +71,16 @@ POST /v1/proposals/{id}/decision
 GET /v1/health/connectors
 GET /v1/routines
 PATCH /v1/routines/{name}
+DELETE /v1/devices/{id}
+DELETE /v1/me/discord
+DELETE /v1/people/discord-blocks/{id}
+GET /v1/devices
+GET /v1/me
+GET /v1/notices/settings
+GET /v1/people/discord-blocks
+PATCH /v1/me/settings
+PATCH /v1/notices/settings
+POST /v1/notices/test
 """
 missing = 0
 for line in claimed.split("\n"):
