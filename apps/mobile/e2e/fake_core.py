@@ -182,10 +182,15 @@ def rooms(request: Request):
                      dev("Evening Warm", "scene", "scening", "Living Room")]},
         {"id": "kitchen", "ha_area_id": "kitchen", "name": "Kitchen", "private_to": None, "access": [],
          "devices": [dev("Ceiling Light", "light", "on", "Kitchen")]},
-        {"id": "master-bed", "ha_area_id": "master_bed", "name": "Arnav's Bedroom", "private_to": ME["id"], "access": [],
+        {"id": "master-bed", "ha_area_id": "master_bed", "name": "Arnav's Bedroom", "private_to": ME["id"], "access": ["2"],
          "devices": [dev("Nightstand Lamp", "light", "off", "Arnav's Bedroom")]},
     ]  # fmt: skip
     return all_rooms if role == "owner" else [r for r in all_rooms if r["private_to"] is None]
+
+
+@app.get("/v1/home/people")
+def home_people():
+    return [{"id": u["id"], "display_name": u["display_name"], "role": u["role"]} for u in USERS]
 
 
 @app.post("/v1/home/actions")

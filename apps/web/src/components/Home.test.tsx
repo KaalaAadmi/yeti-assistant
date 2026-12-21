@@ -21,6 +21,7 @@ const ROOMS = [
     ha_area_id: "Hall",
     name: "Hall",
     private_to: null,
+    access: [],
     devices: [
       { name: "hall light", domain: "light", state: "off", area: "Hall" },
       { name: "front door", domain: "lock", state: "locked", area: "Hall" },
@@ -171,7 +172,7 @@ describe("Home component", () => {
     expect(screen.queryByText("window blind")).toBeNull(); // not a flatmate's device
     expect(screen.queryByText("Arnav's Bedroom")).toBeNull(); // a private room is not listed
     expect(screen.queryByRole("combobox")).toBeNull();
-    expect(screen.queryByText(/Unlock/i)).toBeNull(); // nobody gets an unlock button
+    expect(screen.queryByRole("button", { name: /Unlock/i })).toBeNull(); // nobody gets an unlock button
   });
 
   it("shows the owner everything, including the blind, the private room and its list", async () => {
@@ -180,7 +181,24 @@ describe("Home component", () => {
     expect(screen.getByRole("button", { name: "Close window blind" })).toBeInTheDocument();
     expect(await screen.findByText("Arnav's Bedroom")).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Remove Priya from Arnav's Bedroom" })).toBeInTheDocument();
-    expect(screen.queryByText(/Unlock/i)).toBeNull();
+    expect(screen.queryByRole("button", { name: /Unlock/i })).toBeNull();
+  });
+
+  it("shows a light as a toggle that reflects its state and flips it", async () => {
+    render(<Home me={{ name: "Arnav", role: "owner" }} />);
+    const off = await screen.findByRole("button", { name: "Turn on living room lights" }); // state is off
+    expect(off).not.toHaveClass("on");
+    expect(screen.queryByRole("button", { name: "Turn off living room lights" })).toBeNull();
+    await userEvent.click(off);
+    await waitFor(() => expect(calls.find((c) => c.url === "/v1/home/actions")?.body).toEqual({ action: "turn_on", name: "living room lights" }));
+  });
+
+  it("labels a private room with who is in it and a flatmate's lock room as asking for approval", async () => {
+    const { unmount } = render(<Home me={{ name: "Arnav", role: "owner" }} />);
+    expect(await screen.findByText("Private to Arnav, Priya")).toBeInTheDocument();
+    unmount();
+    render(<Home me={{ name: "Marco", role: "flatmate" }} />);
+    expect(await screen.findByText("Lock asks for approval")).toBeInTheDocument();
   });
 
   it("shows a guest no rooms", async () => {
