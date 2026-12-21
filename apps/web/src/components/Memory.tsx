@@ -1,5 +1,6 @@
 "use client";
 
+import { Lock } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { api } from "@/api/client";
@@ -13,6 +14,7 @@ export function Memory({ me }: { me: Me }) {
   const [facts, setFacts] = useState<Fact[]>([]);
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [tab, setTab] = useState<"all" | "personal" | "private">("all");
   const fail = "Something went wrong on the server. Please try again.";
 
   const load = useCallback(async () => {
@@ -35,29 +37,48 @@ export function Memory({ me }: { me: Me }) {
     void load();
   }
 
+  const kind = (f: Fact) => (f.data_class === "private" ? "private" : "personal");
+  const count = (k: "personal" | "private") => facts.filter((f) => kind(f) === k).length;
+  const shown = facts.filter((f) => tab === "all" || kind(f) === tab);
+  const from = (f: Fact) =>
+    [f.source ? `From “${f.source}”` : null, f.source_at ? new Date(f.source_at).toLocaleDateString("en-IE", { day: "numeric", month: "short" }) : null].filter(Boolean).join(" · ");
   return (
     <section>
-      <h2>Memory</h2>
-      <p className="muted">What YETI remembers about you. Nobody else sees this list.</p>
-      {note && <p role="status">{note}</p>}
-      {facts.length === 0 && <p className="muted">Nothing yet.</p>}
-      <ul>
-        {facts.map((f) => (
-          <li key={f.id}>
+      <div className="page-head">
+        <div>
+          <h1>Memory</h1>
+          <p className="muted">What YETI remembers about you. Nobody else sees this list.</p>
+        </div>
+      </div>
+      <div className="tabs" role="tablist" aria-label="Memory kind">
+        {([["all", `All · ${facts.length}`], ["personal", `Personal · ${count("personal")}`], ["private", `Private · ${count("private")}`]] as const).map(([k, label]) => (
+          <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{label}</button>
+        ))}
+      </div>
+      {note && <p role="status" className="notice">{note}</p>}
+      {shown.length === 0 && <p className="muted">Nothing yet.</p>}
+      <div className="rows">
+        {shown.map((f) => (
+          <div key={f.id} className={`row fact${kind(f) === "private" ? " private" : ""}`}>
             {editing?.id === f.id ? (
               <>
-                <input aria-label="Memory text" value={editing.text} onChange={(e) => setEditing({ id: f.id, text: e.target.value })} />
+                <input className="grow" aria-label="Memory text" value={editing.text} onChange={(e) => setEditing({ id: f.id, text: e.target.value })} />
                 <button onClick={() => void save()}>Save</button>
               </>
             ) : (
               <>
-                {f.text} <button onClick={() => setEditing({ id: f.id, text: f.text })} aria-label={`Edit ${f.text}`}>Edit</button>
-                <button onClick={() => void forget(f.id)} aria-label={`Forget ${f.text}`}>Forget</button>
+                <div className="grow">
+                  <p>{f.text}</p>
+                  {from(f) && <p className="muted">{from(f)}</p>}
+                </div>
+                <span className="chip">{kind(f) === "private" ? <><Lock size={14} /> Private</> : "Personal"}</span>
+                <button className="icon" onClick={() => setEditing({ id: f.id, text: f.text })} aria-label={`Edit ${f.text}`}>Edit</button>
+                <button className="icon forget" onClick={() => void forget(f.id)} aria-label={`Forget ${f.text}`}>Forget</button>
               </>
             )}
-          </li>
+          </div>
         ))}
-      </ul>
+      </div>
     </section>
   );
 }

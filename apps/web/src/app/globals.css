@@ -260,3 +260,10 @@ button.primary:hover:not(:disabled) { background: var(--accent-primary); filter:
 .notes-detail .note-title { font-size: var(--type-web-display-size); line-height: var(--type-web-display-line); }
 .notes-detail .note-body { white-space: pre-wrap; color: var(--text-secondary); }
 @media (max-width: 899px) { .content > section.notes { grid-template-columns: 1fr; min-height: 0; } .notes-list { border-right: 0; } .notes-detail { padding: var(--space-5); } }
+
+/* Memory */
+.row.fact { padding: var(--space-4) var(--space-5); }
+.row.fact .muted { font-size: var(--type-web-small-size); }
+.row.fact.private { background: var(--state-private-subtle); border-color: var(--state-private); }
+.row.fact.private .chip { background: transparent; color: var(--state-private); }
+button.forget { color: var(--accent-text); }
