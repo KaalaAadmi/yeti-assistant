@@ -1,4 +1,4 @@
-// Screenshots of the web app against apps/mobile/e2e/fake_core.py, in the system Chrome (Playwright is not installed).
+// Screenshots of the web app against the real dev core (e2e/dev_core.py), in the system Chrome (Playwright is not installed).
 //   node e2e/shoot.mjs <role> <out-dir> <prefix> <width> <screen...>      e.g. owner /tmp cur- 1440 Today Lists
 // role: owner | partner | flatmate | guest. A screen is the sidebar button's name, or "picker". FAKE DATA ONLY.
 import { chromium } from "playwright-core";
@@ -9,7 +9,9 @@ const browser = await chromium.launch({ executablePath: "/Applications/Google Ch
 for (const screen of screens) {
   const page = await browser.newPage({ viewport: { width: +w, height: 900 }, deviceScaleFactor: 2 });
   if (screen !== "picker") await page.addInitScript(([r, n]) => sessionStorage.setItem("yeti.dev-user", JSON.stringify({ role: r, name: n })), [role, NAMES[role]]);
-  await page.goto(process.env.WEB ?? "http://localhost:3100");
+  page.on("requestfailed", (r) => r.url().includes(":8000") && !r.url().includes("/events") && console.log(`${screen}: failed ${r.method()} ${r.url()}`));
+  page.on("response", (r) => r.status() >= 400 && console.log(`${screen}: ${r.status()} ${r.url()}`));
+  await page.goto(process.env.WEB ?? "http://localhost:3000");
   if (screen === "picker") await page.getByRole("button", { name: /Arnav/ }).waitFor();
   else {
     if (screen !== "Chat") {

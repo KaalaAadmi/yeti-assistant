@@ -10,4 +10,5 @@ export default {
   turbopack: { root },
   outputFileTracingRoot: root,
   devIndicators: false,
+  agentRules: false, // next dev must not write AGENTS.md or CLAUDE.md here
 };
