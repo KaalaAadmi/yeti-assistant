@@ -1,5 +1,6 @@
 "use client";
 
+import { Plus, SendHorizontal } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { api, sendMessage } from "@/api/client";
@@ -8,6 +9,8 @@ import { Requests } from "./Requests";
 
 type Message = { id: string; from: "me" | "yeti"; text: string; demo?: boolean; failed?: boolean; cutOff?: boolean };
 type Conversation = { id: string; first_message: string | null };
+
+const SUGGESTIONS = ["When should I leave today?", "Lights off downstairs", "Add oat milk to the shopping list", "What's on tonight?", "Request a film for Friday"];
 
 export function Chat({ me }: { me: Me }) {
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -71,10 +74,21 @@ export function Chat({ me }: { me: Me }) {
     void refreshList();
   }
 
+  const hour = new Date().getHours();
+  const hello = hour < 12 ? "Morning" : hour < 18 ? "Afternoon" : "Evening";
+  const title = conversations.find((c) => c.id === current)?.first_message;
+  const composer = (
+    <form className="composer" onSubmit={send}>
+      <input aria-label="Message" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Ask YETI anything…" disabled={busy} />
+      <button type="submit" aria-label="Send" disabled={busy || !draft.trim()} className="primary">
+        <SendHorizontal size={18} aria-hidden="true" />
+      </button>
+    </form>
+  );
   return (
     <div className="chat">
       <aside>
-        <button onClick={() => void open(null)}>New conversation</button>
+        <button onClick={() => void open(null)}><Plus size={16} aria-hidden="true" />New conversation</button>
         <ul>
           {conversations.map((c) => (
             <li key={c.id}>
@@ -86,33 +100,37 @@ export function Chat({ me }: { me: Me }) {
         </ul>
       </aside>
       <main>
+        {title && <header><h1>{title}</h1></header>}
         <Requests role={me.role} />
-        <ol aria-live="polite">
-          {messages.map((m, i) => (
-            <li key={m.id} className={`${m.from} ${m.failed ? "failed" : ""}`}>
-              {m.text || "…"}
-              {m.demo && <span className="demo"> (demo data)</span>}
-              {m.cutOff && <span className="cut-off"> Cut off</span>}
-              {m.cutOff && i === messages.length - 1 && !busy && (
-                <button type="button" onClick={() => void ask("Continue")}>
-                  Continue
-                </button>
-              )}
-            </li>
-          ))}
-        </ol>
-        <form onSubmit={send}>
-          <input
-            aria-label="Message"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            placeholder="Ask YETI something"
-            disabled={busy}
-          />
-          <button type="submit" disabled={busy || !draft.trim()}>
-            Send
-          </button>
-        </form>
+        {!current && messages.length === 0 ? (
+          <div className="empty">
+            <h1>{hello}, {me.name}. What can I do?</h1>
+            <div className="chips">
+              {SUGGESTIONS.map((q, i) => (
+                <button key={q} style={{ "--i": i } as React.CSSProperties} onClick={() => void ask(q)}>{q}</button>
+              ))}
+            </div>
+            {composer}
+          </div>
+        ) : (
+          <>
+            <ol aria-live="polite">
+              {messages.map((m, i) => (
+                <li key={m.id} className={`${m.from} ${m.failed ? "failed" : ""}`}>
+                  {m.text || "…"}
+                  {m.demo && <span className="demo"> (demo data)</span>}
+                  {m.cutOff && <span className="cut-off"> Cut off</span>}
+                  {m.cutOff && i === messages.length - 1 && !busy && (
+                    <button type="button" onClick={() => void ask("Continue")}>
+                      Continue
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ol>
+            {composer}
+          </>
+        )}
       </main>
     </div>
   );

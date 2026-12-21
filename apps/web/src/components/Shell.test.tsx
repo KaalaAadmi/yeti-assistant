@@ -165,3 +165,11 @@ test("the menu button opens and closes the sheet below 900 px", async () => {
   await userEvent.click(within(side as HTMLElement).getByRole("button", { name: "Lists" }));
   expect(side).not.toHaveClass("open");
 });
+
+test("the picker asks who is talking and shows each person's initial and role", async () => {
+  render(<Shell />);
+  expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Who’s talking to YETI?".replace("’", "'"));
+  const marco = await screen.findByRole("button", { name: /Marco/ });
+  expect(within(marco).getByText("M")).toBeInTheDocument();
+  expect(within(marco).getByText("(flatmate)")).toBeInTheDocument();
+});

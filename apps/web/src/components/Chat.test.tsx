@@ -57,3 +57,18 @@ test("a whole reply has no Cut off and no Continue", async () => {
   expect(screen.queryByText("Cut off")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Continue" })).not.toBeInTheDocument();
 });
+
+test("an empty chat greets the person by name and offers five suggestions", async () => {
+  render(<Chat me={{ id: "1", name: "Arnav", role: "owner" } as never} />);
+  expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent(/^(Morning|Afternoon|Evening), Arnav/);
+  expect(screen.getAllByRole("button").filter((b) => b.closest(".chips"))).toHaveLength(5);
+});
+
+test("tapping a suggestion sends it and the greeting goes away", async () => {
+  // Mutation: make the chip only fill the box and nothing is sent.
+  render(<Chat me={{ id: "1", name: "Arnav", role: "owner" } as never} />);
+  await userEvent.click(await screen.findByRole("button", { name: "Lights off downstairs" }));
+  await waitFor(() => expect(sent[0]).toEqual({ message: "Lights off downstairs", conversation_id: null }));
+  expect(await screen.findByText(/The first half/)).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { level: 1 })).not.toBeInTheDocument();
+});

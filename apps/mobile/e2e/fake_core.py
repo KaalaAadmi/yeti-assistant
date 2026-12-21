@@ -16,9 +16,12 @@ from uuid import uuid4
 
 import uvicorn
 from fastapi import FastAPI, Request, Response, WebSocket
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
 app = FastAPI()
+# The web app (another origin, for screenshots) calls this too.
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 USERS = [
     {"id": "1", "display_name": "Arnav Bhattacharya", "role": "owner"},
     {"id": "2", "display_name": "Marco", "role": "flatmate"},
