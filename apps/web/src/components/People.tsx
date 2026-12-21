@@ -10,8 +10,11 @@ type Person = components["schemas"]["PersonOut"];
 type Removed = components["schemas"]["RemovedPerson"];
 type Block = components["schemas"]["DiscordBlock"];
 type Role = "partner" | "flatmate" | "guest";
-type Device = { id: string; platform: string; person: string; yours: boolean; status?: string };
+type Device = components["schemas"]["PhoneOut"];
 const GRANTS = ["shared_calendar", "shared_lists", "shared_notes", "house_routines", "house_devices"] as const;
+const GRANT: Record<(typeof GRANTS)[number], string> = { shared_calendar: "Calendar", shared_lists: "Lists", shared_notes: "Notes", house_routines: "Routines", house_devices: "Devices" };
+const PHONE = { ios: "iPhone", android: "Android" };
+const word = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function People({ me }: { me: Me }) {
   const [rows, setRows] = useState<Person[] | null>(null);
@@ -35,7 +38,7 @@ export function People({ me }: { me: Me }) {
       setRows(people.data);
       setRemoved(waiting.data);
       setBlocks(blocked.data);
-      if (devs.data) setDevices(devs.data as Device[]);
+      if (devs.data) setDevices(devs.data);
     } else setNote("Something went wrong on the server. Please try again.");
   }, [me.role]);
 
@@ -61,7 +64,7 @@ export function People({ me }: { me: Me }) {
     const grants = p.grants.includes(grant) ? p.grants.filter((g) => g !== grant) : [...p.grants, grant];
     await api(me.role).PATCH("/v1/people/{person_id}", {
       params: { path: { person_id: p.id } },
-      body: { grants: grants as (typeof GRANTS)[number][] },
+      body: { grants: GRANTS.filter((g) => grants.includes(g)) },
     });
     await load();
   }
@@ -99,85 +102,113 @@ export function People({ me }: { me: Me }) {
   }
 
   if (me.role !== "owner") return <p role="alert">Only the owner can see this page.</p>;
+  // shortcut: matched by name, as PhoneOut carries no user id; add one if two people ever share a name
+  const phonesOf = (p: Person) => devices.filter((d) => d.person === p.display_name).map((d) => PHONE[d.platform]).join(" · ") || "No phone";
   return (
-    <section>
-      <h1>People</h1>
-      {note && <p role="status">{note}</p>}
-      <form onSubmit={(e) => void add(e)}>
-        <input aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} required />
-        <select aria-label="Role" value={role} onChange={(e) => setRole(e.target.value as Role)}>
-          <option value="partner">partner</option>
-          <option value="flatmate">flatmate</option>
-          <option value="guest">guest</option>
+    <section className="people">
+      <div className="page-head">
+        <div>
+          <h1>People</h1>
+          <p className="muted">Who lives here, what they can use and how YETI can reach them.</p>
+        </div>
+      </div>
+      {note && <p role="status" className="notice">{note}</p>}
+      <form className="card add-row" onSubmit={(e) => void add(e)}>
+        <input aria-label="Name" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} required />
+        <select aria-label="Role" value={role} onChange={(e) => setRole(e.target.value === "partner" || e.target.value === "guest" ? e.target.value : "flatmate")}>
+          <option value="partner">Partner</option>
+          <option value="flatmate">Flatmate</option>
+          <option value="guest">Guest</option>
         </select>
         <button type="submit">Add person</button>
       </form>
-      <table>
-        <thead>
-          <tr><th>Name</th><th>Role</th><th>Discord</th><th>Can approve</th><th /></tr>
-        </thead>
-        <tbody>
-          {(rows ?? []).map((p) => (
-            <tr key={p.id}>
-              <td>{p.display_name}</td>
-              <td>{p.role}</td>
-              <td>
-                {p.role === "owner" ? "set in settings" : p.discord_linked ? (
-                  <>linked <button onClick={() => void unlink(p)} aria-label={`Unlink ${p.display_name}'s Discord`}>Unlink</button></>
-                ) : "not linked"}
-              </td>
-              <td>
-                {p.role === "owner" ? "everything" : GRANTS.map((g) => (
-                  <label key={g}>
-                    <input type="checkbox" checked={p.grants.includes(g)} onChange={() => void toggle(p, g)} /> {g}{" "}
-                  </label>
-                ))}
-              </td>
-              <td>{p.role !== "owner" && <button onClick={() => void remove(p)}>Remove</button>}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {devices.length > 0 && (
-        <>
-          <h2>Registered phones for approvals</h2>
-          <ul>
-            {devices.map((d) => (
-              <li key={d.id}>
-                <strong>{d.person}</strong>: {d.platform.toUpperCase()} ({d.status === "pending" ? "waiting for approval" : "active"}){" "}
-                <button onClick={() => void removeDevice(d.id)} aria-label={`Remove phone for ${d.person}`}>Remove phone</button>
-              </li>
+      <div className="card table-card">
+        <table>
+          <thead>
+            <tr><th>Person</th><th>Role</th><th>Devices</th><th>Discord</th><th>Can approve</th><th /></tr>
+          </thead>
+          <tbody>
+            {(rows ?? []).map((p) => (
+              <tr key={p.id}>
+                <td><span className="person"><span className="avatar" aria-hidden="true">{p.display_name.slice(0, 1)}</span>{p.display_name}</span></td>
+                <td><span className="chip">{word(p.role)}</span></td>
+                <td>{phonesOf(p)}</td>
+                <td>
+                  {p.role === "owner" ? "Set in settings" : p.discord_linked ? (
+                    <>
+                      <code>{p.discord_name || "Linked"}</code>{" "}
+                      <button onClick={() => void unlink(p)} aria-label={`Unlink ${p.display_name}'s Discord`}>Unlink</button>
+                    </>
+                  ) : "Not linked"}
+                </td>
+                <td>
+                  {p.role === "owner" ? "Everything" : (
+                    <div className="grants">
+                      {GRANTS.map((g) => (
+                        <label key={g}>
+                          <input type="checkbox" checked={p.grants.includes(g)} onChange={() => void toggle(p, g)} /> {GRANT[g]}
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </td>
+                <td>{p.role !== "owner" && <button className="danger" onClick={() => void remove(p)}>Remove</button>}</td>
+              </tr>
             ))}
-          </ul>
-        </>
+          </tbody>
+        </table>
+      </div>
+      {devices.length > 0 && (
+        <div className="card">
+          <h2>Registered phones for approvals</h2>
+          <div className="rows">
+            {devices.map((d) => (
+              <div key={d.id} className="row">
+                <div className="grow"><strong>{d.person}</strong>: {PHONE[d.platform]} ({d.status === "pending" ? "waiting for approval" : "active"})</div>
+                <button onClick={() => void removeDevice(d.id)} aria-label={`Remove phone for ${d.person}`}>Remove phone</button>
+              </div>
+            ))}
+          </div>
+        </div>
       )}
       {blocks.length > 0 && (
-        <>
+        <div className="card">
           <h2>Blocked Discord accounts</h2>
-          <p className="muted">Each was declined three times and can't ask to link until you allow it.</p>
-          <ul>
+          <p className="muted">Each was declined three times and can&apos;t ask to link until you allow it.</p>
+          <div className="rows">
             {blocks.map((b) => (
-              <li key={b.discord_id}>
-                {b.discord_name || b.discord_id} <span className="muted">declined {b.rejections} times</span>{" "}
+              <div key={b.discord_id} className="row">
+                <div className="grow">{b.discord_name || b.discord_id} <span className="muted">declined {b.rejections} times</span></div>
+                <span className="chip warn-chip">Blocked</span>
                 <button onClick={() => void allow(b)} aria-label={`Allow ${b.discord_name || b.discord_id} to ask again`}>Allow</button>
-              </li>
+              </div>
             ))}
-          </ul>
-        </>
+          </div>
+        </div>
       )}
       {removed.length > 0 && (
-        <>
+        <div className="card">
           <h2>Removed</h2>
-          <ul>
+          <div className="rows">
             {removed.map((p) => (
-              <li key={p.id}>
-                {p.display_name} <span className="muted">deleted on {new Date(p.deletes_at).toLocaleDateString()}</span>{" "}
+              <div key={p.id} className="row">
+                <div className="grow">{p.display_name} <span className="muted">deleted on {new Date(p.deletes_at).toLocaleDateString("en-IE", { day: "numeric", month: "short" })}</span></div>
                 <button onClick={() => void undo(p)} aria-label={`Undo removing ${p.display_name}`}>Undo</button>
-              </li>
+              </div>
             ))}
-          </ul>
-        </>
+          </div>
+        </div>
       )}
+      <div className="list-grid">
+        <div className="card">
+          <h2>Removing someone</h2>
+          <p className="muted">Their data is deleted 7 days after you remove them. You can undo until then.</p>
+        </div>
+        <div className="card">
+          <h2>Discord links</h2>
+          <p className="muted">Each link is approved by the person themselves, on their own device.</p>
+        </div>
+      </div>
     </section>
   );
 }

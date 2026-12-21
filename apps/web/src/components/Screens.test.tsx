@@ -161,7 +161,7 @@ test("only the owner has People; adding sends an Idempotency-Key and a grant is 
   const add = calls.find((c) => c.method === "POST" && c.url === "/v1/people")!;
   expect(add.headers["idempotency-key"]).toBeTruthy();
 
-  await userEvent.click(await screen.findByRole("checkbox", { name: /house_devices/ }));
+  await userEvent.click(await screen.findByRole("checkbox", { name: "Devices" }));
   await waitFor(() => expect(calls.some((c) => c.method === "PATCH")).toBe(true));
   expect(calls.find((c) => c.method === "PATCH")!.body).toEqual({ grants: ["house_devices"] });
 });
@@ -308,8 +308,8 @@ test("Settings lists your phones in plain words with Remove, and People lets Arn
   ];
   await signInAs(/Arnav/);
   await userEvent.click(await screen.findByRole("button", { name: "People" }));
-  expect(await screen.findByText(/IOS \(waiting for approval\)/)).toBeInTheDocument();
-  expect(screen.getByText(/IOS \(active\)/)).toBeInTheDocument();
+  expect(await screen.findByText(/iPhone \(waiting for approval\)/)).toBeInTheDocument();
+  expect(screen.getByText(/iPhone \(active\)/)).toBeInTheDocument();
   await userEvent.click((await screen.findAllByRole("button", { name: "Remove phone for Marco" }))[0]);
   await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.url === "/v1/devices/d3")).toBe(true));
 });
