@@ -80,20 +80,18 @@ export function Notes({ me }: { me: Me }) {
             <p className="note-body">{open.title ? open.body : open.body.split("\n").slice(1).join("\n")}</p>
           </>
         ) : (
-          <>
-            <p className="muted">Personal notes are only for you. Shared notes are for the whole house.</p>
-            <label>
-              New note <textarea value={body} onChange={(e) => setBody(e.target.value)} />
-            </label>
-            <label>
-              Who can read it{" "}
-              <select value={scope} onChange={(e) => setScope(e.target.value as "personal" | "shared")}>
+          <div className="note-editor">
+            <label className="who">
+              <Lock size={14} aria-hidden="true" /> Who can read it
+              <select value={scope} onChange={(e) => setScope(e.target.value === "shared" ? "shared" : "personal")}>
                 <option value="personal">Just me</option>
                 <option value="shared">The house</option>
               </select>
             </label>
+            <textarea aria-label="New note" placeholder="Write a note" value={body} onChange={(e) => setBody(e.target.value)} />
+            <p className="muted">Personal notes are only for you. Shared notes are for the whole house.</p>
             <div className="acts"><button className="primary" onClick={() => void add()} disabled={!body.trim()}>Add note</button></div>
-          </>
+          </div>
         )}
       </div>
     </section>

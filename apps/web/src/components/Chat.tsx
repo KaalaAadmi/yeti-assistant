@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { api, sendMessage } from "@/api/client";
 import type { Me } from "@/session";
+import { useCallMe } from "@/useCallMe";
 import { Requests } from "./Requests";
 
 type Message = { id: string; from: "me" | "yeti"; text: string; demo?: boolean; failed?: boolean; cutOff?: boolean };
@@ -13,6 +14,7 @@ type Conversation = { id: string; first_message: string | null };
 const SUGGESTIONS = ["When should I leave today?", "Lights off downstairs", "Add oat milk to the shopping list", "What's on tonight?", "Request a film for Friday"];
 
 export function Chat({ me }: { me: Me }) {
+  const callMe = useCallMe(me);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -104,7 +106,7 @@ export function Chat({ me }: { me: Me }) {
         <Requests role={me.role} />
         {!current && messages.length === 0 ? (
           <div className="empty">
-            <h1>{hello}, {me.name}. What can I do?</h1>
+            <h1>{hello}, {callMe}. What can I do?</h1>
             <div className="chips">
               {SUGGESTIONS.map((q, i) => (
                 <button key={q} style={{ "--i": i } as React.CSSProperties} onClick={() => void ask(q)}>{q}</button>

@@ -63,7 +63,7 @@ function useWaiting(me: Me | null): number {
     if (!role || role === "guest") return setN(0);
     let live = true;
     void Promise.all([api(role).GET("/v1/approvals"), api(role).GET("/v1/discord/link-requests")])
-      .then(([a, l]) => live && setN((a.data ?? []).filter((r) => r.status === "pending").length + (Array.isArray(l.data) ? l.data.length : 0)))
+      .then(([a, l]) => live && setN((a.data ?? []).filter((r) => r.status === "pending" && !(Date.parse(r.expires_at) <= Date.now())).length + (Array.isArray(l.data) ? l.data.length : 0)))
       .catch(() => {});
     return () => {
       live = false;

@@ -12,12 +12,23 @@ import type { Me } from "@/session";
 type LinkRequest = { id: string; discord_name: string; expires_at: string };
 type Approval = { id: string; category: string; summary: string; status: string; area?: string | null; outcome?: string | null; result?: string | null; expires_at: string; action?: { server?: string; tool?: string; input?: Record<string, unknown> } | null };
 
+const CATEGORY: Record<string, string> = { own: "Yours", arnav: "Arnav only", shared_house: "Shared house", homelab: "Homelab", people: "People" };
+const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-IE", { hour: "2-digit", minute: "2-digit" });
+
 export function Approvals({ me }: { me: Me }) {
   const [rows, setRows] = useState<Approval[] | null>(null);
   const [links, setLinks] = useState<LinkRequest[]>([]);
   const [keys, setKeys] = useState<number | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [tab, setTab] = useState<"waiting" | "decided">("waiting");
+
+  // A request can run out while the page is open. Core refuses a late decision; this stops offering one.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 5000);
+    return () => clearInterval(tick);
+  }, []);
+  const late = (iso: string) => Date.parse(iso) <= now;
 
   const load = useCallback(async () => {
     const a = await api(me.role).GET("/v1/approvals");
@@ -94,7 +105,7 @@ export function Approvals({ me }: { me: Me }) {
   const waiting = (rows ?? []).filter((r) => r.status === "pending");
   const decided = (rows ?? []).filter((r) => r.status !== "pending");
   const shown = tab === "waiting" ? waiting : decided;
-  const count = waiting.length + links.length;
+  const count = waiting.filter((r) => !late(r.expires_at)).length + links.filter((l) => !late(l.expires_at)).length;
   const buttons = (onApprove: () => void, onReject: () => void) => (
     <div className="acts">
       <button className="danger" onClick={onReject}><X size={16} aria-hidden="true" />Reject</button>
@@ -116,24 +127,24 @@ export function Approvals({ me }: { me: Me }) {
       {note && <p role="status" className="notice">{note}</p>}
       <div className="split">
         <div className="cards">
-          {tab === "waiting" && rows?.length !== undefined && count === 0 && <p className="muted">Nothing is waiting for you.</p>}
+          {tab === "waiting" && rows !== null && waiting.length + links.length === 0 && <p className="muted">Nothing is waiting for you.</p>}
           {tab === "decided" && decided.length === 0 && <p className="muted">Nothing decided yet.</p>}
           {tab === "waiting" &&
             links.map((l) => (
               <article key={l.id} className="card pending">
                 <h2><Link2 size={20} aria-hidden="true" /><span>Link Discord account {l.discord_name} to you?</span><span className="chip">Your account</span></h2>
-                <p className="muted">Runs out {new Date(l.expires_at).toLocaleTimeString()}</p>
+                <p className="muted">{late(l.expires_at) ? "Expired at" : "Runs out"} {clock(l.expires_at)}</p>
                 <p className="warn">Only approve if this is your own Discord account. Nobody else can see this request.</p>
-                {buttons(() => void decideLink(l.id, "approve"), () => void decideLink(l.id, "reject"))}
+                {!late(l.expires_at) && buttons(() => void decideLink(l.id, "approve"), () => void decideLink(l.id, "reject"))}
               </article>
             ))}
           {shown.map((r) => (
             <article key={r.id} className={`card${r.status === "pending" ? " pending" : ""}`}>
-              <h2><ShieldCheck size={20} aria-hidden="true" /><span>{r.summary}</span><span className="chip">{r.category}</span></h2>
-              <p className="muted">{r.status === "pending" ? `Expires ${new Date(r.expires_at).toLocaleTimeString()}` : r.status}</p>
+              <h2><ShieldCheck size={20} aria-hidden="true" /><span>{r.summary}</span><span className="chip">{CATEGORY[r.category] ?? r.category}</span></h2>
+              <p className="muted">{r.status !== "pending" ? r.status.charAt(0).toUpperCase() + r.status.slice(1) : `${late(r.expires_at) ? "Expired at" : "Expires"} ${clock(r.expires_at)}`}</p>
               {deviceOf(r.action) && <div>Device: {deviceOf(r.action)}</div>}
               {r.action && <div>Action: {verbOf(r.summary, r.action)}</div>}
-              {r.status === "pending" && (
+              {r.status === "pending" && !late(r.expires_at) && (
                 <>
                   {buttons(() => void decide(r.id, "approve"), () => void decide(r.id, "reject"))}
                   <div className="muted">{SIGNED_BY_WEB}</div>

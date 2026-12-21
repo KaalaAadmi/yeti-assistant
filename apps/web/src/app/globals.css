@@ -48,6 +48,8 @@ input, select, textarea {
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent-primary); box-shadow: 0 0 0 3px var(--accent-subtle); }
 input::placeholder, textarea::placeholder { color: var(--text-muted); }
 
+input[type="checkbox"] { min-height: 0; padding: 0; margin: 0; accent-color: var(--accent-primary); }
+
 /* Pages */
 .content { min-width: 0; }
 .content > section { max-width: 880px; margin: 0 auto; padding: var(--space-7) var(--space-6); display: grid; gap: var(--space-3); align-content: start; }
@@ -107,7 +109,7 @@ th { color: var(--text-muted); font-weight: 500; font-size: var(--type-web-capti
   background: transparent; border: 0; border-radius: var(--radius-button); color: var(--text-secondary);
 }
 .side nav button svg, .side > button svg { flex: none; color: var(--text-muted); }
-.side nav button:hover:not(:disabled), .side > button:hover:not(:disabled) { background: var(--surface-card); color: var(--text-primary); }
+.side nav button:hover:not(:disabled):not([aria-current="true"]), .side > button:hover:not(:disabled):not([aria-current="true"]) { background: var(--surface-card); color: var(--text-primary); }
 .side nav button[aria-current="true"], .side > button[aria-current="true"] { background: var(--accent-subtle); color: var(--text-primary); }
 .side nav button[aria-current="true"] svg, .side > button[aria-current="true"] svg { color: var(--accent-text); }
 .badge { margin-left: auto; min-width: var(--space-5); padding: 0 var(--space-2); border-radius: var(--radius-full); background: var(--accent-primary); color: var(--text-on-accent); font-size: var(--type-web-caption-size); line-height: var(--space-5); text-align: center; font-weight: 600; }
@@ -286,3 +288,12 @@ button.forget { color: var(--accent-text); }
 .toggle::after { content: ""; position: absolute; top: var(--space-1); left: var(--space-1); width: var(--space-4); height: var(--space-4); border-radius: var(--radius-full); background: var(--text-muted); transition: transform var(--motion-quick) ease-out; }
 .toggle.on { background: var(--accent-primary); }
 .toggle.on::after { background: var(--text-on-accent); transform: translateX(var(--space-6)); }
+
+.chip { white-space: nowrap; }
+h1 .chip { margin-left: var(--space-2); vertical-align: middle; }
+
+/* Note editor */
+.note-editor { display: flex; flex-direction: column; gap: var(--space-4); min-height: 70vh; }
+.note-editor textarea { flex: 1; resize: none; border-color: transparent; background: transparent; padding: var(--space-3) 0; font-size: var(--type-web-h3-size); line-height: var(--type-web-h3-line); }
+.note-editor textarea:focus { border-color: var(--border-subtle); box-shadow: none; padding-inline: var(--space-3); }
+.note-editor .who { display: flex; align-items: center; gap: var(--space-2); color: var(--text-muted); }

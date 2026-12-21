@@ -70,7 +70,7 @@ describe("Media", () => {
   it("puts a status chip on each request card", async () => {
     render(<Media me={priya} />);
     const card = async (title: string) => (await screen.findByRole("heading", { name: title, level: 3 })).closest(".media-card") as HTMLElement;
-    expect(within(await card("The Matrix")).getByText("requested")).toBeInTheDocument();
+    expect(within(await card("The Matrix")).getByText("Requested")).toBeInTheDocument();
     expect(within(await card("Arcane")).getByText("Downloading 42%")).toBeInTheDocument();
     expect(within(await card("Inception")).getByText("Available")).toBeInTheDocument();
   });

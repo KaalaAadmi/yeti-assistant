@@ -50,6 +50,10 @@ const isSpace = (x: unknown): x is Space => rec(x) && typeof x.total_bytes === "
 const items = <T,>(v: unknown, ok: (x: unknown) => x is T): T[] => (Array.isArray(v) ? v.filter(ok) : []);
 const detailOf = (e: unknown, fallback: string) => (rec(e) && typeof e.detail === "string" ? e.detail : fallback);
 
+// Core passes Sherpa's status through. One it has no word for here is shown capitalised.
+const STATUS: Record<string, string> = { requested: "Requested", downloading: "Downloading", available: "Available", failed: "Failed", deleted: "Removed", pending: "Waiting" };
+const statusText = (s: string) => STATUS[s] ?? s.charAt(0).toUpperCase() + s.slice(1);
+
 const gb = (n: number) => `${Math.round(n / 1e9)} GB`;
 
 // Search, request, your requests, what is downloading, and (Arnav only) the disk. Every request
@@ -117,7 +121,7 @@ export function Media({ me }: { me: Me }) {
     const p = progressOf(r.title);
     if (r.status === "available") return <span className="chip ok">Available</span>;
     if (p !== undefined) return <span className="chip">Downloading {p}%</span>;
-    return <span className="chip">{r.status}</span>;
+    return <span className="chip">{statusText(r.status)}</span>;
   };
   const poster = (img: string, title: string) => (
     <div className="poster">
@@ -129,7 +133,7 @@ export function Media({ me }: { me: Me }) {
     <section>
       <div className="page-head">
         <div>
-          <h1>Media {demo && <span className="muted">(demo data)</span>}</h1>
+          <h1>Media{demo && <span className="chip">Demo data</span>}</h1>
           <p className="muted">Requests go through Seerr. Everything else is on Jellyfin.</p>
         </div>
         <button className="primary" onClick={() => box.current?.focus()}><Plus size={16} /> Request</button>

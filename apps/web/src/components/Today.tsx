@@ -7,6 +7,7 @@ import { api } from "@/api/client";
 import { watchEvents } from "@/api/events";
 import type { components } from "@yeti/api-client";
 import type { Me } from "@/session";
+import { useCallMe } from "@/useCallMe";
 
 type Today = components["schemas"]["TodayOut"];
 type Day = { day: string; planned: string | null; actual: string | null };
@@ -15,8 +16,9 @@ const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
 const str = (v: unknown) => (typeof v === "string" && v ? v : null);
 
 // Core types the week as a loose object, so each field is checked as it is read.
+const isDay = (v: unknown): v is Day => typeof v === "object" && v !== null && "day" in v && typeof v.day === "string";
 function weekOf(w: Today["office_week"]) {
-  const days = Array.isArray(w.days) ? (w.days as Day[]) : [];
+  const days = Array.isArray(w.days) ? w.days.filter(isDay) : [];
   return { done: typeof w.done === "number" ? w.done : 0, target: typeof w.target === "number" ? w.target : 0, days };
 }
 
@@ -24,6 +26,7 @@ const hello = (h: number) => (h < 12 ? "Good morning" : h < 18 ? "Good afternoon
 
 // The day on one screen. Reading never makes the brief: the button does, once a day.
 export function TodayScreen({ me }: { me: Me }) {
+  const callMe = useCallMe(me);
   const [today, setToday] = useState<Today | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [planned, setPlanned] = useState<string | null>(null);
@@ -61,7 +64,7 @@ export function TodayScreen({ me }: { me: Me }) {
     <section>
       <div className="page-head">
         <div>
-          <h1>{hello(now.getHours())}, {me.name}</h1>
+          <h1>{hello(now.getHours())}, {callMe}</h1>
           <p className="muted">{now.toLocaleDateString("en-IE", { weekday: "long", day: "numeric", month: "long" })}</p>
         </div>
       </div>
