@@ -34,6 +34,18 @@ MAX_FACTS = 10
 MAX_TRANSCRIPT = 6000
 # ponytail: a word list, not a classifier. The prompt already says never keep these, this is the
 # backstop for the "unless they said remember" rule.
+# A body or a size: stays on the local role. Narrow on purpose (in development a false match means
+# "I can't do that"), so it misses oblique wording.
+BODY = re.compile(
+    r"\b(?:my|his|her|their)\s+(?:waist|chest|hips?|inseam|collar|neck|weight|height|bmi|body)"
+    r"\b(?!\s+of\b)"
+    r"|\b(?:shoe|waist|chest|collar|ring|bra|dress|trouser|shirt)\s+size\b"
+    r"|(?<!font )(?<!file )(?<!page )\bsize\s+(?:\d{1,2}|x{0,3}[sl]|small|medium|large|m)\b"
+    r"|\bi(?:\s+am|'m|’m|\s+weigh|\s+measure)\s+(?:an?\s+)?\d+(?:\.\d+)?\s*"
+    r"(?:kg|kilos?|lbs?|pounds|stone|cm|feet|foot|ft|inch(?:es)?\s+waist|waist)\b"
+    r"|\bbody\s+(?:fat|type|shape)\b",
+    re.I,
+)
 SENSITIVE = re.compile(
     r"\b(diagnos\w*|medicat\w*|prescri\w*|therap\w*|depress\w*|anxiety|cancer|pregnan\w*|"
     r"salary|debt|mortgage|religio\w*|politic\w*|sexual\w*|immigration)\b",
@@ -85,7 +97,7 @@ def keep(fact: str, *, others: list[str], said_remember: bool) -> bool:
 def tag_for(item: dict, fact: str) -> str:
     """The summariser's tag, but `private` whenever it is missing, odd or the fact looks sensitive.
     The word list is only a backstop that can make a fact more private, never less."""
-    if item.get("tag") != PERSONAL or SENSITIVE.search(fact):
+    if item.get("tag") != PERSONAL or SENSITIVE.search(fact) or BODY.search(fact):
         return PRIVATE_TAG
     return PERSONAL
 

@@ -29,6 +29,7 @@ from pydantic_ai.messages import (
 from yeti import policy, voice
 from yeti.auth import User
 from yeti.calendar_tools import register as register_calendar
+from yeti.closing import BODY
 from yeti.connectors.base import ConnectorError, Risk, ToolResult, TurnContext
 from yeti.connectors.email import Email
 from yeti.connectors.home_assistant import COLOURS, HomeAssistant
@@ -504,6 +505,7 @@ class ChatService:
         # this turn too, so the whole turn stays on yeti-private.
         recent = await self.store.recent_turns(conversation_id, HISTORY_TURNS - 1)
         private = private or any(t.reply_text and t.data_class == "private" for t in recent)
+        private = private or bool(BODY.search(message))  # sizes never reach a cloud model
         if brain and brain.memory:  # a cloud turn recalls `personal` facts only (Q30)
             memories = await brain.memory.recall_text(user, message, private=private)
         out = Outcome(role=role_for(FAST, private=private), links=urls_in(message))

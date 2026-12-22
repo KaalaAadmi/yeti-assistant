@@ -10,9 +10,11 @@ from yeti.models import (
     CODER,
     DEEP,
     FAST,
+    LOCAL_ROLES,
     PRIVATE,
     VISION,
     WRITER,
+    CloudImage,
     Gateway,
     role_for,
 )
@@ -117,3 +119,31 @@ async def test_core_sends_no_thinking_setting_and_no_token_cap(role):
         "max_completion_tokens",
     }
     assert not banned & set(body)
+
+
+# --- photos (wardrobe): a local role only -------------------------------------------------
+
+PHOTO = b"\x89PNG fake"
+
+
+@pytest.mark.parametrize("role", [FAST, DEEP, CODER, WRITER, VISION, "yeti-embed", "made-up"])
+async def test_a_wardrobe_image_is_refused_for_every_cloud_role(role):
+    fake = FakeGateway(unmapped=())
+    with pytest.raises(CloudImage):
+        await fake.gateway().look("tag this", PHOTO, "image/png", role=role)
+    assert fake.requests == []  # nothing left the process
+
+
+async def test_an_image_goes_to_the_local_role_by_default():
+    fake = FakeGateway(unmapped=())
+    assert await fake.gateway().look("tag this", PHOTO, "image/png") == "hello from yeti-private"
+    (body,) = fake.bodies
+    assert body["model"] == PRIVATE and "image_url" in json.dumps(body["messages"])
+    assert LOCAL_ROLES == {PRIVATE}  # yeti-vision may fall back to a cloud model
+
+
+async def test_no_local_role_mapped_raises_and_calls_nothing_else():
+    fake = FakeGateway()  # yeti-private unmapped, as in dev/litellm.yaml
+    with pytest.raises(Exception, match="unknown model"):
+        await fake.gateway().look("tag this", PHOTO, "image/png")
+    assert [r[2] for r in fake.requests] == [PRIVATE]
