@@ -346,7 +346,8 @@ def test_a_made_up_outfit_says_so_in_the_brief():
 
 @pytest.mark.parametrize("plan", ["off", "home"])
 def test_a_day_off_is_not_an_occasion(house, plan):
-    client, *_ = house
+    client, st, _ = house
+    diary(st)  # the fake calendar has a dinner of its own
     client.put(f"/v1/office-days/{DAY}", json={"planned": plan}, headers=ARNAV)
     got = screen(client)["outfit"]
     assert got["title"] == "Today" and "works for" not in got["why"]
