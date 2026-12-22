@@ -340,3 +340,14 @@ h1 .chip { margin-left: var(--space-2); vertical-align: middle; }
 .settings li label { display: flex; align-items: center; gap: var(--space-3); }
 .toast .acts:empty { display: none; }
 .toasts .toast p, .toasts p.toast { margin: 0; }
+
+/* Lights */
+.light-head { display: flex; align-items: center; gap: var(--space-3); }
+.light-head h2 { flex: 1; }
+.light label { display: grid; gap: var(--space-2); color: var(--text-muted); }
+.light input[type="range"] { width: 100%; padding: 0; accent-color: var(--accent-primary); }
+.light input.warmth { appearance: none; height: var(--space-3); border-radius: var(--radius-full); background: linear-gradient(90deg, var(--light-warm), var(--light-mid), var(--light-cool)); }
+.light input.warmth::-webkit-slider-thumb { appearance: none; width: var(--space-5); height: var(--space-5); border-radius: var(--radius-full); background: var(--text-primary); border: 2px solid var(--bg-base); }
+.swatches { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+button.swatch { width: var(--space-8); height: var(--space-8); min-height: 0; padding: 0; border-radius: var(--radius-full); border: 3px solid var(--bg-base); box-shadow: 0 0 0 1px var(--border-strong); }
+button.swatch[aria-pressed="true"] { border-color: var(--text-primary); }

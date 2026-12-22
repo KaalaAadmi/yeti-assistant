@@ -1,5 +1,7 @@
 """`light_set`: values checked in core, only lights reachable, private rooms stay private."""
 
+import json
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -169,3 +171,12 @@ async def test_a_house_that_ignores_the_domain_filter_still_reaches_no_lock():
         await HomeAssistant.make_fake(house=house).call(
             LIGHT_SET, {"name": "Front Door", "brightness": 5}
         )
+
+
+def test_every_swatch_and_preset_in_the_design_tokens_is_accepted():
+    tokens = json.loads((Path(__file__).parents[2] / "docs/design/tokens.json").read_text())
+    for swatch in tokens["light"]["swatches"]:
+        assert light_arguments({"name": "x", "color": swatch["css"]})
+    for preset in tokens["light"]["presets"]:
+        given = {k: preset[k] for k in ("temperature", "brightness")}
+        assert light_arguments({"name": "x", **given})

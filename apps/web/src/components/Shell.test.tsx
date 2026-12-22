@@ -123,14 +123,14 @@ const navButtons = () => within(screen.getByRole("navigation", { name: "Main" })
 
 test("the sidebar shows the owner every screen, with House as its own group", async () => {
   await signInAs(/Arnav/);
-  expect(navButtons()).toEqual(["Chat", "Today", "Approvals", "Home", "Lists", "Reminders", "Notes", "Memory", "Media", "People", "Connectors", "History", "Proposals"]);
+  expect(navButtons()).toEqual(["Chat", "Today", "Approvals", "Home", "Routines", "Lists", "Reminders", "Notes", "Memory", "Media", "People", "Connectors", "History", "Proposals"]);
   expect(screen.getByText("House")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Settings" })).toBeInTheDocument();
 });
 
 test("a flatmate sees History but not the owner's three, and a guest sees only Chat", async () => {
   await signInAs(/Marco/);
-  expect(navButtons()).toEqual(["Chat", "Today", "Approvals", "Home", "Lists", "Reminders", "Notes", "Memory", "Media", "History"]);
+  expect(navButtons()).toEqual(["Chat", "Today", "Approvals", "Home", "Routines", "Lists", "Reminders", "Notes", "Memory", "Media", "History"]);
   cleanup();
   window.sessionStorage.clear();
   await signInAs(/Jess/);

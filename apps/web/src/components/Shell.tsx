@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, FilePen, Film, History as HistoryIcon, House, Lightbulb, ListChecks, Menu, MessageCircle, Notebook, Plug, ShieldCheck, SlidersHorizontal, Sun, Users, X } from "lucide-react";
+import { Bell, FilePen, Film, History as HistoryIcon, House, Lightbulb, ListChecks, Menu, MessageCircle, Notebook, Plug, ShieldCheck, SlidersHorizontal, Sun, Users, X, Repeat } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { api } from "@/api/client";
@@ -12,6 +12,7 @@ import { Chat } from "./Chat";
 import { Connectors } from "./Connectors";
 import { History } from "./History";
 import { Home } from "./Home";
+import { Lights } from "./Lights";
 import { Media } from "./Media";
 import { LoginPicker } from "./LoginPicker";
 import { Memory } from "./Memory";
@@ -25,7 +26,7 @@ import { Settings } from "./Settings";
 import { Toasts } from "./Toasts";
 import { TodayScreen } from "./Today";
 
-type Page = "chat" | "today" | "home" | "media" | "approvals" | "history" | "people" | "connectors" | "settings" | "notes" | "reminders" | "lists" | "memory" | "proposals";
+type Page = "chat" | "today" | "home" | "routines" | "media" | "approvals" | "history" | "people" | "connectors" | "settings" | "notes" | "reminders" | "lists" | "memory" | "proposals";
 type Item = { page: Page; label: string; icon: typeof Sun };
 
 const MAIN: Item[] = [
@@ -33,6 +34,7 @@ const MAIN: Item[] = [
   { page: "today", label: "Today", icon: Sun },
   { page: "approvals", label: "Approvals", icon: ShieldCheck },
   { page: "home", label: "Home", icon: House },
+  { page: "routines", label: "Routines", icon: Repeat },
   { page: "lists", label: "Lists", icon: ListChecks },
   { page: "reminders", label: "Reminders", icon: Bell },
   { page: "notes", label: "Notes", icon: Notebook },
@@ -131,6 +133,7 @@ export function Shell() {
         {page === "chat" && <Chat me={me} />}
         {page === "today" && <TodayScreen me={me} />}
         {page === "home" && <Home me={me} />}
+        {page === "routines" && <Lights me={me} />}
         {page === "media" && <Media me={me} />}
         {page === "approvals" && <Approvals me={me} />}
         {page === "history" && <History me={me} />}
