@@ -61,7 +61,7 @@ P0 is the first usable release: text chat, permissions and approvals, memory, re
 | Talking to YETI | Text chat in the iOS app, web app and the YETI Discord bot | P0 – first release |
 | Talking to YETI | YETI Discord bot: reads the whole homelab server, answers when mentioned or when it can clearly help, and does what the app can. Used to test YETI before the apps exist, then kept as a fallback | P0 – first release |
 | Talking to YETI | Live request status in the apps: a thinking orb per request and per sub-agent | P0 – first release |
-| Talking to YETI | Voice in everyone's app: hold to talk, the reply is spoken back; works away from home through the Cloudflare Tunnel | P1 – next |
+| Talking to YETI | Voice in everyone's app: hold to talk, the reply is spoken back; works away from home through the Cloudflare Tunnel. Hold to talk is built in Phase 0 (12b session 6), transcribed by a local yeti-stt model only, with the audio thrown away after transcription. The reply is spoken once a local yeti-tts voice is mapped. Voice never approves anything | P1 – next |
 | Talking to YETI | Conversation list per person; continue any conversation where it left off, on any device | P2 – later |
 | Talking to YETI | Laptop app, built last and never on the IBM work laptop: menu-bar chat, approvals, quick capture to the vault | P2 – later |
 | Talking to YETI | Voice in Arnav's room with a custom "Hey Yeti" wake word ("Yeti" works too); interrupt it mid-reply; "Yeti, stay with me" for a back-and-forth, "Yeti, stay away" and "Yeti, come back" to mute and unmute it | P1 – next |

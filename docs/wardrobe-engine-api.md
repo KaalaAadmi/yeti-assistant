@@ -5,8 +5,9 @@ Taken from `KaalaAadmi/wardrobe-engine` at commit `74d795e`: its README's "Servi
 `prompts/` hold Arnav's profile. YETI never reads them, and an agent working on YETI must not
 either.
 
-Routes and fields marked **(to add)** or **(changes)** come from prompt 41, which changes the Engine on its
-`yeti-routes` branch. Until Arnav merges and redeploys it, YETI builds against its fake Engine only.
+Routes and fields marked **(to add)** or **(changes)** are built on the Engine's `yeti-routes` branch
+(commits `5b75f77` to `d43d00f`, reported 23 Dec), not merged or deployed yet. Until Arnav merges and redeploys
+it, YETI builds against its fake Engine only. The shapes below are the ones that branch returns.
 
 ## Where it runs and how YETI authenticates
 
@@ -15,10 +16,12 @@ Routes and fields marked **(to add)** or **(changes)** come from prompt 41, whic
   container on that network (see "For milestone 13").
 - **Auth:** every route except `/health` needs `Authorization: Bearer <API_TOKEN>`. YETI keeps
   the token in its Vaultwarden collection, as the `wardrobe` item.
-- **Errors** are `{"error": "..."}` with these statuses:
+- **Errors** are `{"error": "..."}`, except 401 and 422 (a bad `limit`, `source` or `kind`), which are
+  FastAPI's `{"detail": ...}`. The adapter reads both. The statuses:
   - 400: a bad request;
   - 401: a bad or missing token;
   - 404: an unknown item or check;
+  - 422: a bad query value;
   - 502: a model or Immich failure;
   - 503: the Engine has no token set.
 
@@ -58,13 +61,13 @@ YETI passes through catalogue fields it doesn't know, and shows the ones the des
 | PATCH | `/items/{id}` **(changes)** | also `{"cutout": "use_crop" \| "redo"}` | Item |
 | GET | `/gaps` | `?force=false` | the gap report, plus `text` |
 | POST | `/outfits` **(changes)** | as before, plus `"source": "chat" \| "today" \| "brief" \| "screen" \| "discord"` | as before, plus `set_id`, and a `suggestion_id` on each outfit. The set is stored. |
-| POST | `/outfits/{set_id}/another` **(to add)** | | a new set for the same request and weather, repeating no item combination already shown in that chain of sets; stored with `previous_set_id`. `outfits` is empty, with a `text` that says so, when nothing new can be made. |
-| GET | `/outfit-sets` **(to add)** | `?limit=20` (1 to 100) | newest first: `[{id, created_at, request, source, previous_set_id, suggestions: [{id, rank, name, item_ids, has_collage, chosen_at}]}]` |
+| POST | `/outfits/{set_id}/another` **(to add)** | optional `{"source": ..., "collages": 2}` | a new set for the same request and weather, repeating no item combination already shown in that chain of sets; stored with `previous_set_id`. `outfits` is empty, with a `text` that says so, when nothing new can be made. |
+| GET | `/outfit-sets` **(to add)** | `?limit=20` (1 to 100) | `{"sets": [{id, created_at, request, source, previous_set_id, suggestions: [{id, rank, name, item_ids, has_collage, chosen_at}]}]}`, newest first |
 | POST | `/wears` **(changes)** | `{"item_ids": [...], "suggestion_id": 12, "occasion": "date", "date": "2026-12-20"}`; give `suggestion_id` or `item_ids` | `{id, worn_on, item_ids}`. A `suggestion_id` marks that suggestion chosen. |
-| POST | `/buy-check` **(changes)** | `{"url": "...", "image_urls": ["a Discord attachment URL"], "images_b64": [], "note": "€79"}` | the **local first pass only**: `{status: "ok", id, candidate, notes, first_pass, pairs_check, review: null, second_opinion: "available", text}`. `status` is `"need_images"` or `"blocked"` as before. No cloud call. |
-| POST | `/buy-check/{id}/second-opinion` **(to add)** | `?again=true` to run it fresh | the cloud review: `{agree, verdict, condition, colourway, reason, corrections, requested_at, text}`. The stored one comes back unless `again=true`. 502 if the reviewer fails or isn't set. **Sends Arnav's profile, the text catalogue and the shop images to a cloud model.** |
+| POST | `/buy-check` **(changes)** | `{"url": "...", "image_urls": ["a Discord attachment URL"], "images_b64": [], "note": "€79"}` | the **local first pass only**: `{status: "ok", id, candidate, notes, first_pass, pairs_check, review: null, second_opinion: "available", text}`. `review_error` is gone. `status` is `"need_images"` or `"blocked"` as before. No cloud call. |
+| POST | `/buy-check/{id}/second-opinion` **(to add)** | `?again=true` to run it fresh | `{id, requested_at, review: {agree, verdict, condition, colourway, reason, corrections}, text}`. The stored one comes back unless `again=true`. 400 for an old check made before this change (run the buy-check again). 502 if the reviewer fails or isn't set. **Sends Arnav's profile, the text catalogue and the shop images to a cloud model.** |
 | POST | `/buy-check/{id}/decision` | `{"decision": "bought" \| "skipped", "colour": "Rust"}` | `{decision, item?, text?}`. "bought" adds the item at once. |
-| GET | `/buy-checks` **(to add)** | `?limit=20` (1 to 100) | newest first: `[{id, created_at, url, note, product_name, first_verdict, second_opinions: [{requested_at, verdict, agree}], decision, item_id}]`, with no images |
+| GET | `/buy-checks` **(to add)** | `?limit=20` (1 to 100) | `{"checks": [{id, created_at, url, note, product_name, first_verdict, second_opinions: [{requested_at, verdict, agree}], decision, item_id}]}`, newest first, with no images |
 | GET | `/files/collages/{file}` **(changes)** | | the collage PNG, a styled flat-lay of cut-outs (1080 × 1350). **Bearer auth**, like every other route. |
 
 ## What YETI maps onto them
@@ -85,13 +88,21 @@ YETI passes through catalogue fields it doesn't know, and shows the ones the des
 
 ## Facts YETI must respect
 
+- **`POST /sync` and "bought" reply first and make cut-outs afterwards,** so a new item's `cutout` can be
+  `none` for a while. `{"cutout": "redo"}` replies with `cutout: "none"`, and the new cut-out appears shortly after. YETI shows
+  the crop until then and refreshes the item. No request ever runs the cut-out model. Items bought before this change keep their
+  crop.
+- **People in photos:** an item whose photo is labelled `on_body` or `mixed` by the vision model is never
+  cut out. YETI's "New from Immich" review, with **Use the photo instead**, is the backstop for a wrong label.
+
 - **The Engine reads Immich itself.** It syncs the album "Clothes" every 6 hours, and on
   `/sync`. YETI never talks to Immich and never takes, picks or uploads a photo.
 - **The Engine keeps the wear log and the verdicts.** YETI stores neither.
 - **Model routing inside the Engine:**
   - cataloguing, outfits, gaps and the first buy-or-skip pass use `wardrobe-vision` or
     `wardrobe-text`: local on the AI box, with no fallback;
-  - background removal for cut-outs runs on the K8 Plus's CPU (`rembg`), with no model call;
+  - background removal for cut-outs runs on the K8 Plus's CPU (`rembg`) in a separate, memory-capped
+    child process during the sync, with no LiteLLM call;
   - the second opinion uses `wardrobe-review`, a **cloud** model (Gemini Flash).
 
   Every stage's system prompt starts with `prompts/profile.md`. So a second opinion sends
