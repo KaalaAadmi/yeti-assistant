@@ -2966,10 +2966,7 @@ export interface components {
             office_week: {
                 [key: string]: unknown;
             };
-            /** Outfit */
-            outfit?: {
-                [key: string]: unknown;
-            } | null;
+            outfit?: components["schemas"]["Outfit"] | null;
             /** Reminders */
             reminders: string[];
             /** Shopping Open */

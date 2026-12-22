@@ -351,3 +351,8 @@ def test_a_day_off_is_not_an_occasion(house, plan):
     client.put(f"/v1/office-days/{DAY}", json={"planned": plan}, headers=ARNAV)
     got = screen(client)["outfit"]
     assert got["title"] == "Today" and "works for" not in got["why"]
+
+
+def test_the_brief_says_demo_data_once(house):
+    client, st, _ = house
+    assert brief_text(client, st).count("(demo data)") == 1

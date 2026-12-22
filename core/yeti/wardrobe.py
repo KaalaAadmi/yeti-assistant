@@ -11,6 +11,7 @@ from datetime import date, datetime, timedelta
 from typing import Protocol
 from uuid import UUID, uuid4
 
+from pydantic import BaseModel
 from pydantic_ai import Agent
 
 from yeti import clock as clk
@@ -35,6 +36,23 @@ RECENT_DAYS = 7
 MAX_PHOTO = 8 * 1024 * 1024
 MAGIC = {b"\xff\xd8\xff": "image/jpeg", b"\x89PNG\r\n\x1a\n": "image/png"}
 IN_APP = "Your outfit is in the app, on the Wardrobe screen."
+
+
+class WardrobeItem(BaseModel):
+    id: str
+    name: str
+    kind: str
+    colour: str
+    season: str
+    formality: str
+    group: str  # tops, trousers, shoes, layers or other: the screen's filters
+
+
+class Outfit(BaseModel):
+    title: str
+    items: list[WardrobeItem]
+    why: str
+    demo: bool
 
 
 def item_of(raw: dict) -> dict:

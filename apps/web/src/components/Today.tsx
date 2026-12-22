@@ -8,6 +8,7 @@ import { watchEvents } from "@/api/events";
 import type { components } from "@yeti/api-client";
 import type { Me } from "@/session";
 import { useCallMe } from "@/useCallMe";
+import { Outfit } from "./Outfit";
 
 type Today = components["schemas"]["TodayOut"];
 type Day = { day: string; planned: string | null; actual: string | null };
@@ -69,6 +70,7 @@ export function TodayScreen({ me }: { me: Me }) {
         </div>
       </div>
       {note && <p role="alert">{note}</p>}
+      {today.outfit && <Outfit role={me.role} outfit={today.outfit} />}
       <div className="today-grid">
         <div className="card">
           <p className="caption"><CloudSun size={16} /> Weather</p>

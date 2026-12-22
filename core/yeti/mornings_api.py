@@ -15,6 +15,7 @@ from yeti import clock as clk
 from yeti.auth import Caller, User, _service_token_ok, current_user, discord_caller
 from yeti.office_days import Bad
 from yeti.routines import DEFAULTS, Invalid
+from yeti.wardrobe import Outfit
 
 
 class RoutineOut(BaseModel):
@@ -47,7 +48,7 @@ class TodayOut(BaseModel):
     office_week: dict
     reminders: list[str]
     shopping_open: int
-    outfit: dict | None = None  # the owner's, when a toggle says today calls for one
+    outfit: Outfit | None = None  # the owner's, when a toggle says today calls for one
 
 
 class DevRun(BaseModel):

@@ -3,7 +3,7 @@
 // An offline queue keeps messages in memory only, sending them in order when connected.
 import { fetch as streamingFetch } from "expo/fetch"; // React Native's own fetch does not stream a body
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type RoutineCard, sendMessage } from "@yeti/api-client";
+import { type OutfitCard, type RoutineCard, sendMessage } from "@yeti/api-client";
 
 import { API_URL } from "./config";
 
@@ -16,7 +16,7 @@ export type Message = {
   queued?: boolean;
   /** The reply stopped at the model's output limit. The text is kept; "Continue" asks for the rest. */
   cutOff?: boolean;
-  cards?: RoutineCard[];
+  cards?: (RoutineCard | OutfitCard)[];
   /** For a failed reply: the user's text to send again. */
   retry?: string;
 };

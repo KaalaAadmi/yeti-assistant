@@ -49,7 +49,7 @@ function Bubble({ m, onRetry, live, onContinue }: { m: Message; onRetry: (text: 
           <Text style={[ty.small, { color: color.accent.text }]}>Continue</Text>
         </Pressable>
       )}
-      {m.cards?.map((c) => <RoutineCardView key={c.approval_id} card={c} />)}
+      {m.cards?.map((c) => (c.kind === "routine" ? <RoutineCardView key={c.approval_id} card={c} /> : null))}
       {m.demo && <Text style={ty.caption}>(demo data)</Text>}
       {m.failed && m.retry && (
         <Pressable accessibilityRole="button" accessibilityLabel="Try again" onPress={() => onRetry(m.retry!, m.id)} style={{ minHeight: 44, justifyContent: "center" }}>

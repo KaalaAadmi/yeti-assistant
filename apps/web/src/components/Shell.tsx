@@ -1,7 +1,8 @@
 "use client";
 
 import type { Draft } from "@yeti/api-client";
-import { Bell, FilePen, Film, History as HistoryIcon, House, Lightbulb, ListChecks, Menu, MessageCircle, Notebook, Plug, ShieldCheck, SlidersHorizontal, Sun, Users, X, Repeat } from "lucide-react";
+import { Bell, FilePen, Film, History as HistoryIcon, House, Lightbulb, ListChecks, Menu, MessageCircle, Notebook, Plug, ShieldCheck, SlidersHorizontal, Sun, Users, X, Repeat, Shirt } from "lucide-react";
+import { Wardrobe } from "./Wardrobe";
 import { useEffect, useState } from "react";
 
 import { api } from "@/api/client";
@@ -27,7 +28,7 @@ import { Settings } from "./Settings";
 import { Toasts } from "./Toasts";
 import { TodayScreen } from "./Today";
 
-type Page = "chat" | "today" | "home" | "routines" | "media" | "approvals" | "history" | "people" | "connectors" | "settings" | "notes" | "reminders" | "lists" | "memory" | "proposals";
+type Page = "chat" | "today" | "home" | "routines" | "media" | "approvals" | "history" | "people" | "connectors" | "settings" | "notes" | "reminders" | "lists" | "memory" | "proposals" | "wardrobe";
 type Item = { page: Page; label: string; icon: typeof Sun };
 
 const MAIN: Item[] = [
@@ -40,6 +41,7 @@ const MAIN: Item[] = [
   { page: "reminders", label: "Reminders", icon: Bell },
   { page: "notes", label: "Notes", icon: Notebook },
   { page: "memory", label: "Memory", icon: Lightbulb },
+  { page: "wardrobe", label: "Wardrobe", icon: Shirt },
   { page: "media", label: "Media", icon: Film },
 ];
 // History shows to every signed-in person (core scopes it to their own requests). The rest of the group is the owner's.
@@ -49,7 +51,7 @@ const HOUSE: Item[] = [
   { page: "history", label: "History", icon: HistoryIcon },
   { page: "proposals", label: "Proposals", icon: FilePen },
 ];
-const OWNER_ONLY: Page[] = ["people", "connectors", "proposals"];
+const OWNER_ONLY: Page[] = ["people", "connectors", "proposals", "wardrobe"];
 
 /** What waits for this person: pending approvals plus Discord link requests. Refreshes on the live stream. */
 function useWaiting(me: Me | null): number {
@@ -114,7 +116,7 @@ export function Shell() {
       <div className={`side${menu ? " open" : ""}`}>
         <div className="brand"><Orb state="idle" size={28} />YETI</div>
         <nav aria-label="Main">
-          {guest ? item(MAIN[0]) : MAIN.map(item)}
+          {guest ? item(MAIN[0]) : MAIN.filter((i) => me.role === "owner" || !OWNER_ONLY.includes(i.page)).map(item)}
           {!guest && (
             <>
               <div className="nav-caption">House</div>
@@ -147,6 +149,7 @@ export function Shell() {
         {page === "proposals" && <Proposals me={me} />}
         {page === "settings" && <Settings me={me} />}
         {page === "people" && <People me={me} />}
+        {page === "wardrobe" && me.role === "owner" && <Wardrobe me={me} />}
         {page === "connectors" && <Connectors me={me} />}
       </div>
     </div>

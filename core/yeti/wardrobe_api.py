@@ -13,24 +13,7 @@ from yeti.connectors.base import ConnectorError, Refused
 from yeti.connectors.fake_wardrobe import Tags
 from yeti.db import User
 from yeti.mornings_api import member
-from yeti.wardrobe import MAX_PHOTO
-
-
-class WardrobeItem(BaseModel):
-    id: str
-    name: str
-    kind: str
-    colour: str
-    season: str
-    formality: str
-    group: str  # tops, trousers, shoes, layers or other: the screen's filters
-
-
-class Outfit(BaseModel):
-    title: str
-    items: list[WardrobeItem]
-    why: str
-    demo: bool
+from yeti.wardrobe import MAX_PHOTO, Outfit, WardrobeItem
 
 
 class Verdict(BaseModel):

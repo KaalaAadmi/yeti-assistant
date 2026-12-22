@@ -7,6 +7,7 @@
 // Milestone 3 adds step-status events. Unknown events are ignored so that change breaks nothing.
 
 import type { RoutineDef } from "./routines";
+import type { components } from "./schema";
 
 export type Done = {
   turn_id: string;
@@ -31,9 +32,12 @@ export type RoutineCard = {
   expires_at: string;
 };
 
+/** An outfit from the wardrobe, as `GET /v1/wardrobe` gives it. */
+export type OutfitCard = { kind: "outfit" } & components["schemas"]["Outfit"];
+
 export type ChatEvent =
   | { type: "notice"; text: string }
-  | { type: "card"; card: RoutineCard }
+  | { type: "card"; card: RoutineCard | OutfitCard }
   | { type: "text"; text: string }
   | { type: "done"; done: Done }
   | { type: "error"; message: string };
@@ -67,7 +71,7 @@ function parseBlock(block: string): ChatEvent | null {
   const payload = JSON.parse(data);
   if (name === "text") return { type: "text", text: payload.text };
   if (name === "notice") return { type: "notice", text: payload.text };
-  if (name === "card" && payload.kind === "routine") return { type: "card", card: payload };
+  if (name === "card" && (payload.kind === "routine" || payload.kind === "outfit")) return { type: "card", card: payload };
   if (name === "done") return { type: "done", done: payload };
   if (name === "error") return { type: "error", message: payload.message };
   return null;

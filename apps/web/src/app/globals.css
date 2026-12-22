@@ -360,3 +360,13 @@ button.swatch[aria-pressed="true"] { border-color: var(--text-primary); }
 .editor fieldset { display: grid; gap: var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-card); padding: var(--space-4); }
 .editor fieldset > label.inline { justify-self: start; }
 .editor input[type="radio"] { accent-color: var(--accent-primary); }
+
+/* Wardrobe: square pictures with their names, and a file input drawn as a button. */
+.garments { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: var(--space-3); list-style: none; margin: 0; padding: 0; }
+.garments button { width: 100%; padding: 0; border: 0; background: transparent; }
+.garment { margin: 0; display: grid; gap: var(--space-1); text-align: left; color: var(--text-muted); }
+.garment img, .garment > span { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--radius-card); background: var(--surface-elevated); }
+label.button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); cursor: pointer; padding: var(--space-3) var(--space-5); border: 1px solid var(--border-subtle); border-radius: var(--radius-button); }
+label.button.primary { background: var(--accent-primary); color: var(--text-on-accent); border-color: transparent; }
+label.button:focus-within { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.hidden-file { position: absolute; width: 1px; height: 1px; opacity: 0; }
