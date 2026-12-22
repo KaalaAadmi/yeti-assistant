@@ -1888,6 +1888,11 @@ export interface components {
             id: string;
             /** Input Text */
             input_text: string;
+            /**
+             * Masked
+             * @default false
+             */
+            masked: boolean;
             /** Reply Text */
             reply_text: string | null;
             /** Status */
@@ -2665,6 +2670,11 @@ export interface components {
             id: string;
             /** Input Text */
             input_text: string;
+            /**
+             * Masked
+             * @default false
+             */
+            masked: boolean;
             /** Reply Text */
             reply_text: string | null;
             /** Status */

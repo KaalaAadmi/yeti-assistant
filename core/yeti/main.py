@@ -74,6 +74,7 @@ from yeti.lists import Lists, PgLists
 from yeti.live import Live, ValkeyBus, current, running, visible_to
 from yeti.location import Location, PgLocation, event_of
 from yeti.logs import redact_tickets
+from yeti.masking import mask_private
 from yeti.media_ready import PgAnnounced
 from yeti.memory import Fact, HindsightBackend, Memory
 from yeti.memory_sync import PgLinks, VaultMemory
@@ -760,7 +761,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         turns = await store.history(conversation_id) if owned or user.role == "owner" else []
         if not owned and not turns:  # Arnav reads everyone's, as the spec says; others only theirs
             raise HTTPException(404, "No such conversation")
-        return turns
+        return [mask_private(t, own=owned) for t in turns]
 
     # --- the command log ---
     @app.get("/v1/history")
@@ -775,7 +776,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if person not in (None, user.id):
                 raise HTTPException(403, "You can only see your own history")
             person = user.id
-        return await app.state.access.history(user, user_id=person, status=status, limit=limit)
+        turns = await app.state.access.history(user, user_id=person, status=status, limit=limit)
+        return [mask_private(t, own=t["user_id"] == user.id) for t in turns]
 
     # --- approvals ---
     def approval_out(a) -> ApprovalOut:

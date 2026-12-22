@@ -1,5 +1,6 @@
 "use client";
 
+import { Lock } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { api } from "@/api/client";
@@ -59,12 +60,14 @@ export function History({ me }: { me: Me }) {
                 <summary>
                   <span className="muted when">{when(e.created_at)}</span>
                   <span className={`dot ${tone}`} aria-hidden="true" />
-                  <span className="grow">{e.input_text}</span>
+                  <span className="grow">
+                    {e.masked ? <span className="chip private"><Lock size={12} aria-hidden="true" /> {e.input_text}</span> : e.input_text}
+                  </span>
                   <span className="muted">{e.user_name}</span>
                   <span className="chip">{CHANNEL[e.channel] ?? e.channel}</span>
                   <span className={`state ${tone}`}>{label}</span>
                 </summary>
-                {e.reply_text && <p className="muted">{e.reply_text}</p>}
+                {e.reply_text && !e.masked && <p className="muted">{e.reply_text}</p>}
                 {e.tool_calls.map((t, i) => (
                   <p key={i} className="muted">
                     {t.server}.{t.tool} ({t.risk}): {t.result}

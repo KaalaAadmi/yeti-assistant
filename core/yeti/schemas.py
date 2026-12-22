@@ -30,6 +30,7 @@ class TurnRecord(BaseModel):
     data_class: str | None
     used_fake_data: bool
     created_at: datetime
+    masked: bool = False  # another person's private request: its words are withheld
 
 
 class ConnectorState(BaseModel):
@@ -89,6 +90,7 @@ class HistoryEntry(BaseModel):
     data_class: str | None
     used_fake_data: bool
     created_at: datetime
+    masked: bool = False  # another person's private request: its words are withheld
     tool_calls: list[ToolCallRecord]
 
 

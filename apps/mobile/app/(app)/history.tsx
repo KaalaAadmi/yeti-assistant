@@ -8,7 +8,7 @@ import {
   Text,
   View,
 } from "react-native";
-import { ChevronLeft } from "lucide-react-native";
+import { ChevronLeft, Lock } from "lucide-react-native";
 import type { components } from "@yeti/api-client";
 
 import { useSession } from "../../src/session";
@@ -172,7 +172,15 @@ export default function History() {
                     }}
                   />
                   <View style={{ flex: 1, gap: 2 }}>
-                    <Text style={ty.bodyMedium}>{label}</Text>
+                    {item.masked ? (
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: space[2] }}>
+                        <Lock size={14} color={color.state.private} />
+                        <Text style={[ty.bodyMedium, { color: color.state.private }]}>{label}</Text>
+                      </View>
+                    ) : (
+                      <Text style={ty.bodyMedium}>{label}</Text>
+                    )}
+                    {item.masked && <Text style={ty.caption}>{item.user_name}</Text>}
                     {tool?.output_summary && <Text style={ty.caption}>{tool.output_summary}</Text>}
                   </View>
                   <Text style={[ty.caption, { color: state.tint }]}>{state.label}</Text>

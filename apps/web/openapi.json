@@ -625,6 +625,11 @@
             "title": "Input Text",
             "type": "string"
           },
+          "masked": {
+            "default": false,
+            "title": "Masked",
+            "type": "boolean"
+          },
           "reply_text": {
             "anyOf": [
               {
@@ -2759,6 +2764,11 @@
           "input_text": {
             "title": "Input Text",
             "type": "string"
+          },
+          "masked": {
+            "default": false,
+            "title": "Masked",
+            "type": "boolean"
           },
           "reply_text": {
             "anyOf": [

@@ -1,3 +1,5 @@
+import { color } from "../src/theme";
+import { StyleSheet } from "react-native";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
 import * as SecureStore from "expo-secure-store";
@@ -601,6 +603,15 @@ describe("History and Proposals screens", () => {
     await fireEvent.press(screen.getByLabelText("Failed"));
     await waitFor(() => expect(screen.queryByText("Lock the front door")).toBeNull());
     expect(screen.getByText("Jellyfin refresh")).toBeTruthy();
+  });
+
+  test("another person's private request shows the mask, who asked, and the private colour", async () => {
+    await signedInAs("owner", "Arnav Bhattacharya");
+    const row = { ...HISTORY_DATA[1], input_text: "Private request", status: "ok", data_class: "private", masked: true };
+    await start({ ...NONE, "GET /v1/history": () => json([row]) }, "/history");
+    const words = await screen.findByText("Private request");
+    expect(StyleSheet.flatten(words.props.style).color).toBe(color.state.private);
+    expect(screen.getByText("Marco")).toBeTruthy();
   });
 
   const PROPOSALS_DATA = [
