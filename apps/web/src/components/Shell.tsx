@@ -1,5 +1,6 @@
 "use client";
 
+import type { Draft } from "@yeti/api-client";
 import { Bell, FilePen, Film, History as HistoryIcon, House, Lightbulb, ListChecks, Menu, MessageCircle, Notebook, Plug, ShieldCheck, SlidersHorizontal, Sun, Users, X, Repeat } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -79,6 +80,7 @@ export function Shell() {
   const [ready, setReady] = useState(false);
   const [page, setPage] = useState<Page>("chat");
   const [menu, setMenu] = useState(false);
+  const [routine, setRoutine] = useState<Draft | null>(null); // handed from a chat card to the editor
   const waiting = useWaiting(me);
 
   useEffect(() => {
@@ -90,6 +92,7 @@ export function Shell() {
   if (!me) return <LoginPicker onPick={setMeState} />;
   const guest = me.role === "guest";
   const go = (p: Page) => {
+    setRoutine(null);
     setPage(p);
     setMenu(false);
   };
@@ -130,10 +133,10 @@ export function Shell() {
       <div className="content">
         {guest && <p className="guest-banner">You are a guest. You can chat with YETI and nothing else.</p>}
         {!guest && <Toasts me={me} />}
-        {page === "chat" && <Chat me={me} />}
+        {page === "chat" && <Chat me={me} onEdit={(d) => { setRoutine(d); setPage("routines"); }} />}
         {page === "today" && <TodayScreen me={me} />}
         {page === "home" && <Home me={me} />}
-        {page === "routines" && <Lights me={me} />}
+        {page === "routines" && <Lights me={me} edit={routine} />}
         {page === "media" && <Media me={me} />}
         {page === "approvals" && <Approvals me={me} />}
         {page === "history" && <History me={me} />}

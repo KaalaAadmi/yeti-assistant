@@ -5,15 +5,17 @@ import { useCallback, useEffect, useState } from "react";
 
 import { api, sendMessage } from "@/api/client";
 import type { Me } from "@/session";
+import type { Draft, RoutineCard as Card } from "@yeti/api-client";
 import { useCallMe } from "@/useCallMe";
 import { Requests } from "./Requests";
+import { RoutineCard } from "./RoutineCard";
 
-type Message = { id: string; from: "me" | "yeti"; text: string; demo?: boolean; failed?: boolean; cutOff?: boolean };
+type Message = { id: string; from: "me" | "yeti"; text: string; demo?: boolean; failed?: boolean; cutOff?: boolean; cards?: Card[] };
 type Conversation = { id: string; first_message: string | null };
 
 const SUGGESTIONS = ["When should I leave today?", "Lights off downstairs", "Add oat milk to the shopping list", "What's on tonight?", "Request a film for Friday"];
 
-export function Chat({ me }: { me: Me }) {
+export function Chat({ me, onEdit = () => {} }: { me: Me; onEdit?: (d: Draft) => void }) {
   const callMe = useCallMe(me);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
@@ -66,6 +68,9 @@ export function Chat({ me }: { me: Me }) {
       );
     for await (const event of sendMessage(me.role, text, current)) {
       if (event.type === "text") update((old) => ({ text: old.text + event.text }));
+      else if (event.type === "notice") // its own line, above the reply: it is no part of it
+        setMessages((all) => all.flatMap((x) => (x.id === answerId ? [{ id: `${stamp}-n`, from: "yeti" as const, text: event.text }, x] : [x])));
+      else if (event.type === "card") update((old) => ({ cards: [...(old.cards ?? []), event.card] }));
       else if (event.type === "error") update({ text: event.message, failed: true });
       else {
         update({ demo: event.done.demo, cutOff: event.done.cut_off === true });
@@ -127,6 +132,7 @@ export function Chat({ me }: { me: Me }) {
                       Continue
                     </button>
                   )}
+                  {m.cards?.map((c) => <RoutineCard key={c.approval_id} role={me.role} card={c} onEdit={onEdit} />)}
                 </li>
               ))}
             </ol>

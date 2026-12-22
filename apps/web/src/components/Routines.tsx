@@ -4,8 +4,8 @@ import { Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { api } from "@/api/client";
-import { signWithPasskey } from "@/passkey";
-import { type components, cleanRoutine, DAY_MODES, DAY_NAMES, dayMode, daysFor, type Draft, type HomeRoutines, type RoutineDef, type RoutineStep, type RoutineTrigger, TRIGGERS, triggerOf } from "@yeti/api-client";
+import { approveRoutine } from "@/approveRoutine";
+import { type components, cleanRoutine, clockTime, DAY_MODES, DAY_NAMES, dayMode, daysFor, type Draft, type HomeRoutines, type RoutineDef, type RoutineStep, type RoutineTrigger, TRIGGERS, triggerOf } from "@yeti/api-client";
 import { light } from "@yeti/design-tokens";
 import type { Me } from "@/session";
 
@@ -137,25 +137,11 @@ export function Routines({ me, devices, draft, setDraft }: { me: Me; devices: De
       const asked = await api(me.role).POST("/v1/home/routines", { body: { definition: cleanRoutine(d.definition), ...(d.id ? { routine_id: d.id } : {}) } });
       if (!asked.data) return setNote(why(asked.error));
       setDraft(null);
-      if (!asked.data.own) setNote("Sent to Approvals. It waits there for 10 minutes; save it again if it lapses.");
-      else await sign(asked.data.approval_id);
+      if (!asked.data.own) setNote("Sent to Approvals. It waits there for a day; save it again if it lapses.");
+      else setNote((await approveRoutine(me.role, asked.data.approval_id)).note);
       await load();
     } catch {
       setNote("I can't reach the server.");
-    }
-  }
-
-  async function sign(id: string) {
-    const waiting = "Not saved yet. It is waiting in Approvals for 10 minutes: approve it there.";
-    try {
-      const params = { path: { approval_id: id } };
-      const ch = await api(me.role).GET("/v1/approvals/{approval_id}/challenge", { params: { ...params, query: { decision: "approve" } } });
-      if (!ch.data) return setNote(waiting);
-      const credential = await signWithPasskey(ch.data);
-      const res = await api(me.role).POST("/v1/approvals/{approval_id}/decision", { params, body: { decision: "approve", proof: { kind: "passkey", credential } } });
-      setNote(res.data ? (res.data.approval.result ?? "Saved.") : waiting);
-    } catch {
-      setNote(waiting); // no passkey in this browser, or the person dismissed it
     }
   }
 
@@ -182,7 +168,7 @@ export function Routines({ me, devices, draft, setDraft }: { me: Me; devices: De
         ))}
         {listing?.waiting.map((w) => (
           <p key={w.approval_id} className="muted">
-            Waiting for approval until {new Date(w.expires_at).toLocaleTimeString("en-IE", { hour: "2-digit", minute: "2-digit" })}: {w.summary}
+            Waiting for approval until {clockTime(w.expires_at)}: {w.summary}
           </p>
         ))}
         <p className="muted">A routine that touches shared rooms needs approval first.</p>
@@ -191,13 +177,13 @@ export function Routines({ me, devices, draft, setDraft }: { me: Me; devices: De
       {draft && d && (
         <form
           className="card editor"
-          aria-label={draft.id ? "Edit routine" : "New routine"}
+          aria-label={draft.id && !draft.unsaved ? "Edit routine" : "New routine"}
           onSubmit={(e) => {
             e.preventDefault();
             void save(draft);
           }}
         >
-          <h2>{draft.id ? "Edit routine" : "New routine"}</h2>
+          <h2>{draft.id && !draft.unsaved ? "Edit routine" : "New routine"}</h2>
           <label>
             Name
             <input required maxLength={60} value={d.name} onChange={(e) => patch({ name: e.target.value })} />
@@ -282,14 +268,14 @@ export function Routines({ me, devices, draft, setDraft }: { me: Me; devices: De
           </label>
           <p className="muted">If it touches only your room, saving it is your approval. A routine that touches shared rooms goes to Approvals first.</p>
           <div className="acts">
-            {draft.id && (
+            {draft.id && !draft.unsaved && (
               <button type="button" onClick={() => void runNow(draft.id!)}>
                 Run now
               </button>
             )}
             <button type="submit" className="primary" disabled={!d.steps.length}>Save</button>
             <button type="button" onClick={() => setDraft(null)}>Cancel</button>
-            {draft.id && (
+            {draft.id && !draft.unsaved && (
               <button type="button" className="danger" onClick={() => void call(() => api(me.role).DELETE("/v1/home/routines/{routine_id}", path(draft.id!)), "Deleted.").then((ok) => ok && setDraft(null))}>
                 Delete routine
               </button>

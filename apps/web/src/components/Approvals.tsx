@@ -1,5 +1,6 @@
 "use client";
 
+import { clockTime } from "@yeti/api-client";
 import { Check, Link2, Plus, ScanFace, ShieldCheck, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
@@ -13,7 +14,6 @@ type LinkRequest = { id: string; discord_name: string; expires_at: string };
 type Approval = { id: string; category: string; summary: string; status: string; area?: string | null; outcome?: string | null; result?: string | null; expires_at: string; action?: { server?: string; tool?: string; input?: Record<string, unknown> } | null };
 
 const CATEGORY: Record<string, string> = { own: "Yours", arnav: "Arnav only", shared_house: "Shared house", homelab: "Homelab", people: "People" };
-const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-IE", { hour: "2-digit", minute: "2-digit" });
 
 export function Approvals({ me }: { me: Me }) {
   const [rows, setRows] = useState<Approval[] | null>(null);
@@ -133,7 +133,7 @@ export function Approvals({ me }: { me: Me }) {
             links.map((l) => (
               <article key={l.id} className="card pending">
                 <h2><Link2 size={20} aria-hidden="true" /><span>Link Discord account {l.discord_name} to you?</span><span className="chip">Your account</span></h2>
-                <p className="muted">{late(l.expires_at) ? "Expired at" : "Runs out"} {clock(l.expires_at)}</p>
+                <p className="muted">{late(l.expires_at) ? "Expired at" : "Runs out"} {clockTime(l.expires_at)}</p>
                 <p className="warn">Only approve if this is your own Discord account. Nobody else can see this request.</p>
                 {!late(l.expires_at) && buttons(() => void decideLink(l.id, "approve"), () => void decideLink(l.id, "reject"))}
               </article>
@@ -141,7 +141,7 @@ export function Approvals({ me }: { me: Me }) {
           {shown.map((r) => (
             <article key={r.id} className={`card${r.status === "pending" ? " pending" : ""}`}>
               <h2><ShieldCheck size={20} aria-hidden="true" /><span>{r.summary}</span><span className="chip">{CATEGORY[r.category] ?? r.category}</span></h2>
-              <p className="muted">{r.status !== "pending" ? r.status.charAt(0).toUpperCase() + r.status.slice(1) : `${late(r.expires_at) ? "Expired at" : "Expires"} ${clock(r.expires_at)}`}</p>
+              <p className="muted">{r.status !== "pending" ? r.status.charAt(0).toUpperCase() + r.status.slice(1) : `${late(r.expires_at) ? "Expired at" : "Expires"} ${clockTime(r.expires_at)}`}</p>
               {deviceOf(r.action) && <div>Device: {deviceOf(r.action)}</div>}
               {r.action && <div>Action: {verbOf(r.summary, r.action)}</div>}
               {r.status === "pending" && !late(r.expires_at) && (

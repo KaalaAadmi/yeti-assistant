@@ -3,7 +3,7 @@
 // An offline queue keeps messages in memory only, sending them in order when connected.
 import { fetch as streamingFetch } from "expo/fetch"; // React Native's own fetch does not stream a body
 import { useCallback, useEffect, useRef, useState } from "react";
-import { sendMessage } from "@yeti/api-client";
+import { type RoutineCard, sendMessage } from "@yeti/api-client";
 
 import { API_URL } from "./config";
 
@@ -16,6 +16,7 @@ export type Message = {
   queued?: boolean;
   /** The reply stopped at the model's output limit. The text is kept; "Continue" asks for the rest. */
   cutOff?: boolean;
+  cards?: RoutineCard[];
   /** For a failed reply: the user's text to send again. */
   retry?: string;
 };
@@ -63,6 +64,9 @@ export function useChat(
       try {
         for await (const event of send(role, text, conversation.current, { baseUrl: API_URL, fetchImpl })) {
           if (event.type === "text") update((old) => ({ text: old.text + event.text }));
+          else if (event.type === "notice") // its own bubble, above the reply: it is no part of it
+            setMessages((all) => all.flatMap((x) => (x.id === answer ? [{ id: `n${n}`, from: "yeti" as const, text: event.text }, x] : [x])));
+          else if (event.type === "card") update((old) => ({ cards: [...(old.cards ?? []), event.card] }));
           else if (event.type === "error") update(() => ({ text: event.message, failed: true, retry: text }));
           else {
             conversation.current = event.done.conversation_id;

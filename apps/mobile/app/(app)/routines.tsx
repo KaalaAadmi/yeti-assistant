@@ -2,7 +2,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { ChevronLeft, Plus } from "lucide-react-native";
 import { useCallback, useState } from "react";
 import { Pressable, ScrollView, Switch, Text, View } from "react-native";
-import type { HomeRoutines } from "@yeti/api-client";
+import { clockTime, type HomeRoutines } from "@yeti/api-client";
 
 import { useSession } from "../../src/session";
 import { color, radius, space, ty } from "../../src/theme";
@@ -71,7 +71,7 @@ export default function Routines() {
         ))}
         {listing?.waiting.map((w) => (
           <Text key={w.approval_id} style={ty.muted}>
-            Waiting for approval until {new Date(w.expires_at).toLocaleTimeString("en-IE", { hour: "2-digit", minute: "2-digit" })}: {w.summary}
+            Waiting for approval until {clockTime(w.expires_at)}: {w.summary}
           </Text>
         ))}
         <Text style={ty.muted}>A routine that touches shared rooms needs approval first. Home Assistant&apos;s own automations keep working if YETI is down.</Text>

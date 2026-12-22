@@ -99,7 +99,7 @@ function StepCard({ n, step, devices, change, remove }: { n: number; step: Routi
 export default function Routine() {
   const { api } = useSession();
   const router = useRouter();
-  const { id, device, level, t } = useLocalSearchParams<{ id?: string; device?: string; level?: string; t?: string }>();
+  const { id, device, level, t, asked } = useLocalSearchParams<{ id?: string; device?: string; level?: string; t?: string; asked?: string }>();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [devices, setDevices] = useState<Device[]>([]);
   const [note, setNote] = useState<string | null>(null);
@@ -115,14 +115,15 @@ export default function Routine() {
         const [rooms, listing] = await Promise.all([api.GET("/v1/home/rooms"), api.GET("/v1/home/routines")]);
         setDevices((rooms.data ?? []).flatMap((r) => r.devices.filter((d) => ["light", "switch", "scene"].includes(d.domain))));
         const found = listing.data?.routines.find((r) => r.id === id);
-        if (found) setDraft({ id: found.id, definition: found.definition });
+        if (asked) setDraft(JSON.parse(asked)); // handed over by a chat card
+        else if (found) setDraft({ id: found.id, definition: found.definition });
         else if (id) setNote("That routine is gone.");
         else setDraft(newDraft(device ? [{ device, action: "set", brightness: Number(level) || 100 }] : []));
       } catch {
         setNote("I can't reach YETI right now. Is core running?");
       }
     })();
-  }, [api, id, device, level, t]);
+  }, [api, id, device, level, t, asked]);
 
   const back = (said?: string) => router.navigate({ pathname: "/routines", params: { note: said ?? "" } });
   const why = (error: unknown) => {
@@ -135,7 +136,7 @@ export default function Routine() {
     try {
       const asked = await api.POST("/v1/home/routines", { body: { definition: cleanRoutine(d.definition), ...(d.id ? { routine_id: d.id } : {}) } });
       if (!asked.data) return setNote(why(asked.error));
-      if (!asked.data.own) return back("Sent to Approvals. It waits there for 10 minutes; save it again if it lapses.");
+      if (!asked.data.own) return back("Sent to Approvals. It waits there for a day; save it again if it lapses.");
       try {
         back((await decide(api, "approval", asked.data.approval_id, "approve")) || "Saved.");
       } catch {
@@ -168,7 +169,7 @@ export default function Routine() {
       <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space[2], paddingTop: space[2] }}>
         <IconButton icon={ChevronLeft} label="Back to Routines" onPress={() => back()} />
         <Text style={[ty.h3, { flex: 1, textAlign: "center", marginRight: 44 }]} accessibilityRole="header">
-          {id ? "Edit routine" : "New routine"}
+          {id && !asked ? "Edit routine" : "New routine"}
         </Text>
       </View>
       <ScrollView contentContainerStyle={{ padding: space[5], gap: space[4] }} keyboardShouldPersistTaps="handled">
@@ -218,9 +219,9 @@ export default function Routine() {
             <Button title="Add a step" tone="secondary" disabled={!devices.length || d.steps.length >= 10} onPress={() => patch({ steps: [...d.steps, { device: d.steps.at(-1)?.device ?? devices[0].name, action: "on" }] })} />
             <Chips options={[["home", "Only if I'm home"]] as const} on={() => d.only_if_home} pick={() => patch({ only_if_home: !d.only_if_home })} />
             <Text style={ty.muted}>If it touches only your room, saving it is your approval. A routine that touches shared rooms goes to Approvals first.</Text>
-            {draft.id && <Button title="Run now" tone="secondary" onPress={() => void call(() => api.POST("/v1/home/routines/{routine_id}/run", path(draft.id!)), (data) => setNote((data as { demo?: boolean })?.demo ? "Ran it. (demo data)" : "Ran it."))} />}
+            {draft.id && !draft.unsaved && <Button title="Run now" tone="secondary" onPress={() => void call(() => api.POST("/v1/home/routines/{routine_id}/run", path(draft.id!)), (data) => setNote((data as { demo?: boolean })?.demo ? "Ran it. (demo data)" : "Ran it."))} />}
             <Button title="Save" disabled={!d.name || !d.steps.length} onPress={() => void save(draft)} />
-            {draft.id && <Button title="Delete routine" tone="secondary" onPress={() => void call(() => api.DELETE("/v1/home/routines/{routine_id}", path(draft.id!)), () => back("Deleted."))} />}
+            {draft.id && !draft.unsaved && <Button title="Delete routine" tone="secondary" onPress={() => void call(() => api.DELETE("/v1/home/routines/{routine_id}", path(draft.id!)), () => back("Deleted."))} />}
           </>
         )}
       </ScrollView>

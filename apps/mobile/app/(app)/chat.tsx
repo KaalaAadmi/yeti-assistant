@@ -5,6 +5,7 @@ import Animated from "react-native-reanimated";
 
 import { Orb } from "../../src/Orb";
 import { StatusCard } from "../../src/StatusCard";
+import { RoutineCardView } from "../../src/RoutineCardView";
 import { useLive } from "../../src/live";
 import { rise, useReduceMotion } from "../../src/motion";
 import { useSession } from "../../src/session";
@@ -48,6 +49,7 @@ function Bubble({ m, onRetry, live, onContinue }: { m: Message; onRetry: (text: 
           <Text style={[ty.small, { color: color.accent.text }]}>Continue</Text>
         </Pressable>
       )}
+      {m.cards?.map((c) => <RoutineCardView key={c.approval_id} card={c} />)}
       {m.demo && <Text style={ty.caption}>(demo data)</Text>}
       {m.failed && m.retry && (
         <Pressable accessibilityRole="button" accessibilityLabel="Try again" onPress={() => onRetry(m.retry!, m.id)} style={{ minHeight: 44, justifyContent: "center" }}>

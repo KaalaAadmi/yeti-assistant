@@ -2,7 +2,12 @@ import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
 import * as SecureStore from "expo-secure-store";
 
-import { fakeCore, json } from "./fakeCore";
+import { fakeCore, json, sse } from "./fakeCore";
+
+jest.mock("../src/live", () => ({
+  LiveProvider: ({ children }: { children: React.ReactNode }) => children,
+  useLive: () => ({ requests: {}, offline: false, pulse: 0 }),
+}));
 
 const lamp = { name: "Floor Lamp", domain: "light", state: "on", area: "Living Room", brightness: 30 };
 const ROOMS = [{ id: "l", ha_area_id: "l", name: "Living Room", private_to: null, access: [], devices: [lamp] }];
@@ -16,7 +21,7 @@ const saved = {
 
 let sent: { path: string; body: any }[];
 
-async function open(url: string, own = true, routines: unknown[] = [saved]) {
+async function open(url: string, own = true, routines: unknown[] = [saved], more: Record<string, () => Response> = {}) {
   sent = [];
   await SecureStore.setItemAsync("yeti.dev-user", JSON.stringify({ role: "owner", name: "Arnav" }));
   await SecureStore.setItemAsync("yeti.device-id", "dev-1");
@@ -35,6 +40,7 @@ async function open(url: string, own = true, routines: unknown[] = [saved]) {
     "POST /v1/home/routines/:id/run": record(() => json({ demo: true })),
     "GET /v1/approvals/:id/device-challenge": () => json({ nonce: "n", message: "m" }),
     "POST /v1/approvals/:id/decision": record(() => json({ approval: { status: "approved", result: "Saved the routine “Wind down”." } })),
+    ...more,
   }).impl;
   await renderRouter("./app", { initialUrl: url });
   jest.useRealTimers();
@@ -106,4 +112,38 @@ test("days picked one by one stay open, and a minus sign can be typed", async ()
   expect(offset().props.value).toBe("-");
   await fireEvent.changeText(offset(), "-30");
   expect(offset().props.value).toBe("-30");
+});
+
+const card = { kind: "routine", approval_id: "a9", routine_id: "r9", mine: true, approver: "Arnav", summary: "Routine for Arnav: “Night”, every day at 23:00: Floor Lamp off.", expires_at: "2026-12-22T22:00:00Z", definition: { name: "Night", trigger: { type: "time", at: "23:00" }, days: "every", steps: [{ device: "Floor Lamp", action: "off" }], only_if_home: false } };
+const reply = () =>
+  sse(
+    'event: notice\ndata: {"text": "The approval for “x” expired."}\n\n',
+    'event: text\ndata: {"text": "Here it is."}\n\n',
+    `event: card\ndata: ${JSON.stringify(card)}\n\n`,
+    `event: done\ndata: ${JSON.stringify({ turn_id: "t", conversation_id: "c1", data_class: "public", demo: false, status: "ok", cut_off: false })}\n\n`,
+  );
+
+async function askInChat() {
+  await open("/chat", true, [], { "POST /v1/chat": reply });
+  await fireEvent.changeText(await screen.findByLabelText("Message"), "every night");
+  await fireEvent.press(screen.getByLabelText("Send"));
+  await screen.findByText(card.summary);
+}
+
+test("a routine asked for in chat is a card, and Save signs it with this phone's key", async () => {
+  await askInChat();
+  expect(screen.getByText("The approval for “x” expired.")).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText("Save"));
+  expect(await screen.findByText("Saved the routine “Wind down”.")).toBeTruthy();
+  expect(sent.map((x) => x.path)).toEqual(["/v1/approvals/a9/decision"]);
+  expect(sent[0].body.proof).toMatchObject({ kind: "device_key", device_id: "dev-1" });
+});
+
+test("Edit on the card opens the editor filled in, with nothing to run or delete", async () => {
+  await askInChat();
+  await fireEvent.press(screen.getByLabelText("Edit"));
+  expect((await screen.findByLabelText("Name")).props.value).toBe("Night");
+  expect(screen.queryByLabelText("Delete routine")).toBeNull();
+  await fireEvent.press(screen.getByLabelText("Save"));
+  await waitFor(() => expect(sent[0]).toEqual({ path: "/v1/home/routines", body: { routine_id: "r9", definition: card.definition } }));
 });

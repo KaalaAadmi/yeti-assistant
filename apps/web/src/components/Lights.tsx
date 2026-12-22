@@ -109,10 +109,10 @@ function LightPanel({ d, room, isPrivate, act, routine }: { d: Device; room: str
   );
 }
 
-export function Lights({ me }: { me: Me }) {
+export function Lights({ me, edit = null }: { me: Me; edit?: Draft | null }) {
   const [rooms, setRooms] = useState<Room[] | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(edit);
 
   const load = useCallback(async () => {
     try {

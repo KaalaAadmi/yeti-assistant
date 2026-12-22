@@ -1,3 +1,4 @@
+import { clockTime } from "@yeti/api-client";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { LockKeyhole, ScanFace, ShieldCheck } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
@@ -31,7 +32,6 @@ type Item = {
 };
 type Outcome = { decision: Decision; line: string };
 
-const clock = (d: Date) => d.toLocaleTimeString("en-IE", { hour: "2-digit", minute: "2-digit" });
 const minutesLeft = (d: Date) => Math.max(0, Math.round((d.getTime() - Date.now()) / 60000));
 const formatCountdown = (d: Date, now: number) => {
   const total = Math.max(0, Math.floor((d.getTime() - now) / 1000));
@@ -166,7 +166,7 @@ export default function Approvals() {
                 {i.kind === "link" ? <ShieldCheck size={22} color={color.state.warning} strokeWidth={1.75} /> : <LockKeyhole size={22} color={color.state.warning} strokeWidth={1.75} />}
                 <Text style={[ty.h3, { flex: 1 }]}>{i.title}</Text>
               </View>
-              <Text style={ty.muted}>{i.meta} · {late(i) ? `Expired at ${clock(i.expires)}` : `${minutesLeft(i.expires)} min left`}</Text>
+              <Text style={ty.muted}>{i.meta} · {late(i) ? `Expired at ${clockTime(i.expires)}` : minutesLeft(i.expires) > 60 ? `Lapses ${clockTime(i.expires)}` : `${minutesLeft(i.expires)} min left`}</Text>
               {i.warning && (
                 <View style={{ backgroundColor: color.state.warningSubtle, borderRadius: radius.sm, padding: space[3] }}>
                   <Text style={[ty.small, { color: color.state.warning }]}>{i.warning}</Text>
@@ -184,7 +184,7 @@ export default function Approvals() {
               <View style={{ width: space[8], height: space[1], borderRadius: radius.full, backgroundColor: color.border.strong }} />
               <Orb state="waiting" size={52} />
               <Text style={[ty.h2, { textAlign: "center" }]} accessibilityRole="header">{open.title}</Text>
-              <Text style={[ty.small, { textAlign: "center" }]}>{late(open) ? `Expired at ${clock(open.expires)}` : `Expires in ${formatCountdown(open.expires, now)}`}</Text>
+              <Text style={[ty.small, { textAlign: "center" }]}>{late(open) ? `Expired at ${clockTime(open.expires)}` : minutesLeft(open.expires) > 60 ? `Lapses ${clockTime(open.expires)}` : `Expires in ${formatCountdown(open.expires, now)}`}</Text>
               <ScrollView style={{ alignSelf: "stretch" }} contentContainerStyle={{ gap: space[3] }}>
                 {deviceOf(open.action) && (
                   <View style={{ backgroundColor: color.bg.raised, borderRadius: radius.bubble, padding: space[4], gap: space[2] }}>
