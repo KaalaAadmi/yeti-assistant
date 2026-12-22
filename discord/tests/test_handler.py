@@ -75,8 +75,15 @@ class FakeCore:
             await asyncio.sleep(0)
         await asyncio.Event().wait()  # an open stream stays open
 
-    async def chat(self, user_id, message, conversation_id=None, request_id=None):
+    async def buy_check_button(self, user_id, check_id, action):
+        self.calls.append(("buy_check_button", user_id, check_id, action))
+        return "Second opinion: buy."
+
+    async def chat(
+        self, user_id, message, conversation_id=None, request_id=None, *, dm=False, images=()
+    ):
         self.calls.append(("chat", user_id, message, conversation_id))
+        self.asked = (message, dm, images)
         self.request_id = request_id
         self.chatting.set()
         if self.boom:
@@ -102,6 +109,7 @@ class FakePosted:
 class FakeSender:
     def __init__(self, dm_closed=False):
         self.said, self.dms, self.left, self.dm_closed = [], [], False, dm_closed
+        self.offered = None
         self.shown: list[str] = []  # everything ever shown in the status message, in order
         self.posted: FakePosted | None = None
 
@@ -116,6 +124,9 @@ class FakeSender:
         if self.dm_closed:
             raise DmClosed
         self.dms.append(text)
+
+    async def offer(self, text, options):
+        self.offered = (text, options)
 
     async def leave_guild(self):
         self.left = True
@@ -748,3 +759,47 @@ async def test_a_long_notice_is_split_and_never_loses_the_answer():
     core = FakeCore([("notice", {"text": "x"}), ("text", {"text": "Done."}), done()])
     await handler(core).handle(msg(), send)
     assert send.said == ["Done."]
+
+
+# --- buy checks: photos and buttons only in a DM ------------------------------------------------
+
+PHOTO = "https://cdn.discordapp.com/attachments/1/2/a.jpg"
+CARD = ("card", {"kind": "verdict", "id": 7, "name": "Green shell", "verdict": "skip",
+                 "reason": "You have one."})  # fmt: skip
+
+
+async def test_a_photo_in_a_dm_reaches_core_and_a_channels_never_does():
+    core = FakeCore([("text", {"text": "ok"}), done()])
+    await handler(core).handle(
+        msg(guild_id=None, author_id="owner", text="", images=(PHOTO,)), FakeSender()
+    )
+    assert core.asked == ("Should I buy this?", True, (PHOTO,))
+    await handler(core).handle(msg(mentioned=True, images=(PHOTO,)), FakeSender())
+    assert core.asked[1:] == (False, ())
+
+
+async def test_the_second_opinion_button_exists_only_in_a_dm():
+    from yeti_discord.handler import SENDS
+
+    events = [("text", {"text": "ok"}), CARD, done(data_class="private")]
+    send = FakeSender()
+    await handler(FakeCore(events)).handle(msg(guild_id=None, author_id="owner"), send)
+    text, options = send.offered
+    assert SENDS in text and ("verdict:second_opinion:7", "Second opinion") in options
+    assert [label for _, label in options] == ["Bought", "Skipped", "Second opinion"]
+    in_channel = FakeSender()
+    await handler(FakeCore(events)).handle(msg(mentioned=True), in_channel)
+    assert in_channel.offered is None and "Green shell" not in str(in_channel.said)
+
+
+async def test_a_verdict_press_counts_only_from_the_person_the_dm_is_with():
+    from yeti_discord.handler import press_verdict
+
+    core = FakeCore()
+    custom = "verdict:second_opinion:7"
+    assert await press_verdict(core, "intruder", "u1", custom) is None
+    assert await press_verdict(core, "u1", None, custom) is None
+    assert await press_verdict(core, "u1", "u1", "verdict:second_opinion:x") is None
+    assert core.calls == []
+    assert await press_verdict(core, "u1", "u1", custom) == "Second opinion: buy."
+    assert core.calls == [("buy_check_button", "u1", 7, "second_opinion")]

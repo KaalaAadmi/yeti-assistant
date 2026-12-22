@@ -240,6 +240,9 @@ class ChatService:
         channel: str = "web",
         media: Sherpa | None = None,
         web: Web | None = None,
+        message: str = "",
+        dm: bool = False,
+        images: tuple[str, ...] = (),
     ) -> Agent:
         agent = Agent(self.models.model(role), instructions=instructions)  # type: ignore[union-attr]
 
@@ -366,9 +369,17 @@ class ChatService:
                 lambda: out.read_a_result, out.show,
             )  # fmt: skip
         if self.wardrobe and policy.may_use(user.role, "wardrobe"):
+
+            def private() -> None:
+                """Before anything runs, so the Engine is asked once, on the private turn."""
+                out.touch("private")
+                if out.role != PRIVATE:
+                    raise Escalate
+
             register_wardrobe(
                 agent, self.wardrobe, user, through, self.clock,
-                quiet=channel == "discord", show=out.show,
+                channel=channel, dm=dm, private=private, show=out.show,
+                message=message, images=images,
             )  # fmt: skip
         if daily and daily.calendar and policy.may_use(user.role, "calendar"):
             register_calendar(agent, daily, user, through, self.clock)
@@ -505,6 +516,8 @@ class ChatService:
         room: str = "unknown",
         alone: str = "unknown",
         memories: str = "none",
+        dm: bool = False,
+        images: tuple[str, ...] = (),
     ) -> AsyncIterator[str]:
         """Server-sent events: `text` chunks, then `done` or `error`. The turn is always stored."""
         turn_id = request_id or uuid4()
@@ -637,9 +650,13 @@ class ChatService:
                         channel,
                         media,
                         web,
+                        message,
+                        dm,
+                        images,
                     )
+                    said = f"{message}\n(A photo is attached.)" if images else message
                     try:
-                        async with agent.run_stream_events(message, message_history=history) as evs:
+                        async with agent.run_stream_events(said, message_history=history) as evs:
                             async for event in evs:
                                 chunk = ""
                                 if isinstance(event, PartStartEvent) and isinstance(

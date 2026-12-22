@@ -7,13 +7,14 @@ from yeti.connectors.base import Risk
 from yeti.connectors.email import Email, EmailStore, FakeTransport, SmtpTransport
 from yeti.connectors.events import FakeCalendar
 from yeti.connectors.fake_sherpa import FakeSherpa
-from yeti.connectors.fake_wardrobe import FakeWardrobe, Look
+from yeti.connectors.fake_wardrobe import FakeWardrobe
 from yeti.connectors.fake_web import FakeWeb
 from yeti.connectors.home_assistant import HomeAssistant
 from yeti.connectors.news import News, fake_news
 from yeti.connectors.registry import Mode, Registry
 from yeti.connectors.sherpa import Sherpa
 from yeti.connectors.tfi import Tfi, fake_tfi, live_getter
+from yeti.connectors.wardrobe import Engine
 from yeti.connectors.weather import Weather, fake_weather
 from yeti.connectors.web import DEFAULT_BLOCKED_DOMAINS, Web
 from yeti.credentials import Credentials
@@ -122,13 +123,25 @@ def sherpa(
             return None
 
 
-def wardrobe(registry: Registry, look: Look, fake: FakeWardrobe | None = None):
-    """Only the fake: the Engine's API contract isn't written, so a live one is off."""
-    if registry.mode("wardrobe") is not Mode.FAKE:
-        return None
-    house = fake or FakeWardrobe(look)
-    house.look = look
-    return house
+def wardrobe(
+    registry: Registry, creds: Credentials, fake: FakeWardrobe | None = None
+) -> Engine | None:
+    match registry.mode("wardrobe"):
+        case Mode.FAKE:
+            house = fake or FakeWardrobe()
+            return Engine(
+                lambda: httpx2.AsyncClient(
+                    transport=httpx2.ASGITransport(app=house.asgi), base_url="http://engine.fake"
+                ),
+                fake=True,
+            )
+        case Mode.LIVE | Mode.LIVE_READ_ONLY:
+            item = creds.get("wardrobe")
+            if item is None:
+                return None
+            return Engine.live(item, can_write=registry.offers("wardrobe", Risk.WRITE))
+        case _:
+            return None
 
 
 def weather(registry: Registry, settings: Settings, clock=None) -> Weather | None:

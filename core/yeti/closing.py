@@ -43,7 +43,8 @@ BODY = re.compile(
     r"|(?<!font )(?<!file )(?<!page )\bsize\s+(?:\d{1,2}|x{0,3}[sl]|small|medium|large|m)\b"
     r"|\bi(?:\s+am|'m|’m|\s+weigh|\s+measure)\s+(?:an?\s+)?\d+(?:\.\d+)?\s*"
     r"(?:kg|kilos?|lbs?|pounds|stone|cm|feet|foot|ft|inch(?:es)?\s+waist|waist)\b"
-    r"|\bbody\s+(?:fat|type|shape)\b",
+    r"|\bbody\s+(?:fat|type|shape)\b"
+    r"|\b(?:jeans|trousers|chinos|shorts)\b[^.\n]{0,20}\bw\d{2}\b|\bw\d{2}\s*[/x]?\s*l\d{2}\b",
     re.I,
 )
 SENSITIVE = re.compile(

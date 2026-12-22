@@ -7,6 +7,7 @@ from dataclasses import asdict, replace
 from datetime import UTC, date, datetime
 from functools import partial
 from typing import Annotated, Literal
+from urllib.parse import urlparse
 from uuid import UUID, uuid4
 
 import httpx2
@@ -88,6 +89,7 @@ from yeti.mornings_api import make_router
 from yeti.notes import Notes, PgNotes
 from yeti.office_days import OfficeDays, PgOffice
 from yeti.outbox import Outbox, PgOutbox
+from yeti.owner_only import owner_only
 from yeti.passkeys import Passkeys
 from yeti.policy import Call
 from yeti.prompts import default_prompts
@@ -154,7 +156,7 @@ from yeti.timers import ValkeyTimers, new_timer
 from yeti.triage import should_reply
 from yeti.vault import Conflict, Gone, PgIndex, PgProposals, Vault
 from yeti.wake import PgTransitions, WakeService
-from yeti.wardrobe import PgOutfits, Wardrobe
+from yeti.wardrobe import Wardrobe
 from yeti.wardrobe_api import make_router as wardrobe_router
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -304,7 +306,7 @@ async def build_daily(app: FastAPI, pool, live: Live) -> None:
     st.runner = Runner(st.routines, PgRuns(pool), st.users)
     st.wake = WakeService(live.bus, PgTransitions(pool))
     st.mornings = Mornings(st.routines, st.office, st.wake, st.clock)
-    st.wardrobe = Wardrobe(st, PgOutfits(pool))
+    st.wardrobe = Wardrobe(st)
     if st.chat is not None:
         st.chat.wardrobe = st.wardrobe
     st.daily = Daily(
@@ -312,6 +314,15 @@ async def build_daily(app: FastAPI, pool, live: Live) -> None:
         lambda user: st.sources.calendar(user),
     )  # fmt: skip
     day_routines.install(st)
+
+
+def from_discord(url: str) -> bool:
+    """Core hands this address to the Engine to fetch, so only Discord's own file hosts."""
+    parts = urlparse(url)
+    return parts.scheme == "https" and parts.netloc in (
+        "cdn.discordapp.com",
+        "media.discordapp.net",
+    )
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -372,9 +383,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings or load_settings()
     app.state.registry = None
     app.state.fake_sherpa = FakeSherpa(factory.FAKE_SHERPA_TOKEN)  # one, so state survives
-    app.state.fake_wardrobe = FakeWardrobe(None)  # one, so added items survive
+    app.state.fake_wardrobe = FakeWardrobe()  # one, so what was done stays done
     app.state.fake_web = FakeWeb()
     app.state.fake_house = make_fake_house()  # one, so a switched light stays switched
+    app.middleware("http")(owner_only)  # added first, so CORS wraps its answer too
     app.add_middleware(  # the web app calls core from its own origin
         CORSMiddleware,
         allow_origins=app.state.settings.yeti_allowed_origins,
@@ -421,6 +433,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         message: Annotated[str, Field(min_length=1, max_length=4000)]
         conversation_id: UUID | None = None
         request_id: UUID | None = None  # the client's id for this request, to follow it live
+        # From the Discord bot only: the message was a DM, and the photos sent with it.
+        dm: bool = False
+        image_urls: list[Annotated[str, Field(max_length=1000)]] = Field(
+            default_factory=list, max_length=4
+        )
 
     @app.post("/v1/chat")
     async def chat(
@@ -457,6 +474,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if policy.may_use(role, "email")
             else None
         )
+        dm = body.dm and caller.channel == "discord"
+        photos = body.image_urls if dm and role == "owner" else []
         events = service.stream(
             caller.user,
             conversation_id,
@@ -471,6 +490,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             web=web_for(caller.user),
             brain=await brain_for(caller.user),
             request_id=body.request_id,
+            dm=dm,
+            images=tuple(u for u in photos if from_discord(u)),
         )
         return StreamingResponse(
             events, media_type="text/event-stream", headers={"Cache-Control": "no-store"}

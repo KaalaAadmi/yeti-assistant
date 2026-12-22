@@ -1,24 +1,20 @@
-"""`/v1/wardrobe`: Arnav's items, outfit, verdicts and when to suggest. Photos go up as base64 and
-come down only through the owner-only photo route, never cached."""
+"""`/v1/wardrobe`: Arnav's items, outfits, history and buy checks, all read from the Wardrobe
+Engine. No photo goes in; pictures come out only through these routes, never cached. Anyone else
+gets a 404 before a route is reached (`owner_only`)."""
 
-import base64
-import binascii
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from yeti import clock as clk
+from yeti.auth import Caller, current_user, discord_caller
 from yeti.connectors.base import ConnectorError, Refused
-from yeti.connectors.fake_wardrobe import Tags
+from yeti.connectors.wardrobe import Missing
 from yeti.db import User
-from yeti.mornings_api import member
-from yeti.wardrobe import MAX_PHOTO, Outfit, WardrobeItem
+from yeti.wardrobe import Opinion, OutfitSet, PastSet, PastVerdict, WardrobeItem
 
-
-class Verdict(BaseModel):
-    buy: bool
-    why: str
+Word = Annotated[str, Field(min_length=1, max_length=60)]
 
 
 class Suggest(BaseModel):
@@ -35,97 +31,170 @@ class SuggestPatch(BaseModel):
 
 class WardrobeOut(BaseModel):
     items: list[WardrobeItem]
-    outfit: Outfit
-    verdicts: list[Verdict]
     suggest: Suggest
     demo: bool
 
 
-class Photo(BaseModel):
-    photo: str = Field(max_length=MAX_PHOTO * 4 // 3 + 8)  # base64 of a JPEG or PNG
+class Tags(BaseModel):
+    """His corrections. They win over what the Engine's model read."""
+
+    name: Word | None = None
+    category: Word | None = None
+    subtype: Word | None = None
+    colour: Word | None = None
+    season: Word | None = None
+    formality: Word | None = None
 
 
-class NewItem(Photo):
-    tags: Tags
+class ClothingPatch(BaseModel):
+    overrides: Tags | None = None
+    status: Literal["active", "back", "out", "retired"] | None = None
+    cutout: Literal["use_crop", "redo"] | None = None
+
+
+class Resolve(BaseModel):
+    action: Literal["accept", "same", "discard"]
+    target: Annotated[str, Field(max_length=40)] | None = None
+
+
+class Synced(BaseModel):
+    text: str
+
+
+class Ask(BaseModel):
+    occasion: str = Field("", max_length=200)
 
 
 class Worn(BaseModel):
-    item_ids: list[str] = Field(min_length=1, max_length=12)
+    suggestion_id: int | None = None
+    item_ids: list[str] | None = Field(None, min_length=1, max_length=12)
+
+    @model_validator(mode="after")
+    def one_of_them(self):
+        if (self.suggestion_id is None) == (self.item_ids is None):
+            raise ValueError("Give a suggestion_id or item_ids.")
+        return self
 
 
-def _bytes(photo: str) -> bytes:
+class History(BaseModel):
+    outfit_sets: list[PastSet]
+    verdicts: list[PastVerdict]
+
+
+class Decision(BaseModel):
+    decision: Literal["bought", "skipped"]
+
+
+class DiscordBuyCheck(BaseModel):
+    id: int
+    action: Literal["second_opinion", "bought", "skipped"]
+
+
+class Said(BaseModel):
+    text: str
+
+
+async def ask(call):
     try:
-        return base64.b64decode(photo, validate=True)
-    except (binascii.Error, ValueError):
-        raise HTTPException(400, "That isn't a JPEG or PNG photo.") from None
+        return await call
+    except Missing as err:
+        raise HTTPException(404, str(err)) from err
+    except Refused as err:
+        raise HTTPException(400, str(err)) from err
+    except ConnectorError as err:
+        raise HTTPException(503, str(err)) from err
+
+
+def _image(found: tuple[bytes, str]) -> Response:
+    return Response(
+        found[0],
+        media_type=found[1],
+        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+def said_of(opinion: Opinion) -> str:
+    agrees = "Agrees" if opinion.agree else "Disagrees"
+    return f"Second opinion: {opinion.verdict}. {agrees}. {opinion.reason}".strip()
 
 
 def make_router(app) -> APIRouter:
-    router = APIRouter(prefix="/v1/wardrobe")
+    router = APIRouter()
     st = app.state
+    Owner = Annotated[User, Depends(current_user)]  # `owner_only` has already turned others away
+    base = "/v1/wardrobe"
 
-    def owner(user: Annotated[User, Depends(member)]) -> User:
-        if user.role != "owner":
-            raise HTTPException(403, "The wardrobe is Arnav's own.")
-        return user
-
-    Owner = Annotated[User, Depends(owner)]
-
-    async def ask(call):
-        try:
-            return await call
-        except Refused as err:
-            raise HTTPException(400, str(err)) from err
-        except ConnectorError as err:
-            raise HTTPException(503, str(err)) from err
-
-    @router.get("")
-    async def screen(user: Owner, option: int = 0) -> WardrobeOut:
+    @router.get(base)
+    async def screen(user: Owner) -> WardrobeOut:
         items, demo = await ask(st.wardrobe.items(user))
-        return WardrobeOut(
-            items=items,
-            outfit=await ask(st.wardrobe.outfit(user, clk.today(st.clock()), option=option)),
-            verdicts=await ask(st.wardrobe.verdicts(user)),
-            suggest=await st.wardrobe.settings(user),
-            demo=demo,
-        )
+        return WardrobeOut(items=items, suggest=await st.wardrobe.settings(user), demo=demo)
 
-    @router.get("/items/{item_id}/photo")
-    async def photo(item_id: str, user: Owner) -> Response:
-        found = await ask(st.wardrobe.photo(user, item_id))
-        if found is None:
-            raise HTTPException(404, "No such item")
-        return Response(
-            found[0],
-            media_type=found[1],
-            headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
-        )
+    @router.post(f"{base}/sync")
+    async def sync(user: Owner) -> Synced:
+        return Synced(text=await ask(st.wardrobe.sync(user)))
 
-    @router.post("/tags")
-    async def tags(body: Photo, user: Owner) -> Tags:
-        return await ask(st.wardrobe.tags(user, _bytes(body.photo)))
+    @router.patch(f"{base}/items/{{item_id}}")
+    async def patch(item_id: str, body: ClothingPatch, user: Owner) -> WardrobeItem:
+        return await ask(st.wardrobe.patch(user, item_id, body.model_dump(exclude_none=True)))
 
-    @router.post("/items", status_code=201)
-    async def add(body: NewItem, user: Owner) -> WardrobeItem:
-        return await ask(st.wardrobe.add(user, _bytes(body.photo), body.tags))
+    @router.post(f"{base}/items/{{item_id}}/resolve")
+    async def resolve(item_id: str, body: Resolve, user: Owner) -> WardrobeItem:
+        return await ask(st.wardrobe.resolve(user, item_id, body.model_dump(exclude_none=True)))
 
-    @router.patch("/items/{item_id}")
-    async def retag(item_id: str, body: Tags, user: Owner) -> WardrobeItem:
-        row = await ask(st.wardrobe.retag(user, item_id, body))
-        if row is None:
-            raise HTTPException(404, "No such item")
-        return row
+    @router.get(f"{base}/items/{{item_id}}/photo", response_class=Response)
+    async def photo(
+        item_id: str, user: Owner, kind: Literal["cutout", "crop"] = "cutout"
+    ) -> Response:
+        return _image(await ask(st.wardrobe.photo(user, item_id, kind)))
 
-    @router.post("/worn", status_code=204)
+    @router.get(f"{base}/collages/{{file}}", response_class=Response)
+    async def collage(file: str, user: Owner) -> Response:
+        return _image(await ask(st.wardrobe.collage(user, file)))
+
+    @router.post(f"{base}/outfits")
+    async def outfit(body: Ask, user: Owner) -> OutfitSet:
+        day = clk.today(st.clock())
+        return await ask(st.wardrobe.outfit(user, day, source="screen", occasion=body.occasion))
+
+    @router.post(f"{base}/outfits/{{set_id}}/another")
+    async def another(set_id: int, user: Owner) -> OutfitSet:
+        return await ask(st.wardrobe.another(user, set_id))
+
+    @router.post(f"{base}/worn", status_code=204)
     async def worn(body: Worn, user: Owner) -> None:
-        await ask(st.wardrobe.wore(user, body.item_ids, clk.today(st.clock())))
+        await ask(st.wardrobe.wear(user, suggestion_id=body.suggestion_id, item_ids=body.item_ids))
 
-    @router.post("/verdicts", status_code=201)
-    async def verdict(body: Photo, user: Owner) -> Verdict:
-        return await ask(st.wardrobe.verdict(user, _bytes(body.photo)))
+    @router.get(f"{base}/history")
+    async def history(user: Owner) -> History:
+        return History(
+            outfit_sets=await ask(st.wardrobe.outfit_history(user)),
+            verdicts=await ask(st.wardrobe.verdict_history(user)),
+        )
 
-    @router.patch("/settings")
+    @router.post(f"{base}/buy-checks/{{check_id}}/second-opinion")
+    async def second_opinion(check_id: int, user: Owner) -> Opinion:
+        """His tap, and only his: it sends his profile and the shop's photos to a cloud model."""
+        return await ask(st.wardrobe.second_opinion(user, check_id))
+
+    @router.post(f"{base}/buy-checks/{{check_id}}/decision", status_code=204)
+    async def decision(check_id: int, body: Decision, user: Owner) -> None:
+        await ask(st.wardrobe.decide(user, check_id, body.decision))
+
+    @router.patch(f"{base}/settings")
     async def settings(body: SuggestPatch, user: Owner) -> Suggest:
         return await ask(st.wardrobe.set_settings(user, body.model_dump(exclude_none=True)))
+
+    @router.post("/v1/discord/buy-check")
+    async def discord_buy_check(
+        body: DiscordBuyCheck, caller: Annotated[Caller, Depends(discord_caller)]
+    ) -> Said:
+        """A button under a buy check in a DM. The bot lets only the person the DM is with press
+        it; core lets only Arnav."""
+        if caller.user.role != "owner":
+            raise HTTPException(404, "Not Found")
+        if body.action == "second_opinion":
+            return Said(text=said_of(await ask(st.wardrobe.second_opinion(caller.user, body.id))))
+        await ask(st.wardrobe.decide(caller.user, body.id, body.action))
+        return Said(text="Noted: bought." if body.action == "bought" else "Noted: skipped.")
 
     return router

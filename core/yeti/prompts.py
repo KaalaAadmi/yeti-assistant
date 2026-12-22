@@ -95,7 +95,8 @@ TOOL_LINES = {
     ),
     "wardrobe": (
         "Wardrobe: suggest what to wear from the asker's own clothes, and note what they wore. "
-        "Photos are added and judged on the Wardrobe screen, not here."
+        "Clothes are added by photographing them into the Immich album, never through you. "
+        "A second opinion on a buy check is their own button: you cannot ask for one."
     ),
     "media": (
         "Media: search for films, series, anime, music, books, comics and manga, request them "

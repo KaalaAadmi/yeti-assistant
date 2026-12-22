@@ -39,7 +39,6 @@ from yeti.routines import MemoryRoutines
 from yeti.runner import MemoryRuns
 from yeti.timers import MemoryTimers
 from yeti.wake import MemoryTransitions
-from yeti.wardrobe import MemoryOutfits
 
 
 def b64(raw: bytes) -> str:
@@ -547,8 +546,6 @@ def boot(make_settings, monkeypatch, chat=None, models=None, **overrides):
     monkeypatch.setattr("yeti.main.PgGoogleStore", lambda p: MemoryGoogleStore())
     access.transitions = MemoryTransitions()
     monkeypatch.setattr("yeti.main.PgTransitions", lambda p: access.transitions)
-    access.outfits = MemoryOutfits()
-    monkeypatch.setattr("yeti.main.PgOutfits", lambda p: access.outfits)
     routines = MemoryHomeRoutines()
     monkeypatch.setattr("yeti.main.PgHomeRoutines", lambda p: routines)
     monkeypatch.setattr("yeti.main.refresh", refresh)

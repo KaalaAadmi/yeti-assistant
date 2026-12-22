@@ -1,43 +1,52 @@
-"""The wardrobe: Arnav's alone, photos only to a local role, outfits when asked or called for."""
+"""The wardrobe: the Engine does the work, YETI takes no photo, and it is Arnav's alone."""
 
 import asyncio
-import base64
 import json
+import re
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from uuid import UUID
 
 import pytest
-from pydantic_ai.messages import ToolReturnPart
+from pydantic_ai import BinaryContent
+from pydantic_ai.messages import ToolReturnPart, UserPromptPart
 from pydantic_ai.models.function import DeltaToolCall
 
 from tests.memory import boot
-from tests.test_chat import Models, _say, calls_tool, events
+from tests.test_chat import Models, events
 from tests.test_home import ARNAV, JESS, MARCO, PRIYA, who
+from yeti import connectors
 from yeti.clock import FixedClock
 from yeti.connectors.base import Refused
 from yeti.connectors.events import Event
-from yeti.connectors.fake_wardrobe import FakeWardrobe, Tags, png
-from yeti.prompts import default_prompts
-from yeti.wardrobe import line
+from yeti.connectors.wardrobe import Engine, Missing, segment
 
 NOW = datetime(2026, 12, 22, 8, 0, tzinfo=UTC)
 DAY = NOW.date()
-JEANS = base64.b64encode(png((70, 100, 150))).decode()
-TAGS = {"kind": "jeans", "colour": "blue", "season": "all year", "formality": "casual"}
+OTHERS = [MARCO, PRIYA, JESS]
+NAMES = ("Navy overshirt", "Black knit", "Dark chinos", "White trainers", "Grey tee", "Rust tee")
+TOKEN = "discord-service-token-0123456789"
+BOT = {"Authorization": f"Bearer {TOKEN}", "X-Discord-User-Id": "111"}
+PHOTO = "https://cdn.discordapp.com/attachments/1/2/jacket.jpg?sig=abc"
 
 
-class Local(Models):
-    """A model source with a photo model, as at home."""
+class Model(Models):
+    """Calls one tool, then says Done. It records what it was offered and what it was shown."""
 
-    def __init__(self, stream=None, answer="", fails=False):
-        super().__init__(stream or (lambda m, i: _say("ok")))
-        self.answer, self.fails, self.seen = answer or json.dumps(TAGS), fails, []
+    def __init__(self, tool="", args=None):
+        super().__init__(self.reply)
+        self.tool, self.args = tool, args or {}
+        self.offered, self.seen, self.returned = set(), [], []
 
-    async def look(self, prompt, image, media_type, *, role="yeti-private"):
-        if self.fails:
-            raise RuntimeError("unknown model")
-        self.seen.append((role, media_type))
-        return self.answer
+    async def reply(self, messages, info):
+        self.offered |= {t.name for t in info.function_tools}
+        self.seen += [p.content for m in messages for p in m.parts if isinstance(p, UserPromptPart)]
+        back = [p for p in messages[-1].parts if isinstance(p, ToolReturnPart)]
+        if back or not self.tool:
+            self.returned += [p.content for p in back]
+            yield "Done."
+        else:
+            yield {0: DeltaToolCall(name=self.tool, json_args=json.dumps(self.args))}
 
 
 class Diary:
@@ -54,10 +63,17 @@ class Diary:
 
 @pytest.fixture
 def house(make_settings, monkeypatch):
-    client, users, access = boot(make_settings, monkeypatch, models=Local())
+    client, _, access = boot(
+        make_settings,
+        monkeypatch,
+        models=Model(),
+        yeti_discord_service_token=TOKEN,
+        discord_owner_id="111",
+    )
     with client:
         st = client.app.state
         st.clock = FixedClock(NOW)
+        diary(st)
         yield client, st, access
 
 
@@ -68,101 +84,145 @@ def diary(st, *titles):
     st.sources.calendar = calendar
 
 
-def screen(client, **params):
-    got = client.get("/v1/wardrobe", headers=ARNAV, params=params)
+def paths(st):
+    return [path for _, path, _ in st.fake_wardrobe.log]
+
+
+def posts(st, path):
+    return [body for method, p, body in st.fake_wardrobe.log if method == "POST" and p == path]
+
+
+def say(client, headers, text="what should I wear", **body):
+    return events(client.post("/v1/chat", json={"message": text, **body}, headers=headers).text)
+
+
+def cards(got, kind):
+    return [d for n, d in got if n == "card" and d["kind"] == kind]
+
+
+def ask(client, st, tool, args=None, text="what should I wear", headers=ARNAV, **body):
+    st.chat.models = Model(tool, args)
+    return say(client, headers, text, **body), st.chat.models
+
+
+def outfit(client, occasion=""):
+    got = client.post("/v1/wardrobe/outfits", json={"occasion": occasion}, headers=ARNAV)
     assert got.status_code == 200, got.text
     return got.json()
 
 
-def say(client, headers, text="what should I wear"):
-    return events(client.post("/v1/chat", json={"message": text}, headers=headers).text)
+# --- the adapter keeps to the documented routes ---------------------------------------------------
 
 
-EVERY_ROUTE = [
-    ("get", "/v1/wardrobe", None),
-    ("get", "/v1/wardrobe/items/w1/photo", None),
-    ("post", "/v1/wardrobe/tags", {"photo": JEANS}),
-    ("post", "/v1/wardrobe/items", {"photo": JEANS, "tags": TAGS}),
-    ("patch", "/v1/wardrobe/items/w1", TAGS),
-    ("post", "/v1/wardrobe/worn", {"item_ids": ["w1"]}),
-    ("post", "/v1/wardrobe/verdicts", {"photo": JEANS}),
-    ("patch", "/v1/wardrobe/settings", {"every_morning": True}),
-]
+def test_the_fake_engine_serves_exactly_the_documented_routes(make_settings):
+    doc = Path(__file__).resolve().parents[2] / "docs" / "wardrobe-engine-api.md"
+    table = doc.read_text().split("## Routes")[1].split("\n## ")[0]
+    documented = set(re.findall(r"^\| (GET|POST|PATCH|PUT|DELETE) \| `([^`]+)`", table, re.M))
+    served = {
+        (method, route.path)
+        for route in connectors.fake_wardrobe.FakeWardrobe().asgi.routes
+        for method in route.methods - {"HEAD"}
+    }
+    assert len(documented) == 17
+    assert served == documented
 
 
-@pytest.mark.parametrize("who_asks", [MARCO, PRIYA, JESS])
-@pytest.mark.parametrize(("method", "url", "body"), EVERY_ROUTE)
-def test_marco_cannot_reach_arnavs_wardrobe(house, who_asks, method, url, body):
-    client, st, access = house
-    got = client.request(method, url, json=body, headers=who_asks)
-    assert got.status_code == 403, got.text
-    assert "Navy" not in got.text and st.chat.models.seen == []
-    assert access.outfits.rows == [] and len(st.fake_wardrobe.rows) == 12
-
-
-def test_marco_is_never_offered_the_tools_and_gets_no_outfit(house):
-    client, st, access = house
-    st.chat.models = Local(calls_tool("get_outfit", {}, "Done."))
-    got = say(client, MARCO)
-    assert not [d for n, d in got if n == "card"]
-    assert all(c["server"] != "wardrobe" or c["result"] != "ok" for c in access.calls)
-    assert client.get("/v1/today", headers=MARCO).json()["outfit"] is None
-    marco = asyncio.run(st.users.by_id(UUID(who(client, MARCO))))
-    assert asyncio.run(st.wardrobe.suggestion(marco, DAY)) is None
-
-
-def test_the_service_refuses_anyone_but_arnav_on_its_own(house):
-    client, st, _ = house
-    marco = asyncio.run(st.users.by_id(UUID(who(client, MARCO))))
-    for call in (st.wardrobe.items, st.wardrobe.verdicts):
+def test_a_read_only_engine_is_never_written_to():
+    engine = Engine(lambda: pytest.fail("nothing may be sent"), fake=False, can_write=False)
+    for call in (engine.sync(), engine.wear({}), engine.buy_check({}), engine.second_opinion(1)):
         with pytest.raises(Refused):
-            asyncio.run(call(marco))
+            asyncio.run(call)
 
 
-def test_the_screen_has_items_an_outfit_and_the_designs_defaults(house):
-    client, *_ = house
-    got = screen(client)
-    assert len(got["items"]) == 12 and got["demo"] is True
-    assert got["suggest"] == {"office_days": True, "before_events": True, "every_morning": False}
-    assert [i["group"] for i in got["outfit"]["items"]] == ["layers", "tops", "trousers", "shoes"]
+@pytest.mark.parametrize("bad", ["../catalogue", "T-001/photo", "a b", "", "x" * 41, "%2e%2e"])
+def test_an_id_is_one_path_segment(bad):
+    with pytest.raises(Missing):
+        segment(bad)
 
 
-def test_photos_are_served_to_arnav_and_never_cached(house):
-    client, *_ = house
-    got = client.get("/v1/wardrobe/items/w1/photo", headers=ARNAV)
-    assert (
-        got.content.startswith(b"\x89PNG") and got.headers["cache-control"] == "private, no-store"
-    )
-    assert client.get("/v1/wardrobe/items/zz/photo", headers=ARNAV).status_code == 404
+# --- the screen -------------------------------------------------------------------------------
 
 
-def test_another_option_differs_and_what_was_worn_is_not_offered_again(house):
-    client, st, access = house
-    first = [i["id"] for i in screen(client)["outfit"]["items"]]
-    assert [i["id"] for i in screen(client, option=1)["outfit"]["items"]] != first
-    worn = client.post("/v1/wardrobe/worn", json={"item_ids": first}, headers=ARNAV)
-    assert worn.status_code == 204 and len(access.outfits.rows) == 1
-    after = [i["id"] for i in screen(client)["outfit"]["items"]]
-    assert not set(after) & set(first)
-    bad = client.post("/v1/wardrobe/worn", json={"item_ids": ["nope"]}, headers=ARNAV)
-    assert bad.status_code == 400 and len(access.outfits.rows) == 1
-
-
-def test_the_engine_is_told_only_the_kind_of_a_matching_event(house, monkeypatch):
+def test_the_screen_lists_what_the_engine_has_and_asks_it_for_no_outfit(house):
     client, st, _ = house
-    diary(st, "Chemo review", "Dinner with Priya")
-    asked = []
-    real = FakeWardrobe.outfit
+    got = client.get("/v1/wardrobe", headers=ARNAV).json()
+    assert got["demo"] is True
+    assert got["suggest"] == {"office_days": True, "before_events": True, "every_morning": False}
+    pending = [i for i in got["items"] if i["status"] == "pending"]
+    assert [i["id"] for i in pending] == ["T-004", "L-004"]
+    assert pending[1]["possible_same_as"] == "L-003"
+    assert posts(st, "/outfits") == []
 
-    async def spy(self, **kw):
-        asked.append(kw)
-        return await real(self, **kw)
 
-    monkeypatch.setattr(FakeWardrobe, "outfit", spy)
-    assert screen(client)["outfit"]["title"] == "Today · dinner at 19:00"
-    assert (
-        asked[0]["occasion"] == "dinner" and "Chemo" not in str(asked) and "Priya" not in str(asked)
-    )
+def test_accept_same_as_discard_correct_and_wash(house):
+    client, st, _ = house
+    url = "/v1/wardrobe/items"
+    same = client.post(f"{url}/L-004/resolve", json={"action": "same"}, headers=ARNAV)
+    assert same.json()["status"] == "merged"
+    ok = client.post(f"{url}/T-004/resolve", json={"action": "accept"}, headers=ARNAV)
+    assert ok.json()["status"] == "active"
+    fixed = client.patch(f"{url}/T-004", json={"overrides": {"colour": "red"}}, headers=ARNAV)
+    assert fixed.json()["colour"] == "red"
+    wash = client.patch(f"{url}/T-004", json={"status": "out"}, headers=ARNAV)
+    assert wash.json()["status"] == "out"
+    back = client.patch(f"{url}/T-004", json={"status": "back"}, headers=ARNAV)
+    assert back.json()["status"] == "active"
+    crop = client.patch(f"{url}/T-004", json={"cutout": "use_crop"}, headers=ARNAV)
+    assert crop.json()["cutout"] == "use_crop"
+    assert client.post("/v1/wardrobe/sync", headers=ARNAV).json()["text"].startswith("Synced")
+    gone = client.post(f"{url}/T-999/resolve", json={"action": "discard"}, headers=ARNAV)
+    assert gone.status_code == 404
+
+
+def test_pictures_are_served_to_arnav_and_never_cached(house):
+    client, *_ = house
+    made = outfit(client)
+    for url in (
+        "/v1/wardrobe/items/T-001/photo",
+        "/v1/wardrobe/items/T-001/photo?kind=crop",
+        f"/v1/wardrobe/collages/{made['outfits'][0]['collage']}",
+    ):
+        got = client.get(url, headers=ARNAV)
+        assert got.content.startswith(b"\x89PNG"), url
+        assert got.headers["cache-control"] == "private, no-store"
+    assert client.get("/v1/wardrobe/collages/nope.png", headers=ARNAV).status_code == 404
+    assert client.get("/v1/wardrobe/collages/..%2Fx.png", headers=ARNAV).status_code == 404
+
+
+def test_another_set_repeats_nothing_and_says_when_nothing_is_left(house):
+    client, st, _ = house
+    made = outfit(client)
+    shown = set()
+    for _ in range(40):
+        combos = [tuple(i["id"] for i in o["items"]) for o in made["outfits"]]
+        assert not shown & set(combos)
+        shown |= set(combos)
+        if not combos:
+            break
+        url = f"/v1/wardrobe/outfits/{made['set_id']}/another"
+        made = client.post(url, headers=ARNAV).json()
+    assert made["outfits"] == [] and "Nothing new" in made["text"] and len(shown) > 4
+
+
+def test_wore_this_and_the_history(house):
+    client, st, _ = house
+    first = outfit(client)
+    second = client.post(f"/v1/wardrobe/outfits/{first['set_id']}/another", headers=ARNAV).json()
+    chosen = second["outfits"][0]["suggestion_id"]
+    worn = client.post("/v1/wardrobe/worn", json={"suggestion_id": chosen}, headers=ARNAV)
+    assert worn.status_code == 204
+    assert posts(st, "/wears") == [{"suggestion_id": chosen}]
+    sets = client.get("/v1/wardrobe/history", headers=ARNAV).json()["outfit_sets"]
+    assert [s["set_id"] for s in sets] == [second["set_id"], first["set_id"]]
+    assert sets[0]["previous_set_id"] == first["set_id"]
+    assert [o["worn"] for o in sets[0]["outfits"]] == [True, False]
+    assert sets[0]["source"] == "screen"
+    neither = client.post("/v1/wardrobe/worn", json={}, headers=ARNAV)
+    bad = client.post("/v1/wardrobe/worn", json={"item_ids": ["nope"]}, headers=ARNAV)
+    assert neither.status_code == 422 and bad.status_code == 400 and len(posts(st, "/wears")) == 1
+
+
+# --- Today and the brief ------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -188,212 +248,288 @@ def test_today_offers_an_outfit_only_when_a_toggle_calls_for_one(
     assert (client.get("/v1/today", headers=ARNAV).json()["outfit"] is not None) is offered
 
 
-def test_the_wardrobe_toggles_are_not_a_routine(house):
-    client, *_ = house
+def test_opening_today_twice_makes_one_set(house):
+    client, st, _ = house
     client.patch("/v1/wardrobe/settings", json={"every_morning": True}, headers=ARNAV)
-    assert "wardrobe" not in client.get("/v1/routines", headers=ARNAV).text
+    first = client.get("/v1/today", headers=ARNAV).json()["outfit"]
+    assert client.get("/v1/today", headers=ARNAV).json()["outfit"] == first
+    assert [b["source"] for b in posts(st, "/outfits")] == ["today"]
+    url = f"/v1/wardrobe/outfits/{first['set_id']}/another"
+    moved = client.post(url, headers=ARNAV).json()
+    today = client.get("/v1/today", headers=ARNAV).json()["outfit"]
+    assert today["set_id"] == moved["set_id"] != first["set_id"]
 
 
-def brief_text(client, st):
+def test_the_engine_is_told_only_the_kind_of_a_matching_event(house):
+    client, st, _ = house
+    diary(st, "Chemo review", "Dinner with Priya")
+    assert outfit(client)["title"] == "Today · dinner at 19:00"
+    (body,) = posts(st, "/outfits")
+    assert body["request"] == "dinner" and "Chemo" not in str(body) and "Priya" not in str(body)
+
+
+def test_the_brief_names_no_item(house):
+    client, st, _ = house
     client.put(f"/v1/office-days/{DAY}", json={"planned": "office"}, headers=ARNAV)
-    got = client.post("/v1/today/brief", headers=ARNAV)
-    assert got.status_code == 200, got.text
-    return got.json()["brief"]["text"]
+    text = client.post("/v1/today/brief", headers=ARNAV).json()["brief"]["text"]
+    assert "Outfit: your outfit is on Today." in text and not any(n in text for n in NAMES)
+    # the one set is the Today screen's, made for the response, not by the brief
+    assert [b["source"] for b in posts(st, "/outfits")] == ["today"]
 
 
-def test_the_office_day_brief_carries_the_outfit_and_no_model_sees_it(house):
+def test_no_push_notice_or_discord_message_names_an_item(house):
     client, st, _ = house
-    prompts = []
+    sent = []
+    real = st.outbox.notify
 
-    async def ask(prompt, **kw):
-        prompts.append(prompt)
-        return "nonsense that fails the check", "yeti-fast"
+    async def spy(*a, **kw):
+        sent.append((a, kw))
+        return await real(*a, **kw)
 
-    st.chat.models.ask = ask
-    text = brief_text(client, st)
-    assert "Outfit: " in text and "Navy overshirt" in text
-    assert prompts and all("Navy overshirt" not in p for p in prompts)
+    st.outbox.notify = spy
+    client.put(f"/v1/office-days/{DAY}", json={"planned": "office"}, headers=ARNAV)
+    client.post("/v1/today/brief", headers=ARNAV)
+    assert sent and not any(n in str(sent) for n in NAMES)
 
 
-def test_the_brief_goes_out_without_an_outfit(house, monkeypatch):
+# --- chat -----------------------------------------------------------------------------------------
+
+
+def test_get_outfit_is_private_and_asks_the_engine_once(house):
+    client, st, access = house
+    got, model = ask(client, st, "get_outfit", {"occasion": "date in town"})
+    assert model.roles == ["yeti-fast", "yeti-private"]
+    (body,) = posts(st, "/outfits")
+    assert body == {"request": "date in town", "weather": body["weather"], "source": "chat"}
+    (card,) = cards(got, "outfit")
+    assert len(card["outfits"]) == 2 and card["outfits"][0]["collage"]
+    assert dict(got)["done"]["data_class"] == "private"
+
+
+def test_show_me_something_else_and_wearing_number_one(house):
     client, st, _ = house
-
-    async def down(self, **kw):
-        raise RuntimeError("engine down")
-
-    monkeypatch.setattr(FakeWardrobe, "outfit", down)
-    text = brief_text(client, st)
-    assert text and "Outfit" not in text
-
-
-def test_a_reason_about_sizes_is_left_out_of_the_brief():
-    got = {"items": [{"name": "Navy overshirt"}], "why": "Good for a size M."}
-    assert line(got) == "Outfit: Navy overshirt."
+    ask(client, st, "get_outfit")
+    got, _ = ask(client, st, "get_outfit", {"another": True}, "something else")
+    (card,) = cards(got, "outfit")
+    assert paths(st).count("/outfits/1/another") == 1 and card["set_id"] == 2
+    ask(client, st, "log_worn", {"number": 1}, "wearing number 1")
+    assert posts(st, "/wears") == [{"suggestion_id": card["outfits"][0]["suggestion_id"]}]
 
 
-def test_chat_shows_an_outfit_card(house):
+def test_log_worn_by_name_writes_once(house):
     client, st, _ = house
-    st.chat.models = Local(calls_tool("get_outfit", {}, "Done."))
-    (card,) = [d for n, d in say(client, ARNAV) if n == "card"]
-    assert card["kind"] == "outfit" and len(card["items"]) == 4
+    _, model = ask(client, st, "log_worn", {"items": ["grey tee"]}, "I wore the grey tee")
+    assert posts(st, "/wears") == [{"item_ids": ["T-002"]}]
+    assert model.roles[-1] == "yeti-private"
 
 
-def test_a_discord_channel_is_never_told_what_to_wear(make_settings, monkeypatch):
-    token = "discord-service-token-0123456789"
-    heard = []
+def test_a_size_on_a_list_read_back_later_stays_private(house):
+    client, st, _ = house
+    ask(client, st, "add_item", {"text": "jeans W32"}, "add jeans to the list")
+    got, model = ask(client, st, "list_items", {}, "what's on the list?")
+    assert model.roles[-1] == "yeti-private" and dict(got)["done"]["data_class"] == "private"
 
-    async def stream(messages, info):
-        back = [p for p in getattr(messages[-1], "parts", []) if isinstance(p, ToolReturnPart)]
-        if back:
-            heard.append(back[0].content)
-            yield "Done."
-        else:
-            yield {0: DeltaToolCall(name="get_outfit", json_args="{}")}
 
-    client, _, _ = boot(
-        make_settings,
-        monkeypatch,
-        models=Local(stream),
-        yeti_discord_service_token=token,
-        discord_owner_id="111",
+def test_buy_check_takes_only_a_link_he_sent(house):
+    client, st, _ = house
+    text = "should I get this? https://shop.example/jacket"
+    args = {"url": "https://shop.example/jacket"}
+    got, model = ask(client, st, "buy_check", args, text)
+    assert posts(st, "/buy-check") == [{"url": "https://shop.example/jacket"}]
+    (card,) = cards(got, "verdict")
+    assert card["verdict"] == "skip" and model.roles[-1] == "yeti-private"
+    _, model = ask(client, st, "buy_check", {"url": "http://192.168.1.1/admin"}, "buy this?")
+    assert len(posts(st, "/buy-check")) == 1 and "link" in model.returned[0]
+
+
+def test_a_photo_in_his_dm_goes_to_the_engine_and_to_no_model(house):
+    client, st, _ = house
+    got, model = ask(
+        client, st, "buy_check", text="buy this?", headers=BOT, dm=True, image_urls=[PHOTO]
     )
-    with client:
-        bot = {"Authorization": f"Bearer {token}", "X-Discord-User-Id": "111"}
-        got = say(client, bot)
-    assert heard and "Navy" not in heard[0] and "app" in heard[0]
-    assert not [d for n, d in got if n == "card"]
-
-
-def test_sizes_from_the_engine_escalate_the_turn(house, monkeypatch):
-    client, st, _ = house
-
-    async def sized(self, **kw):
-        return {"items": ["w1"], "why": "Cut for a size M."}
-
-    monkeypatch.setattr(FakeWardrobe, "outfit", sized)
-    st.chat.models = Local(calls_tool("get_outfit", {}, "Done."))
-    got = say(client, ARNAV)
-    assert st.chat.models.roles[-1] == "yeti-private"
-    assert len([d for n, d in got if n == "card"]) == 1
-
-
-def test_adding_an_item_tags_first_and_writes_nothing_until_saved(house):
-    client, st, _ = house
-    tags = client.post("/v1/wardrobe/tags", json={"photo": JEANS}, headers=ARNAV)
-    assert tags.json() == TAGS and len(st.fake_wardrobe.rows) == 12
-    assert st.chat.models.seen == [("yeti-private", "image/png")]
-    saved = client.post(
-        "/v1/wardrobe/items",
-        json={"photo": JEANS, "tags": {**TAGS, "colour": "black"}},
-        headers=ARNAV,
-    )
-    assert saved.status_code == 201 and saved.json()["name"] == "Black jeans"
-    fixed = client.patch("/v1/wardrobe/items/w13", json=TAGS, headers=ARNAV)
-    assert fixed.json()["colour"] == "blue"
-
-
-def test_a_verdict_is_against_what_he_owns_and_is_kept(house):
-    client, *_ = house
-    got = client.post("/v1/wardrobe/verdicts", json={"photo": JEANS}, headers=ARNAV)
-    assert got.json()["buy"] is False and "blue jeans" in got.json()["why"]
-    assert screen(client)["verdicts"] == [got.json()]
-
-
-@pytest.mark.parametrize("url", ["/v1/wardrobe/tags", "/v1/wardrobe/verdicts"])
-def test_with_no_local_model_it_says_it_cant_and_stores_nothing(house, url):
-    client, st, _ = house
-    st.chat.models = Local(fails=True)
-    got = client.post(url, json={"photo": JEANS}, headers=ARNAV)
-    assert got.status_code == 503 and "runs at home" in got.json()["detail"]
-    assert len(st.fake_wardrobe.rows) == 12 and st.chat.models.roles == []
+    assert posts(st, "/buy-check") == [{"image_urls": [PHOTO]}]
+    assert cards(got, "verdict") and "(A photo is attached.)" in model.seen[-1]
+    assert PHOTO not in str(model.seen)
 
 
 @pytest.mark.parametrize(
-    "photo",
+    ("headers", "dm", "url"),
     [
-        base64.b64encode(b"<svg/>").decode(),
-        "not base64!",
-        base64.b64encode(b"\xff\xd8\xff" + b"0" * (8 * 1024 * 1024)).decode(),
+        (BOT, False, PHOTO),  # a channel
+        (ARNAV, True, PHOTO),  # not the bot: the web may not send either field
+        (BOT, True, "http://cdn.discordapp.com/a.jpg"),
+        (BOT, True, "https://evil.example/a.jpg"),
+        (BOT, True, "https://cdn.discordapp.com@evil.example/a.jpg"),
     ],
 )
-def test_an_upload_must_be_a_small_jpeg_or_png(house, photo):
+def test_no_other_picture_address_reaches_the_engine(house, headers, dm, url):
     client, st, _ = house
-    got = client.post("/v1/wardrobe/tags", json={"photo": photo}, headers=ARNAV)
-    assert got.status_code in (400, 422) and st.chat.models.seen == []
+    ask(client, st, "buy_check", text="buy this?", headers=headers, dm=dm, image_urls=[url])
+    assert posts(st, "/buy-check") == []
 
 
-@pytest.mark.parametrize(
-    "answer", ['{"error": "one item on its own, please"}', "a lovely shirt", '{"kind": "x"}']
-)
-def test_what_a_photo_model_says_is_not_trusted(house, answer):
+def test_a_shared_discord_channel_gets_no_outfit_and_no_buy_check(house):
     client, st, _ = house
-    st.chat.models = Local(answer=answer)
-    got = client.post("/v1/wardrobe/tags", json={"photo": JEANS}, headers=ARNAV)
-    assert got.status_code == 503
+    got, model = ask(client, st, "get_outfit", headers=BOT)
+    assert model.returned == ["Your outfit is in the app, on the Wardrobe screen. (demo data)"]
+    assert not cards(got, "outfit") and dict(got)["done"]["data_class"] == "private"
+    assert "buy_check" not in model.offered and {"get_outfit", "log_worn"} <= model.offered
+    text = "buy? https://shop.example/x"
+    ask(client, st, "buy_check", {"url": "https://shop.example/x"}, text, headers=BOT)
+    assert posts(st, "/buy-check") == []
 
 
-def test_wore_this_in_chat_is_logged_by_name(house):
-    client, st, access = house
-    st.chat.models = Local(calls_tool("log_worn", {"items": ["grey tee"]}, "Noted."))
-    say(client, ARNAV, "I wore the grey tee")
-    ((_, day, ids, suggested),) = access.outfits.rows
-    assert (day, ids, suggested) == (DAY, ["w4"], False)
-
-
-def test_a_made_up_outfit_says_so_in_the_brief():
-    got = {"items": [{"name": "Navy overshirt"}], "why": "Cold.", "demo": True}
-    assert line(got) == "Outfit: Navy overshirt. Cold. (demo data)"
-
-
-@pytest.mark.parametrize("plan", ["off", "home"])
-def test_a_day_off_is_not_an_occasion(house, plan):
+def test_arnavs_dm_gets_the_engines_own_words(house):
     client, st, _ = house
-    diary(st)  # the fake calendar has a dinner of its own
-    client.put(f"/v1/office-days/{DAY}", json={"planned": plan}, headers=ARNAV)
-    got = screen(client)["outfit"]
-    assert got["title"] == "Today" and "works for" not in got["why"]
+    got, model = ask(client, st, "get_outfit", headers=BOT, dm=True)
+    assert model.returned[0].startswith("1. ") and posts(st, "/outfits")[0]["source"] == "discord"
 
 
-def test_the_brief_says_demo_data_once(house):
+# --- the second opinion: his tap, never a tool ----------------------------------------------------
+
+
+def judged(client, st):
+    ask(client, st, "buy_check", {"url": "https://shop.example/j"}, "https://shop.example/j")
+
+
+def test_no_tool_the_model_can_call_reaches_the_second_opinion(house):
     client, st, _ = house
-    assert brief_text(client, st).count("(demo data)") == 1
+    judged(client, st)
+    text = "second opinion please https://shop.example/j"
+    offered = ask(client, st, "", text=text)[1].offered
+    assert not [t for t in offered if "opinion" in t]
+    args = {"url": "https://shop.example/j", "number": 1, "another": True, "items": ["Grey tee"]}
+    for tool in sorted(offered & {"get_outfit", "log_worn", "buy_check"}):
+        ask(client, st, tool, {k: v for k, v in args.items() if tool in USES[k]}, text)
+    assert posts(st, "/buy-check") and not [p for p in paths(st) if "second-opinion" in p]
 
 
-def test_an_item_name_with_a_size_keeps_the_turn_private(house):
+USES = {"url": ("buy_check",), "number": ("log_worn",), "another": ("get_outfit",), "items": ()}
+
+
+def test_the_second_opinion_is_arnavs_button(house):
     client, st, _ = house
-    st.fake_wardrobe.rows["w6"]["name"] = "Size 34 navy trousers"
-    st.chat.models = Local(calls_tool("get_outfit", {}, "Done."))
-    say(client, ARNAV)
-    assert st.chat.models.roles[-1] == "yeti-private"
-
-
-def test_a_size_in_an_item_name_keeps_it_out_of_the_brief():
-    got = {"items": [{"name": "Size 34 trousers"}], "why": "Cold."}
-    assert line(got) == "Outfit: it's on the Wardrobe screen."
-
-
-def test_capitalised_tags_are_picked_and_compared_like_any_other(house):
-    client, st, _ = house
-    tags = {"kind": "Shoes", "colour": "Red", "season": "all year", "formality": "Smart casual"}
-    client.post("/v1/wardrobe/items", json={"photo": JEANS, "tags": tags}, headers=ARNAV)
-    picked = {i["id"] for n in range(4) for i in screen(client, option=n)["outfit"]["items"]}
-    assert "w13" in picked
-    st.chat.models = Local(answer=json.dumps({"kind": "shoes", "colour": "red"}))
-    got = client.post("/v1/wardrobe/verdicts", json={"photo": JEANS}, headers=ARNAV)
-    assert got.json()["buy"] is False
-
-
-def test_correcting_a_colour_renames_the_item(house):
-    client, *_ = house
-    tags = {"kind": "overshirt", "colour": "black", "season": "all year", "formality": "casual"}
-    got = client.patch("/v1/wardrobe/items/w1", json=tags, headers=ARNAV)
-    assert got.json()["name"] == "Black overshirt"
-    same = {**tags, "colour": "olive", "kind": "jacket", "season": "summer"}
-    assert client.patch("/v1/wardrobe/items/w2", json=same, headers=ARNAV).json()["name"] == (
-        "Olive bomber"
+    judged(client, st)
+    url = "/v1/wardrobe/buy-checks/1/second-opinion"
+    for headers in [*OTHERS, {}]:
+        assert client.post(url, headers=headers).status_code == 404
+    assert not [p for p in paths(st) if "second-opinion" in p]
+    got = client.post(url, headers=ARNAV).json()
+    assert got["verdict"] == "buy" and got["agree"] is False
+    decided = client.post(
+        "/v1/wardrobe/buy-checks/1/decision", json={"decision": "skipped"}, headers=ARNAV
     )
+    assert decided.status_code == 204
+    (verdict,) = client.get("/v1/wardrobe/history", headers=ARNAV).json()["verdicts"]
+    assert verdict["first_verdict"] == "skip" and verdict["decision"] == "skipped"
+    assert [o["verdict"] for o in verdict["second_opinions"]] == ["buy"]
 
 
-def test_the_tagging_prompt_asks_for_every_field_core_reads():
-    prompt = default_prompts().render("vision", {"task_type": "wardrobe"})
-    assert all(f'"{field}"' in prompt for field in Tags.model_fields)
+def test_the_discord_button_is_refused_for_anyone_but_arnav(house):
+    client, st, _ = house
+    judged(client, st)
+    body = {"id": 1, "action": "second_opinion"}
+    stranger = {**BOT, "X-Discord-User-Id": "222"}
+    assert client.post("/v1/discord/buy-check", json=body, headers=stranger).status_code == 404
+    assert client.post("/v1/discord/buy-check", json=body, headers=ARNAV).status_code == 401
+    assert not [p for p in paths(st) if "second-opinion" in p]
+    got = client.post("/v1/discord/buy-check", json=body, headers=BOT).json()
+    assert got["text"].startswith("Second opinion: buy. Disagrees.")
+
+
+# --- nobody else can tell it exists ---------------------------------------------------------------
+
+ROUTES = [
+    ("get", "/v1/wardrobe", None),
+    ("post", "/v1/wardrobe/sync", None),
+    ("patch", "/v1/wardrobe/items/T-001", {"status": "out"}),
+    ("post", "/v1/wardrobe/items/T-004/resolve", {"action": "discard"}),
+    ("get", "/v1/wardrobe/items/T-001/photo", None),
+    ("get", "/v1/wardrobe/collages/s1-1.png", None),
+    ("post", "/v1/wardrobe/outfits", {}),
+    ("post", "/v1/wardrobe/outfits/1/another", None),
+    ("post", "/v1/wardrobe/worn", {"item_ids": ["T-001"]}),
+    ("get", "/v1/wardrobe/history", None),
+    ("post", "/v1/wardrobe/buy-checks/1/second-opinion", None),
+    ("post", "/v1/wardrobe/buy-checks/1/decision", {"decision": "bought"}),
+    ("patch", "/v1/wardrobe/settings", {"every_morning": True}),
+    ("delete", "/v1/wardrobe", None),  # a wrong method would be 405
+    ("get", "/v1/wardrobe/nothing-here", None),
+]
+
+
+@pytest.mark.parametrize("who_asks", [*OTHERS, {}])
+def test_every_wardrobe_route_answers_like_an_unknown_one(house, who_asks):
+    client, st, _ = house
+    unknown = client.get("/v1/nothing-here", headers=who_asks)
+    for method, url, body in ROUTES:
+        got = client.request(method, url, json=body, headers=who_asks)
+        assert (got.status_code, got.json()) == (unknown.status_code, unknown.json()), url
+    broken = client.post("/v1/wardrobe/worn", content=b"{", headers=who_asks)
+    assert broken.status_code == 404 and st.fake_wardrobe.log == []
+
+
+def test_every_wardrobe_route_in_core_is_in_that_list(house):
+    client, *_ = house
+    served = {
+        (m, re.sub(r"\{[^}]+\}", "*", p))
+        for p, ops in client.app.openapi()["paths"].items()
+        if p.startswith("/v1/wardrobe")
+        for m in ops
+    }
+    listed = {(m, p) for m, p, _ in ROUTES}
+    for method, path in served:
+        assert any(
+            m == method and re.fullmatch(path.replace("*", "[^/]+"), p) for m, p in listed
+        ), path
+
+
+@pytest.mark.parametrize("who_asks", OTHERS)
+def test_nobody_else_is_given_any_sign_of_it(house, who_asks):
+    client, st, _ = house
+    client.patch("/v1/wardrobe/settings", json={"every_morning": True}, headers=ARNAV)
+    client.put(f"/v1/office-days/{DAY}", json={"planned": "office"}, headers=who_asks)
+    today = client.get("/v1/today", headers=who_asks)
+    if today.status_code == 200:
+        assert "outfit" not in today.json()
+    health = client.get("/v1/health/connectors", headers=who_asks)
+    assert health.status_code == 403 and "wardrobe" not in health.text
+    got, model = ask(client, st, "get_outfit", headers=who_asks)
+    assert not {"get_outfit", "log_worn", "buy_check"} & model.offered
+    assert not cards(got, "outfit")
+    brief = client.post("/v1/today/brief", headers=who_asks).text
+    assert "Outfit" not in brief and "wardrobe" not in brief.lower()
+    assert st.fake_wardrobe.log == []
+
+
+def test_today_for_a_member_has_no_outfit_key_at_all(house):
+    client, *_ = house
+    for headers in (MARCO, PRIYA):
+        got = client.get("/v1/today", headers=headers)
+        assert got.status_code == 200 and "outfit" not in got.json()
+
+
+def test_the_service_refuses_anyone_but_arnav_on_its_own(house):
+    client, st, _ = house
+    marco = asyncio.run(st.users.by_id(UUID(who(client, MARCO))))
+    for call in (st.wardrobe.items, st.wardrobe.verdict_history, st.wardrobe.sync):
+        with pytest.raises(Refused):
+            asyncio.run(call(marco))
+    assert asyncio.run(st.wardrobe.suggestion(marco, DAY)) is None
+
+
+# --- no wardrobe photo reaches a model ------------------------------------------------------------
+
+
+def test_no_picture_ever_reaches_a_model(house):
+    client, st, _ = house
+    sent = []
+    outfit(client)
+    client.get("/v1/wardrobe/items/T-001/photo", headers=ARNAV)
+    for tool, args in (("get_outfit", {}), ("log_worn", {"number": 1})):
+        sent += ask(client, st, tool, args)[1].seen
+    sent += ask(client, st, "buy_check", text="?", headers=BOT, dm=True, image_urls=[PHOTO])[1].seen
+    assert sent and all(isinstance(s, str) for s in sent)
+    # and core has no way to send one: nothing builds an image part for a model
+    source = Path(__file__).resolve().parents[1] / "yeti"
+    assert not [p for p in source.rglob("*.py") if re.search(BinaryContent.__name__, p.read_text())]

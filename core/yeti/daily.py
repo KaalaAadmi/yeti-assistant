@@ -5,12 +5,13 @@ on a shared channel (`quiet`) the tools count things and never read their words 
 """
 
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 
 from pydantic_ai import Agent
 
 from yeti.auth import User
+from yeti.closing import BODY
 from yeti.connectors.base import Refused, ToolResult
 from yeti.lists import Lists
 from yeti.policy import Call
@@ -91,6 +92,12 @@ async def read_reminders(daily: Daily, user: User, quiet: bool) -> ToolResult:
     return ToolResult("; ".join(_line(r) for r in mine) + ".", False)
 
 
+async def sized(result: Awaitable[ToolResult]) -> ToolResult:
+    """A size read back ("jeans W32") keeps the turn on `yeti-private`, as one typed does."""
+    got = await result
+    return replace(got, private=got.private or bool(BODY.search(got.text)))
+
+
 def register(
     agent: Agent, daily: Daily, user: User, through: Through, clock: Callable[[], datetime], *,
     quiet: bool, reminders: bool, lists: bool,
@@ -131,7 +138,7 @@ def register(
         )
         async def list_reminders() -> str:
             return await through(
-                Call("reminders", "GetReminders"), lambda: read_reminders(daily, user, quiet)
+                Call("reminders", "GetReminders"), lambda: sized(read_reminders(daily, user, quiet))
             )
 
         @agent.tool_plain(
@@ -205,7 +212,8 @@ def _list_tools(agent: Agent, daily: Daily, user: User, through: Through, quiet:
 
     @agent.tool_plain(name="list_items", description="Read what is still open on a list.")
     async def list_items(list: str | None = None) -> str:  # noqa: A002
-        return await through(Call("lists", "GetItems"), lambda: ls.read(user, list, quiet=quiet))
+        call = Call("lists", "GetItems")
+        return await through(call, lambda: sized(ls.read(user, list, quiet=quiet)))
 
     @agent.tool_plain(name="mark_done", description="Tick an item off a list. `words` are in it.")
     async def mark_done(words: str, list: str | None = None) -> str:  # noqa: A002

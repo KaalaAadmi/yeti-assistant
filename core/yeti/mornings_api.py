@@ -9,13 +9,14 @@ from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from yeti import clock as clk
 from yeti.auth import Caller, User, _service_token_ok, current_user, discord_caller
 from yeti.office_days import Bad
 from yeti.routines import DEFAULTS, Invalid
-from yeti.wardrobe import Outfit
+from yeti.wardrobe import OutfitSet
 
 
 class RoutineOut(BaseModel):
@@ -48,7 +49,7 @@ class TodayOut(BaseModel):
     office_week: dict
     reminders: list[str]
     shopping_open: int
-    outfit: Outfit | None = None  # the owner's, when a toggle says today calls for one
+    outfit: OutfitSet | None = None  # the owner's; for anyone else the key is not there at all
 
 
 class DevRun(BaseModel):
@@ -150,10 +151,15 @@ def make_router(app) -> APIRouter:
             else None,
         )
 
-    @r.get("/v1/today")
-    async def today(user: Annotated[User, Depends(member)]) -> TodayOut:
+    def shown(user: User, out: TodayOut) -> TodayOut | JSONResponse:
+        if user.role == "owner":
+            return out
+        return JSONResponse(out.model_dump(mode="json", exclude={"outfit"}))
+
+    @r.get("/v1/today", response_model=TodayOut)
+    async def today(user: Annotated[User, Depends(member)]):
         """Reading never makes the brief: it only returns the one stored for today."""
-        return await today_of(user)
+        return shown(user, await today_of(user))
 
     @r.post("/v1/today/brief")
     async def make_brief(user: Annotated[User, Depends(member)]) -> TodayOut:

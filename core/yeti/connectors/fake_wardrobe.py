@@ -1,161 +1,345 @@
-"""A stand-in Wardrobe Engine: a few made-up items with plain-colour pictures, never real photos.
+"""A fake Wardrobe Engine that serves exactly the routes in `docs/wardrobe-engine-api.md`, so the
+connector talks real HTTP to it (as with the fake Sherpa). Made-up clothes and generated pictures,
+never real photos. State is in memory: one per app.
 
-The real Engine tags and picks with its own model routes and keeps the photos in Immich. Its API
-contract isn't written yet, so there is no live adapter. This fake keeps the same shape: it tags a
-photo through the `look` it is given (core's local-role guard) and picks from the request alone, so
-core and the worker, each with their own fake, suggest the same outfit."""
+The shapes of `/outfits` and `/buy-check`, and how an outfit names its collage, are not documented
+(Q65): these are what `yeti/wardrobe.py` reads."""
 
+import json
 import struct
 import zlib
-from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
 
-from pydantic import BaseModel, Field, ValidationError
+from starlette.applications import Starlette
+from starlette.requests import Request
+from starlette.responses import JSONResponse, Response
+from starlette.routing import Route
 
-from yeti.connectors.base import ConnectorError
-from yeti.prompts import default_prompts, first_json
+CLEAR = (0, 0, 0, 0)
 
-# (prompt, photo, media type) -> the model's answer
-Look = Callable[[str, bytes, str], Awaitable[str]]
+# id, name, category, subtype, colour, season, formality, picture colour
+CATALOGUE = (
+    ("L-001", "Navy overshirt", "layer", "overshirt", "navy", "spring/autumn", "smart casual", (31, 42, 86)),  # noqa: E501
+    ("L-002", "Olive bomber", "layer", "jacket", "olive", "winter", "casual", (85, 95, 50)),
+    ("L-003", "Rain jacket", "layer", "jacket", "green", "all year", "casual", (40, 100, 80)),
+    ("T-001", "Black knit", "top", "jumper", "black", "winter", "smart casual", (25, 25, 28)),
+    ("T-002", "Grey tee", "top", "t-shirt", "grey", "all year", "casual", (140, 140, 145)),
+    ("T-003", "White oxford", "top", "shirt", "white", "all year", "business", (232, 232, 228)),
+    ("B-001", "Dark chinos", "bottom", "trousers", "navy", "all year", "smart casual", (45, 48, 66)),  # noqa: E501
+    ("B-002", "Charcoal trousers", "bottom", "trousers", "charcoal", "all year", "business", (62, 62, 68)),  # noqa: E501
+    ("B-003", "Blue jeans", "bottom", "jeans", "blue", "all year", "casual", (70, 100, 150)),
+    ("S-001", "White trainers", "shoes", "trainers", "white", "all year", "casual", (240, 240, 238)),  # noqa: E501
+    ("S-002", "Suede boots", "shoes", "boots", "brown", "winter", "smart casual", (120, 86, 60)),
+    ("S-003", "Black loafers", "shoes", "loafers", "black", "all year", "business", (20, 20, 22)),
+)  # fmt: skip
+# new from Immich, not yet accepted: (..., picture colour, the item it may be the same as)
+PENDING = (
+    ("T-004", "Rust tee", "top", "t-shirt", "rust", (170, 80, 40), None),
+    ("L-004", "Green shell", "layer", "jacket", "green", (44, 104, 84), "L-003"),
+)
 
-NEEDS_LOCAL = "I can't tag photos here: that needs a model that runs at home, and none is set up."
 
+def png(width: int, height: int, blocks: list[tuple[int, int, int, int, tuple]]) -> bytes:
+    """An RGBA picture: transparent, with solid `(left, top, right, bottom, rgb)` blocks."""
 
-class Tags(BaseModel):
-    """What a model may say about a photo. Bounded: words in a picture are not to be trusted."""
-
-    kind: str = Field(min_length=1, max_length=30)
-    colour: str = Field(min_length=1, max_length=30)
-    season: str = Field("all year", max_length=30)
-    formality: str = Field("casual", max_length=30)
-
-
-def png(rgb: tuple[int, int, int], side: int = 48) -> bytes:
     def chunk(kind: bytes, data: bytes) -> bytes:
         return (
             struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
         )
 
-    rows = b"".join(b"\x00" + bytes(rgb) * side for _ in range(side))
-    head = struct.pack(">IIBBBBB", side, side, 8, 2, 0, 0, 0)
+    rows = bytearray()
+    for y in range(height):
+        row = bytearray(bytes(CLEAR) * width)
+        for left, top, right, bottom, rgb in blocks:
+            if top <= y < bottom:
+                row[left * 4 : right * 4] = bytes((*rgb, 255)) * (right - left)
+        rows += b"\x00" + row
+    head = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
     return (
         b"\x89PNG\r\n\x1a\n"
         + chunk(b"IHDR", head)
-        + chunk(b"IDAT", zlib.compress(rows))
+        + chunk(b"IDAT", zlib.compress(bytes(rows)))
         + chunk(b"IEND", b"")
     )
 
 
-# id, name, kind, colour, season, formality, picture colour
-CATALOGUE = (
-    ("w1", "Navy overshirt", "overshirt", "navy", "spring/autumn", "smart casual", (31, 42, 86)),
-    ("w2", "Olive bomber", "jacket", "olive", "winter", "casual", (85, 95, 50)),
-    ("w3", "Black knit", "jumper", "black", "winter", "smart casual", (25, 25, 28)),
-    ("w4", "Grey tee", "t-shirt", "grey", "all year", "casual", (140, 140, 145)),
-    ("w5", "White oxford", "shirt", "white", "all year", "business", (232, 232, 228)),
-    ("w6", "Dark chinos", "trousers", "navy", "all year", "smart casual", (45, 48, 66)),
-    ("w7", "Charcoal trousers", "trousers", "charcoal", "all year", "business", (62, 62, 68)),
-    ("w8", "Blue jeans", "jeans", "blue", "all year", "casual", (70, 100, 150)),
-    ("w9", "White trainers", "shoes", "white", "all year", "casual", (240, 240, 238)),
-    ("w10", "Suede boots", "shoes", "brown", "winter", "smart casual", (120, 86, 60)),
-    ("w11", "Black loafers", "shoes", "black", "all year", "business", (20, 20, 22)),
-    ("w12", "Rain jacket", "jacket", "green", "all year", "casual", (40, 100, 80)),
-)
+def _item(item_id, name, category, subtype, colour, season, formality, **extra) -> dict:
+    return {
+        "id": item_id, "name": name, "category": category, "subtype": subtype, "colour": colour,
+        "season": season, "formality": formality, "status": "active", "source": "album",
+        "asset_id": f"asset-{item_id}", "confidence": 0.9, "uncertain": [],
+        "possible_same_as": None, "merged_into": None, "cutout": "ok", **extra,
+    }  # fmt: skip
 
-GROUPS = {
-    "t-shirt": "tops", "shirt": "tops", "jumper": "tops", "hoodie": "tops",
-    "jacket": "layers", "coat": "layers", "overshirt": "layers",
-    "trousers": "trousers", "jeans": "trousers", "shorts": "trousers",
-    "shoes": "shoes",
-}  # fmt: skip
+
+def _error(message: str, status: int) -> JSONResponse:
+    return JSONResponse({"error": message}, status)
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 class FakeWardrobe:
-    fake = True
-
-    def __init__(self, look: Look):
-        self.look = look
-        self.rows = {
-            i: {"id": i, "name": n, "kind": k, "colour": c, "season": s, "formality": f}
-            for i, n, k, c, s, f, _ in CATALOGUE
-        }
-        self.photos = {row[0]: (png(row[6]), "image/png") for row in CATALOGUE}
-        self.said: list[dict] = []  # verdicts, newest first
-
-    async def items(self) -> list[dict]:
-        return list(self.rows.values())
-
-    async def photo(self, item_id: str) -> tuple[bytes, str] | None:
-        return self.photos.get(item_id)
-
-    async def outfit(
-        self, *, occasion: str, weather: str, recent: set[str], option: int = 0
-    ) -> dict:
-        smart = occasion not in ("", "home")
-        picked = []
-        for group in ("layers", "tops", "trousers", "shoes"):
-            choices = [i for i in self.rows.values() if GROUPS.get(i["kind"].lower()) == group]
-            choices.sort(
-                key=lambda i: (i["id"] in recent, smart and i["formality"].lower() == "casual")
-            )  # stable: the catalogue's order otherwise
-            if choices:
-                picked.append(choices[option % len(choices)]["id"])
-        wet = any(w in weather.lower() for w in ("rain", "drizzle", "shower"))
-        why = "Rain about, so take the layer." if wet else "Easy to add or drop a layer."
-        if smart:
-            why += f" It works for {occasion}."
-        return {"items": picked, "why": why}
-
-    async def tag(self, photo: bytes, media_type: str) -> Tags:
-        prompt = default_prompts().render("vision", {"task_type": "wardrobe"})
-        try:
-            said = first_json(await self.look(prompt, photo, media_type))
-        except Exception as err:  # no local model, or it failed: never try another
-            raise ConnectorError(NEEDS_LOCAL) from err
-        if isinstance(said, dict) and said.get("error"):
-            raise ConnectorError("One item on its own, please.")
-        try:
-            return Tags.model_validate(said)
-        except ValidationError as err:
-            raise ConnectorError("I couldn't read that photo. Try another.") from err
-
-    async def add(self, photo: bytes, media_type: str, tags: Tags) -> dict:
-        item_id = f"w{len(self.rows) + 1}"
-        name = f"{tags.colour} {tags.kind}".capitalize()
-        self.rows[item_id] = {"id": item_id, "name": name, **tags.model_dump()}
-        self.photos[item_id] = (photo, media_type)
-        return self.rows[item_id]
-
-    async def retag(self, item_id: str, tags: Tags) -> dict | None:
-        if item_id not in self.rows:
-            return None
-        row = self.rows[item_id]
-        renamed = (row["kind"].lower(), row["colour"].lower()) != (
-            tags.kind.lower(),
-            tags.colour.lower(),
+    def __init__(self):
+        self.items: dict[str, dict] = {}
+        self.colours: dict[str, tuple] = {}
+        for *row, rgb in CATALOGUE:
+            self.items[row[0]] = _item(*row)
+            self.colours[row[0]] = rgb
+        for item_id, name, category, subtype, colour, rgb, same in PENDING:
+            self.items[item_id] = _item(
+                item_id, name, category, subtype, colour, "all year", "casual",
+                status="pending", possible_same_as=same, uncertain=["colour"],
+            )  # fmt: skip
+            self.colours[item_id] = rgb
+        self.sets: list[dict] = []  # oldest first
+        self.wears: list[dict] = []
+        self.checks: list[dict] = []
+        self.log: list[tuple[str, str, dict | None]] = []  # (method, path, body) of every call
+        routes = [
+            ("GET", "/health", self._health),
+            ("POST", "/sync", self._sync),
+            ("GET", "/catalogue", self._catalogue),
+            ("GET", "/items/{id}", self._item),
+            ("PATCH", "/items/{id}", self._patch),
+            ("POST", "/items/{id}/resolve", self._resolve),
+            ("GET", "/items/{id}/photo", self._photo),
+            ("GET", "/gaps", self._gaps),
+            ("POST", "/outfits", self._outfits),
+            ("POST", "/outfits/{set_id}/another", self._another),
+            ("GET", "/outfit-sets", self._outfit_sets),
+            ("POST", "/wears", self._wear),
+            ("POST", "/buy-check", self._buy_check),
+            ("POST", "/buy-check/{id}/second-opinion", self._second),
+            ("POST", "/buy-check/{id}/decision", self._decision),
+            ("GET", "/buy-checks", self._buy_checks),
+            ("GET", "/files/collages/{file}", self._collage),
+        ]
+        self.asgi = Starlette(
+            routes=[Route(path, self._logged(run), methods=[m]) for m, path, run in routes]
         )
-        row.update(tags.model_dump())
-        if renamed:
-            row["name"] = f"{tags.colour} {tags.kind}".capitalize()
-        return row
 
-    async def worn(self, item_ids: list[str]) -> None:
-        return None  # the real Engine keeps its own note; core's log is what YETI reads back
+    def _logged(self, run):
+        async def handler(request: Request):
+            raw = await request.body()
+            body = json.loads(raw) if raw else None
+            self.log.append((request.method, request.url.path, body))
+            return run(request, body or {})
 
-    async def verdict(self, photo: bytes, media_type: str) -> dict:
-        seen = await self.tag(photo, media_type)
-        same = sum(
-            i["colour"].lower() == seen.colour.lower() and i["kind"].lower() == seen.kind.lower()
-            for i in self.rows.values()
+        return handler
+
+    # --- items ---------------------------------------------------------------------------------
+
+    def _health(self, request, body):
+        return JSONResponse({"ok": True})
+
+    def _sync(self, request, body):
+        pending = [i for i, row in self.items.items() if row["status"] == "pending"]
+        return JSONResponse(
+            {"status": "ok", "photos": len(self.items), "added": [], "updated": [], "retired": [],
+             "pending": pending, "fit_unknown": [], "gaps": [], "errors": [], "changed": False,
+             "text": "Synced. Nothing new."}
+        )  # fmt: skip
+
+    def _catalogue(self, request, body):
+        wanted = request.query_params.get("status", "active,out,pending").split(",")
+        items = [i for i in self.items.values() if i["status"] in wanted]
+        return JSONResponse({"count": len(items), "items": items})
+
+    def _item(self, request, body):
+        item = self.items.get(request.path_params["id"])
+        return JSONResponse(item) if item else _error("unknown item", 404)
+
+    def _patch(self, request, body):
+        item = self.items.get(request.path_params["id"])
+        if not item:
+            return _error("unknown item", 404)
+        item.update(body.get("overrides") or {})
+        if status := body.get("status"):
+            item["status"] = "active" if status == "back" else status
+        if cutout := body.get("cutout"):
+            item["cutout"] = "ok" if cutout == "redo" else cutout
+        return JSONResponse(item)
+
+    def _resolve(self, request, body):
+        item = self.items.get(request.path_params["id"])
+        if not item:
+            return _error("unknown item", 404)
+        if item["status"] != "pending":
+            return _error("not pending", 400)
+        action = body.get("action")
+        if action == "accept":
+            item["status"] = "active"
+        elif action == "discard":
+            item["status"] = "retired"
+        elif action == "same":
+            target = body.get("target") or item["possible_same_as"]
+            if target not in self.items:
+                return _error("unknown item", 404)
+            item.update(status="merged", merged_into=target)
+        else:
+            return _error("bad action", 400)
+        return JSONResponse(item)
+
+    def _photo(self, request, body):
+        item_id = request.path_params["id"]
+        if item_id not in self.items:
+            return _error("unknown item", 404)
+        rgb = self.colours[item_id]
+        if request.query_params.get("kind") == "crop" or self.items[item_id]["cutout"] != "ok":
+            block = (0, 0, 64, 64, rgb)  # the crop: no transparency (a PNG stands in for a JPEG)
+        else:
+            block = (12, 8, 52, 56, rgb)
+        return Response(png(64, 64, [block]), media_type="image/png")
+
+    def _gaps(self, request, body):
+        return JSONResponse({"gaps": [], "text": "No gaps."})
+
+    # --- outfits -------------------------------------------------------------------------------
+
+    def _combos(self):
+        by = {p: [i for i, r in self.items.items() if i[0] == p and r["status"] == "active"]
+              for p in "LTBS"}  # fmt: skip
+        if not (by["T"] and by["B"] and by["S"]):
+            return
+        n = max(len(v) for v in by.values())
+        for shift in range(n):
+            for k in range(n):
+                yield [by[p][(k + i * shift) % len(by[p])] for i, p in enumerate("LTBS") if by[p]]
+
+    def _make_set(self, request_text: str, source: str, previous: int | None, shown: set):
+        fresh = []
+        for combo in self._combos():
+            if frozenset(combo) not in shown:
+                fresh.append(combo)
+                shown.add(frozenset(combo))
+            if len(fresh) == 2:
+                break
+        set_id = len(self.sets) + 1
+        outfits = [
+            {"suggestion_id": set_id * 10 + rank, "rank": rank, "name": f"Outfit {rank}",
+             "item_ids": combo, "why": "Easy to add or drop a layer.",
+             "collage": f"/files/collages/s{set_id}-{rank}.png", "chosen_at": None}
+            for rank, combo in enumerate(fresh, 1)
+        ]  # fmt: skip
+        self.sets.append(
+            {"id": set_id, "created_at": _now(), "request": request_text, "source": source,
+             "previous_set_id": previous, "suggestions": outfits}
+        )  # fmt: skip
+        names = "; ".join(
+            f"{o['rank']}. " + ", ".join(self.items[i]["name"] for i in o["item_ids"])
+            for o in outfits
         )
-        buy = same == 0
-        why = (
-            f"You have nothing like a {seen.colour} {seen.kind}."
-            if buy
-            else f"You already have {same} {seen.colour} {seen.kind}."
-        )
-        said = {"buy": buy, "why": why}
-        self.said.insert(0, said)
-        return said
+        text = names or "Nothing new left to suggest from what's in the wardrobe."
+        return JSONResponse({"set_id": set_id, "outfits": outfits, "text": text})
 
-    async def verdicts(self) -> list[dict]:
-        return self.said[:5]
+    def _outfits(self, request, body):
+        worn = {frozenset(w["item_ids"]) for w in self.wears}
+        return self._make_set(body.get("request", ""), body.get("source", "chat"), None, worn)
+
+    def _another(self, request, body):
+        by_id = {str(s["id"]): s for s in self.sets}
+        last = by_id.get(request.path_params["set_id"])
+        if not last:
+            return _error("unknown set", 404)
+        shown, at = set(), last
+        while at:
+            shown |= {frozenset(o["item_ids"]) for o in at["suggestions"]}
+            at = by_id.get(str(at["previous_set_id"]))
+        return self._make_set(last["request"], last["source"], last["id"], shown)
+
+    def _outfit_sets(self, request, body):
+        limit = int(request.query_params.get("limit", 20))
+        out = []
+        for s in reversed(self.sets):
+            suggestions = [
+                {k: o[k] for k in ("rank", "name", "item_ids", "chosen_at")}
+                | {"id": o["suggestion_id"], "has_collage": True}
+                for o in s["suggestions"]
+            ]
+            out.append(s | {"suggestions": suggestions})
+        return JSONResponse(out[:limit])
+
+    def _wear(self, request, body):
+        item_ids = body.get("item_ids")
+        if suggestion := body.get("suggestion_id"):
+            found = [
+                o for s in self.sets for o in s["suggestions"] if o["suggestion_id"] == suggestion
+            ]
+            if not found:
+                return _error("unknown suggestion", 404)
+            found[0]["chosen_at"] = _now()
+            item_ids = found[0]["item_ids"]
+        if not item_ids or any(i not in self.items for i in item_ids):
+            return _error("unknown item", 404)
+        worn_on = body.get("date") or datetime.now(UTC).date().isoformat()
+        row = {"id": len(self.wears) + 1, "worn_on": worn_on, "item_ids": item_ids}
+        self.wears.append(row)
+        return JSONResponse(row)
+
+    def _collage(self, request, body):
+        stem = request.path_params["file"].removesuffix(".png")
+        outfit = next(
+            (
+                o
+                for s in self.sets
+                for o in s["suggestions"]
+                if o["collage"].endswith(f"/{stem}.png")
+            ),
+            None,
+        )
+        if not outfit:
+            return _error("unknown file", 404)
+        blocks = [
+            (20 + (n % 2) * 80, 20 + (n // 2) * 90, 80 + (n % 2) * 80, 90 + (n // 2) * 90,
+             self.colours[i])
+            for n, i in enumerate(outfit["item_ids"])
+        ]  # fmt: skip
+        return Response(png(180, 200, blocks), media_type="image/png")
+
+    # --- buy or skip ---------------------------------------------------------------------------
+
+    def _buy_check(self, request, body):
+        if not (body.get("url") or body.get("image_urls") or body.get("images_b64")):
+            return JSONResponse({"status": "need_images", "text": "Send a link or a photo."})
+        check_id = len(self.checks) + 1
+        first = {"verdict": "skip", "reason": "You already have a jacket like it."}
+        self.checks.append(
+            {"id": check_id, "created_at": _now(), "url": body.get("url"), "note": body.get("note"),
+             "product_name": "Green shell jacket", "first_verdict": first["verdict"],
+             "second_opinions": [], "decision": None, "item_id": None}
+        )  # fmt: skip
+        return JSONResponse(
+            {"status": "ok", "id": check_id, "candidate": {"name": "Green shell jacket"},
+             "notes": [], "first_pass": first, "pairs_check": None, "review": None,
+             "second_opinion": "available", "text": f"Skip: {first['reason']}"}
+        )  # fmt: skip
+
+    def _check(self, request):
+        return next((c for c in self.checks if str(c["id"]) == request.path_params["id"]), None)
+
+    def _second(self, request, body):
+        check = self._check(request)
+        if not check:
+            return _error("unknown check", 404)
+        if not check["second_opinions"] or request.query_params.get("again") == "true":
+            check["second_opinions"].append(
+                {"agree": False, "verdict": "buy", "condition": "", "colourway": "",
+                 "reason": "It is warmer than the one you have.", "corrections": [],
+                 "requested_at": _now(), "text": "Buy: it is warmer than the one you have."}
+            )  # fmt: skip
+        return JSONResponse(check["second_opinions"][-1])
+
+    def _decision(self, request, body):
+        check = self._check(request)
+        if not check:
+            return _error("unknown check", 404)
+        if body.get("decision") not in ("bought", "skipped"):
+            return _error("bad decision", 400)
+        check["decision"] = body["decision"]
+        return JSONResponse({"decision": body["decision"]})
+
+    def _buy_checks(self, request, body):
+        limit = int(request.query_params.get("limit", 20))
+        return JSONResponse(list(reversed(self.checks))[:limit])

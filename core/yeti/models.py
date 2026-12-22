@@ -7,7 +7,7 @@ import logging
 
 import httpx2
 from openai import AsyncOpenAI
-from pydantic_ai import Agent, BinaryContent
+from pydantic_ai import Agent
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.settings import ModelSettings
@@ -16,9 +16,6 @@ log = logging.getLogger(__name__)
 
 FAST, DEEP, PRIVATE = "yeti-fast", "yeti-deep", "yeti-private"
 CODER, WRITER, VISION = "yeti-coder", "yeti-writer", "yeti-vision"
-# The only roles that never fall back to a cloud model, so the only ones a photo may go to.
-# `yeti-vision` can fall back (and is Gemini in development), so it is not one.
-LOCAL_ROLES = frozenset({PRIVATE})
 # Seconds a role may take. Settings override these. Thinking roles need minutes, not seconds.
 DEFAULT_TIMEOUTS = {
     FAST: 30,
@@ -35,10 +32,6 @@ CANT_DO_THAT = (
     "I can't do that one right now. It involves private details "
     "and I'm not set up to handle those here."
 )
-
-
-class CloudImage(Exception):
-    """A photo was about to go to a role that may answer from the cloud."""
 
 
 def role_for(wanted: str, *, private: bool) -> str:
@@ -94,12 +87,3 @@ class Gateway:
         except Exception as exc:  # boundary: any model failure becomes a short reply, not a trace
             return failure_reply(role, exc), role
         return result.output, role
-
-    async def look(self, prompt: str, image: bytes, media_type: str, *, role: str = PRIVATE) -> str:
-        """One question about one photo, on a local role. Raises rather than answering with an
-        apology, so a failure can never be stored as if the model had said it."""
-        if role not in LOCAL_ROLES:
-            raise CloudImage(f"{role} may answer from the cloud")
-        photo = BinaryContent(data=image, media_type=media_type)
-        result = await Agent(self.model(role)).run([prompt, photo])
-        return result.output

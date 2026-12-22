@@ -24,7 +24,7 @@ from yeti.day import events_of, hhmm, notify
 from yeti.leave import at_home, plan_for
 from yeti.prompts import default_prompts
 from yeti.voice import DEMO
-from yeti.wardrobe import line
+from yeti.wardrobe import BRIEF_LINE
 
 log = logging.getLogger("yeti.brief")
 
@@ -227,10 +227,8 @@ async def morning_brief(st, user: User, cfg: dict, now: datetime, day: date) -> 
     d = await gather(st, user, now, day, cfg)
     text, how = await phrase(st, user, d)
     wardrobe = getattr(st, "wardrobe", None)
-    if wardrobe and (outfit := await wardrobe.suggestion(user, day)):
-        said = line({**outfit, "demo": outfit["demo"] and DEMO not in text})
-        text = f"{text}\n{said}"  # after phrasing: no model sees it
-        d.fake = d.fake or outfit["demo"]
+    if wardrobe and await wardrobe.due(user, day):
+        text = f"{text}\n{BRIEF_LINE}"  # after phrasing: no model sees it, and no item is named
     await store_turn(st, user, text, d)
     await notify(st, user, "brief", text=text, day=day, dm=text)
     return {"text": text, "how": how, "fake": d.fake, "leave_by": d.leave_by, "ask": d.ask}
