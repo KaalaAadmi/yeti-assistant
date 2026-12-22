@@ -104,6 +104,7 @@ export default function AppLayout() {
           tabBarIcon: ({ color: c }) => <Menu size={24} color={c} strokeWidth={1.75} />,
         }}
       />
+      <Tabs.Screen name="light" options={{ href: null }} />
       <Tabs.Screen name="lists" options={{ href: null }} />
       <Tabs.Screen name="reminders" options={{ href: null }} />
       <Tabs.Screen name="notes" options={{ href: null }} />

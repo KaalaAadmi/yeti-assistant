@@ -158,10 +158,16 @@ export default function Home() {
                           ) : (
                             <Power size={22} color={isOn ? color.accent.text : color.text.muted} strokeWidth={1.75} />
                           )}
-                          <View style={{ flex: 1 }}>
+                          <Pressable
+                            accessibilityRole={isLight ? "button" : undefined}
+                            accessibilityLabel={isLight ? `Adjust ${device.name}` : undefined}
+                            disabled={!isLight}
+                            onPress={() => router.push({ pathname: "/light", params: { name: device.name } })}
+                            style={{ flex: 1, minHeight: 44, justifyContent: "center" }}
+                          >
                             <Text style={ty.bodyMedium}>{device.name}</Text>
-                            <Text style={ty.muted}>{isOn ? "On" : "Off"}</Text>
-                          </View>
+                            <Text style={ty.muted}>{!isOn ? "Off" : device.brightness != null ? `On · ${device.brightness}%` : "On"}</Text>
+                          </Pressable>
                           <Switch
                             accessibilityLabel={device.name}
                             value={isOn}
