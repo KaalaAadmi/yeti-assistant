@@ -105,17 +105,17 @@ Open questions for Arnav. Newest last.
 
 ## Milestone 12b (lights and routines)
 
-53. **Home Assistant's light intent cannot fade.** `HassLightSet` takes `color` (a CSS colour name), `temperature` (kelvin) and `brightness` (0 to 100) and nothing else: no `transition` (read in Home Assistant's `light/intent.py`), and no RGB value. The designs show "over 5 min" and "over 10 min", and `31-m12b-plan.md` lists transition time and RGB. Option A: the routines engine fades by sending stepped brightness changes, one a minute, over the chosen time. Option B: drop the fade. Recommend A, unless the spec says otherwise, and building A this session on Arnav's "don't drop it". `light_set` itself takes no `transition`, and colours are named swatches.
+53. **Home Assistant's light intent cannot fade.** `HassLightSet` takes `color` (a CSS colour name), `temperature` (kelvin) and `brightness` (0 to 100) and nothing else: no `transition` (read in Home Assistant's `light/intent.py`), and no RGB value. The designs show "over 5 min" and "over 10 min", and `31-m12b-plan.md` lists transition time and RGB. Option A: the routines engine fades by sending stepped brightness changes, one a minute, over the chosen time. Option B: drop the fade. Recommend A, unless the spec says otherwise, and building A this session on Arnav's "don't drop it". `light_set` itself takes no `transition`, and colours are named swatches. ANSWERED: A, the stepped fade, as built.
 
-54. **Who approves a routine on someone else's private room?** The PRD says a routine on your own room is yours to save and one on shared rooms goes to Approvals. A partner may control Arnav's room. Built to the PRD's rule that approval goes to whoever owns what the action touches: the room's person approves. A routine that mixes another person's private room with other rooms is refused, so each approver sees only their own. Recommend keeping it.
+54. **Who approves a routine on someone else's private room?** The PRD says a routine on your own room is yours to save and one on shared rooms goes to Approvals. A partner may control Arnav's room. Built to the PRD's rule that approval goes to whoever owns what the action touches: the room's person approves. A routine that mixes another person's private room with other rooms is refused, so each approver sees only their own. Recommend keeping it. ANSWERED: keep the rule as built.
 
 55. **A shared routine waits only 10 minutes for approval.** Saving a routine is an approval, and every
 approval lapses after 10 minutes, so a flatmate's routine is lost if Arnav doesn't look in time. Option A:
 keep it, and the screen says to save again. Option B: routine saves wait longer (say 7 days), which the
-TRD would need to allow. Built A. Recommend B.
+TRD would need to allow. Built A. Recommend B. ANSWERED: B, with 24 hours. Built: a routine waiting for another person waits 24 hours, every other approval 10 minutes (`test_a_routine_waiting_on_someone_else_lasts_a_day`, `test_other_approvals_keep_ten_minutes`, `test_a_lapsed_routine_never_runs`).
 
 56. **An expired approval's summary is repeated in the asker's next reply.** "The approval for … expired"
 is put at the top of the next answer, and that turn keeps its own class, so Arnav's History can show the
 summary of another person's approval, including one from a private turn. Option A: deliver the notice
 outside the stored reply. Option B: store the class on the approval and mask the turn like it. Recommend
-A. Not changed in this session (found in review; it predates it).
+A. Not changed in this session (found in review; it predates it). ANSWERED: A. Built: the notice is its own `notice` event, never part of a stored reply, and the Discord bot sends it by DM only (`test_history_never_holds_another_persons_approval_summary`, `test_the_asker_still_sees_the_notice`, `test_a_notice_is_sent_by_dm_only`).
