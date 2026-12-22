@@ -1158,3 +1158,34 @@ Night light 2500 K 5%, Focus 5000 K 100%) are assumed: the design gives only the
 To try: README, "Arnav's Mac", then Routines in the web app, or Home on the phone. Scheduled runs need
 the worker, and no scheduled run has been exercised in a real worker yet: in development the worker has
 its own fake house, so core's Home screen does not show what it did.
+
+### Prompt 39 (22 Dec): milestone 12b session 4, the wardrobe
+
+Part A: Q53 to Q56 answered. A routine waiting on someone else lasts 24 hours and the card says when it
+lapses; the "approval expired" notice is its own event, never part of a stored reply; Chat in both apps
+shows a routine card with Save and Edit; the graphify line is gone from AGENTS.md.
+
+Part B: the wardrobe on a fake Wardrobe Engine (12 made-up items, plain-colour pictures). Owner only:
+`/v1/wardrobe` (screen, item photos, tags, add, retag, worn, verdicts, settings), chat tools `GetOutfit`
+and `LogWorn`, the outfit in the morning brief and on Today, `outfit_log` (migration 27). A Wardrobe
+page on the web and a screen on the phone, with the outfit card on Today and in Chat. A wardrobe photo
+goes only to `yeti-private` (`Gateway.look` refuses every other role); with no local model mapped the
+screen says it can't, and nothing else is tried. Messages, memories and Engine text that mention a body
+or a size stay on `yeti-private`.
+
+Checks: core 1317 passed, 13 skipped with a scratch Postgres (1302 and 28 without); bot 78; web 125;
+phone 124; api-client 18; ruff and tsc clean.
+
+Differences from the design: the web outfit is its own card above the Today grid; photos of the phone
+grid are two to a row; "Add an item" and "Should I buy this?" are file buttons on the web and Take or
+Choose buttons on the phone; a verdict is listed without its photo or "Asked in chat · day" (Chat takes
+no photo, Q58); "Another option" on a chat card forgets an occasion named in chat.
+
+Left: no live Engine adapter (Q57); nothing ran against Immich, the Engine or a local model (HOME-TESTS
+2.19); the camera and the photo picker were not exercised in the Simulator (tests fake them). No
+screenshot of the chat outfit card, the chat routine card or the add-item form. New questions 57 to 64.
+
+New dependency: `expo-image-picker` (phone camera and photo library). The dev client must be rebuilt
+(`npx expo prebuild -p ios`, then `npx expo run:ios`).
+
+To try: README, "Arnav's Mac", then Wardrobe in the web app, or More, Wardrobe on the phone.
