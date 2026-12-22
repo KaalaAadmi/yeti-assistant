@@ -179,6 +179,17 @@ async function openApprovalSheet() {
   return proofs;
 }
 
+test("an approval that has run out says when it expired and offers no Approve", async () => {
+  await signedInAs("owner", "Arnav Bhattacharya");
+  const gone = { ...PENDING, expires_at: new Date(Date.now() - 60000).toISOString() };
+  await start({ "GET /v1/approvals": () => json([gone]), "GET /v1/discord/link-requests": () => json([]) }, "/approvals");
+  await fireEvent.press(await screen.findByLabelText(/Lock front door.*Expired/));
+  expect(screen.getAllByText(/Expired at \d\d:\d\d/).length).toBeGreaterThan(1); // the card and the sheet
+  expect(screen.queryByText("Approve")).toBeNull();
+  expect(screen.queryByText("Reject")).toBeNull();
+  expect(screen.queryByText(/min left|Expires in/)).toBeNull();
+});
+
 test("the sheet says what it touches and what it does in plain words, with the raw lines folded", async () => {
   await openApprovalSheet();
   expect(await screen.findByText("Front door lock")).toBeTruthy(); // DEVICE: what the action touches

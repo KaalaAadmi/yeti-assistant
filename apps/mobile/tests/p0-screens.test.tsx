@@ -470,7 +470,7 @@ describe("Media screen", () => {
     expect(screen.getByText(/Low disk space/)).toBeTruthy();
   });
 
-  test("a request's chip says Ready, Downloading N% or Waiting for approval", async () => {
+  test("a request's chip says Ready or Downloading N%, never that it waits for approval", async () => {
     await signedInAs("owner", "Arnav Bhattacharya");
     const req = (id: number, title: string, status: string) => ({ id, title, kind: "movie", status });
     await start(
@@ -485,7 +485,8 @@ describe("Media screen", () => {
     );
     expect(await screen.findByText("Ready")).toBeTruthy();
     expect(screen.getByText("Downloading 65%")).toBeTruthy();
-    expect(screen.getByText("Waiting for approval")).toBeTruthy();
+    expect(screen.queryByText("Waiting for approval")).toBeNull();
+    expect(screen.getByText("pending")).toBeTruthy();
   });
 });
 

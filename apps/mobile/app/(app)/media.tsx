@@ -34,8 +34,6 @@ function chipOf(r: MediaReq, downloads: DownloadItem[]): Chip {
   if (status === "ready" || status === "available")
     return { label: "Ready", fg: color.state.success, bg: color.state.successSubtle };
   if (dl) return { label: `Downloading ${Math.round(dl.progress)}%`, fg: color.accent.text, bg: color.bg.raised };
-  if (status === "pending")
-    return { label: "Waiting for approval", fg: color.state.warning, bg: color.bg.raised };
   return { label: r.status, fg: color.text.muted, bg: color.bg.raised };
 }
 
