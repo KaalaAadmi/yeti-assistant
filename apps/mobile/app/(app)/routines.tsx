@@ -6,7 +6,7 @@ import type { HomeRoutines } from "@yeti/api-client";
 
 import { useSession } from "../../src/session";
 import { color, radius, space, ty } from "../../src/theme";
-import { Button, IconButton, Screen } from "../../src/ui";
+import { IconButton, Screen } from "../../src/ui";
 
 export default function Routines() {
   const { api } = useSession();
@@ -74,7 +74,6 @@ export default function Routines() {
             Waiting for approval until {new Date(w.expires_at).toLocaleTimeString("en-IE", { hour: "2-digit", minute: "2-digit" })}: {w.summary}
           </Text>
         ))}
-        <Button title="New routine" tone="secondary" onPress={() => edit({})} accessibilityLabel="Make a new routine" />
         <Text style={ty.muted}>A routine that touches shared rooms needs approval first. Home Assistant&apos;s own automations keep working if YETI is down.</Text>
       </ScrollView>
     </Screen>
