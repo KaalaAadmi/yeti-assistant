@@ -153,8 +153,11 @@ tickets and the rest) wait for Gate 0, even when they look quick.
   - Never use using-git-worktrees, or finishing-a-development-branch's merge and PR steps. The
     branch rule above wins.
   - Ponytail: the smallest diff that meets the step, reuse what exists, no speculative abstraction.
-    Validation, error handling, security, privacy and accessibility are never cut. Run its review on
-    the staged diff before each commit, and act on it or say why not.
+    Validation, error handling, security, privacy and accessibility are never cut. Review it per part, as below.
+- **Never trust a piped test result.** Run test commands with `set -o pipefail`, or with no pipe at
+  all. A commit is made only after a run whose exit code is 0.
+- **Ponytail, per part.** Run the `ponytail:ponytail-review` skill on each part's whole diff before
+  that part's report, and act on it or say why not. Reading the diff yourself doesn't count.
 - **Start of a session:** `git pull` first (Arnav may have pushed fixes from home), then read this
   file, `docs/QUESTIONS.md` and the last entry of `docs/PROGRESS.md`, including any home-test
   results Arnav wrote there. Say which milestone you're on and what you'll do this session.

@@ -127,7 +127,7 @@ Everyone in the house reads a shared note, and only its author edits it. Its aut
 
 ## Wardrobe
 
-1. Arnav photographs each item on its own, with nobody wearing it, in the Wardrobe screen. The photo goes to his Immich album "Clothes", which his Wardrobe Engine on the K8 Plus already reads.
+1. Arnav photographs each item on its own, with nobody wearing it, with the phone’s own camera. Immich uploads it from his phone, and he adds it to the album "Clothes", which his Wardrobe Engine on the K8 Plus reads and tags. YETI’s Wardrobe screen then shows the new item with the Engine’s tags for him to correct. YETI never takes, picks or uploads photos, so the app asks for no camera or photo-library access.
 2. The Wardrobe Engine tags it (type, colour, season, formality) through its own LiteLLM routes. Arnav can correct a tag in the app.
 3. YETI asks the Wardrobe Engine for an outfit whenever Arnav asks ("what should I wear tonight?"), and on its own: in the morning brief on office days, and before calendar events that call for one (a dinner, a wedding, an interview), the evening before or that morning. The request carries the weather, the event and what he's worn recently; "wore this" updates the log. Each of these can be switched off in the Wardrobe screen.
 4. A photo of something in a shop gets a buy-or-skip verdict against what he already owns.

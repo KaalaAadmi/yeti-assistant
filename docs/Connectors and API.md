@@ -125,7 +125,7 @@ Each server lives in `mcp/<name>/`, declares a risk level and data class per too
 | --- | --- | --- |
 | `home` | `list_rooms`, `get_state`, `lights_on`, `lights_off`, `light_set` (brightness, colour name or white temperature, through Home Assistant's light intent, which has no transition; a fade is YETI sending one brightness step a minute), `set_scene`, `vacuum_clean` | read, write |
 | routines | list\_routines, propose\_routine, save\_routine (signed by the owner's device), pause\_routine, run\_routine, delete\_routine | read, write (sensitive when it touches shared rooms) |
-| wardrobe | suggest\_outfit(date, occasion), outfit\_for\_event(event), wore(outfit), list\_items, add\_item(photo), verdict(photo) | read, write (Arnav only) |
+| wardrobe | Chat tools: get\_outfit (the Engine’s POST /outfits; today, an occasion or an event, and “another option”), log\_worn (POST /wears), buy\_check (POST /buy-check from a link, or from a photo sent to YETI on Discord; then Bought or Skipped). Routes, Arnav only: /v1/wardrobe (items, item photos, retag, worn, verdicts, settings) and the outfit on /v1/today. YETI takes no photos: items and photos come from the Engine, which reads the Immich album “Clothes”. The adapter follows the Engine’s own API (docs/wardrobe-engine-api) | read, write (Arnav only) |
 | people | list\_people, create\_invite, cancel\_invite, set\_role, set\_grants, remove\_person | read, write (Arnav only; every write sensitive) |
 | services | scan, connect\_service(key), test\_service, list\_services, system\_status, restart\_allowlisted | read, write (Arnav only; connect and restart sensitive) |
 | `vault` | `search`, `read_note`, `write_memory`, `propose_change` | read, write (YETI/ only) |
@@ -152,7 +152,7 @@ Each server lives in `mcp/<name>/`, declares a risk level and data class per too
 | `notes` | `add_note, search_notes, list_shared` | read, write (own and shared notes only) |
 | `downloads` | `queue_status` (all seven kinds, through Sherpa) | read |
 | `tesla` | `car_status, climate_on, start_charging` | read, write; answers "not connected" until the car is added |
-| `wardrobe` | `add_item, outfit_today, log_worn, shop_verdict` | read, write |
+| `wardrobe` | `get_outfit, log_worn, buy_check (Arnav only)` | read, write |
 | `image` | `generate_image, generate_video, job_status` | write (queued jobs, Arnav only) |
 | habits | list\_habits, mark\_done, mark\_undone, add\_note, streak | read, write (the asker's own habits) |
 | gym | todays\_workout, log\_set, log\_workout, log\_body\_weight, recent\_prs | read, write (the asker's own; private) |

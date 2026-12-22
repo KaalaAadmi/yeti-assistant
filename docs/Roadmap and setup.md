@@ -4,11 +4,39 @@
 
 *Diagram: Each phase starts only when the one before passes its gate (Roadmap · 5 phases, 4 gates)*
 
++ Phase 0 · Foundations and both apps (in progress)
+  + Built against fakes: chat with approvals, memory and notes,
+  + reminders and lists, home control, media, web research,
+  + mornings, Discord, the iPhone and web apps, lights, routines.
+  + Left: wardrobe, invites, Services and System (12b), production
+  + on the box with Authentik sign-in (13), the end-to-end home run.
++ Gate 0: the end-to-end home test run passes; Arnav says Phase 0 is done
++ Phase 1 · First release (much of it built in Phase 0) · Built in Phase 0: iOS app, memory, notes, Home Assistant, · reminders, lists, morning brief, office days and commute, · media requests, web research. Still to check or build: media · suggestions, parallel sub-agents, budget controls.
++ Gate: Arnav uses it daily for 2 weeks; tests pass 90%
++ Phase 2 · Voice and room (needs the Voice PE and sensors) · Voice PE and speaker, yeti-stt with speaker ID, Kokoro, Hey Yeti, · Android app for the flat, bed load cells, radar, ensuite motion, · wake detection, quiet mode, the vacuum.
++ Gate: under 1 false wake a day; wake detection right 9 in 10
++ Phase 3 · AI box (here; LiteLLM already routes to it) · Every agent on local models first, cloud only as a fallback; · Immich ML, coding sandbox, skills YETI writes, homelab ops, bills, · gym plan, birthdays, ShotListed re-index, image and video jobs.
++ Gate: tests pass 95% on local models; cloud under €20 a month
++ Phase 4 · Later · Laptop assistant (notch, screen, apps); Tesla once the car is bought; · new open models such as Qwen4 swapped in behind the same roles.
++ Side track
+  + No new hardware; runs
+  + alongside Phases 1 to 3
+  + YETI's own browser on the
+  + K8 Plus, fenced network
+  + Tesla card and tools:
+  + “Not connected yet”
+  + ShotListed code changes
+  + Media suggestions from
+  + SuggestArr, Blockbusterr
+  + All move to local models
+  + on the AI box
++ Phase 0 · Foundations and both apps (in progress) → Side track: after Gate 0
+
 Phases 0 and 1 need no new hardware. Phase 2 starts when the Voice PE and sensors arrive, Phase 3 when the AI box does; neither has a date yet, so the gates, not the calendar, decide when each phase starts. The side track needs no new hardware either and can be picked up any time after Gate 0. Phase 0 includes the YETI Discord bot, so core can be tried end to end before any app exists; media requests already work through Sherpa.
 
 ### Phase 0 build progress
 
-The coding agent's milestones (`AGENTS.md` in the YETI repo), in order. Details of each session are in the repo's `docs/PROGRESS.md`. *Updated 19 Dec 2026: milestones 0 and 2 to 12 are built, merged and tested on the work laptop (7 also against a real Home Assistant demo; Google Calendar only against a fake Google). The AI box runs Qwen4, gpt-oss-120b and Mistral Small, and LiteLLM on the K8 Plus routes YETI's roles to it. Milestone 1 and the home tests are still to run. Milestones close on what the work laptop can prove. Every home test, milestone 1 and the iPhone checks included, runs once, end to end, with the local models, when the apps are complete (milestone 13).*
+The coding agent's milestones (`AGENTS.md` in the YETI repo), in order. Details of each session are in the repo's `docs/PROGRESS.md`. *Updated 22 Dec 2026: milestones 0 and 2 to 12 are built and merged. Milestone 12b sessions 1 to 3 (phone parity, the web restyle, lights and routines) are built on the `m12b-parity` branch, and session 4 (wardrobe) is running. Everything is tested against fakes on the dev setup, which is now Arnav’s personal Mac with Claude Code (the work laptop is retired). Nothing has yet run against the real house, Vaultwarden, the AI box’s models or a real iPhone build. The AI box runs Qwen4, gpt-oss-120b and Mistral Small, and LiteLLM on the K8 Plus routes YETI's roles to it. Milestone 1 and every home test run once, end to end, with the local models, when the apps are complete (milestone 13). Estimate of what is left before Gate 0: 12b sessions 4 and 5, milestone 13 (production on the box and Authentik sign-in, about 3 to 4 sessions), the home setup and test run, and 3 to 6 sessions fixing what that run finds.*
 
 - [x] 0\. Foundations*⁠: LiteLLM roles; dev login with four fake users; chat API; the web app with text chat; the real Discord bot*
 - [ ] 1\. Prompt 2 checked against the real Vaultwarden (`python -m yeti.credentials --check`)
@@ -23,7 +51,7 @@ The coding agent's milestones (`AGENTS.md` in the YETI repo), in order. Details 
 - [x] 10\. Mornings and office days: morning brief, night-before check-in, Luas and bus times, office-day tracking
 - [x] 11\. Discord finished, including `/link`
 - [x] 12\. The phone app (Expo), iOS first, in two sessions. Session 1 (built): chat, request status, approvals on the device with Face ID. Session 2 (built): push with buttons, phone keys approved by an existing passkey or phone, the orb drawn natively, and the screens session 1 left short. The internal EAS build and every iPhone check are home tests. Android follows; real sign-in stays in 13
-- [ ] 12b. Everything in both apps, so the terminal is only for maintenance: the rest of the phone screens, the web app restyled to the new design, lights with brightness, colour and white (the Tapo bulb), routines, the wardrobe through the Wardrobe Engine (outfits on request, on office days and before events), People invites (the Authentik part lands with 13), and the Services and System screens
+- [ ] 12b. Everything in both apps, so the terminal is only for maintenance: the rest of the phone screens, the web app restyled to the new design, lights with brightness, colour and white (the Tapo bulb), routines, the wardrobe through the Wardrobe Engine (outfits on request, on office days and before events), People invites (the Authentik part lands with 13), and the Services and System screens. Sessions 1 to 3 built (22 Dec), session 4 (wardrobe) running, session 5 (invites, Services, System, Usage) left
 - [ ] 13\. Production on the box: the `yeti` compose project (core, worker, `yeti-valkey`, Hindsight on `yeti-private`), Authentik sign-in replacing the dev login, the web app behind Caddy, backups of the `yeti` and `hindsight` databases, and every home test passed
 - [ ] Gate 0: the end-to-end home test run in docs/HOME-TESTS.md passes, and Arnav decides Phase 0 is done
 
