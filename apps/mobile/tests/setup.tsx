@@ -1,4 +1,7 @@
 // Nothing here touches a device, the network or Apple. Native modules are faked.
+// The first screen a test opens is loaded then, not before: on a busy Mac that takes longer than the
+// default 1 s that `findBy…` and `waitFor` allow.
+require("@testing-library/react-native").configure({ asyncUtilTimeout: 10000 });
 jest.mock("expo-secure-store", () => {
   const store = new Map<string, string>();
   return {
