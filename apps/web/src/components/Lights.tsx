@@ -1,12 +1,13 @@
 "use client";
 
-import { Lock } from "lucide-react";
+import { Lock, Plus } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { api } from "@/api/client";
 import type { components } from "@yeti/api-client";
 import { light } from "@yeti/design-tokens";
 import type { Me } from "@/session";
+import { type Draft, newDraft, Routines } from "@/components/Routines";
 
 type Room = components["schemas"]["RoomOut"];
 type Device = components["schemas"]["DeviceOut"];
@@ -14,7 +15,7 @@ type Change = { brightness?: number; color?: string; temperature?: number };
 
 /** One light: on or off, brightness, colour swatches, warm to cool and the presets. Home Assistant
  * reports no colour, so only what was picked here is marked. */
-function LightPanel({ d, room, isPrivate, act }: { d: Device; room: string; isPrivate: boolean; act: (action: string, name: string, change?: Change) => void }) {
+function LightPanel({ d, room, isPrivate, act, routine }: { d: Device; room: string; isPrivate: boolean; act: (action: string, name: string, change?: Change) => void; routine: (level: number) => void }) {
   const [mode, setMode] = useState<"Colour" | "White">("Colour");
   const [level, setLevel] = useState(d.brightness ?? 100);
   const [temp, setTemp] = useState(2700);
@@ -101,6 +102,9 @@ function LightPanel({ d, room, isPrivate, act }: { d: Device; room: string; isPr
           </button>
         ))}
       </div>
+      <button type="button" aria-label={`Make a routine with ${d.name}`} onClick={() => routine(level)}>
+        Make a routine with this light
+      </button>
     </section>
   );
 }
@@ -108,6 +112,7 @@ function LightPanel({ d, room, isPrivate, act }: { d: Device; room: string; isPr
 export function Lights({ me }: { me: Me }) {
   const [rooms, setRooms] = useState<Room[] | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -135,21 +140,37 @@ export function Lights({ me }: { me: Me }) {
     }
   }
 
+  const devices = (rooms ?? []).flatMap((r) => r.devices.filter((d) => ["light", "switch", "scene"].includes(d.domain)));
   const lights = (rooms ?? []).flatMap((r) => r.devices.filter((d) => d.domain === "light").map((d) => ({ d, room: r })));
   return (
     <section className="wide">
       <div className="page-head">
         <div>
           <h1>Lights and routines</h1>
-          <p className="muted">The lights you may control, through Home Assistant.</p>
+          <p className="muted">The lights you may control, through Home Assistant, and the routines YETI runs.</p>
         </div>
+        <button type="button" className="primary" onClick={() => setDraft(newDraft())}>
+          <Plus size={16} aria-hidden="true" /> New routine
+        </button>
       </div>
       {note && <p role="status" className="notice">{note}</p>}
-      {rooms && lights.length === 0 && <p className="muted">No lights you can control.</p>}
       <div className="list-grid">
-        {lights.map(({ d, room }) => (
-          <LightPanel key={d.name} d={d} room={room.name} isPrivate={!!room.private_to} act={act} />
-        ))}
+        <div className="stack">
+          {rooms && lights.length === 0 && <p className="muted">No lights you can control.</p>}
+          {lights.map(({ d, room }) => (
+            <LightPanel
+              key={d.name}
+              d={d}
+              room={room.name}
+              isPrivate={!!room.private_to}
+              act={act}
+              routine={(brightness) => setDraft(newDraft([{ device: d.name, action: "set", brightness }]))}
+            />
+          ))}
+        </div>
+        <div className="stack">
+          <Routines me={me} devices={devices} draft={draft} setDraft={setDraft} />
+        </div>
       </div>
     </section>
   );

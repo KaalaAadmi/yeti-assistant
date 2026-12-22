@@ -21,6 +21,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = input instanceof Request ? input : new Request(input, init);
     if (request.url.endsWith("/v1/home/rooms")) return json(ROOMS);
+    if (request.url.endsWith("/v1/home/routines")) return json({ routines: [], waiting: [] });
     sent.push(await request.json());
     return answer();
   });

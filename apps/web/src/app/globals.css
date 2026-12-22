@@ -351,3 +351,12 @@ h1 .chip { margin-left: var(--space-2); vertical-align: middle; }
 .swatches { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 button.swatch { width: var(--space-8); height: var(--space-8); min-height: 0; padding: 0; border-radius: var(--radius-full); border: 3px solid var(--bg-base); box-shadow: 0 0 0 1px var(--border-strong); }
 button.swatch[aria-pressed="true"] { border-color: var(--text-primary); }
+
+/* Routines */
+.stack { display: grid; gap: var(--space-4); align-content: start; }
+.routine { flex: 1; display: grid; gap: var(--space-1); text-align: left; background: none; border: 0; padding: 0; }
+.editor label { display: grid; gap: var(--space-2); color: var(--text-muted); }
+.editor label.inline { display: inline-flex; align-items: center; margin-right: var(--space-3); }
+.editor fieldset { display: grid; gap: var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-card); padding: var(--space-4); }
+.editor fieldset > label.inline { justify-self: start; }
+.editor input[type="radio"] { accent-color: var(--accent-primary); }
