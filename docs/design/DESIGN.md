@@ -337,6 +337,16 @@ Each screen is drawn once, as the owner. A role variant is drawn only where the 
   that a private room exists.
 - The server decides what each person gets. The interface only reflects it.
 
+### Where the spec overrides the pictures
+
+The pictures are not redrawn. Where they disagree with the PRD, build what the PRD says.
+
+- **Media needs no approval**, so there is no flatmate approval caption.
+- **Guest pass length:** the PRD states no number. A pass lasts until the date Arnav picks (Add
+  someone). "Sun 18:00" in the pictures is sample data.
+- **Settings** has the PRD's two styles, Composed and Tired, not three tones.
+- **Home** has no polling note.
+
 ## 9. Words
 
 - Short and plain.

@@ -140,6 +140,23 @@ tickets and the rest) wait for Gate 0, even when they look quick.
 - **Agent files:** Claude Code reads this `AGENTS.md` directly. Don't create a `CLAUDE.md`. If one is
   ever added, it must start with `@AGENTS.md`.
 
+- **Superpowers and Ponytail** (both installed) shape the work.
+  - brainstorming: only where the spec is silent or contradicts itself. Never re-open what the spec,
+    `docs/QUESTIONS.md` or this file decides. If Arnav isn't answering, add the question to
+    `QUESTIONS.md` with a recommendation instead of blocking.
+  - writing-plans: write the session's plan into `docs/` before code, short, with checkable steps.
+  - test-driven-development: every behaviour change gets a failing test first. Mutation checks stay.
+  - systematic-debugging: for any failing or flaky test. Find the cause; don't retry until green.
+  - verification-before-completion: before any "done", "passes" or "fixed", in a commit message,
+    `PROGRESS.md` or the report.
+  - requesting-code-review: once per part, on its diff, before the report.
+  - Never use using-git-worktrees, or finishing-a-development-branch's merge and PR steps. The
+    branch rule above wins.
+  - Ponytail: the smallest diff that meets the step, reuse what exists, no speculative abstraction.
+    Validation, error handling, security, privacy and accessibility are never cut. Run its review on
+    the staged diff before each commit, and act on it or say why not.
+- **Finding code:** `graphify query "<question>"` or `graphify explain "<name>"` against
+  `graphify-out/graph.json` (code only).
 - **Start of a session:** `git pull` first (Arnav may have pushed fixes from home), then read this
   file, `docs/QUESTIONS.md` and the last entry of `docs/PROGRESS.md`, including any home-test
   results Arnav wrote there. Say which milestone you're on and what you'll do this session.
