@@ -108,3 +108,8 @@ Open questions for Arnav. Newest last.
 53. **Home Assistant's light intent cannot fade.** `HassLightSet` takes `color` (a CSS colour name), `temperature` (kelvin) and `brightness` (0 to 100) and nothing else: no `transition` (read in Home Assistant's `light/intent.py`), and no RGB value. The designs show "over 5 min" and "over 10 min", and `31-m12b-plan.md` lists transition time and RGB. Option A: the routines engine fades by sending stepped brightness changes, one a minute, over the chosen time. Option B: drop the fade. Recommend A, unless the spec says otherwise, and building A this session on Arnav's "don't drop it". `light_set` itself takes no `transition`, and colours are named swatches.
 
 54. **Who approves a routine on someone else's private room?** The PRD says a routine on your own room is yours to save and one on shared rooms goes to Approvals. A partner may control Arnav's room. Built to the PRD's rule that approval goes to whoever owns what the action touches: the room's person approves. A routine that mixes another person's private room with other rooms is refused, so each approver sees only their own. Recommend keeping it.
+
+55. **A shared routine waits only 10 minutes for approval.** Saving a routine is an approval, and every
+approval lapses after 10 minutes, so a flatmate's routine is lost if Arnav doesn't look in time. Option A:
+keep it, and the screen says to save again. Option B: routine saves wait longer (say 7 days), which the
+TRD would need to allow. Built A. Recommend B.

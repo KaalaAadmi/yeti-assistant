@@ -1131,3 +1131,22 @@ LiteLLM was not run. Four SQL tests skip with the real `.env` ("no development d
 is inferred to be its `DATABASE_URL` (not read). Arnav to check that variable.
 
 To try: README, "Arnav's Mac".
+
+### Prompt 37 (22 Dec): milestone 12b session 3, lights and routines
+
+Part A: another person's private request shows as "Private request" (Q52); a flatmate's media has no
+approval chip; the phone shows an expired approval with no Approve; the flaky mobile suite is fixed (the
+first test in each file paid the app's load time inside 5 s); the four SQL tests that skipped now run.
+
+Part B: `light_set` with brightness, colour and white, reaching only lights; a Lights and routines page on
+the web and light, routines and editor screens on the phone; home routines (migration 25,
+`/v1/home/routines`), saved only with a passkey or phone key, run by the worker, faded by minute steps;
+a chat tool that can ask for a routine but not save it.
+
+Left: nothing ran against the real house (HOME-TESTS 2.17, 2.18). Not built: "last person leaves" and
+vacuum (P1), "not in quiet mode" in the editor (no quiet mode yet), transition and RGB (Q53). Button
+presses are logged but History lists only turns. Preset values (Reading 4000 K 80%, Relax 2700 K 40%,
+Night light 2500 K 5%, Focus 5000 K 100%) are assumed: the design gives only the names.
+
+To try: README, "Arnav's Mac", then Routines in the web app, or Home on the phone. Scheduled runs need
+the worker.

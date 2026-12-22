@@ -158,6 +158,22 @@ Marks:
   its expiry: expect "Expired at" and no Approve. Set "Call me" to "sir": Today and Chat greet you so.
   Open People, History and Settings -> Location sharing with real data: expect no errors. (m12b)
 
+- [ ] **2.17 The real bedroom light (m12b). [iPhone]**
+  Run `uv run python -m yeti.worker` alongside core, with `home-assistant` live. On the web Routines page
+  and on the phone (Home -> the lamp's name), set the Tapo L530's brightness, each of the eight colour
+  swatches, the white slider at both ends (2500 K and 6500 K) and each preset. Expect the lamp to match
+  each time; note any colour name or temperature Home Assistant refuses. Ask in Chat for "warm orange at
+  30%". As a flatmate, expect the bedroom lamp not to be listed. (m12b)
+
+- [ ] **2.18 Light routines (m12b). [iPhone] [2nd person]**
+  On the iPhone, save a routine on your own room a few minutes ahead: expect the Face ID sheet, then the
+  routine in the list, and the lamp changing on time (a `routine` turn in History). Save one with "over 10
+  min": expect steps once a minute; change the lamp by hand half way and expect the fade to stop. Save one
+  that switches off at a later time. As the 2nd person, save a routine on a shared light: expect it to
+  wait in your Approvals (it lapses after 10 minutes) and to run only after you approve. Try sunset,
+  arriving home, "when I'm up" and before leave-by on the days they happen. Stop the worker over a
+  routine's time, start it again: expect "Skipped" in History and the lamp unchanged. (m12b)
+
 ---
 
 ## Part 3: Failure, Security and Quality checks
@@ -250,6 +266,8 @@ Marks:
 | 2.14 Long answers & Continue | m11, m12 | | |
 | 2.15 Notes by id, timers, Back to More | m12b | | |
 | 2.16 Web app after the restyle | m12b | | |
+| 2.17 The real bedroom light | m12b | | |
+| 2.18 Light routines | m12b | | |
 | 3.1 Offline chat queue | m12 | | |
 | 3.2 Push routing | m12 | | |
 | 3.3 Device lifecycle | m12 | | |

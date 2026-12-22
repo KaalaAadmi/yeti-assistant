@@ -92,6 +92,17 @@ Screens also get a screenshot in `docs/design/built/`.
   HA. The fake accepts colour and temperature and reports only brightness, as the real fixture does.
 - Sunrise and sunset: stdlib calculation from `home_lat`/`home_lon`.
 
+## Second review: fade and run rules (also override the text above)
+- A light step with a brightness takes `over_minutes`. The level is computed from elapsed time on each
+  minute tick (a missed tick or restart corrects itself), from the level the light had, never below 1.
+  Colour or temperature go with the first change only. A person's change ends the fade, as do pause,
+  edit and delete. Room access is rechecked each tick. A fade more than 2 minutes past its end is dropped.
+- Steps name one exact device; an ambiguous name is refused.
+- A later step more than 2 minutes late is skipped, like a start.
+- The first step's claim decides for the whole occurrence; time and sun keys are the start time.
+- Run turns are `personal`, and the memory summariser leaves `routine` conversations alone.
+- A removed person's routines are deleted with their things, after 7 days.
+
 ## Review Focus owners
 | Failure | Test | Step |
 |---|---|---|
