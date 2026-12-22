@@ -1122,8 +1122,12 @@ Differences left, beyond the list above:
   lengths.
 - Toasts: no 3-card cap or 5 s auto-leave (behaviour, not look); "Snooze", not "In 1 hour".
 - Today: screenshot shows no forecast or commute, because the seed makes no brief.
+- Media: no "Waiting for Arnav" or "Not released yet" chip (core has no signal for either).
+- History: a private request is not masked for Arnav (Q52).
 
 Not checked: Maestro and the phone's handling of an expired approval; Safari (the nav focus ring did
-not reproduce in Chrome); a passkey approval in the browser.
+not reproduce in Chrome); a passkey approval in the browser. No chat answer was tested on this Mac:
+LiteLLM was not run. Four SQL tests skip with the real `.env` ("no development database"); the cause
+is inferred to be its `DATABASE_URL` (not read). Arnav to check that variable.
 
 To try: README, "Arnav's Mac".

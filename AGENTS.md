@@ -40,7 +40,8 @@ Read the last entry of `docs/PROGRESS.md` for the details. In short:
 - Done: milestones 0 and 2 to 12. Milestone 1 and every home test run once, end to end, when the apps are complete (milestone 13). `docs/HOME-TESTS.md` is that run, in order.
 - The AI box serves the roles at home. LiteLLM sets thinking per role and YETI sends no thinking
   setting and no `max_tokens`. Output caps live in `dev/litellm.yaml`. Phone approval keys are built (milestone 12). Android, 60 fps and the household install are still open.
-- The home laptop's LiteLLM is the box's gateway at `http://homelab:4000`, using the `yeti-dev` key.
+- In Arnav's end-to-end run, LiteLLM is the box's gateway at `http://homelab:4000`, using the `yeti-dev` key.
+  Agent sessions never call it.
 - Development happens on **Arnav's personal Mac**, in Claude Code (the earlier work laptop is retired).
   - **This Mac can reach the homelab over Tailscale.** Never call a homelab host, read `.env` or any
     credential, or run `tailscale` or `ssh`. Tailscale is off during agent sessions.
@@ -59,7 +60,7 @@ Read the last entry of `docs/PROGRESS.md` for the details. In short:
 Milestones 0 to 12, one at a time, in this order, each on its own branch and merged only when its "done
 when" holds. A milestone may span several sessions. The feature list and its exact wording are in
 the product spec; the line under each milestone is how you know it's finished.
-A milestone closes on what the work laptop can prove. Steps that need the house, real devices or the local models go into `docs/HOME-TESTS.md`, in their place in the end-to-end run.
+A milestone closes on what the dev setup can prove. Steps that need the house, real devices or the local models go into `docs/HOME-TESTS.md`, in their place in the end-to-end run.
 
 0. **Foundations** (`docs/03-foundations.md`): prompt 2 committed and clean; LiteLLM roles; the dev
    login picker with four seeded users; the chat API; the web app with text chat; the real Discord

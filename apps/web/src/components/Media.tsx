@@ -51,7 +51,7 @@ const items = <T,>(v: unknown, ok: (x: unknown) => x is T): T[] => (Array.isArra
 const detailOf = (e: unknown, fallback: string) => (rec(e) && typeof e.detail === "string" ? e.detail : fallback);
 
 // Core passes Sherpa's status through. One it has no word for here is shown capitalised.
-const STATUS: Record<string, string> = { requested: "Requested", downloading: "Downloading", available: "Available", failed: "Failed", deleted: "Removed", pending: "Waiting" };
+const STATUS: Record<string, string> = { requested: "Requested", downloading: "Downloading", available: "Available", failed: "Failed", deleted: "Removed" };
 const statusText = (s: string) => STATUS[s] ?? s.charAt(0).toUpperCase() + s.slice(1);
 
 const gb = (n: number) => `${Math.round(n / 1e9)} GB`;

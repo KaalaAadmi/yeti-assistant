@@ -50,9 +50,9 @@ describe("fixes from the 21 Dec screenshots", () => {
   });
 
   it("puts demo data in a chip and gives a status its word", async () => {
-    serve({ "/v1/media/requests": { fake: true, requests: [{ id: 1, kind: "movie", title: "Dune", year: 2021, status: "pending" }] }, "/v1/media/downloads": { downloads: [] } });
+    serve({ "/v1/media/requests": { fake: true, requests: [{ id: 1, kind: "movie", title: "Dune", year: 2021, status: "deleted" }] }, "/v1/media/downloads": { downloads: [] } });
     render(<Media me={{ name: "Marco", role: "flatmate" }} />);
-    expect(await screen.findByText("Waiting")).toHaveClass("chip");
+    expect(await screen.findByText("Removed")).toHaveClass("chip");
     expect(screen.getByText("Demo data")).toHaveClass("chip");
     expect(screen.queryByText(/waits for .* approval/)).toBeNull(); // PRD: media requests need no approval
   });
