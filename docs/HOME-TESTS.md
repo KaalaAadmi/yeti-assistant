@@ -152,13 +152,13 @@ Marks:
   Start a timer in chat ("timer 10 minutes for pasta"), open More, Reminders -> expect it counting down. Tap Cancel -> expect it gone. Ask Jess (guest) to cancel it -> expect refusal.
   Open More, Lists, then tap Back to More -> expect More, not Chat. Repeat from Notes and People. (m12b)
 
----
-
 - [ ] **2.16 Web app after the restyle (m12b). [2nd person]**
   In the web app against real core: plan tomorrow from Today, change a notice channel in Settings, and
   add someone to your private room from Home. Expect all three to save. Leave a lock approval open past
   its expiry: expect "Expired at" and no Approve. Set "Call me" to "sir": Today and Chat greet you so.
   Open People, History and Settings -> Location sharing with real data: expect no errors. (m12b)
+
+---
 
 ## Part 3: Failure, Security and Quality checks
 
