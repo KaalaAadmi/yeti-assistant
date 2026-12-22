@@ -119,3 +119,38 @@ is put at the top of the next answer, and that turn keeps its own class, so Arna
 summary of another person's approval, including one from a private turn. Option A: deliver the notice
 outside the stored reply. Option B: store the class on the approval and mask the turn like it. Recommend
 A. Not changed in this session (found in review; it predates it). ANSWERED: A. Built: the notice is its own `notice` event, never part of a stored reply, and the Discord bot sends it by DM only (`test_history_never_holds_another_persons_approval_summary`, `test_the_asker_still_sees_the_notice`, `test_a_notice_is_sent_by_dm_only`).
+
+## Milestone 12b (wardrobe)
+
+57. **The Wardrobe Engine has no API contract.** Nothing in `docs/` gives its routes, so there is no
+live adapter: `wardrobe` set to live is off. Option A: Arnav adds the Engine's routes and auth to
+`Connectors and API.md`, and the adapter is written to them. Option B: the adapter guesses. Recommend A.
+Built: a fake Engine with the same methods core calls.
+
+58. **Connectors and API gives two tool lists for `wardrobe`.** One has `suggest_outfit`,
+`outfit_for_event`, `wore`, `list_items`, `add_item`, `verdict`; the other `add_item`, `outfit_today`,
+`log_worn`, `shop_verdict`. Built: chat has `get_outfit` (which covers events and "another option") and
+`log_worn`. Adding an item and judging a shop photo are screen only, because Chat takes no photo.
+Recommend: keep these two names and say so in the spec, until photo upload in Chat exists.
+
+59. **Is `yeti-vision` local?** It can fall back to a cloud model, so only `yeti-private` counts as
+local for wardrobe photos. Option A: keep. Option B: make `yeti-vision` local with no fallback and use
+it. Recommend A until B is true of the box.
+
+60. **The Engine's own model routes are outside core's guard.** App flows says the Engine tags photos
+through its own LiteLLM routes, so core cannot stop it using a cloud model. Recommend: confirm at home
+that those routes are local with no cloud fallback before the live adapter goes on (HOME-TESTS 2.19).
+
+61. **Where are shop verdicts kept?** The Data model has no table for them. Built: the Engine (here the
+fake) keeps them. Option A: keep. Option B: a YETI table. Recommend A.
+
+62. **"The evening before or that morning" for an event outfit.** Built: that morning (the brief and
+Today). Recommend adding the evening before to the night-before check-in only if the morning is too late.
+
+63. **`wardrobe_items` in the Data model is not built.** The Engine owns the catalogue, so only
+`outfit_log` exists, and its `item_ids` are text (the Engine's ids), not uuid. Recommend the spec says so.
+
+64. **Sizes and body words are recognised by a fixed pattern.** A message that matches it stays on
+`yeti-private`. It misses indirect wording ("I've got broader lately"), and a shopping item such as
+"jeans W32" read back in a later turn is not caught. Option A: keep the pattern and add words as they
+are missed. Option B: keep every wardrobe turn and everything it touches private. Recommend A.

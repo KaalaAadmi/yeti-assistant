@@ -72,3 +72,8 @@ async def test_triage_never_sends_sizes_to_a_cloud_role(message, recent):
 
     assert await should_reply(message, Gate(), recent=recent) is False
     assert asked == [True]
+
+
+@pytest.mark.parametrize("said", ["Cut to hide your waist.", "Good for your height"])
+def test_words_said_to_the_owner_count_too(said):
+    assert BODY.search(said)

@@ -37,7 +37,7 @@ MAX_TRANSCRIPT = 6000
 # A body or a size: stays on the local role. Narrow on purpose (in development a false match means
 # "I can't do that"), so it misses oblique wording.
 BODY = re.compile(
-    r"\b(?:my|his|her|their)\s+(?:waist|chest|hips?|inseam|collar|neck|weight|height|bmi|body)"
+    r"\b(?:my|your|his|her|their)\s+(?:waist|chest|hips?|inseam|collar|neck|weight|height|bmi|body)"
     r"\b(?!\s+of\b)"
     r"|\b(?:shoe|waist|chest|collar|ring|bra|dress|trouser|shirt)\s+size\b"
     r"|(?<!font )(?<!file )(?<!page )\bsize\s+(?:\d{1,2}|x{0,3}[sl]|small|medium|large|m)\b"

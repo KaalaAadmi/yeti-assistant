@@ -251,6 +251,8 @@ def line(outfit: dict) -> str:
     """One line for the brief. A reason that mentions a body or a size is left out: the brief is
     kept as a turn that a follow-up can replay to a cloud model."""
     names = ", ".join(i["name"] for i in outfit["items"])
+    if BODY.search(names):
+        return "Outfit: it's on the Wardrobe screen."
     why = "" if BODY.search(outfit["why"]) else f" {outfit['why']}"
     demo = f" {DEMO}" if outfit.get("demo") else ""
     return f"Outfit: {names}.{why}{demo}"
@@ -274,11 +276,8 @@ def register(
             return ToolResult(IN_APP, got["demo"])
         show({"kind": "outfit", **got})
         names = ", ".join(i["name"] for i in got["items"])
-        return ToolResult(
-            f"{got['title']}: {names}. {got['why']}",
-            got["demo"],
-            private=bool(BODY.search(got["why"])),
-        )
+        said = f"{got['title']}: {names}. {got['why']}"
+        return ToolResult(said, got["demo"], private=bool(BODY.search(said)))
 
     async def wear(names: list[str]) -> ToolResult:
         have, fake = await wardrobe.items(user)

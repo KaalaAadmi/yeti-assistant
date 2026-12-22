@@ -93,9 +93,9 @@ class FakeWardrobe:
         smart = occasion not in ("", "home")
         picked = []
         for group in ("layers", "tops", "trousers", "shoes"):
-            choices = [i for i in self.rows.values() if GROUPS.get(i["kind"]) == group]
+            choices = [i for i in self.rows.values() if GROUPS.get(i["kind"].lower()) == group]
             choices.sort(
-                key=lambda i: (i["id"] in recent, smart and i["formality"] == "casual")
+                key=lambda i: (i["id"] in recent, smart and i["formality"].lower() == "casual")
             )  # stable: the catalogue's order otherwise
             if choices:
                 picked.append(choices[option % len(choices)]["id"])
@@ -128,8 +128,15 @@ class FakeWardrobe:
     async def retag(self, item_id: str, tags: Tags) -> dict | None:
         if item_id not in self.rows:
             return None
-        self.rows[item_id].update(tags.model_dump())
-        return self.rows[item_id]
+        row = self.rows[item_id]
+        renamed = (row["kind"].lower(), row["colour"].lower()) != (
+            tags.kind.lower(),
+            tags.colour.lower(),
+        )
+        row.update(tags.model_dump())
+        if renamed:
+            row["name"] = f"{tags.colour} {tags.kind}".capitalize()
+        return row
 
     async def worn(self, item_ids: list[str]) -> None:
         return None  # the real Engine keeps its own note; core's log is what YETI reads back
@@ -137,7 +144,7 @@ class FakeWardrobe:
     async def verdict(self, photo: bytes, media_type: str) -> dict:
         seen = await self.tag(photo, media_type)
         same = sum(
-            i["colour"] == seen.colour.lower() and i["kind"] == seen.kind.lower()
+            i["colour"].lower() == seen.colour.lower() and i["kind"].lower() == seen.kind.lower()
             for i in self.rows.values()
         )
         buy = same == 0

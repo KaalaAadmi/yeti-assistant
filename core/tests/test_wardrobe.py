@@ -356,3 +356,38 @@ def test_a_day_off_is_not_an_occasion(house, plan):
 def test_the_brief_says_demo_data_once(house):
     client, st, _ = house
     assert brief_text(client, st).count("(demo data)") == 1
+
+
+def test_an_item_name_with_a_size_keeps_the_turn_private(house):
+    client, st, _ = house
+    st.fake_wardrobe.rows["w6"]["name"] = "Size 34 navy trousers"
+    st.chat.models = Local(calls_tool("get_outfit", {}, "Done."))
+    say(client, ARNAV)
+    assert st.chat.models.roles[-1] == "yeti-private"
+
+
+def test_a_size_in_an_item_name_keeps_it_out_of_the_brief():
+    got = {"items": [{"name": "Size 34 trousers"}], "why": "Cold."}
+    assert line(got) == "Outfit: it's on the Wardrobe screen."
+
+
+def test_capitalised_tags_are_picked_and_compared_like_any_other(house):
+    client, st, _ = house
+    tags = {"kind": "Shoes", "colour": "Red", "season": "all year", "formality": "Smart casual"}
+    client.post("/v1/wardrobe/items", json={"photo": JEANS, "tags": tags}, headers=ARNAV)
+    picked = {i["id"] for n in range(4) for i in screen(client, option=n)["outfit"]["items"]}
+    assert "w13" in picked
+    st.chat.models = Local(answer=json.dumps({"kind": "shoes", "colour": "red"}))
+    got = client.post("/v1/wardrobe/verdicts", json={"photo": JEANS}, headers=ARNAV)
+    assert got.json()["buy"] is False
+
+
+def test_correcting_a_colour_renames_the_item(house):
+    client, *_ = house
+    tags = {"kind": "overshirt", "colour": "black", "season": "all year", "formality": "casual"}
+    got = client.patch("/v1/wardrobe/items/w1", json=tags, headers=ARNAV)
+    assert got.json()["name"] == "Black overshirt"
+    same = {**tags, "colour": "olive", "kind": "jacket", "season": "summer"}
+    assert client.patch("/v1/wardrobe/items/w2", json=same, headers=ARNAV).json()["name"] == (
+        "Olive bomber"
+    )

@@ -174,6 +174,18 @@ Marks:
   arriving home, "when I'm up" and before leave-by on the days they happen. Stop the worker over a
   routine's time, start it again: expect "Skipped" in History and the lamp unchanged. (m12b)
 
+- [ ] **2.19 Wardrobe (m12b). [iPhone]**
+  Before the Wardrobe Engine is ever connected, open its LiteLLM routes and confirm every one is a local
+  model with no cloud fallback (Q60). There is no live adapter yet (Q57), so these use YETI's made-up
+  clothes, marked "(demo data)". Rebuild the iPhone app first: it has a new native module (photos).
+  With `yeti-private` mapped to the local model: on the iPhone, More, Wardrobe, Take a photo of one item;
+  expect tags that match it, correct one, save, and see it in the grid and on the web. Under Verdicts,
+  photograph something in a shop. Switch `yeti-private` off and try again: expect "I can't tag photos
+  here", and nothing sent to any other model (check the LiteLLM log). Ask in Chat "what should I wear?",
+  then "what should I wear to the dinner?"; say you wore it and ask again. On an office day expect the
+  outfit in the morning brief and on Today. As the 2nd person, expect no Wardrobe anywhere. In a shared
+  Discord channel, ask what to wear: expect no item named. (m12b)
+
 ---
 
 ## Part 3: Failure, Security and Quality checks
@@ -268,6 +280,7 @@ Marks:
 | 2.16 Web app after the restyle | m12b | | |
 | 2.17 The real bedroom light | m12b | | |
 | 2.18 Light routines | m12b | | |
+| 2.19 Wardrobe | m12b | | |
 | 3.1 Offline chat queue | m12 | | |
 | 3.2 Push routing | m12 | | |
 | 3.3 Device lifecycle | m12 | | |
