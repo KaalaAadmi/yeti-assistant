@@ -341,9 +341,10 @@ Each screen is drawn once, as the owner. A role variant is drawn only where the 
 
 The pictures are not redrawn. Where they disagree with the PRD, build what the PRD says.
 
-- **Media needs no approval**, so there is no flatmate approval caption.
-- **Guest pass length:** the PRD states no number. A pass lasts until the date Arnav picks (Add
-  someone). "Sun 18:00" in the pictures is sample data.
+- **Media needs no approval**, so there is no flatmate caption, and the role matrix's "request +
+  approve" and "request; owner approves" do not apply.
+- **A removed person's private notes and memory are deleted after 7 days**, not the 30 on the People
+  picture.
 - **Settings** has the PRD's two styles, Composed and Tired, not three tones.
 - **Home** has no polling note.
 
