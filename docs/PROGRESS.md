@@ -1138,15 +1138,23 @@ Part A: another person's private request shows as "Private request" (Q52); a fla
 approval chip; the phone shows an expired approval with no Approve; the flaky mobile suite is fixed (the
 first test in each file paid the app's load time inside 5 s); the four SQL tests that skipped now run.
 
-Part B: `light_set` with brightness, colour and white, reaching only lights; a Lights and routines page on
-the web and light, routines and editor screens on the phone; home routines (migration 25,
-`/v1/home/routines`), saved only with a passkey or phone key, run by the worker, faded by minute steps;
-a chat tool that can ask for a routine but not save it.
+Review also found, and fixed: a follow-up to a private answer went to `yeti-fast` with that answer in
+its history and was stored as public (it predates this session). Still open: Q56.
 
-Left: nothing ran against the real house (HOME-TESTS 2.17, 2.18). Not built: "last person leaves" and
+Part B: `light_set` with brightness, colour and white, reaching only lights; a Lights and routines page on
+the web and light, routines and editor screens on the phone; home routines (migrations 25 and 26,
+`/v1/home/routines`), saved only with a passkey or phone key, run by the worker, faded by minute steps;
+a chat tool that can ask for a routine but not save it. Routine turns are left out of the memory
+summariser (morning briefs too, which use the same channel), and routine runs out of the conversation
+list.
+
+Left: nothing ran against the real house (HOME-TESTS 2.17, 2.18). Not built: the light card in a chat
+reply and the Save/Edit card for a routine inside Chat (ChatLights: a chat proposal waits in Approvals);
+"office days" as a days choice and "then the brief" as a step; "last person leaves" and
 vacuum (P1), "not in quiet mode" in the editor (no quiet mode yet), transition and RGB (Q53). Button
 presses are logged but History lists only turns. Preset values (Reading 4000 K 80%, Relax 2700 K 40%,
 Night light 2500 K 5%, Focus 5000 K 100%) are assumed: the design gives only the names.
 
 To try: README, "Arnav's Mac", then Routines in the web app, or Home on the phone. Scheduled runs need
-the worker.
+the worker, and no scheduled run has been exercised in a real worker yet: in development the worker has
+its own fake house, so core's Home screen does not show what it did.

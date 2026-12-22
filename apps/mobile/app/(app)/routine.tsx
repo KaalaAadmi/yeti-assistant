@@ -61,6 +61,12 @@ function Field({ label, a11y = label, value, change, keyboard, hint }: { label: 
   );
 }
 
+/** A number that may be negative: it keeps what was typed, so a lone "-" stays on screen. */
+function Signed({ value, change, ...field }: { label: string; value: number; change: (n: number) => void }) {
+  const [text, setText] = useState(String(value));
+  return <Field {...field} keyboard="numbers-and-punctuation" value={text} change={(t) => { setText(t); change(digits(t) ?? 0); }} />;
+}
+
 const card = { gap: space[3], backgroundColor: color.surface.card, borderRadius: radius.card, padding: space[4] };
 const digits = (t: string) => (/^-?\d+$/.test(t) ? Number(t) : null);
 const BARE = { brightness: null, color: null, temperature: null, over_minutes: null };
@@ -97,11 +103,13 @@ export default function Routine() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [devices, setDevices] = useState<Device[]>([]);
   const [note, setNote] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false); // days chosen one by one may look like "Weekdays"
 
   // The screen stays mounted as a hidden tab, so each visit (`t`) starts a fresh draft.
   useEffect(() => {
     setDraft(null);
     setNote(null);
+    setPicking(false);
     void (async () => {
       try {
         const [rooms, listing] = await Promise.all([api.GET("/v1/home/rooms"), api.GET("/v1/home/routines")]);
@@ -138,11 +146,11 @@ export default function Routine() {
     }
   }
 
-  async function call(run: () => Promise<{ error?: unknown; response: Response }>, done: () => void) {
+  async function call(run: () => Promise<{ data?: unknown; error?: unknown; response: Response }>, done: (data?: unknown) => void) {
     setNote(null);
     try {
-      const { error, response } = await run();
-      if (response.ok) done();
+      const { data, error, response } = await run();
+      if (response.ok) done(data);
       else setNote(why(error));
     } catch {
       setNote("Could not reach the server.");
@@ -150,6 +158,7 @@ export default function Routine() {
   }
 
   const d = draft?.definition;
+  const mode = d && (picking ? "Pick days" : dayMode(d.days));
   const patch = (change: Partial<RoutineDef>) => draft && d && setDraft({ ...draft, definition: { ...d, ...change } });
   const trigger = (change: Partial<RoutineDef["trigger"]>) => d && patch({ trigger: { ...d.trigger, ...change } });
   const path = (rid: string) => ({ params: { path: { routine_id: rid } } });
@@ -174,7 +183,7 @@ export default function Routine() {
               {d.trigger.type === "sun" && (
                 <>
                   <Chips options={[["sunrise", "Sunrise"], ["sunset", "Sunset"]] as const} on={(v) => v === d.trigger.event} pick={(event) => trigger({ event })} />
-                  <Field label="Minutes after (negative is before)" keyboard="numbers-and-punctuation" value={String(d.trigger.offset_minutes ?? 0)} change={(x) => trigger({ offset_minutes: digits(x) ?? 0 })} />
+                  <Signed label="Minutes after (negative is before)" value={d.trigger.offset_minutes ?? 0} change={(n) => trigger({ offset_minutes: n })} />
                 </>
               )}
               {d.trigger.type === "zone" && (
@@ -187,8 +196,8 @@ export default function Routine() {
                 <Field label="Minutes before" keyboard="number-pad" value={String(d.trigger.minutes_before ?? 0)} change={(x) => trigger({ minutes_before: digits(x) ?? 0 })} />
               )}
               {d.trigger.type === "calendar" && <Field label="Words in the event's title (optional)" value={d.trigger.title ?? ""} change={(title) => trigger({ title })} />}
-              <Chips options={DAY_MODES.map((m) => [m, m] as const)} on={(v) => v === dayMode(d.days)} pick={(v) => patch({ days: daysFor(v) })} />
-              {dayMode(d.days) === "Pick days" && (
+              <Chips options={DAY_MODES.map((m) => [m, m] as const)} on={(v) => v === mode} pick={(v) => { setPicking(v === "Pick days"); patch({ days: v === "Pick days" && d.days !== "every" ? d.days : daysFor(v) }); }} />
+              {mode === "Pick days" && (
                 <Chips
                   options={DAY_NAMES.map((name, i) => [i, name] as const)}
                   on={(i) => d.days !== "every" && d.days.includes(i)}
@@ -209,7 +218,7 @@ export default function Routine() {
             <Button title="Add a step" tone="secondary" disabled={!devices.length || d.steps.length >= 10} onPress={() => patch({ steps: [...d.steps, { device: d.steps.at(-1)?.device ?? devices[0].name, action: "on" }] })} />
             <Chips options={[["home", "Only if I'm home"]] as const} on={() => d.only_if_home} pick={() => patch({ only_if_home: !d.only_if_home })} />
             <Text style={ty.muted}>If it touches only your room, saving it is your approval. A routine that touches shared rooms goes to Approvals first.</Text>
-            {draft.id && <Button title="Run now" tone="secondary" onPress={() => void call(() => api.POST("/v1/home/routines/{routine_id}/run", path(draft.id!)), () => setNote("Ran it."))} />}
+            {draft.id && <Button title="Run now" tone="secondary" onPress={() => void call(() => api.POST("/v1/home/routines/{routine_id}/run", path(draft.id!)), (data) => setNote((data as { demo?: boolean })?.demo ? "Ran it. (demo data)" : "Ran it."))} />}
             <Button title="Save" disabled={!d.name || !d.steps.length} onPress={() => void save(draft)} />
             {draft.id && <Button title="Delete routine" tone="secondary" onPress={() => void call(() => api.DELETE("/v1/home/routines/{routine_id}", path(draft.id!)), () => back("Deleted."))} />}
           </>

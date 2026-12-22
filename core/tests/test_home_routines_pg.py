@@ -11,7 +11,9 @@ import pytest
 
 from yeti.access import PgAccess
 from yeti.approvals import Approval
+from yeti.auth import User
 from yeti.closing import PgClosing
+from yeti.db import PgChatStore
 from yeti.home_routines import PgHomeRoutines, Routine, Run
 
 URL = os.environ.get("DATABASE_TEST_URL")
@@ -91,3 +93,15 @@ async def test_a_routine_conversation_is_never_idle_for_the_summariser(world):
     )  # fmt: skip
     idle = await PgClosing(pool).idle(NOW, NOW)
     assert cid not in [i.id for i in idle]
+
+
+async def test_routine_runs_stay_out_of_the_conversation_list_and_briefs_stay_in(world):
+    pool, user = world
+    store = PgChatStore(pool)
+    person = User(user, "routine-test", "flatmate")
+    ids = {}
+    for text in ("routine: Wind down", "morning brief"):
+        ids[text] = await store.new_conversation(person, "routine")
+        await store.begin_turn(uuid4(), ids[text], person, "routine", text)
+    listed = [c["id"] for c in await store.conversations(person)]
+    assert ids["morning brief"] in listed and ids["routine: Wind down"] not in listed

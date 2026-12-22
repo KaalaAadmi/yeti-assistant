@@ -1,6 +1,7 @@
 """Routines: saved only with the right person's device, run once, never past their rights."""
 
 import asyncio
+import json
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
@@ -10,6 +11,8 @@ from tests.test_chat import Models, calls_tool
 from tests.test_home import ARNAV, BEDROOM, JESS, MARCO, PRIYA, room_of, who
 from tests.test_permissions import decide, pending, register
 from yeti.clock import FixedClock
+from yeti.connectors import factory
+from yeti.connectors.base import ConnectorError
 from yeti.home_routines import sun_time
 
 START = datetime(2026, 12, 22, 20, 0, tzinfo=UTC)  # Dublin is on UTC in December
@@ -408,3 +411,168 @@ def test_chat_runs_pauses_and_deletes_the_askers_own_by_name(house):
     chat_uses(st, action="delete", name="Wind down")
     say(client, ARNAV)
     assert listing(client, ARNAV)["routines"] == []
+
+
+class Broken:
+    """The house answers what is in it, but every action fails."""
+
+    def __init__(self, real):
+        self.real = real
+
+    def __call__(self, *a, **kw):
+        home = self.real(*a, **kw)
+
+        async def fail(*a, **kw):
+            raise ConnectorError("The bulb didn't answer.")
+
+        home.call = fail
+        return home
+
+
+def runs_of(access):
+    return [t for t in access.turns.values() if t["channel"] == "routine"]
+
+
+def test_history_never_says_a_failed_run_ran(house, monkeypatch):
+    client, st, users, access, _ = house
+    save(client, ARNAV, wind_down())
+    monkeypatch.setattr(factory, "home_assistant", Broken(factory.home_assistant))
+    tick(st, AT)
+    (turn,) = runs_of(access)
+    assert turn["status"] == "error"
+    assert turn["reply_text"].startswith("Didn't run: The bulb didn't answer.")
+
+
+def test_a_run_on_the_fake_house_says_it_is_demo_data(house):
+    client, st, users, access, _ = house
+    rid = save(client, ARNAV, wind_down())
+    ran = client.post(f"/v1/home/routines/{rid}/run", headers=ARNAV)
+    assert ran.json()["demo"] is True
+    (turn,) = runs_of(access)
+    assert turn["used_fake_data"] is True and turn["reply_text"].endswith("(demo data)")
+
+
+def test_approving_a_change_to_a_deleted_routine_does_not_bring_it_back(house):
+    client, st, *_ = house
+    rid = save(client, ARNAV, wind_down())
+    card = propose(client, ARNAV, wind_down(name="Later"), rid).json()["approval_id"]
+    client.delete(f"/v1/home/routines/{rid}", headers=ARNAV)
+    done = decide(client, ARNAV, card, register(client, ARNAV))
+    assert done.json()["approval"]["outcome"] == "failed"
+    assert listing(client, ARNAV)["routines"] == []
+
+
+def test_changing_a_paused_routine_leaves_it_paused(house):
+    client, st, *_ = house
+    rid = save(client, ARNAV, wind_down())
+    client.patch(f"/v1/home/routines/{rid}", json={"enabled": False}, headers=ARNAV)
+    save(client, ARNAV, wind_down(name="Later"), routine=rid)
+    assert listing(client, ARNAV)["routines"][0]["enabled"] is False
+
+
+def test_run_now_with_only_timed_steps_says_there_is_nothing_to_run(house):
+    client, st, *_ = house
+    rid = save(
+        client, ARNAV, wind_down(steps=[{"device": "Bedroom Lamp", "action": "on", "at": "23:00"}])
+    )
+    assert client.post(f"/v1/home/routines/{rid}/run", headers=ARNAV).status_code == 400
+
+
+def test_a_shared_room_turned_private_stops_a_routine_for_someone_on_its_list(house):
+    client, st, users, access, _ = house
+    hall = [{"device": "Hall Light", "action": "on"}]
+    save(client, PRIYA, wind_down(steps=hall), approver=ARNAV)
+    room = room_of(client, "Hall")
+    client.patch(
+        f"/v1/home/rooms/{room['id']}", json={"private_to": who(client, ARNAV)}, headers=ARNAV
+    )
+    tick(st, AT)  # same approver, but it was approved as a shared room
+    assert lamp(client, "Hall Light")[0] == "off"
+
+
+def test_a_house_routines_grantee_may_sign_someone_elses(house):
+    client, st, *_ = house
+    priya = who(client, PRIYA)
+    client.patch(f"/v1/people/{priya}", json={"grants": ["house_routines"]}, headers=ARNAV)
+    save(client, MARCO, wind_down(steps=KITCHEN), approver=PRIYA)
+
+
+def test_a_private_room_of_someone_else_is_theirs_alone_to_approve(house):
+    client, st, *_ = house
+    room = room_of(client, "Hall")
+    marco = who(client, MARCO)
+    client.patch(f"/v1/home/rooms/{room['id']}", json={"private_to": marco}, headers=ARNAV)
+    client.put(
+        f"/v1/home/rooms/{room['id']}/access",
+        json={"user_id": who(client, PRIYA)},
+        headers=ARNAV,
+    )
+    hall = wind_down(steps=[{"device": "Hall Light", "action": "on"}])
+    card = propose(client, PRIYA, hall).json()["approval_id"]
+    ask = {"params": {"decision": "approve"}}
+    url = f"/v1/approvals/{card}/challenge"
+    assert client.get(url, headers=ARNAV, **ask).status_code == 403
+    assert decide(client, MARCO, card, register(client, MARCO)).json()["ran"]
+    assert listing(client, PRIYA)["routines"][0]["scope"] == "house"
+
+
+def test_only_if_home_is_judged_once_at_the_start(house):
+    client, st, users, access, _ = house
+    save(client, ARNAV, wind_down(only_if_home=True))
+    arnav = next(u for u in users.users.values() if u.role == "owner")
+    tick(st, AT)
+    asyncio.run(st.location.store.record(arnav.id, "Home", "leave", AT, "test"))
+    tick(st, datetime(2026, 12, 23, 0, 0, tzinfo=UTC))
+    assert lamp(client)[0] == "off"
+
+
+def owner_of(users):
+    return next(u for u in users.users.values() if u.role == "owner")
+
+
+def went(st, users, when):
+    asyncio.run(st.location.store.record(owner_of(users).id, "Gym", "arrive", when, "test"))
+
+
+def woke(st, users, when):
+    held = json.dumps({"state": "up", "since": when.isoformat(), "up_at": when.isoformat()})
+    asyncio.run(st.wake.held.set(f"wake:{owner_of(users).id}", held, 3600))
+
+
+def leave_by(st, users, when):
+    key = f"leave_by:{owner_of(users).id}:{when.date()}"
+    asyncio.run(st.wake.held.set(key, (when + timedelta(minutes=10)).isoformat(), 3600))
+
+
+@pytest.mark.parametrize(
+    "trigger,happen,at",
+    [
+        ({"type": "zone", "event": "arrive", "zone": "gym"}, went, AT),
+        ({"type": "wake"}, woke, AT),
+        ({"type": "leave_by", "minutes_before": 10}, leave_by, AT),
+        ({"type": "sun", "event": "sunset"}, None, sun_time(AT.date(), "sunset", 53.3498, -6.2603)),
+    ],
+)
+def test_each_kind_of_trigger_fires_once(house, trigger, happen, at):
+    client, st, users, access, _ = house
+    st.clock.now = at - timedelta(hours=1)
+    save(
+        client,
+        ARNAV,
+        wind_down(trigger=trigger, steps=[{"device": "Bedroom Lamp", "action": "on"}]),
+    )
+    access.calls.clear()
+    if happen:
+        happen(st, users, at)
+    tick(st, at + timedelta(seconds=30))
+    tick(st, at + timedelta(seconds=90))
+    assert [c["result"] for c in access.calls] == ["ok"]
+
+
+def test_a_late_trigger_that_is_not_a_clock_time_does_not_blame_downtime(house):
+    client, st, users, access, _ = house
+    save(client, ARNAV, wind_down(trigger={"type": "wake"}))
+    woke(st, users, AT)
+    tick(st, AT + timedelta(minutes=20))
+    (turn,) = runs_of(access)
+    assert turn["reply_text"] == "Skipped: its time (22:30) had already passed."

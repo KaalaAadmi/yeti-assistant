@@ -2620,6 +2620,11 @@ export interface components {
             /** Routine Id */
             routine_id?: string | null;
         };
+        /** RoutineRan */
+        RoutineRan: {
+            /** Demo */
+            demo: boolean;
+        };
         /** RoutineSwitch */
         RoutineSwitch: {
             /** Enabled */
@@ -4623,7 +4628,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HomeRoutineOut"];
+                    "application/json": components["schemas"]["RoutineRan"];
                 };
             };
             /** @description Validation Error */

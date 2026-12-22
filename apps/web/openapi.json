@@ -2543,6 +2543,19 @@
         "title": "RoutineProposal",
         "type": "object"
       },
+      "RoutineRan": {
+        "properties": {
+          "demo": {
+            "title": "Demo",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "demo"
+        ],
+        "title": "RoutineRan",
+        "type": "object"
+      },
       "RoutineSwitch": {
         "properties": {
           "enabled": {
@@ -6350,7 +6363,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HomeRoutineOut"
+                  "$ref": "#/components/schemas/RoutineRan"
                 }
               }
             },

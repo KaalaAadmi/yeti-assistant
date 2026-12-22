@@ -76,3 +76,11 @@ test("a refusal is shown in core's words", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Turn on Hall Light" }));
   expect(await screen.findByRole("status")).toHaveTextContent("You don't have access to that.");
 });
+
+test("tabbing onto a slider sends nothing", async () => {
+  show();
+  const card = await screen.findByRole("region", { name: "Bedroom Lamp" });
+  fireEvent.keyUp(within(card).getByRole("slider", { name: "Brightness" }), { key: "Tab" });
+  await new Promise((done) => setTimeout(done, 50));
+  expect(sent).toHaveLength(0);
+});

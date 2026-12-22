@@ -139,3 +139,26 @@ async def test_the_media_job_announces_a_finished_request_once(make_settings):
     await app.tasks["check_media"].func(timestamp=0)
     await app.tasks["check_media"].func(timestamp=0)
     assert [e["title"] for e in st.tape.to(PARTNER, "media.available")] == ["The Matrix"]
+
+
+async def test_the_routine_tick_job_runs_the_home_routines():
+    ticked = []
+
+    class Runner:
+        async def tick(self, now):
+            pass
+
+    class Mornings:
+        async def tick(self, user, now):
+            pass
+
+    class HomeRoutines:
+        async def tick(self, now):
+            ticked.append(now)
+
+    st = state(
+        runner=Runner(), mornings=Mornings(), home_routines=HomeRoutines(), users=MemoryUsers()
+    )
+    app = make_jobs(st, InMemoryConnector())
+    await app.tasks["routine_tick"].func(timestamp=0)
+    assert ticked == [datetime.fromtimestamp(0, UTC)]

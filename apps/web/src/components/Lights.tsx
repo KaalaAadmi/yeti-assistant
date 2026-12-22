@@ -38,7 +38,7 @@ function LightPanel({ d, room, isPrivate, act, routine }: { d: Device; room: str
       value={value}
       onChange={(e) => move(Number(e.target.value))}
       onPointerUp={send}
-      onKeyUp={send}
+      onKeyUp={(e) => /^(Arrow|Home|End|Page)/.test(e.key) && send()} // not Tab: that only arrives
     />
   );
 

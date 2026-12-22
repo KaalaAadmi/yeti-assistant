@@ -352,7 +352,9 @@ class ChatService:
         if daily and daily.office and policy.may_use(user.role, "office"):
             register_office(agent, daily, user, through, self.clock)
         if self.home_routines and home and policy.may_use(user.role, "routines"):
-            register_routines(agent, self.home_routines, user, through, turn_id)
+            register_routines(
+                agent, self.home_routines, user, through, turn_id, lambda: out.read_a_result
+            )
         if daily and daily.calendar and policy.may_use(user.role, "calendar"):
             register_calendar(agent, daily, user, through, self.clock)
         if media:

@@ -32,7 +32,7 @@ async function open(url: string, own = true, routines: unknown[] = [saved]) {
     "POST /v1/home/routines": record(() => json({ approval_id: "a1", own, expires_at: "2026-12-22T22:00:00Z" }, 201)),
     "PATCH /v1/home/routines/:id": record(() => json(saved)),
     "DELETE /v1/home/routines/:id": record(() => new Response(null, { status: 204 })),
-    "POST /v1/home/routines/:id/run": record(() => json(saved)),
+    "POST /v1/home/routines/:id/run": record(() => json({ demo: true })),
     "GET /v1/approvals/:id/device-challenge": () => json({ nonce: "n", message: "m" }),
     "POST /v1/approvals/:id/decision": record(() => json({ approval: { status: "approved", result: "Saved the routine “Wind down”." } })),
   }).impl;
@@ -88,6 +88,22 @@ test("run now and delete call their routes", async () => {
   await fireEvent.press(await screen.findByLabelText("Edit Wind down"));
   await fireEvent.press(await screen.findByLabelText("Run now"));
   await waitFor(() => expect(sent.at(-1)?.path).toBe("/v1/home/routines/r1/run"));
+  expect(await screen.findByText("Ran it. (demo data)")).toBeTruthy();
   await fireEvent.press(screen.getByLabelText("Delete routine"));
   await waitFor(() => expect(sent.at(-1)?.path).toBe("/v1/home/routines/r1"));
+});
+
+test("days picked one by one stay open, and a minus sign can be typed", async () => {
+  await open("/routines", true, []);
+  await fireEvent.press(await screen.findByLabelText("New routine"));
+  await fireEvent.press(await screen.findByLabelText("Pick days"));
+  for (const day of ["Tue", "Wed", "Thu", "Fri", "Sat"]) await fireEvent.press(screen.getByLabelText(day));
+  expect(screen.getByLabelText("Sat").props.accessibilityState.selected).toBe(true);
+
+  await fireEvent.press(screen.getByLabelText("Sunrise or sunset"));
+  const offset = () => screen.getByLabelText("Minutes after (negative is before)");
+  await fireEvent.changeText(offset(), "-");
+  expect(offset().props.value).toBe("-");
+  await fireEvent.changeText(offset(), "-30");
+  expect(offset().props.value).toBe("-30");
 });

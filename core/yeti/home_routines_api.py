@@ -44,6 +44,10 @@ class RoutineAsked(BaseModel):
     expires_at: datetime
 
 
+class RoutineRan(BaseModel):
+    demo: bool  # it ran on the fake house
+
+
 class RoutineSwitch(BaseModel):
     enabled: bool
 
@@ -105,12 +109,11 @@ def make_router(app) -> APIRouter:
         await st.home_routines.delete(await mine(user, routine_id))
 
     @router.post("/v1/home/routines/{routine_id}/run")
-    async def run(routine_id: UUID, user: Annotated[User, Depends(member)]) -> HomeRoutineOut:
+    async def run(routine_id: UUID, user: Annotated[User, Depends(member)]) -> RoutineRan:
         r = await mine(user, routine_id)
         try:
-            await st.home_routines.run_now(r)
+            return RoutineRan(demo=await st.home_routines.run_now(r))
         except (Refused, ConnectorError) as err:
             raise HTTPException(400, str(err)) from err
-        return _out(r)
 
     return router

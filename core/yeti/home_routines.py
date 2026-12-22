@@ -103,6 +103,7 @@ class Routine:
     approver_id: UUID
     enabled: bool
     since: datetime
+    category: str = "own"
 
 
 @dataclass(frozen=True)
@@ -236,18 +237,26 @@ class HomeRoutines:
         return r if r and r.user_id == user.id else None
 
     async def propose(
-        self, user, d: RoutineDef, routine_id: UUID | None = None, turn_id: UUID | None = None
+        self,
+        user,
+        d: RoutineDef,
+        routine_id: UUID | None = None,
+        turn_id: UUID | None = None,
+        warning: str = "",
     ):
         """Ask for the approval that saves it. Nothing is saved here."""
         scope, approver, category, _ = await self.check(user, d)
         need = NeedsApproval(
-            f"Routine for {user.called}: {describe(d)}",
+            f"{'Change to a routine' if routine_id else 'Routine'} for {user.called}: "
+            f"{describe(d)}{warning}",
             {
                 "server": "routines",
                 "tool": "save_routine",
                 "input": {
                     "user_id": str(user.id),
                     "routine_id": str(routine_id or uuid4()),
+                    "change": routine_id is not None,
+                    "category": category,
                     "definition": d.model_dump(),
                     "scope": scope,
                     "approver_id": str(approver.id),
@@ -265,16 +274,30 @@ class HomeRoutines:
         if user is None:
             raise Refused(NOT_YOURS)
         d = RoutineDef.model_validate(given["definition"])
-        scope, approver, _, _ = await self.check(user, d)
-        if (scope, str(approver.id)) != (given["scope"], given["approver_id"]):
+        scope, approver, category, _ = await self.check(user, d)
+        asked = (given["scope"], given["approver_id"], given["category"])
+        if (scope, str(approver.id), category) != asked:
             raise Refused("The room has changed since this was asked. Save it again.")
         rid = UUID(given["routine_id"])
         before = await self.store.get(rid)
         if before and before.user_id != user.id:
             raise Refused(NOT_YOURS)
+        if given["change"] and before is None:
+            raise Refused("That routine has been deleted.")
         now = self.st.clock()
         await self.store.drop(rid, now)
-        await self.store.save(Routine(rid, user.id, d.model_dump(), scope, approver.id, True, now))
+        await self.store.save(
+            Routine(
+                rid,
+                user.id,
+                d.model_dump(),
+                scope,
+                approver.id,
+                before.enabled if before else True,
+                now,
+                category,
+            )
+        )
         return ToolResult(f"Saved the routine “{d.name}”.", False)
 
     async def set_enabled(self, r: Routine, enabled: bool) -> Routine:
@@ -369,7 +392,12 @@ class HomeRoutines:
                 runs.append(Run(r.id, key, i, due))
             skip = None
             if now - start > LATE:
-                skip = f"Skipped: YETI wasn't running at {clk.local(start):%H:%M}."
+                at = f"{clk.local(start):%H:%M}"
+                skip = (
+                    f"Skipped: YETI wasn't running at {at}."
+                    if d.trigger.type in ("time", "sun")
+                    else f"Skipped: its time ({at}) had already passed."
+                )
             elif d.only_if_home and not await self._at_home(user, now):
                 skip = "Skipped: you weren't home."
             if await self.store.claim(runs, done_at=now if skip else None) and skip:
@@ -380,12 +408,15 @@ class HomeRoutines:
 
         return await at_home(self.st, user, now)
 
-    async def run_now(self, r: Routine) -> None:
-        """The steps with no later time, at once. Raises Refused if one could not run."""
+    async def run_now(self, r: Routine) -> bool:
+        """The steps with no later time, at once. Raises Refused if one could not run. True if the
+        house is the fake one."""
         now = self.st.clock()
         d = RoutineDef.model_validate(r.definition)
         key = f"now:{now.isoformat()}"
         runs = [Run(r.id, key, i, now) for i, s in enumerate(d.steps) if not s.at]
+        if not runs:
+            raise Refused("Every step has its own time, so there is nothing to run now.")
         await self.store.claim(runs)
         failed = []
         for run in await self.store.due(now):
@@ -393,19 +424,29 @@ class HomeRoutines:
                 failed.append(await self._advance(run, now))
         if reason := next((f for f in failed if f), None):
             raise Refused(reason)
+        return getattr(await self._home(), "fake", False)
 
-    async def _record(self, user, name: str, text: str, turn: UUID | None = None) -> UUID:
+    async def _begin(self, user, name: str) -> tuple[UUID, UUID]:
         """A `routine` turn, so History shows what ran and what was skipped."""
+        turn = uuid4()
+        cid = await self.st.chat_store.new_conversation(user, "routine")
+        await self.st.chat_store.begin_turn(turn, cid, user, "routine", f"routine: {name}")
+        return turn, cid
+
+    async def _finish(self, turn: UUID, text: str, failed: bool = False, fake: bool = False):
         from yeti.chat import Outcome
 
-        store = self.st.chat_store
-        turn = turn or uuid4()
-        cid = await store.new_conversation(user, "routine")
-        await store.begin_turn(turn, cid, user, "routine", f"routine: {name}")
-        await store.finish_turn(
-            turn,
-            Outcome(reply=text, status="ok", data_class="personal", used_fake_data=False),
+        done = Outcome(
+            reply=f"{text} (demo data)" if fake else text,
+            status="error" if failed else "ok",
+            data_class="personal",
+            used_fake_data=fake,
         )
+        await self.st.chat_store.finish_turn(turn, done)
+
+    async def _record(self, user, name: str, text: str, failed: bool = False) -> UUID:
+        turn, _ = await self._begin(user, name)
+        await self._finish(turn, text, failed)
         return turn
 
     async def _advance(self, run: Run, now: datetime) -> str | None:
@@ -431,12 +472,12 @@ class HomeRoutines:
             return
 
         try:
-            scope, approver, _, devices = await self.check(user, d)
-            if (scope, approver.id) != (r.scope, r.approver_id):
+            scope, approver, category, devices = await self.check(user, d)
+            if (scope, approver.id, category) != (r.scope, r.approver_id, r.category):
                 raise Refused("The room has changed since this routine was saved.")
         except (Refused, ConnectorError) as err:
             await self.store.done(run, now)
-            turn = await self._record(user, d.name, f"Didn't run: {err}")
+            turn = await self._record(user, d.name, f"Didn't run: {err}", failed=True)
             call = policy.Call("routines", "run", {"routine_id": str(r.id), "step": run.step})
             result = "denied" if isinstance(err, Refused) else "error"
             await self.st.access.log_call(turn, call, policy.Risk.WRITE, result, str(err), 0, None)
@@ -449,11 +490,13 @@ class HomeRoutines:
             if (v := getattr(step, k)) is not None
         }
         action = {"on": "turn_on", "off": "turn_off", "set": "light_set"}[step.action]
+        said = describe(d.model_copy(update={"steps": [step]}))
         if not step.over_minutes:
-            turn = await self._record(
-                user, d.name, describe(d.model_copy(update={"steps": [step]}))
-            )
-            return await self._call(user, turn, action, e.name, look)
+            turn, _ = await self._begin(user, d.name)
+            reason, fake = await self._call(user, turn, action, e.name, look)
+            text = f"Didn't run: {reason} ({said})" if reason else said
+            await self._finish(turn, text, bool(reason), fake)
+            return reason
 
         fade = run.fade
         if fade is None:
@@ -465,14 +508,17 @@ class HomeRoutines:
         part = min(1.0, max(0.0, (now - run.due_at) / over))
         level = max(1, round(fade["from"] + (step.brightness - fade["from"]) * part))
         if level != fade["last"]:
-            if fade["last"] is None:
-                turn = await self._record(
-                    user, d.name, describe(d.model_copy(update={"steps": [step]}))
-                )
+            first = fade["last"] is None
+            if first:
+                turn, _ = await self._begin(user, d.name)
                 change = {**look, "brightness": level}
             else:
                 turn, change = UUID(fade["turn"]), {"brightness": level}
-            if reason := await self._call(user, turn, action, e.name, change):
+            reason, fake = await self._call(user, turn, action, e.name, change)
+            if first or reason:  # the turn says how it went, never that it ran when it didn't
+                text = f"Didn't run: {reason} ({said})" if reason else said
+                await self._finish(turn, text, bool(reason), fake)
+            if reason:
                 await self.store.done(run, now)
                 return reason
             fade = {**fade, "last": level, "turn": str(turn)}
@@ -480,21 +526,25 @@ class HomeRoutines:
         if part >= 1:
             await self.store.done(run, now)
 
-    async def _call(self, user, turn: UUID, action: str, name: str, look: dict) -> str | None:
+    async def _call(
+        self, user, turn: UUID, action: str, name: str, look: dict
+    ) -> tuple[str | None, bool]:
         """One action through Home Assistant, never pre-approved, and logged. Returns why it
-        failed, if it did."""
-        service = HomeService(await self._home(), self.st.rooms)
+        failed, if it did, and whether the house is fake."""
+        home = await self._home()
+        service = HomeService(home, self.st.rooms)
         tool, arguments = service.tool_for(action, name, **look)
         call = policy.Call("home-assistant", tool, arguments)
+        fake = getattr(home, "fake", False)
         try:
             done = await service.execute_action(user, action, name, **look)
-            result, text = "ok", done.text
+            result, text, fake = "ok", done.text, done.fake
         except (Refused, NeedsApproval) as err:
             result, text = "denied", str(err)
         except ConnectorError as err:
             result, text = "error", str(err)
         await self.st.access.log_call(turn, call, policy.risk_of(call), result, text[:500], 0, None)
-        return None if result == "ok" else text
+        return (None if result == "ok" else text), fake
 
 
 class MemoryHomeRoutines:
@@ -552,7 +602,7 @@ class MemoryHomeRoutines:
                 row["done_at"] = now
 
 
-ROUTINE_COLUMNS = "id, user_id, definition, scope, approver_id, enabled, since"
+ROUTINE_COLUMNS = "id, user_id, definition, scope, approver_id, enabled, since, category"
 
 
 def _routine(row) -> Routine:
@@ -564,6 +614,7 @@ def _routine(row) -> Routine:
         row["approver_id"],
         row["enabled"],
         row["since"],
+        row["category"],
     )
 
 
@@ -574,11 +625,12 @@ class PgHomeRoutines:
     async def save(self, r):
         await self._pool.execute(
             f"INSERT INTO home_routines ({ROUTINE_COLUMNS})"
-            " VALUES ($1, $2, $3::jsonb, $4, $5, $6, $7)"
+            " VALUES ($1, $2, $3::jsonb, $4, $5, $6, $7, $8)"
             " ON CONFLICT (id) DO UPDATE SET definition = excluded.definition,"
             " scope = excluded.scope, approver_id = excluded.approver_id,"
-            " enabled = excluded.enabled, since = excluded.since",
+            " enabled = excluded.enabled, since = excluded.since, category = excluded.category",
             r.id, r.user_id, json.dumps(r.definition), r.scope, r.approver_id, r.enabled, r.since,
+            r.category,
         )  # fmt: skip
 
     async def get(self, routine_id):

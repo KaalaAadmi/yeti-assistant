@@ -103,6 +103,12 @@ Screens also get a screenshot in `docs/design/built/`.
 - Run turns are `personal`, and the memory summariser leaves `routine` conversations alone.
 - A removed person's routines are deleted with their things, after 7 days.
 
+## After the reviews
+- Migration 26 keeps the rule that approved a routine (`category`); a run must match it.
+- A change to a deleted routine saves nothing; a paused one stays paused.
+- A run's History turn says how it went, and "(demo data)" on the fake house.
+- A trigger seen late is only blamed on downtime when it is a time or the sun.
+
 ## Review Focus owners
 | Failure | Test | Step |
 |---|---|---|

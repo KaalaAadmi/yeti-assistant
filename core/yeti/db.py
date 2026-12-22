@@ -342,7 +342,11 @@ class PgChatStore:
             "SELECT c.id, c.channel, c.last_at,"
             " (SELECT input_text FROM turns t WHERE t.conversation_id = c.id"
             "  ORDER BY t.created_at LIMIT 1) AS first_message"
-            " FROM conversations c WHERE c.user_id = $1 ORDER BY c.last_at DESC LIMIT 50",
+            " FROM conversations c WHERE c.user_id = $1"
+            # a home routine's runs are in History; here they would push real chats off the list
+            " AND NOT EXISTS (SELECT 1 FROM turns t WHERE t.conversation_id = c.id"
+            "  AND t.channel = 'routine' AND t.input_text LIKE 'routine: %')"
+            " ORDER BY c.last_at DESC LIMIT 50",
             user.id,
         )
         return [dict(r) for r in rows]

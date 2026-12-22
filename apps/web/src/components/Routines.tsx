@@ -83,6 +83,8 @@ function StepFields({ n, step, devices, change, remove }: { n: number; step: Ste
 export function Routines({ me, devices, draft, setDraft }: { me: Me; devices: Device[]; draft: Draft | null; setDraft: (d: Draft | null) => void }) {
   const [listing, setListing] = useState<HomeRoutines | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false); // days chosen one by one may look like "Weekdays"
+  useEffect(() => setPicking(false), [draft?.id, !!draft]);
 
   const load = useCallback(async () => {
     try {
@@ -119,6 +121,16 @@ export function Routines({ me, devices, draft, setDraft }: { me: Me; devices: De
 
   const path = (id: string) => ({ params: { path: { routine_id: id } } });
 
+  async function runNow(id: string) {
+    let demo = false;
+    const ok = await call(async () => {
+      const res = await api(me.role).POST("/v1/home/routines/{routine_id}/run", path(id));
+      demo = !!res.data?.demo;
+      return res;
+    });
+    if (ok) setNote(demo ? "Ran it. (demo data)" : "Ran it.");
+  }
+
   async function save(d: Draft) {
     setNote(null);
     try {
@@ -148,6 +160,7 @@ export function Routines({ me, devices, draft, setDraft }: { me: Me; devices: De
   }
 
   const d = draft?.definition;
+  const mode = d && (picking ? "Pick days" : dayMode(d.days));
   const patch = (change: Partial<Def>) => draft && d && setDraft({ ...draft, definition: { ...d, ...change } });
   const trigger = (change: Partial<Trigger>) => d && patch({ trigger: { ...d.trigger, ...change } });
   const step = (i: number, s: Step) => d && patch({ steps: d.steps.map((old, j) => (j === i ? s : old)) });
@@ -239,13 +252,13 @@ export function Routines({ me, devices, draft, setDraft }: { me: Me; devices: De
           )}
           <fieldset>
             <legend>Days</legend>
-            {DAY_MODES.map((mode) => (
-              <label key={mode} className="inline">
-                <input type="radio" name="days" checked={dayMode(d.days) === mode} onChange={() => patch({ days: daysFor(mode) })} />
-                {mode}
+            {DAY_MODES.map((option) => (
+              <label key={option} className="inline">
+                <input type="radio" name="days" checked={mode === option} onChange={() => { setPicking(option === "Pick days"); patch({ days: option === "Pick days" && d.days !== "every" ? d.days : daysFor(option) }); }} />
+                {option}
               </label>
             ))}
-            {dayMode(d.days) === "Pick days" &&
+            {mode === "Pick days" &&
               DAY_NAMES.map((name, i) => (
                 <label key={name} className="inline">
                   <input
@@ -270,7 +283,7 @@ export function Routines({ me, devices, draft, setDraft }: { me: Me; devices: De
           <p className="muted">If it touches only your room, saving it is your approval. A routine that touches shared rooms goes to Approvals first.</p>
           <div className="acts">
             {draft.id && (
-              <button type="button" onClick={() => void call(() => api(me.role).POST("/v1/home/routines/{routine_id}/run", path(draft.id!)), "Ran it.")}>
+              <button type="button" onClick={() => void runNow(draft.id!)}>
                 Run now
               </button>
             )}

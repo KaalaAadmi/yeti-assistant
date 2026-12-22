@@ -37,7 +37,7 @@ beforeEach(() => {
     if (path.endsWith("/challenge")) return json({ challenge: "x" });
     if (path.endsWith("/decision")) return json({ approval: { status: "approved", outcome: "ran", result: "Saved the routine “Wind down”." } });
     if (request.method === "DELETE") return json(null, 204);
-    return json(saved);
+    return json(path.endsWith("/run") ? { demo: true } : saved);
   });
 });
 afterEach(() => {
@@ -101,6 +101,16 @@ test("run now and delete call their routes", async () => {
   await userEvent.click(within(await list()).getByRole("button", { name: "Edit Wind down" }));
   await userEvent.click(screen.getByRole("button", { name: "Run now" }));
   await waitFor(() => expect(sent.at(-1)).toMatchObject({ method: "POST", path: "/v1/home/routines/r1/run" }));
+  expect(await screen.findByRole("status")).toHaveTextContent("Ran it. (demo data)");
   await userEvent.click(screen.getByRole("button", { name: "Delete routine" }));
   await waitFor(() => expect(sent.at(-1)).toMatchObject({ method: "DELETE", path: "/v1/home/routines/r1" }));
+});
+
+test("picking days one by one keeps the boxes, even when they make up the weekdays", async () => {
+  show();
+  await userEvent.click(await screen.findByRole("button", { name: "New routine" }));
+  await userEvent.click(screen.getByLabelText("Pick days"));
+  for (const day of ["Tue", "Wed", "Thu", "Fri"]) await userEvent.click(screen.getByLabelText(day));
+  await userEvent.click(screen.getByLabelText("Sat"));
+  expect(screen.getByLabelText("Sat")).toBeChecked();
 });

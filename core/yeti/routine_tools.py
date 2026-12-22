@@ -1,6 +1,7 @@
 """The chat tool for home routines. `chat.py` only calls `register`. It can ask for a routine to be
 saved; only the approver's own device saves it."""
 
+from collections.abc import Callable
 from typing import Literal
 
 from pydantic_ai import Agent
@@ -8,6 +9,7 @@ from pydantic_ai import Agent
 from yeti.auth import User
 from yeti.connectors.base import Refused, ToolResult
 from yeti.daily import Through
+from yeti.gate import AFTER_READ
 from yeti.home_routines import HomeRoutines, RoutineDef, describe
 from yeti.policy import Call
 
@@ -22,7 +24,7 @@ TOOLS = {
 
 
 async def act(
-    routines: HomeRoutines, user: User, action: str, name: str, definition, turn_id
+    routines: HomeRoutines, user: User, action: str, name: str, definition, turn_id, read: bool
 ) -> ToolResult:
     mine = await routines.store.of(user.id)
     if action == "list":
@@ -34,7 +36,9 @@ async def act(
     if action == "save":
         if definition is None:
             raise Refused("Say when it runs and what it does.")
-        approval, own = await routines.propose(user, definition, found and found.id, turn_id)
+        approval, own = await routines.propose(
+            user, definition, found and found.id, turn_id, warning=AFTER_READ if read else ""
+        )
         where = "your approvals" if own else "the approver's approvals"
         return ToolResult(
             f"Not saved yet. It is waiting in {where} until it is signed there with Face ID or a "
@@ -43,17 +47,25 @@ async def act(
         )
     if found is None:
         raise Refused("You have no routine called that.")
+    fake = False
     if action == "run":
-        await routines.run_now(found)
+        fake = await routines.run_now(found)
     elif action == "delete":
         await routines.delete(found)
     else:
         await routines.set_enabled(found, action == "resume")
     done = {"run": "Ran", "delete": "Deleted", "pause": "Paused", "resume": "Switched on"}[action]
-    return ToolResult(f"{done} “{found.definition['name']}”.", False)
+    return ToolResult(f"{done} “{found.definition['name']}”.", fake)
 
 
-def register(agent: Agent, routines: HomeRoutines, user: User, through: Through, turn_id) -> None:
+def register(
+    agent: Agent,
+    routines: HomeRoutines,
+    user: User,
+    through: Through,
+    turn_id,
+    read: Callable[[], bool],
+) -> None:
     @agent.tool_plain(
         name="routines",
         description=(
@@ -73,4 +85,6 @@ def register(agent: Agent, routines: HomeRoutines, user: User, through: Through,
             TOOLS[action],
             {"name": name, "definition": definition.model_dump() if definition else None},
         )
-        return await through(call, lambda: act(routines, user, action, name, definition, turn_id))
+        return await through(
+            call, lambda: act(routines, user, action, name, definition, turn_id, read())
+        )
