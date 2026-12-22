@@ -194,7 +194,6 @@ export function Media({ me }: { me: Me }) {
             ))}
           </div>
         )}
-        <p className="caption">A flatmate's request waits for Arnav's approval.</p>
       </section>
 
       <section aria-label="Downloads">

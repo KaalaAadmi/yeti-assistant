@@ -54,6 +54,7 @@ describe("fixes from the 21 Dec screenshots", () => {
     render(<Media me={{ name: "Marco", role: "flatmate" }} />);
     expect(await screen.findByText("Waiting")).toHaveClass("chip");
     expect(screen.getByText("Demo data")).toHaveClass("chip");
+    expect(screen.queryByText(/waits for .* approval/)).toBeNull(); // PRD: media requests need no approval
   });
 
   it("never lets hover repaint the active nav item", () => {

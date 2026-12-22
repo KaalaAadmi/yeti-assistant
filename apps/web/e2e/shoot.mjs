@@ -20,7 +20,9 @@ for (const screen of screens) {
     }
     await page.waitForTimeout(1200);
   }
-  await page.screenshot({ path: `${dir}/${prefix}${screen.toLowerCase().replace(/\W+/g, "-")}.png`, fullPage: true });
+  // As tall as the page, so the sticky sidebar is drawn to the bottom (fullPage would cut it).
+  await page.setViewportSize({ width: +w, height: Math.max(900, await page.evaluate(() => document.body.scrollHeight)) });
+  await page.screenshot({ path: `${dir}/${prefix}${screen.toLowerCase().replace(/\W+/g, "-")}.png` });
   await page.close();
 }
 await browser.close();

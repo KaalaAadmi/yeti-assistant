@@ -88,7 +88,7 @@ async def seed(app, http: httpx2.AsyncClient) -> None:
     await call("owner", "POST", "/v1/notes", title="Wifi and bins", body="Bins go out Tuesday.", scope="shared")
 
     for row in (await call("owner", "GET", "/v1/media/search?kind=movie&q=dune"))["results"][:1]:
-        await call("partner", "POST", "/v1/media/requests", kind=row["kind"], ref=row["ref"], query="dune")
+        await call("owner", "POST", "/v1/media/requests", kind=row["kind"], ref=row["ref"], query="dune")
 
     await app.state.vault.propose("Home/Heating.md", "Heating comes on at 07:00.\n", "You said the heating now starts at seven.")
 
