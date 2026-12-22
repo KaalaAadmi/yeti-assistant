@@ -46,6 +46,7 @@ from yeti.office_tools import register as register_office
 from yeti.policy import Call
 from yeti.prompts import Prompts, allowed, default_prompts
 from yeti.routine_tools import register as register_routines
+from yeti.wardrobe import register as register_wardrobe
 from yeti.web import register as register_web
 
 if TYPE_CHECKING:  # notes imports db, and db imports this module
@@ -177,6 +178,7 @@ class ChatService:
     ):
         self.store, self.models, self.gate = store, models, gate
         self.home_routines = None  # set where the daily stores are built
+        self.wardrobe = None  # set there too
         self.prompts: Prompts = default_prompts()
         self.clock: Callable[[], datetime] = lambda: datetime.now(HOUSE_TIMEZONE)
         self.live = live or Live(MemoryBus())  # tests and tools that don't watch
@@ -362,6 +364,11 @@ class ChatService:
             register_routines(
                 agent, self.home_routines, user, through, turn_id,
                 lambda: out.read_a_result, out.show,
+            )  # fmt: skip
+        if self.wardrobe and policy.may_use(user.role, "wardrobe"):
+            register_wardrobe(
+                agent, self.wardrobe, user, through, self.clock,
+                quiet=channel == "discord", show=out.show,
             )  # fmt: skip
         if daily and daily.calendar and policy.may_use(user.role, "calendar"):
             register_calendar(agent, daily, user, through, self.clock)
@@ -563,6 +570,8 @@ class ChatService:
                     and (s != "office" or daily.office)
                     and (s != "calendar" or daily.calendar)
                 ]
+                if self.wardrobe and policy.may_use(user.role, "wardrobe"):
+                    offered.append("wardrobe")
                 if media and policy.may_use(user.role, "media"):
                     offered += ["media", "downloads"]
                     if policy.may_use(user.role, "media-admin"):

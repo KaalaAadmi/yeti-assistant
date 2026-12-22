@@ -1656,6 +1656,142 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/wardrobe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Screen */
+        get: operations["screen_v1_wardrobe_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/wardrobe/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add */
+        post: operations["add_v1_wardrobe_items_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/wardrobe/items/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Retag */
+        patch: operations["retag_v1_wardrobe_items__item_id__patch"];
+        trace?: never;
+    };
+    "/v1/wardrobe/items/{item_id}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Photo */
+        get: operations["photo_v1_wardrobe_items__item_id__photo_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/wardrobe/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Settings */
+        patch: operations["settings_v1_wardrobe_settings_patch"];
+        trace?: never;
+    };
+    "/v1/wardrobe/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tags */
+        post: operations["tags_v1_wardrobe_tags_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/wardrobe/verdicts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verdict */
+        post: operations["verdict_v1_wardrobe_verdicts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/wardrobe/worn": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Worn */
+        post: operations["worn_v1_wardrobe_worn_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/webhooks/ha": {
         parameters: {
             query?: never;
@@ -2140,6 +2276,12 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** NewItem */
+        NewItem: {
+            /** Photo */
+            photo: string;
+            tags: components["schemas"]["Tags"];
+        };
         /** NoteIn */
         NoteIn: {
             /** Body */
@@ -2270,6 +2412,17 @@ export interface components {
             /** Reply To Id */
             reply_to_id?: string | null;
         };
+        /** Outfit */
+        Outfit: {
+            /** Demo */
+            demo: boolean;
+            /** Items */
+            items: components["schemas"]["WardrobeItem"][];
+            /** Title */
+            title: string;
+            /** Why */
+            why: string;
+        };
         /** PasskeyCount */
         PasskeyCount: {
             /** Count */
@@ -2381,6 +2534,11 @@ export interface components {
             signal: "charging_on" | "charging_off" | "focus_on" | "focus_off";
             /** Wifi Home */
             wifi_home?: boolean | null;
+        };
+        /** Photo */
+        Photo: {
+            /** Photo */
+            photo: string;
         };
         /** ProposalDecision */
         ProposalDecision: {
@@ -2721,6 +2879,44 @@ export interface components {
             /** Temperature */
             temperature?: number | null;
         };
+        /** Suggest */
+        Suggest: {
+            /** Before Events */
+            before_events: boolean;
+            /** Every Morning */
+            every_morning: boolean;
+            /** Office Days */
+            office_days: boolean;
+        };
+        /** SuggestPatch */
+        SuggestPatch: {
+            /** Before Events */
+            before_events?: boolean | null;
+            /** Every Morning */
+            every_morning?: boolean | null;
+            /** Office Days */
+            office_days?: boolean | null;
+        };
+        /**
+         * Tags
+         * @description What a model may say about a photo. Bounded: words in a picture are not to be trusted.
+         */
+        Tags: {
+            /** Colour */
+            colour: string;
+            /**
+             * Formality
+             * @default casual
+             */
+            formality: string;
+            /** Kind */
+            kind: string;
+            /**
+             * Season
+             * @default all year
+             */
+            season: string;
+        };
         /** Ticket */
         Ticket: {
             /** Ticket */
@@ -2770,6 +2966,10 @@ export interface components {
             office_week: {
                 [key: string]: unknown;
             };
+            /** Outfit */
+            outfit?: {
+                [key: string]: unknown;
+            } | null;
             /** Reminders */
             reminders: string[];
             /** Shopping Open */
@@ -2890,6 +3090,46 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** Verdict */
+        Verdict: {
+            /** Buy */
+            buy: boolean;
+            /** Why */
+            why: string;
+        };
+        /** WardrobeItem */
+        WardrobeItem: {
+            /** Colour */
+            colour: string;
+            /** Formality */
+            formality: string;
+            /** Group */
+            group: string;
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Name */
+            name: string;
+            /** Season */
+            season: string;
+        };
+        /** WardrobeOut */
+        WardrobeOut: {
+            /** Demo */
+            demo: boolean;
+            /** Items */
+            items: components["schemas"]["WardrobeItem"][];
+            outfit: components["schemas"]["Outfit"];
+            suggest: components["schemas"]["Suggest"];
+            /** Verdicts */
+            verdicts: components["schemas"]["Verdict"][];
+        };
+        /** Worn */
+        Worn: {
+            /** Item Ids */
+            item_ids: string[];
         };
         /** ZoneChange */
         ZoneChange: {
@@ -6512,6 +6752,282 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TodayOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    screen_v1_wardrobe_get: {
+        parameters: {
+            query?: {
+                option?: number;
+            };
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WardrobeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_v1_wardrobe_items_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewItem"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WardrobeItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retag_v1_wardrobe_items__item_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Tags"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WardrobeItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    photo_v1_wardrobe_items__item_id__photo_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    settings_v1_wardrobe_settings_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuggestPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Suggest"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tags_v1_wardrobe_tags_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Photo"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tags"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    verdict_v1_wardrobe_verdicts_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Photo"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Verdict"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    worn_v1_wardrobe_worn_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Worn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

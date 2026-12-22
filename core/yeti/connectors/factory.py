@@ -7,6 +7,7 @@ from yeti.connectors.base import Risk
 from yeti.connectors.email import Email, EmailStore, FakeTransport, SmtpTransport
 from yeti.connectors.events import FakeCalendar
 from yeti.connectors.fake_sherpa import FakeSherpa
+from yeti.connectors.fake_wardrobe import FakeWardrobe, Look
 from yeti.connectors.fake_web import FakeWeb
 from yeti.connectors.home_assistant import HomeAssistant
 from yeti.connectors.news import News, fake_news
@@ -119,6 +120,15 @@ def sherpa(
             )
         case _:
             return None
+
+
+def wardrobe(registry: Registry, look: Look, fake: FakeWardrobe | None = None):
+    """Only the fake: the Engine's API contract isn't written, so a live one is off."""
+    if registry.mode("wardrobe") is not Mode.FAKE:
+        return None
+    house = fake or FakeWardrobe(look)
+    house.look = look
+    return house
 
 
 def weather(registry: Registry, settings: Settings, clock=None) -> Weather | None:

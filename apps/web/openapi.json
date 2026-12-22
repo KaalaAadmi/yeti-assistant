@@ -1189,6 +1189,24 @@
         "title": "MemoryPatch",
         "type": "object"
       },
+      "NewItem": {
+        "properties": {
+          "photo": {
+            "maxLength": 11184818,
+            "title": "Photo",
+            "type": "string"
+          },
+          "tags": {
+            "$ref": "#/components/schemas/Tags"
+          }
+        },
+        "required": [
+          "photo",
+          "tags"
+        ],
+        "title": "NewItem",
+        "type": "object"
+      },
       "NoteIn": {
         "properties": {
           "body": {
@@ -1548,6 +1566,37 @@
         "title": "OutboxRow",
         "type": "object"
       },
+      "Outfit": {
+        "properties": {
+          "demo": {
+            "title": "Demo",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WardrobeItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "why": {
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "items",
+          "why",
+          "demo"
+        ],
+        "title": "Outfit",
+        "type": "object"
+      },
       "PasskeyCount": {
         "properties": {
           "count": {
@@ -1880,6 +1929,20 @@
           "signal"
         ],
         "title": "PhoneSignal",
+        "type": "object"
+      },
+      "Photo": {
+        "properties": {
+          "photo": {
+            "maxLength": 11184818,
+            "title": "Photo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "photo"
+        ],
+        "title": "Photo",
         "type": "object"
       },
       "ProposalDecision": {
@@ -2809,6 +2872,103 @@
         "title": "Step",
         "type": "object"
       },
+      "Suggest": {
+        "properties": {
+          "before_events": {
+            "title": "Before Events",
+            "type": "boolean"
+          },
+          "every_morning": {
+            "title": "Every Morning",
+            "type": "boolean"
+          },
+          "office_days": {
+            "title": "Office Days",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "office_days",
+          "before_events",
+          "every_morning"
+        ],
+        "title": "Suggest",
+        "type": "object"
+      },
+      "SuggestPatch": {
+        "properties": {
+          "before_events": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before Events"
+          },
+          "every_morning": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Every Morning"
+          },
+          "office_days": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Office Days"
+          }
+        },
+        "title": "SuggestPatch",
+        "type": "object"
+      },
+      "Tags": {
+        "description": "What a model may say about a photo. Bounded: words in a picture are not to be trusted.",
+        "properties": {
+          "colour": {
+            "maxLength": 30,
+            "minLength": 1,
+            "title": "Colour",
+            "type": "string"
+          },
+          "formality": {
+            "default": "casual",
+            "maxLength": 30,
+            "title": "Formality",
+            "type": "string"
+          },
+          "kind": {
+            "maxLength": 30,
+            "minLength": 1,
+            "title": "Kind",
+            "type": "string"
+          },
+          "season": {
+            "default": "all year",
+            "maxLength": 30,
+            "title": "Season",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "colour"
+        ],
+        "title": "Tags",
+        "type": "object"
+      },
       "Ticket": {
         "properties": {
           "ticket": {
@@ -2919,6 +3079,18 @@
             "additionalProperties": true,
             "title": "Office Week",
             "type": "object"
+          },
+          "outfit": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outfit"
           },
           "reminders": {
             "items": {
@@ -3266,6 +3438,122 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "Verdict": {
+        "properties": {
+          "buy": {
+            "title": "Buy",
+            "type": "boolean"
+          },
+          "why": {
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": [
+          "buy",
+          "why"
+        ],
+        "title": "Verdict",
+        "type": "object"
+      },
+      "WardrobeItem": {
+        "properties": {
+          "colour": {
+            "title": "Colour",
+            "type": "string"
+          },
+          "formality": {
+            "title": "Formality",
+            "type": "string"
+          },
+          "group": {
+            "title": "Group",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "season": {
+            "title": "Season",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "colour",
+          "season",
+          "formality",
+          "group"
+        ],
+        "title": "WardrobeItem",
+        "type": "object"
+      },
+      "WardrobeOut": {
+        "properties": {
+          "demo": {
+            "title": "Demo",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WardrobeItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "outfit": {
+            "$ref": "#/components/schemas/Outfit"
+          },
+          "suggest": {
+            "$ref": "#/components/schemas/Suggest"
+          },
+          "verdicts": {
+            "items": {
+              "$ref": "#/components/schemas/Verdict"
+            },
+            "title": "Verdicts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "outfit",
+          "verdicts",
+          "suggest",
+          "demo"
+        ],
+        "title": "WardrobeOut",
+        "type": "object"
+      },
+      "Worn": {
+        "properties": {
+          "item_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 12,
+            "minItems": 1,
+            "title": "Item Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "item_ids"
+        ],
+        "title": "Worn",
         "type": "object"
       },
       "ZoneChange": {
@@ -9469,6 +9757,453 @@
           }
         },
         "summary": "Make Brief"
+      }
+    },
+    "/v1/wardrobe": {
+      "get": {
+        "operationId": "screen_v1_wardrobe_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "option",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Option",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WardrobeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Screen"
+      }
+    },
+    "/v1/wardrobe/items": {
+      "post": {
+        "operationId": "add_v1_wardrobe_items_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewItem"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WardrobeItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add"
+      }
+    },
+    "/v1/wardrobe/items/{item_id}": {
+      "patch": {
+        "operationId": "retag_v1_wardrobe_items__item_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Tags"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WardrobeItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retag"
+      }
+    },
+    "/v1/wardrobe/items/{item_id}/photo": {
+      "get": {
+        "operationId": "photo_v1_wardrobe_items__item_id__photo_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Photo"
+      }
+    },
+    "/v1/wardrobe/settings": {
+      "patch": {
+        "operationId": "settings_v1_wardrobe_settings_patch",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuggestPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Suggest"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Settings"
+      }
+    },
+    "/v1/wardrobe/tags": {
+      "post": {
+        "operationId": "tags_v1_wardrobe_tags_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Photo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tags"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Tags"
+      }
+    },
+    "/v1/wardrobe/verdicts": {
+      "post": {
+        "operationId": "verdict_v1_wardrobe_verdicts_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Photo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Verdict"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Verdict"
+      }
+    },
+    "/v1/wardrobe/worn": {
+      "post": {
+        "operationId": "worn_v1_wardrobe_worn_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Worn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Worn"
       }
     },
     "/v1/webhooks/ha": {

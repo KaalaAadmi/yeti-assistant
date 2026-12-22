@@ -55,6 +55,7 @@ CATALOGUE: dict[str, ConnectorSpec] = {
         _item("uptime-kuma"),
         _item("speedtest-tracker"),
         _item("sherpa"),
+        _item("wardrobe"),
         _item("tfi"),
         _item("google-oauth"),
         _item("scrutiny", reachable_from_mac=False),

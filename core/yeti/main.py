@@ -44,6 +44,7 @@ from yeti.connectors import factory
 from yeti.connectors.base import ConnectorError, NeedsApproval, Refused, Risk
 from yeti.connectors.fake_home import make_fake_house
 from yeti.connectors.fake_sherpa import FakeSherpa
+from yeti.connectors.fake_wardrobe import FakeWardrobe
 from yeti.connectors.fake_web import FakeWeb
 from yeti.connectors.google import Google
 from yeti.connectors.registry import Registry, build_registry
@@ -153,6 +154,8 @@ from yeti.timers import ValkeyTimers, new_timer
 from yeti.triage import should_reply
 from yeti.vault import Conflict, Gone, PgIndex, PgProposals, Vault
 from yeti.wake import PgTransitions, WakeService
+from yeti.wardrobe import PgOutfits, Wardrobe
+from yeti.wardrobe_api import make_router as wardrobe_router
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("yeti")
@@ -301,6 +304,9 @@ async def build_daily(app: FastAPI, pool, live: Live) -> None:
     st.runner = Runner(st.routines, PgRuns(pool), st.users)
     st.wake = WakeService(live.bus, PgTransitions(pool))
     st.mornings = Mornings(st.routines, st.office, st.wake, st.clock)
+    st.wardrobe = Wardrobe(st, PgOutfits(pool))
+    if st.chat is not None:
+        st.chat.wardrobe = st.wardrobe
     st.daily = Daily(
         st.reminders, st.timers, st.lists, st.office, st.routines, partial(leave_answer, st),
         lambda user: st.sources.calendar(user),
@@ -366,6 +372,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings or load_settings()
     app.state.registry = None
     app.state.fake_sherpa = FakeSherpa(factory.FAKE_SHERPA_TOKEN)  # one, so state survives
+    app.state.fake_wardrobe = FakeWardrobe(None)  # one, so added items survive
     app.state.fake_web = FakeWeb()
     app.state.fake_house = make_fake_house()  # one, so a switched light stays switched
     app.add_middleware(  # the web app calls core from its own origin
@@ -1631,6 +1638,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(make_router(app))
     app.include_router(home_routines_router(app))
+    app.include_router(wardrobe_router(app))
     app.include_router(google_router(app))
     return app
 

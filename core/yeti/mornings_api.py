@@ -47,6 +47,7 @@ class TodayOut(BaseModel):
     office_week: dict
     reminders: list[str]
     shopping_open: int
+    outfit: dict | None = None  # the owner's, when a toggle says today calls for one
 
 
 class DevRun(BaseModel):
@@ -143,6 +144,9 @@ def make_router(app) -> APIRouter:
             office_week=await st.office.week(user.id, day, cfg["weekly_target"]),
             reminders=[x.text for x in mine if x.due_at and clk.today(x.due_at) == day][:10],
             shopping_open=len(await st.lists.open_texts(shopping.id)) if shopping else 0,
+            outfit=await st.wardrobe.suggestion(user, day)
+            if getattr(st, "wardrobe", None)
+            else None,
         )
 
     @r.get("/v1/today")
