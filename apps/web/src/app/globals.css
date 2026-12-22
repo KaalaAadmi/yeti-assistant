@@ -338,3 +338,5 @@ h1 .chip { margin-left: var(--space-2); vertical-align: middle; }
 .setting { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
 .settings li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); background: var(--surface-elevated); }
 .settings li label { display: flex; align-items: center; gap: var(--space-3); }
+.toast .acts:empty { display: none; }
+.toasts .toast p, .toasts p.toast { margin: 0; }

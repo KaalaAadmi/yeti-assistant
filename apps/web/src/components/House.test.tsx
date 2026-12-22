@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -6,6 +6,10 @@ import { Connectors } from "./Connectors";
 import { History } from "./History";
 import { Proposals } from "./Proposals";
 import { Settings } from "./Settings";
+import { Toasts } from "./Toasts";
+
+let push: (e: object) => void;
+vi.mock("@/api/events", () => ({ watchEvents: (_: string, on: (e: object) => void) => ((push = on), () => undefined) }));
 
 function serve(routes: Record<string, unknown>) {
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -72,5 +76,17 @@ describe("Settings", () => {
     expect(await screen.findByText("Android")).toBeInTheDocument();
     expect(await screen.findByLabelText("Bedtime")).toBeInTheDocument();
     expect(screen.queryByText(/ANDROID|night_before|^bedtime/)).toBeNull();
+  });
+});
+
+describe("Toasts", () => {
+  it("draws each notice as a card with a close button where one was offered before", () => {
+    render(<Toasts me={owner} />);
+    act(() => push({ type: "timer.done", reminder_id: "t", text: "Pasta" }));
+    act(() => push({ type: "reminder.due", reminder_id: "r", text: "Bins" }));
+    const aside = screen.getByRole("complementary", { name: "Reminders and notices" });
+    expect(aside.querySelectorAll(".toast")).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Dismiss" })).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Snooze" })).toBeInTheDocument();
   });
 });
