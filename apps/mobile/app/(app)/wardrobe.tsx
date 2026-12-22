@@ -191,7 +191,7 @@ export default function Wardrobe() {
                           <Button title="Same as…" tone="secondary" onPress={() => setSame(same === i.id ? null : i.id)} />
                           {same === i.id && (
                             <View style={{ gap: space[2] }}>
-                              {[...mine].sort((a) => (a.id === i.possible_same_as ? -1 : 0)).map((o) => (
+                              {[...mine].sort((a, b) => Number(b.id === i.possible_same_as) - Number(a.id === i.possible_same_as)).map((o) => (
                                 <Button key={o.id} title={`Same as ${o.name}`} tone="secondary" onPress={() => void resolve(i.id, { action: "same", target: o.id })} />
                               ))}
                             </View>

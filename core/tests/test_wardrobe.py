@@ -505,8 +505,11 @@ def test_nobody_else_is_given_any_sign_of_it(house, who_asks):
 def test_today_for_a_member_has_no_outfit_key_at_all(house):
     client, *_ = house
     for headers in (MARCO, PRIYA):
-        got = client.get("/v1/today", headers=headers)
-        assert got.status_code == 200 and "outfit" not in got.json()
+        for got in (
+            client.get("/v1/today", headers=headers),
+            client.post("/v1/today/brief", headers=headers),
+        ):
+            assert got.status_code == 200 and "outfit" not in got.json()
 
 
 def test_the_service_refuses_anyone_but_arnav_on_its_own(house):

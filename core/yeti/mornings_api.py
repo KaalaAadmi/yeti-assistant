@@ -161,11 +161,11 @@ def make_router(app) -> APIRouter:
         """Reading never makes the brief: it only returns the one stored for today."""
         return shown(user, await today_of(user))
 
-    @r.post("/v1/today/brief")
-    async def make_brief(user: Annotated[User, Depends(member)]) -> TodayOut:
+    @r.post("/v1/today/brief", response_model=TodayOut)
+    async def make_brief(user: Annotated[User, Depends(member)]):
         """ "Brief me": make today's brief once. A second call returns the stored one."""
         await st.runner.run("morning", user, st.clock(), force=False)
-        return await today_of(user)
+        return shown(user, await today_of(user))
 
     class OutboxRow(BaseModel):
         id: str

@@ -173,3 +173,10 @@ test("the picker asks who is talking and shows each person's initial and role", 
   expect(within(marco).getByText("M")).toBeInTheDocument();
   expect(within(marco).getByText("(flatmate)")).toBeInTheDocument();
 });
+
+test("a /wardrobe address gives a flatmate nothing", async () => {
+  window.history.pushState({}, "", "/wardrobe");
+  await signInAs(/Marco/);
+  expect(screen.queryByText(/wardrobe/i)).not.toBeInTheDocument();
+  window.history.pushState({}, "", "/");
+});
