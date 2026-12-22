@@ -14,22 +14,36 @@ appId: dev.yeti.assistant.dev
 - takeScreenshot: m12b-wardrobe
 
 - tapOn: "Outfits"
-- assertVisible: "Another option"
+- tapOn: "Suggest an outfit"
+- scrollUntilVisible:
+    element: "Another set"
 - takeScreenshot: m12b-wardrobe-outfits
 
-- tapOn: "Verdicts"
-- assertVisible: "You already have 1 blue jeans."
-- takeScreenshot: m12b-wardrobe-verdicts
+- scrollUntilVisible:
+    element: "History"
+    direction: UP
+- tapOn: "History"
+- assertVisible: "Worn: Navy overshirt.*"
+- takeScreenshot: m12b-wardrobe-history
 
 - tapOn: "Chat, tab.*"
 - tapOn: "Message Ask YETI.*"
 - inputText: "what should I wear"
 - tapOn: "Send"
 - extendedWaitUntil:
-    visible: "Another option"
+    visible: "Another set"
     timeout: 30000
 - hideKeyboard
 - takeScreenshot: m12b-chat-outfit
+
+- tapOn: "Message Ask YETI.*"
+- inputText: "should I buy this"
+- tapOn: "Send"
+- extendedWaitUntil:
+    visible: "Second opinion"
+    timeout: 30000
+- hideKeyboard
+- takeScreenshot: m12b-chat-verdict
 
 - tapOn: "Message Ask YETI.*"
 - inputText: "lamp off every night"

@@ -1,28 +1,33 @@
-import * as ImagePicker from "expo-image-picker";
 import { Redirect, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Image, Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
 import type { components } from "@yeti/api-client";
 import { ChevronLeft } from "lucide-react-native";
 
-import { Garment, OutfitView } from "../../src/OutfitView";
+import { Garment, type OutfitData, OutfitView, opinionLine, verdictWord } from "../../src/OutfitView";
 import { useSession } from "../../src/session";
 import { color, radius, space, ty } from "../../src/theme";
 import { Button, IconButton, Screen, Section } from "../../src/ui";
 
 type Data = components["schemas"]["WardrobeOut"];
-type Tags = components["schemas"]["Tags"];
-type Form = { id?: string; photo?: string; name: string; tags: Tags };
+type Item = components["schemas"]["WardrobeItem"];
+type Past = components["schemas"]["History"];
+type Patch = components["schemas"]["ClothingPatch"];
+type Form = { item: Item; changed: Record<string, string> };
 
-const TABS = ["Items", "Outfits", "Verdicts"] as const;
+const TABS = ["Items", "Outfits", "History"] as const;
+const PAST = [["outfits", "Outfits worn and suggested"], ["verdicts", "Verdicts"]] as const;
 const GROUPS = [["all", "All"], ["tops", "Tops"], ["trousers", "Trousers"], ["shoes", "Shoes"], ["layers", "Layers"]] as const;
 const TOGGLES = [
   ["office_days", "On office days", "In the morning brief"],
   ["before_events", "Before calendar events", "Dinners, weddings, interviews"],
   ["every_morning", "Every morning", "Even on home days"],
 ] as const;
-const FIELDS = [["kind", "Type"], ["colour", "Colour"], ["season", "Season"], ["formality", "Formality"]] as const;
+const FIELDS = [["name", "Name"], ["category", "Category"], ["subtype", "Type"], ["colour", "Colour"], ["season", "Season"], ["formality", "Formality"]] as const;
+const ADD_HINT = "To add clothes, take a photo of one item with the camera, then add it to “Clothes” in Immich.";
 const OFFLINE = "I can't reach YETI right now.";
+
+const day = (iso: string) => new Date(iso).toLocaleDateString("en-IE", { weekday: "short", day: "numeric", month: "short" });
 
 const why = (error: unknown) => {
   const detail = (error as { detail?: unknown } | undefined)?.detail;
@@ -47,14 +52,22 @@ function Chips<T extends string>({ options, value, onPick }: { options: readonly
   );
 }
 
+const input = [ty.body, { backgroundColor: color.surface.card, borderRadius: radius.button, padding: space[3], minHeight: 44 }];
+
 export default function Wardrobe() {
   const { api, me } = useSession();
   const router = useRouter();
   const [data, setData] = useState<Data | null>(null);
+  const [past, setPast] = useState<Past | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [tab, setTab] = useState<(typeof TABS)[number]>("Items");
+  const [pastTab, setPastTab] = useState<(typeof PAST)[number][0]>("outfits");
   const [group, setGroup] = useState<string>("all");
   const [form, setForm] = useState<Form | null>(null);
+  const [outfit, setOutfit] = useState<OutfitData | null>(null);
+  const [occasion, setOccasion] = useState("");
+  const [same, setSame] = useState<string | null>(null); // the pending item being matched
+  const [redone, setRedone] = useState(0);
   const owner = me?.role === "owner";
   const [busy, setBusy] = useState(false);
   const running = useRef(false); // state alone lets a second tap through before the redraw
@@ -62,8 +75,10 @@ export default function Wardrobe() {
   const load = useCallback(async () => {
     try {
       const res = await api.GET("/v1/wardrobe");
-      if (res.data) setData(res.data);
-      else setNote(why(res.error));
+      if (!res.data) return setNote(why(res.error));
+      setData(res.data);
+      const history = await api.GET("/v1/wardrobe/history");
+      if (history.data) setPast(history.data);
     } catch {
       setNote(OFFLINE);
     }
@@ -74,7 +89,6 @@ export default function Wardrobe() {
 
   if (!owner) return <Redirect href="/chat" />;
 
-  // one save or photo at a time: a second tap would add the item twice
   async function guard(run: () => Promise<void>) {
     if (running.current) return;
     running.current = true;
@@ -90,44 +104,36 @@ export default function Wardrobe() {
     }
   }
 
-  /** A photo from the camera or the library, as base64 JPEG. Null when nothing was picked. */
-  async function pick(camera: boolean): Promise<string | null> {
-    if (camera && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
-      setNote("YETI needs the camera for that. Allow it in iOS Settings, or choose a photo.");
-      return null;
-    }
-    const options = { mediaTypes: ["images" as const], base64: true, quality: 0.5 };
-    const got = await (camera ? ImagePicker.launchCameraAsync(options) : ImagePicker.launchImageLibraryAsync(options));
-    return got.canceled ? null : (got.assets[0]?.base64 ?? null);
-  }
-
-  const add = (camera: boolean) =>
+  const patch = (item_id: string, body: Patch) =>
     guard(async () => {
-      const photo = await pick(camera);
-      if (!photo) return;
-      const res = await api.POST("/v1/wardrobe/tags", { body: { photo } });
-      if (res.data) setForm({ photo, name: "Add an item", tags: res.data });
-      else setNote(why(res.error));
-    });
-
-  const judge = (camera: boolean) =>
-    guard(async () => {
-      const photo = await pick(camera);
-      if (!photo) return;
-      const res = await api.POST("/v1/wardrobe/verdicts", { body: { photo } });
-      if (res.data) await load();
-      else setNote(why(res.error));
-    });
-
-  const save = () =>
-    guard(async () => {
-      if (!form) return;
-      const res = form.id
-        ? await api.PATCH("/v1/wardrobe/items/{item_id}", { params: { path: { item_id: form.id } }, body: form.tags })
-        : await api.POST("/v1/wardrobe/items", { body: { photo: form.photo!, tags: form.tags } });
+      const res = await api.PATCH("/v1/wardrobe/items/{item_id}", { params: { path: { item_id } }, body });
       if (!res.data) return setNote(why(res.error));
       setForm(null);
+      setRedone((n) => n + 1);
       await load();
+    });
+
+  const resolve = (item_id: string, body: components["schemas"]["Resolve"]) =>
+    guard(async () => {
+      const res = await api.POST("/v1/wardrobe/items/{item_id}/resolve", { params: { path: { item_id } }, body });
+      if (!res.data) return setNote(why(res.error));
+      setSame(null);
+      await load();
+    });
+
+  const sync = () =>
+    guard(async () => {
+      const res = await api.POST("/v1/wardrobe/sync");
+      if (!res.data) return setNote(why(res.error));
+      await load();
+      setNote(res.data.text);
+    });
+
+  const suggest = () =>
+    guard(async () => {
+      const res = await api.POST("/v1/wardrobe/outfits", { body: { occasion } });
+      if (res.data) setOutfit(res.data);
+      else setNote(why(res.error));
     });
 
   const toggle = (key: (typeof TOGGLES)[number][0], on: boolean) =>
@@ -137,62 +143,72 @@ export default function Wardrobe() {
       else setNote(why(res.error));
     });
 
-  const shown = data?.items.filter((i) => group === "all" || i.group === group) ?? [];
+  const pending = data?.items.filter((i) => i.status === "pending") ?? [];
+  const mine = data?.items.filter((i) => i.status === "active" || i.status === "out") ?? [];
+  const shown = mine.filter((i) => group === "all" || i.group === group);
 
   return (
     <Screen>
       <ScrollView contentContainerStyle={{ padding: space[5], gap: space[4] }} keyboardShouldPersistTaps="handled">
         <View style={{ flexDirection: "row", alignItems: "center", gap: space[2] }}>
           <IconButton icon={ChevronLeft} label={form ? "Back to Wardrobe" : "Back to More"} onPress={() => (form ? setForm(null) : router.navigate("/more"))} />
-          <Text style={ty.h1} accessibilityRole="header">{form ? form.name : "Wardrobe"}</Text>
+          <Text style={ty.h1} accessibilityRole="header">{form ? form.item.name : "Wardrobe"}</Text>
         </View>
         {busy && <Text style={ty.muted}>Working…</Text>}
         {note && <Text accessibilityRole="alert" style={ty.small}>{note}</Text>}
 
         {form ? (
           <>
-            {form.id ? (
-              <Garment id={form.id} name={form.name} />
-            ) : (
-              <Image accessibilityLabel="The photo" source={{ uri: `data:image/jpeg;base64,${form.photo}` }} style={{ width: "48%", aspectRatio: 1, borderRadius: radius.card }} />
-            )}
-            {!form.id && <Text style={ty.muted}>Tagged by the Wardrobe Engine. Change anything it got wrong.</Text>}
+            <Garment id={form.item.id} name={form.item.name} />
             {FIELDS.map(([key, text]) => (
               <View key={key} style={{ gap: space[1] }}>
                 <Text style={ty.caption}>{text.toUpperCase()}</Text>
-                <TextInput
-                  accessibilityLabel={text}
-                  value={form.tags[key] ?? ""}
-                  maxLength={30}
-                  onChangeText={(v) => setForm({ ...form, tags: { ...form.tags, [key]: v } })}
-                  style={[ty.body, { backgroundColor: color.surface.card, borderRadius: radius.button, padding: space[3], minHeight: 44 }]}
-                />
+                <TextInput accessibilityLabel={text} value={form.changed[key] ?? form.item[key]} maxLength={60} onChangeText={(v) => setForm({ ...form, changed: { ...form.changed, [key]: v } })} style={input} />
               </View>
             ))}
-            <Button title={form.id ? "Save tags" : "Save to “Clothes”"} disabled={busy || FIELDS.some(([k]) => !form.tags[k]?.trim())} onPress={() => void save()} />
+            {/* only what he changed: an override wins over the Engine's own tag for good */}
+            <Button title="Save tags" disabled={busy || Object.keys(form.changed).length === 0 || Object.values(form.changed).some((v) => !v.trim())} onPress={() => void patch(form.item.id, { overrides: form.changed })} />
+            <Button title={form.item.status === "out" ? "Back" : "In the wash"} tone="secondary" disabled={busy} onPress={() => void patch(form.item.id, { status: form.item.status === "out" ? "back" : "out" })} />
           </>
         ) : (
           data && (
             <>
-              <Chips options={TABS.map((t) => [t, t === "Items" ? `Items · ${data.items.length}` : t] as const)} value={tab} onPick={setTab} />
+              <Chips options={TABS.map((t) => [t, t === "Items" ? `Items · ${mine.length}` : t] as const)} value={tab} onPick={setTab} />
               {data.demo && <Text style={ty.caption}>(demo data)</Text>}
 
               {tab === "Items" && (
                 <>
-                  <Button title="Take a photo" onPress={() => void add(true)} />
-                  <Button title="Choose a photo" tone="secondary" onPress={() => void add(false)} />
-                  <Text style={ty.caption}>Photo of the item on its own, no one wearing it.</Text>
+                  <Text style={ty.caption}>{ADD_HINT}</Text>
+                  <Button title="Sync" tone="secondary" disabled={busy} onPress={() => void sync()} />
+                  {data.items.length === 0 && <Text style={ty.muted}>No clothes yet.</Text>}
+                  {pending.length > 0 && (
+                    <Section title="New from Immich">
+                      {pending.map((i) => (
+                        <View key={i.id} accessibilityLabel={`New: ${i.name}`} style={{ gap: space[2] }}>
+                          <Garment id={i.id} name={i.name} version={`${i.cutout}${redone || ""}`} />
+                          {i.uncertain.length > 0 && <Text style={ty.caption}>{`Not sure of: ${i.uncertain.join(", ")}.`}</Text>}
+                          <Button title="Accept" onPress={() => void resolve(i.id, { action: "accept" })} />
+                          <Button title="Same as…" tone="secondary" onPress={() => setSame(same === i.id ? null : i.id)} />
+                          {same === i.id && (
+                            <View style={{ gap: space[2] }}>
+                              {[...mine].sort((a) => (a.id === i.possible_same_as ? -1 : 0)).map((o) => (
+                                <Button key={o.id} title={`Same as ${o.name}`} tone="secondary" onPress={() => void resolve(i.id, { action: "same", target: o.id })} />
+                              ))}
+                            </View>
+                          )}
+                          <Button title="Discard" tone="danger" onPress={() => void resolve(i.id, { action: "discard" })} />
+                          <Button title="Use the photo instead" tone="secondary" onPress={() => void patch(i.id, { cutout: "use_crop" })} />
+                          <Button title="Cut out again" tone="secondary" onPress={() => void patch(i.id, { cutout: "redo" })} />
+                        </View>
+                      ))}
+                    </Section>
+                  )}
                   <Chips options={GROUPS} value={group} onPick={setGroup} />
                   <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: space[3] }}>
                     {shown.map((i) => (
-                      <Pressable
-                        key={i.id}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Edit ${i.name}`}
-                        onPress={() => setForm({ id: i.id, name: i.name, tags: { kind: i.kind, colour: i.colour, season: i.season, formality: i.formality } })}
-                        style={{ width: "48%" }}
-                      >
-                        <Garment id={i.id} name={i.name} full />
+                      <Pressable key={i.id} accessibilityRole="button" accessibilityLabel={`Edit ${i.name}`} onPress={() => setForm({ item: i, changed: {} })} style={{ width: "48%" }}>
+                        <Garment id={i.id} name={i.name} full version={redone ? `${redone}` : ""} />
+                        {i.status === "out" && <Text style={ty.caption}>In the wash</Text>}
                       </Pressable>
                     ))}
                   </View>
@@ -201,8 +217,10 @@ export default function Wardrobe() {
 
               {tab === "Outfits" && (
                 <>
-                  <OutfitView outfit={data.outfit} />
-                  <Section title="Suggest an outfit">
+                  <TextInput accessibilityLabel="What for" placeholder="What for? (today)" placeholderTextColor={color.text.muted} value={occasion} maxLength={200} onChangeText={setOccasion} style={input} />
+                  <Button title="Suggest an outfit" disabled={busy} onPress={() => void suggest()} />
+                  {outfit && <OutfitView outfit={outfit} />}
+                  <Section title="Suggest an outfit unasked">
                     {TOGGLES.map(([key, text, sub]) => (
                       <View key={key} style={{ flexDirection: "row", alignItems: "center", gap: space[3] }}>
                         <View style={{ flex: 1 }}>
@@ -213,20 +231,32 @@ export default function Wardrobe() {
                       </View>
                     ))}
                   </Section>
-                  <Text style={ty.muted}>Ask any time: “What should I wear?”. Say “wore this” and YETI won’t suggest it again too soon.</Text>
+                  <Text style={ty.muted}>Should you buy something? Ask in Chat with the shop’s link, or send a photo to YETI in a Discord DM.</Text>
                 </>
               )}
 
-              {tab === "Verdicts" && (
+              {tab === "History" && (
                 <>
-                  <Button title="Should I buy this? Take a photo" onPress={() => void judge(true)} />
-                  <Button title="Choose a photo to judge" tone="secondary" onPress={() => void judge(false)} />
-                  {data.verdicts.length === 0 && <Text style={ty.muted}>None yet.</Text>}
-                  {data.verdicts.map((v, n) => (
-                    <Section key={n} title={v.buy ? "Buy" : "Skip"}>
-                      <Text style={ty.body}>{v.why}</Text>
-                    </Section>
-                  ))}
+                  <Chips options={PAST} value={pastTab} onPick={setPastTab} />
+                  {pastTab === "outfits" &&
+                    past?.outfit_sets.map((s) => (
+                      <Section key={s.set_id} title={`${day(s.created_at)} · set ${s.set_id}${s.previous_set_id ? `, after set ${s.previous_set_id}` : ""}`}>
+                        <Text style={ty.caption}>{`${s.request} · ${s.source}`}</Text>
+                        {s.outfits.map((o) => (
+                          <Text key={o.suggestion_id} style={ty.body}>{`${o.worn ? "Worn: " : ""}${o.items.map((i) => i.name).join(", ")}`}</Text>
+                        ))}
+                      </Section>
+                    ))}
+                  {pastTab === "verdicts" &&
+                    past?.verdicts.map((v) => (
+                      <Section key={v.id} title={`${day(v.created_at)}${v.decision ? ` · ${v.decision}` : ""}`}>
+                        <Text style={ty.body}>{`${verdictWord(v.first_verdict)}: ${v.product_name}`}</Text>
+                        {v.second_opinions.map((o) => (
+                          <Text key={o.requested_at} style={ty.body}>{opinionLine(o)}</Text>
+                        ))}
+                      </Section>
+                    ))}
+                  {(pastTab === "outfits" ? past?.outfit_sets : past?.verdicts)?.length === 0 && <Text style={ty.muted}>None yet.</Text>}
                 </>
               )}
             </>

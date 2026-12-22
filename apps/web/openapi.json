@@ -179,6 +179,18 @@
         "title": "ApprovalOut",
         "type": "object"
       },
+      "Ask": {
+        "properties": {
+          "occasion": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Occasion",
+            "type": "string"
+          }
+        },
+        "title": "Ask",
+        "type": "object"
+      },
       "CalendarOut": {
         "properties": {
           "id": {
@@ -235,6 +247,20 @@
             ],
             "title": "Conversation Id"
           },
+          "dm": {
+            "default": false,
+            "title": "Dm",
+            "type": "boolean"
+          },
+          "image_urls": {
+            "items": {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            "maxItems": 4,
+            "title": "Image Urls",
+            "type": "array"
+          },
           "message": {
             "maxLength": 4000,
             "minLength": 1,
@@ -258,6 +284,54 @@
           "message"
         ],
         "title": "ChatRequest",
+        "type": "object"
+      },
+      "ClothingPatch": {
+        "properties": {
+          "cutout": {
+            "anyOf": [
+              {
+                "enum": [
+                  "use_crop",
+                  "redo"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cutout"
+          },
+          "overrides": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Tags"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "active",
+                  "back",
+                  "out",
+                  "retired"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "title": "ClothingPatch",
         "type": "object"
       },
       "ConnectionOut": {
@@ -361,6 +435,23 @@
           "first_message"
         ],
         "title": "ConversationSummary",
+        "type": "object"
+      },
+      "Decision": {
+        "properties": {
+          "decision": {
+            "enum": [
+              "bought",
+              "skipped"
+            ],
+            "title": "Decision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision"
+        ],
+        "title": "Decision",
         "type": "object"
       },
       "DecisionIn": {
@@ -569,6 +660,29 @@
         "title": "DiscordBlock",
         "type": "object"
       },
+      "DiscordBuyCheck": {
+        "properties": {
+          "action": {
+            "enum": [
+              "second_opinion",
+              "bought",
+              "skipped"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "action"
+        ],
+        "title": "DiscordBuyCheck",
+        "type": "object"
+      },
       "DiscordOfficeDayIn": {
         "properties": {
           "day": {
@@ -603,6 +717,30 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "History": {
+        "properties": {
+          "outfit_sets": {
+            "items": {
+              "$ref": "#/components/schemas/PastSet"
+            },
+            "title": "Outfit Sets",
+            "type": "array"
+          },
+          "verdicts": {
+            "items": {
+              "$ref": "#/components/schemas/PastVerdict"
+            },
+            "title": "Verdicts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "outfit_sets",
+          "verdicts"
+        ],
+        "title": "History",
         "type": "object"
       },
       "HistoryEntry": {
@@ -1189,24 +1327,6 @@
         "title": "MemoryPatch",
         "type": "object"
       },
-      "NewItem": {
-        "properties": {
-          "photo": {
-            "maxLength": 11184818,
-            "title": "Photo",
-            "type": "string"
-          },
-          "tags": {
-            "$ref": "#/components/schemas/Tags"
-          }
-        },
-        "required": [
-          "photo",
-          "tags"
-        ],
-        "title": "NewItem",
-        "type": "object"
-      },
       "NoteIn": {
         "properties": {
           "body": {
@@ -1464,6 +1584,34 @@
         "title": "OfficeDayIn",
         "type": "object"
       },
+      "Opinion": {
+        "properties": {
+          "agree": {
+            "title": "Agree",
+            "type": "boolean"
+          },
+          "reason": {
+            "default": "",
+            "title": "Reason",
+            "type": "string"
+          },
+          "requested_at": {
+            "title": "Requested At",
+            "type": "string"
+          },
+          "verdict": {
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "requested_at",
+          "verdict",
+          "agree"
+        ],
+        "title": "Opinion",
+        "type": "object"
+      },
       "OriginIn": {
         "properties": {
           "channel_id": {
@@ -1566,35 +1714,40 @@
         "title": "OutboxRow",
         "type": "object"
       },
-      "Outfit": {
+      "OutfitSet": {
         "properties": {
           "demo": {
             "title": "Demo",
             "type": "boolean"
           },
-          "items": {
+          "outfits": {
             "items": {
-              "$ref": "#/components/schemas/WardrobeItem"
+              "$ref": "#/components/schemas/SetOutfit"
             },
-            "title": "Items",
+            "title": "Outfits",
             "type": "array"
+          },
+          "set_id": {
+            "title": "Set Id",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
           },
           "title": {
             "title": "Title",
             "type": "string"
-          },
-          "why": {
-            "title": "Why",
-            "type": "string"
           }
         },
         "required": [
+          "set_id",
           "title",
-          "items",
-          "why",
+          "outfits",
+          "text",
           "demo"
         ],
-        "title": "Outfit",
+        "title": "OutfitSet",
         "type": "object"
       },
       "PasskeyCount": {
@@ -1622,6 +1775,112 @@
           "credential"
         ],
         "title": "PasskeyIn",
+        "type": "object"
+      },
+      "PastSet": {
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "outfits": {
+            "items": {
+              "$ref": "#/components/schemas/SetOutfit"
+            },
+            "title": "Outfits",
+            "type": "array"
+          },
+          "previous_set_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Set Id"
+          },
+          "request": {
+            "title": "Request",
+            "type": "string"
+          },
+          "set_id": {
+            "title": "Set Id",
+            "type": "integer"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "set_id",
+          "created_at",
+          "request",
+          "source",
+          "previous_set_id",
+          "outfits"
+        ],
+        "title": "PastSet",
+        "type": "object"
+      },
+      "PastVerdict": {
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision"
+          },
+          "first_verdict": {
+            "title": "First Verdict",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "product_name": {
+            "title": "Product Name",
+            "type": "string"
+          },
+          "second_opinions": {
+            "items": {
+              "$ref": "#/components/schemas/Opinion"
+            },
+            "title": "Second Opinions",
+            "type": "array"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "url",
+          "note",
+          "product_name",
+          "first_verdict",
+          "second_opinions",
+          "decision"
+        ],
+        "title": "PastVerdict",
         "type": "object"
       },
       "PersonIn": {
@@ -1929,20 +2188,6 @@
           "signal"
         ],
         "title": "PhoneSignal",
-        "type": "object"
-      },
-      "Photo": {
-        "properties": {
-          "photo": {
-            "maxLength": 11184818,
-            "title": "Photo",
-            "type": "string"
-          }
-        },
-        "required": [
-          "photo"
-        ],
-        "title": "Photo",
         "type": "object"
       },
       "ProposalDecision": {
@@ -2368,6 +2613,36 @@
         "title": "RequestOut",
         "type": "object"
       },
+      "Resolve": {
+        "properties": {
+          "action": {
+            "enum": [
+              "accept",
+              "same",
+              "discard"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "Resolve",
+        "type": "object"
+      },
       "RoomAccessRequest": {
         "properties": {
           "user_id": {
@@ -2663,6 +2938,72 @@
         "title": "RoutineWaiting",
         "type": "object"
       },
+      "Said": {
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "Said",
+        "type": "object"
+      },
+      "SetOutfit": {
+        "properties": {
+          "collage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collage"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WardrobeItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "rank": {
+            "title": "Rank",
+            "type": "integer"
+          },
+          "suggestion_id": {
+            "title": "Suggestion Id",
+            "type": "integer"
+          },
+          "why": {
+            "title": "Why",
+            "type": "string"
+          },
+          "worn": {
+            "default": false,
+            "title": "Worn",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "suggestion_id",
+          "rank",
+          "name",
+          "why",
+          "items",
+          "collage"
+        ],
+        "title": "SetOutfit",
+        "type": "object"
+      },
       "ShareIn": {
         "properties": {
           "viewer_id": {
@@ -2934,38 +3275,101 @@
         "title": "SuggestPatch",
         "type": "object"
       },
-      "Tags": {
-        "description": "What a model may say about a photo. Bounded: words in a picture are not to be trusted.",
+      "Synced": {
         "properties": {
-          "colour": {
-            "maxLength": 30,
-            "minLength": 1,
-            "title": "Colour",
-            "type": "string"
-          },
-          "formality": {
-            "default": "casual",
-            "maxLength": 30,
-            "title": "Formality",
-            "type": "string"
-          },
-          "kind": {
-            "maxLength": 30,
-            "minLength": 1,
-            "title": "Kind",
-            "type": "string"
-          },
-          "season": {
-            "default": "all year",
-            "maxLength": 30,
-            "title": "Season",
+          "text": {
+            "title": "Text",
             "type": "string"
           }
         },
         "required": [
-          "kind",
-          "colour"
+          "text"
         ],
+        "title": "Synced",
+        "type": "object"
+      },
+      "Tags": {
+        "description": "His corrections. They win over what the Engine's model read.",
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "colour": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Colour"
+          },
+          "formality": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Formality"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "season": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Season"
+          },
+          "subtype": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtype"
+          }
+        },
         "title": "Tags",
         "type": "object"
       },
@@ -3083,7 +3487,7 @@
           "outfit": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Outfit"
+                "$ref": "#/components/schemas/OutfitSet"
               },
               {
                 "type": "null"
@@ -3438,28 +3842,18 @@
         "title": "ValidationError",
         "type": "object"
       },
-      "Verdict": {
-        "properties": {
-          "buy": {
-            "title": "Buy",
-            "type": "boolean"
-          },
-          "why": {
-            "title": "Why",
-            "type": "string"
-          }
-        },
-        "required": [
-          "buy",
-          "why"
-        ],
-        "title": "Verdict",
-        "type": "object"
-      },
       "WardrobeItem": {
         "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
           "colour": {
             "title": "Colour",
+            "type": "string"
+          },
+          "cutout": {
+            "title": "Cutout",
             "type": "string"
           },
           "formality": {
@@ -3474,27 +3868,59 @@
             "title": "Id",
             "type": "string"
           },
-          "kind": {
-            "title": "Kind",
-            "type": "string"
-          },
           "name": {
             "title": "Name",
             "type": "string"
           },
+          "possible_same_as": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Possible Same As"
+          },
           "season": {
             "title": "Season",
             "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "subtype": {
+            "title": "Subtype",
+            "type": "string"
+          },
+          "uncertain": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Uncertain",
+            "type": "array"
           }
         },
         "required": [
           "id",
           "name",
-          "kind",
+          "category",
+          "subtype",
           "colour",
           "season",
           "formality",
-          "group"
+          "group",
+          "status",
+          "source",
+          "uncertain",
+          "possible_same_as",
+          "cutout"
         ],
         "title": "WardrobeItem",
         "type": "object"
@@ -3512,24 +3938,12 @@
             "title": "Items",
             "type": "array"
           },
-          "outfit": {
-            "$ref": "#/components/schemas/Outfit"
-          },
           "suggest": {
             "$ref": "#/components/schemas/Suggest"
-          },
-          "verdicts": {
-            "items": {
-              "$ref": "#/components/schemas/Verdict"
-            },
-            "title": "Verdicts",
-            "type": "array"
           }
         },
         "required": [
           "items",
-          "outfit",
-          "verdicts",
           "suggest",
           "demo"
         ],
@@ -3539,18 +3953,33 @@
       "Worn": {
         "properties": {
           "item_ids": {
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 12,
-            "minItems": 1,
-            "title": "Item Ids",
-            "type": "array"
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 12,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Ids"
+          },
+          "suggestion_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggestion Id"
           }
         },
-        "required": [
-          "item_ids"
-        ],
         "title": "Worn",
         "type": "object"
       },
@@ -4907,6 +5336,79 @@
           }
         },
         "summary": "Set Push Token"
+      }
+    },
+    "/v1/discord/buy-check": {
+      "post": {
+        "description": "A button under a buy check in a DM. The bot lets only the person the DM is with press\nit; core lets only Arnav.",
+        "operationId": "discord_buy_check_v1_discord_buy_check_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-discord-user-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Discord-User-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscordBuyCheck"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Said"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Discord Buy Check"
       }
     },
     "/v1/discord/link": {
@@ -9762,16 +10264,6 @@
         "operationId": "screen_v1_wardrobe_get",
         "parameters": [
           {
-            "in": "query",
-            "name": "option",
-            "required": false,
-            "schema": {
-              "default": 0,
-              "title": "Option",
-              "type": "integer"
-            }
-          },
-          {
             "in": "header",
             "name": "x-dev-user",
             "required": false,
@@ -9813,10 +10305,19 @@
         "summary": "Screen"
       }
     },
-    "/v1/wardrobe/items": {
+    "/v1/wardrobe/buy-checks/{check_id}/decision": {
       "post": {
-        "operationId": "add_v1_wardrobe_items_post",
+        "operationId": "decision_v1_wardrobe_buy_checks__check_id__decision_post",
         "parameters": [
+          {
+            "in": "path",
+            "name": "check_id",
+            "required": true,
+            "schema": {
+              "title": "Check Id",
+              "type": "integer"
+            }
+          },
           {
             "in": "header",
             "name": "x-dev-user",
@@ -9838,18 +10339,67 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NewItem"
+                "$ref": "#/components/schemas/Decision"
               }
             }
           },
           "required": true
         },
         "responses": {
-          "201": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WardrobeItem"
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decision"
+      }
+    },
+    "/v1/wardrobe/buy-checks/{check_id}/second-opinion": {
+      "post": {
+        "description": "His tap, and only his: it sends his profile and the shop's photos to a cloud model.",
+        "operationId": "second_opinion_v1_wardrobe_buy_checks__check_id__second_opinion_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "check_id",
+            "required": true,
+            "schema": {
+              "title": "Check Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Opinion"
                 }
               }
             },
@@ -9866,12 +10416,106 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Add"
+        "summary": "Second Opinion"
+      }
+    },
+    "/v1/wardrobe/collages/{file}": {
+      "get": {
+        "operationId": "collage_v1_wardrobe_collages__file__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "file",
+            "required": true,
+            "schema": {
+              "title": "File",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Collage"
+      }
+    },
+    "/v1/wardrobe/history": {
+      "get": {
+        "operationId": "history_v1_wardrobe_history_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/History"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "History"
       }
     },
     "/v1/wardrobe/items/{item_id}": {
       "patch": {
-        "operationId": "retag_v1_wardrobe_items__item_id__patch",
+        "operationId": "patch_v1_wardrobe_items__item_id__patch",
         "parameters": [
           {
             "in": "path",
@@ -9903,7 +10547,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Tags"
+                "$ref": "#/components/schemas/ClothingPatch"
               }
             }
           },
@@ -9931,7 +10575,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Retag"
+        "summary": "Patch"
       }
     },
     "/v1/wardrobe/items/{item_id}/photo": {
@@ -9948,6 +10592,189 @@
             }
           },
           {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "default": "cutout",
+              "enum": [
+                "cutout",
+                "crop"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Photo"
+      }
+    },
+    "/v1/wardrobe/items/{item_id}/resolve": {
+      "post": {
+        "operationId": "resolve_v1_wardrobe_items__item_id__resolve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Resolve"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WardrobeItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resolve"
+      }
+    },
+    "/v1/wardrobe/outfits": {
+      "post": {
+        "operationId": "outfit_v1_wardrobe_outfits_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Ask"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutfitSet"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Outfit"
+      }
+    },
+    "/v1/wardrobe/outfits/{set_id}/another": {
+      "post": {
+        "operationId": "another_v1_wardrobe_outfits__set_id__another_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "set_id",
+            "required": true,
+            "schema": {
+              "title": "Set Id",
+              "type": "integer"
+            }
+          },
+          {
             "in": "header",
             "name": "x-dev-user",
             "required": false,
@@ -9968,7 +10795,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/OutfitSet"
+                }
               }
             },
             "description": "Successful Response"
@@ -9984,7 +10813,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Photo"
+        "summary": "Another"
       }
     },
     "/v1/wardrobe/settings": {
@@ -10043,9 +10872,9 @@
         "summary": "Settings"
       }
     },
-    "/v1/wardrobe/tags": {
+    "/v1/wardrobe/sync": {
       "post": {
-        "operationId": "tags_v1_wardrobe_tags_post",
+        "operationId": "sync_v1_wardrobe_sync_post",
         "parameters": [
           {
             "in": "header",
@@ -10064,22 +10893,12 @@
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Photo"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Tags"
+                  "$ref": "#/components/schemas/Synced"
                 }
               }
             },
@@ -10096,63 +10915,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Tags"
-      }
-    },
-    "/v1/wardrobe/verdicts": {
-      "post": {
-        "operationId": "verdict_v1_wardrobe_verdicts_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "x-dev-user",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Dev-User"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Photo"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Verdict"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Verdict"
+        "summary": "Sync"
       }
     },
     "/v1/wardrobe/worn": {

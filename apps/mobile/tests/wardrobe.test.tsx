@@ -1,5 +1,4 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
-import * as ImagePicker from "expo-image-picker";
 import { renderRouter } from "expo-router/testing-library";
 import * as SecureStore from "expo-secure-store";
 
@@ -9,21 +8,25 @@ jest.mock("../src/live", () => ({
   LiveProvider: ({ children }: { children: React.ReactNode }) => children,
   useLive: () => ({ requests: {}, offline: false, pulse: 0 }),
 }));
-jest.mock("expo-image-picker", () => ({
-  requestCameraPermissionsAsync: jest.fn(async () => ({ granted: true })),
-  launchCameraAsync: jest.fn(async () => ({ canceled: false, assets: [{ base64: "iVBORw==" }] })),
-  launchImageLibraryAsync: jest.fn(async () => ({ canceled: true, assets: null })),
-}));
 
-const item = (id: string, name: string, group: string) => ({ id, name, group, kind: "tee", colour: "Grey", season: "all year", formality: "casual" });
-const ITEMS = [item("w1", "Navy overshirt", "layers"), item("w4", "Grey tee", "tops")];
-const outfit = { title: "Today · office", items: ITEMS, why: "Rain about, so take the layer.", demo: true };
-const tags = { kind: "jeans", colour: "blue", season: "all year", formality: "casual" };
+const item = (id: string, name: string, group: string, more: object = {}) => ({
+  id, name, group, category: group, subtype: "tee", colour: "Grey", season: "all year", formality: "casual",
+  status: "active", source: "album", uncertain: [], possible_same_as: null, cutout: "ok", ...more,
+});
+const ITEMS = [item("L-001", "Navy overshirt", "layers"), item("T-002", "Grey tee", "tops"), item("L-004", "Green shell", "layers", { status: "pending", possible_same_as: "L-001", uncertain: ["colour"] })];
+const one = (suggestion_id: number, items = ITEMS.slice(0, 2)) => ({ suggestion_id, rank: 1, name: "Outfit 1", why: "Easy.", items, collage: "s1-1.png", worn: false });
+const outfit = { set_id: 1, title: "Today · office", outfits: [one(11)], text: "1.", demo: true };
+const none = { ...outfit, set_id: 2, outfits: [], text: "Nothing new left to suggest." };
 const suggest = { office_days: true, before_events: true, every_morning: false };
+const check = { id: 7, name: "Green shell jacket", verdict: "skip", reason: "You have one.", text: "Skip.", demo: true };
+const past = {
+  outfit_sets: [{ set_id: 2, created_at: "2026-12-22T08:00:00Z", request: "dinner", source: "chat", previous_set_id: 1, outfits: [{ ...one(21), worn: true }] }],
+  verdicts: [{ id: 7, created_at: "2026-12-22T08:00:00Z", url: "", note: "", product_name: "Green shell jacket", first_verdict: "skip", second_opinions: [{ requested_at: "x", verdict: "buy", agree: false, reason: "Warmer." }], decision: "bought" }],
+};
 
 let sent: { path: string; body: any }[];
 
-async function open(url: string, role = "owner", more: Record<string, () => Response> = {}) {
+async function open(url: string, role = "owner") {
   sent = [];
   await SecureStore.setItemAsync("yeti.dev-user", JSON.stringify({ role, name: "Arnav" }));
   const record = (answer: () => Response) => (u: URL, body: unknown) => {
@@ -34,20 +37,24 @@ async function open(url: string, role = "owner", more: Record<string, () => Resp
     "GET /v1/approvals": () => json([]),
     "GET /v1/discord/link-requests": () => json([]),
     "GET /v1/conversations": () => json([]),
-    "GET /v1/wardrobe": () => json({ items: ITEMS, outfit, verdicts: [{ buy: false, why: "You already have 1 blue jeans." }], suggest, demo: true }),
-    "POST /v1/wardrobe/tags": record(() => json(tags)),
-    "POST /v1/wardrobe/items": record(() => json(ITEMS[0], 201)),
+    "GET /v1/wardrobe": () => json({ items: ITEMS, suggest, demo: true }),
+    "GET /v1/wardrobe/history": () => json(past),
+    "POST /v1/wardrobe/sync": record(() => json({ text: "Synced. Nothing new." })),
+    "POST /v1/wardrobe/outfits": record(() => json(outfit)),
+    "POST /v1/wardrobe/outfits/1/another": record(() => json(none)),
     "PATCH /v1/wardrobe/items/:id": record(() => json(ITEMS[1])),
+    "POST /v1/wardrobe/items/:id/resolve": record(() => json(ITEMS[1])),
     "POST /v1/wardrobe/worn": record(() => new Response(null, { status: 204 })),
     "PATCH /v1/wardrobe/settings": record(() => json({ ...suggest, every_morning: true })),
-    "POST /v1/wardrobe/verdicts": record(() => json({ buy: true, why: "Nothing like it yet." }, 201)),
+    "POST /v1/wardrobe/buy-checks/7/second-opinion": record(() => json({ requested_at: "x", verdict: "buy", agree: false, reason: "Warmer." })),
+    "POST /v1/wardrobe/buy-checks/7/decision": record(() => new Response(null, { status: 204 })),
     "GET /v1/today": () => json({ brief: null, leave_by: null, office_week: { done: 0, target: 3, days: [] }, reminders: [], shopping_open: 0, outfit }),
     "POST /v1/chat": () =>
       sse(
         `event: card\ndata: ${JSON.stringify({ kind: "outfit", ...outfit })}\n\n`,
-        `event: done\ndata: ${JSON.stringify({ turn_id: "t", conversation_id: "c", data_class: "personal", demo: true, status: "ok", cut_off: false })}\n\n`,
+        `event: card\ndata: ${JSON.stringify({ kind: "verdict", ...check })}\n\n`,
+        `event: done\ndata: ${JSON.stringify({ turn_id: "t", conversation_id: "c", data_class: "private", demo: true, status: "ok", cut_off: false })}\n\n`,
       ),
-    ...more,
   });
   global.fetch = core.impl;
   await renderRouter("./app", { initialUrl: url });
@@ -55,62 +62,83 @@ async function open(url: string, role = "owner", more: Record<string, () => Resp
   return core;
 }
 
-test("a photo is tagged first and saved with the corrected tags", async () => {
+test("the screen says how to add clothes, offers no camera, and asks for no outfit by itself", async () => {
   await open("/wardrobe");
-  await fireEvent.press(await screen.findByLabelText("Take a photo"));
-  expect((await screen.findByLabelText("Type")).props.value).toBe("jeans");
-  expect(screen.getByLabelText("The photo").props.source.uri).toBe("data:image/jpeg;base64,iVBORw==");
-  expect(sent.map((s) => s.path)).toEqual(["/v1/wardrobe/tags"]);
-  await fireEvent.changeText(screen.getByLabelText("Colour"), "black");
-  await fireEvent.press(screen.getByLabelText("Save to “Clothes”"));
-  await waitFor(() => expect(sent.at(-1)).toEqual({ path: "/v1/wardrobe/items", body: { photo: "iVBORw==", tags: { ...tags, colour: "black" } } }));
-});
-
-test("cancelling the picker sends nothing, and a refused camera says so", async () => {
-  await open("/wardrobe");
-  await fireEvent.press(await screen.findByLabelText("Choose a photo"));
-  jest.mocked(ImagePicker.requestCameraPermissionsAsync).mockResolvedValueOnce({ granted: false } as never);
-  await fireEvent.press(screen.getByLabelText("Take a photo"));
-  expect(await screen.findByText(/needs the camera/)).toBeTruthy();
+  expect(await screen.findByText(/add it to “Clothes” in Immich/)).toBeTruthy();
+  expect(screen.queryByLabelText("Take a photo")).toBeNull();
+  expect(screen.queryByLabelText("Choose a photo")).toBeNull();
   expect(sent).toEqual([]);
 });
 
-test("with no home model it says so and offers nothing to save", async () => {
-  await open("/wardrobe", "owner", { "POST /v1/wardrobe/tags": () => json({ detail: "that needs a model that runs at home" }, 503) });
-  await fireEvent.press(await screen.findByLabelText("Take a photo"));
-  expect(await screen.findByText(/runs at home/)).toBeTruthy();
-  expect(screen.queryByLabelText("Save to “Clothes”")).toBeNull();
+test("new from Immich: accept, same as, cut-out choices", async () => {
+  await open("/wardrobe");
+  expect(await screen.findByText("Not sure of: colour.")).toBeTruthy();
+  expect(screen.getByLabelText("Green shell").props.source.uri).toContain("/v1/wardrobe/items/L-004/photo");
+  await fireEvent.press(screen.getByLabelText("Use the photo instead"));
+  await waitFor(() => expect(sent.at(-1)).toEqual({ path: "/v1/wardrobe/items/L-004", body: { cutout: "use_crop" } }));
+  await fireEvent.press(screen.getByLabelText("Cut out again"));
+  await waitFor(() => expect(sent.at(-1)!.body).toEqual({ cutout: "redo" }));
+  await fireEvent.press(screen.getByLabelText("Same as…"));
+  await fireEvent.press(screen.getByLabelText("Same as Navy overshirt"));
+  await waitFor(() => expect(sent.at(-1)).toEqual({ path: "/v1/wardrobe/items/L-004/resolve", body: { action: "same", target: "L-001" } }));
 });
 
-test("a tag is corrected", async () => {
+test("only the corrected tag is sent; in the wash; sync", async () => {
   await open("/wardrobe");
   await fireEvent.press(await screen.findByLabelText("Edit Grey tee"));
-  expect(screen.getByLabelText("Grey tee").props.source.uri).toContain("/v1/wardrobe/items/w4/photo");
   await fireEvent.changeText(screen.getByLabelText("Season"), "summer");
   await fireEvent.press(screen.getByLabelText("Save tags"));
-  await waitFor(() => expect(sent.at(-1)).toEqual({ path: "/v1/wardrobe/items/w4", body: { kind: "tee", colour: "Grey", season: "summer", formality: "casual" } }));
+  await waitFor(() => expect(sent.at(-1)).toEqual({ path: "/v1/wardrobe/items/T-002", body: { overrides: { season: "summer" } } }));
+  await fireEvent.press(await screen.findByLabelText("Edit Grey tee"));
+  await fireEvent.press(screen.getByLabelText("In the wash"));
+  await waitFor(() => expect(sent.at(-1)!.body).toEqual({ status: "out" }));
+  await fireEvent.press(await screen.findByLabelText("Sync"));
+  expect(await screen.findByText("Synced. Nothing new.")).toBeTruthy();
 });
 
-test("the outfit is marked worn, and when to suggest is switched", async () => {
+test("an outfit: collage, wore this, another set in place, and when nothing is left", async () => {
   await open("/wardrobe");
   await fireEvent.press(await screen.findByText("Outfits"));
+  await fireEvent.press(screen.getByLabelText("Suggest an outfit"));
+  const collage = await screen.findByLabelText("Collage: Navy overshirt, Grey tee");
+  expect(collage.props.source).toEqual({ uri: expect.stringContaining("/v1/wardrobe/collages/s1-1.png"), headers: { "X-Dev-User": "owner" } });
   await fireEvent.press(screen.getByLabelText("Wore this"));
   expect(await screen.findByText("Noted.")).toBeTruthy();
-  expect(sent.at(-1)).toEqual({ path: "/v1/wardrobe/worn", body: { item_ids: ["w1", "w4"] } });
+  expect(sent.at(-1)).toEqual({ path: "/v1/wardrobe/worn", body: { suggestion_id: 11 } });
+  await fireEvent.press(screen.getByLabelText("Another set"));
+  expect(await screen.findByText("Nothing new left to suggest.")).toBeTruthy();
+  expect(screen.queryByLabelText("Another set")).toBeNull();
   await fireEvent(screen.getByLabelText("Every morning"), "valueChange", true);
   await waitFor(() => expect(sent.at(-1)).toEqual({ path: "/v1/wardrobe/settings", body: { every_morning: true } }));
 });
 
-test("verdicts are listed", async () => {
+test("history has the chain with the one worn, and the verdicts", async () => {
   await open("/wardrobe");
-  await fireEvent.press(await screen.findByText("Verdicts"));
-  expect(screen.getByText("You already have 1 blue jeans.")).toBeTruthy();
+  await fireEvent.press(await screen.findByText("History"));
+  expect(screen.getByText(/set 2, after set 1/i)).toBeTruthy();
+  expect(screen.getByText("Worn: Navy overshirt, Grey tee")).toBeTruthy();
+  await fireEvent.press(screen.getByText("Verdicts"));
+  expect(screen.getByText("Skip: Green shell jacket")).toBeTruthy();
+  expect(screen.getByText("Second opinion: Buy, disagrees. Warmer.")).toBeTruthy();
 });
 
-test("a photo carries the sign-in", async () => {
-  await open("/wardrobe");
-  const photo = await screen.findByLabelText("Grey tee");
-  expect(photo.props.source.headers).toEqual({ "X-Dev-User": "owner" });
+test("a second opinion is asked only by its button, which says what it sends", async () => {
+  await open("/chat");
+  await fireEvent.changeText(await screen.findByLabelText("Message"), "buy this?");
+  await fireEvent.press(screen.getByLabelText("Send"));
+  expect(await screen.findByText("Sends your profile and these photos to a cloud model.")).toBeTruthy();
+  expect(screen.getByLabelText("Outfit")).toBeTruthy();
+  expect(sent).toEqual([]);
+  await fireEvent.press(screen.getByLabelText("Second opinion"));
+  expect(await screen.findByText("Second opinion: Buy, disagrees. Warmer.")).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText("Skipped"));
+  expect(await screen.findByText("Noted: skipped.")).toBeTruthy();
+  expect(sent.map((s) => s.path)).toEqual(["/v1/wardrobe/buy-checks/7/second-opinion", "/v1/wardrobe/buy-checks/7/decision"]);
+});
+
+test("Today shows the outfit core offers", async () => {
+  await open("/today");
+  expect(await screen.findByLabelText("Collage: Navy overshirt, Grey tee")).toBeTruthy();
 });
 
 test("anyone but the owner is sent away and asks core for nothing", async () => {
@@ -128,26 +156,4 @@ test("More hides Wardrobe from a flatmate", async () => {
   await open("/more", "flatmate");
   expect(await screen.findByLabelText("Lists")).toBeTruthy();
   expect(screen.queryByLabelText("Wardrobe")).toBeNull();
-});
-
-test("Today shows the outfit core offers", async () => {
-  await open("/today");
-  expect(await screen.findByText("Rain about, so take the layer.")).toBeTruthy();
-});
-
-test("Chat shows the outfit card", async () => {
-  await open("/chat");
-  await fireEvent.changeText(await screen.findByLabelText("Message"), "what should I wear");
-  await fireEvent.press(screen.getByLabelText("Send"));
-  expect(await screen.findByLabelText("Outfit")).toBeTruthy();
-});
-
-test("a second tap on Save adds the item once", async () => {
-  await open("/wardrobe");
-  await fireEvent.press(await screen.findByLabelText("Take a photo"));
-  const save = await screen.findByLabelText("Save to “Clothes”");
-  void fireEvent.press(save);
-  await fireEvent.press(save);
-  await waitFor(() => expect(screen.queryByLabelText("Save to “Clothes”")).toBeNull());
-  expect(sent.filter((s) => s.path === "/v1/wardrobe/items")).toHaveLength(1);
 });

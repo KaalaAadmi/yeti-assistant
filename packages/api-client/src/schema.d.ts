@@ -395,6 +395,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/discord/buy-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Discord Buy Check
+         * @description A button under a buy check in a DM. The bot lets only the person the DM is with press
+         *     it; core lets only Arnav.
+         */
+        post: operations["discord_buy_check_v1_discord_buy_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/discord/link": {
         parameters: {
             query?: never;
@@ -1673,7 +1694,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/wardrobe/items": {
+    "/v1/wardrobe/buy-checks/{check_id}/decision": {
         parameters: {
             query?: never;
             header?: never;
@@ -1682,8 +1703,62 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Add */
-        post: operations["add_v1_wardrobe_items_post"];
+        /** Decision */
+        post: operations["decision_v1_wardrobe_buy_checks__check_id__decision_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/wardrobe/buy-checks/{check_id}/second-opinion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Second Opinion
+         * @description His tap, and only his: it sends his profile and the shop's photos to a cloud model.
+         */
+        post: operations["second_opinion_v1_wardrobe_buy_checks__check_id__second_opinion_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/wardrobe/collages/{file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Collage */
+        get: operations["collage_v1_wardrobe_collages__file__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/wardrobe/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** History */
+        get: operations["history_v1_wardrobe_history_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1703,8 +1778,8 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Retag */
-        patch: operations["retag_v1_wardrobe_items__item_id__patch"];
+        /** Patch */
+        patch: operations["patch_v1_wardrobe_items__item_id__patch"];
         trace?: never;
     };
     "/v1/wardrobe/items/{item_id}/photo": {
@@ -1718,6 +1793,57 @@ export interface paths {
         get: operations["photo_v1_wardrobe_items__item_id__photo_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/wardrobe/items/{item_id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve */
+        post: operations["resolve_v1_wardrobe_items__item_id__resolve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/wardrobe/outfits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Outfit */
+        post: operations["outfit_v1_wardrobe_outfits_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/wardrobe/outfits/{set_id}/another": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Another */
+        post: operations["another_v1_wardrobe_outfits__set_id__another_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1741,7 +1867,7 @@ export interface paths {
         patch: operations["settings_v1_wardrobe_settings_patch"];
         trace?: never;
     };
-    "/v1/wardrobe/tags": {
+    "/v1/wardrobe/sync": {
         parameters: {
             query?: never;
             header?: never;
@@ -1750,25 +1876,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Tags */
-        post: operations["tags_v1_wardrobe_tags_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/wardrobe/verdicts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Verdict */
-        post: operations["verdict_v1_wardrobe_verdicts_post"];
+        /** Sync */
+        post: operations["sync_v1_wardrobe_sync_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1894,6 +2003,14 @@ export interface components {
             /** Summary */
             summary: string;
         };
+        /** Ask */
+        Ask: {
+            /**
+             * Occasion
+             * @default
+             */
+            occasion: string;
+        };
         /** CalendarOut */
         CalendarOut: {
             /** Id */
@@ -1917,10 +2034,25 @@ export interface components {
         ChatRequest: {
             /** Conversation Id */
             conversation_id?: string | null;
+            /**
+             * Dm
+             * @default false
+             */
+            dm: boolean;
+            /** Image Urls */
+            image_urls?: string[];
             /** Message */
             message: string;
             /** Request Id */
             request_id?: string | null;
+        };
+        /** ClothingPatch */
+        ClothingPatch: {
+            /** Cutout */
+            cutout?: ("use_crop" | "redo") | null;
+            overrides?: components["schemas"]["Tags"] | null;
+            /** Status */
+            status?: ("active" | "back" | "out" | "retired") | null;
         };
         /** ConnectionOut */
         ConnectionOut: {
@@ -1966,6 +2098,14 @@ export interface components {
              * Format: date-time
              */
             last_at: string;
+        };
+        /** Decision */
+        Decision: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "bought" | "skipped";
         };
         /** DecisionIn */
         DecisionIn: {
@@ -2047,6 +2187,16 @@ export interface components {
             /** Rejections */
             rejections: number;
         };
+        /** DiscordBuyCheck */
+        DiscordBuyCheck: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "second_opinion" | "bought" | "skipped";
+            /** Id */
+            id: number;
+        };
         /** DiscordOfficeDayIn */
         DiscordOfficeDayIn: {
             /** Day */
@@ -2060,6 +2210,13 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** History */
+        History: {
+            /** Outfit Sets */
+            outfit_sets: components["schemas"]["PastSet"][];
+            /** Verdicts */
+            verdicts: components["schemas"]["PastVerdict"][];
         };
         /** HistoryEntry */
         HistoryEntry: {
@@ -2276,12 +2433,6 @@ export interface components {
             /** Text */
             text: string;
         };
-        /** NewItem */
-        NewItem: {
-            /** Photo */
-            photo: string;
-            tags: components["schemas"]["Tags"];
-        };
         /** NoteIn */
         NoteIn: {
             /** Body */
@@ -2376,6 +2527,20 @@ export interface components {
             /** Planned */
             planned?: string | null;
         };
+        /** Opinion */
+        Opinion: {
+            /** Agree */
+            agree: boolean;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /** Requested At */
+            requested_at: string;
+            /** Verdict */
+            verdict: string;
+        };
         /** OriginIn */
         OriginIn: {
             /** Channel Id */
@@ -2412,16 +2577,18 @@ export interface components {
             /** Reply To Id */
             reply_to_id?: string | null;
         };
-        /** Outfit */
-        Outfit: {
+        /** OutfitSet */
+        OutfitSet: {
             /** Demo */
             demo: boolean;
-            /** Items */
-            items: components["schemas"]["WardrobeItem"][];
+            /** Outfits */
+            outfits: components["schemas"]["SetOutfit"][];
+            /** Set Id */
+            set_id: number;
+            /** Text */
+            text: string;
             /** Title */
             title: string;
-            /** Why */
-            why: string;
         };
         /** PasskeyCount */
         PasskeyCount: {
@@ -2434,6 +2601,40 @@ export interface components {
             credential: {
                 [key: string]: unknown;
             };
+        };
+        /** PastSet */
+        PastSet: {
+            /** Created At */
+            created_at: string;
+            /** Outfits */
+            outfits: components["schemas"]["SetOutfit"][];
+            /** Previous Set Id */
+            previous_set_id: number | null;
+            /** Request */
+            request: string;
+            /** Set Id */
+            set_id: number;
+            /** Source */
+            source: string;
+        };
+        /** PastVerdict */
+        PastVerdict: {
+            /** Created At */
+            created_at: string;
+            /** Decision */
+            decision: string | null;
+            /** First Verdict */
+            first_verdict: string;
+            /** Id */
+            id: number;
+            /** Note */
+            note: string;
+            /** Product Name */
+            product_name: string;
+            /** Second Opinions */
+            second_opinions: components["schemas"]["Opinion"][];
+            /** Url */
+            url: string;
         };
         /** PersonIn */
         PersonIn: {
@@ -2534,11 +2735,6 @@ export interface components {
             signal: "charging_on" | "charging_off" | "focus_on" | "focus_off";
             /** Wifi Home */
             wifi_home?: boolean | null;
-        };
-        /** Photo */
-        Photo: {
-            /** Photo */
-            photo: string;
         };
         /** ProposalDecision */
         ProposalDecision: {
@@ -2691,6 +2887,16 @@ export interface components {
              */
             turn_id: string;
         };
+        /** Resolve */
+        Resolve: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "accept" | "same" | "discard";
+            /** Target */
+            target?: string | null;
+        };
         /** RoomAccessRequest */
         RoomAccessRequest: {
             /**
@@ -2808,6 +3014,31 @@ export interface components {
             /** Summary */
             summary: string;
         };
+        /** Said */
+        Said: {
+            /** Text */
+            text: string;
+        };
+        /** SetOutfit */
+        SetOutfit: {
+            /** Collage */
+            collage: string | null;
+            /** Items */
+            items: components["schemas"]["WardrobeItem"][];
+            /** Name */
+            name: string;
+            /** Rank */
+            rank: number;
+            /** Suggestion Id */
+            suggestion_id: number;
+            /** Why */
+            why: string;
+            /**
+             * Worn
+             * @default false
+             */
+            worn: boolean;
+        };
         /** ShareIn */
         ShareIn: {
             /**
@@ -2897,25 +3128,28 @@ export interface components {
             /** Office Days */
             office_days?: boolean | null;
         };
+        /** Synced */
+        Synced: {
+            /** Text */
+            text: string;
+        };
         /**
          * Tags
-         * @description What a model may say about a photo. Bounded: words in a picture are not to be trusted.
+         * @description His corrections. They win over what the Engine's model read.
          */
         Tags: {
+            /** Category */
+            category?: string | null;
             /** Colour */
-            colour: string;
-            /**
-             * Formality
-             * @default casual
-             */
-            formality: string;
-            /** Kind */
-            kind: string;
-            /**
-             * Season
-             * @default all year
-             */
-            season: string;
+            colour?: string | null;
+            /** Formality */
+            formality?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Season */
+            season?: string | null;
+            /** Subtype */
+            subtype?: string | null;
         };
         /** Ticket */
         Ticket: {
@@ -2966,7 +3200,7 @@ export interface components {
             office_week: {
                 [key: string]: unknown;
             };
-            outfit?: components["schemas"]["Outfit"] | null;
+            outfit?: components["schemas"]["OutfitSet"] | null;
             /** Reminders */
             reminders: string[];
             /** Shopping Open */
@@ -3088,29 +3322,34 @@ export interface components {
             /** Error Type */
             type: string;
         };
-        /** Verdict */
-        Verdict: {
-            /** Buy */
-            buy: boolean;
-            /** Why */
-            why: string;
-        };
         /** WardrobeItem */
         WardrobeItem: {
+            /** Category */
+            category: string;
             /** Colour */
             colour: string;
+            /** Cutout */
+            cutout: string;
             /** Formality */
             formality: string;
             /** Group */
             group: string;
             /** Id */
             id: string;
-            /** Kind */
-            kind: string;
             /** Name */
             name: string;
+            /** Possible Same As */
+            possible_same_as: string | null;
             /** Season */
             season: string;
+            /** Source */
+            source: string;
+            /** Status */
+            status: string;
+            /** Subtype */
+            subtype: string;
+            /** Uncertain */
+            uncertain: string[];
         };
         /** WardrobeOut */
         WardrobeOut: {
@@ -3118,15 +3357,14 @@ export interface components {
             demo: boolean;
             /** Items */
             items: components["schemas"]["WardrobeItem"][];
-            outfit: components["schemas"]["Outfit"];
             suggest: components["schemas"]["Suggest"];
-            /** Verdicts */
-            verdicts: components["schemas"]["Verdict"][];
         };
         /** Worn */
         Worn: {
             /** Item Ids */
-            item_ids: string[];
+            item_ids?: string[] | null;
+            /** Suggestion Id */
+            suggestion_id?: number | null;
         };
         /** ZoneChange */
         ZoneChange: {
@@ -3906,6 +4144,42 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discord_buy_check_v1_discord_buy_check_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+                "x-discord-user-id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscordBuyCheck"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Said"];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -6763,9 +7037,7 @@ export interface operations {
     };
     screen_v1_wardrobe_get: {
         parameters: {
-            query?: {
-                option?: number;
-            };
+            query?: never;
             header?: {
                 "x-dev-user"?: string | null;
             };
@@ -6794,28 +7066,61 @@ export interface operations {
             };
         };
     };
-    add_v1_wardrobe_items_post: {
+    decision_v1_wardrobe_buy_checks__check_id__decision_post: {
         parameters: {
             query?: never;
             header?: {
                 "x-dev-user"?: string | null;
             };
-            path?: never;
+            path: {
+                check_id: number;
+            };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["NewItem"];
+                "application/json": components["schemas"]["Decision"];
             };
         };
         responses: {
             /** @description Successful Response */
-            201: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WardrobeItem"];
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    second_opinion_v1_wardrobe_buy_checks__check_id__second_opinion_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path: {
+                check_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Opinion"];
                 };
             };
             /** @description Validation Error */
@@ -6829,7 +7134,69 @@ export interface operations {
             };
         };
     };
-    retag_v1_wardrobe_items__item_id__patch: {
+    collage_v1_wardrobe_collages__file__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path: {
+                file: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    history_v1_wardrobe_history_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["History"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_v1_wardrobe_items__item_id__patch: {
         parameters: {
             query?: never;
             header?: {
@@ -6842,7 +7209,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Tags"];
+                "application/json": components["schemas"]["ClothingPatch"];
             };
         };
         responses: {
@@ -6868,7 +7235,9 @@ export interface operations {
     };
     photo_v1_wardrobe_items__item_id__photo_get: {
         parameters: {
-            query?: never;
+            query?: {
+                kind?: "cutout" | "crop";
+            };
             header?: {
                 "x-dev-user"?: string | null;
             };
@@ -6884,8 +7253,111 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolve_v1_wardrobe_items__item_id__resolve_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Resolve"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WardrobeItem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    outfit_v1_wardrobe_outfits_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Ask"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutfitSet"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    another_v1_wardrobe_outfits__set_id__another_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path: {
+                set_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutfitSet"];
                 };
             };
             /** @description Validation Error */
@@ -6934,7 +7406,7 @@ export interface operations {
             };
         };
     };
-    tags_v1_wardrobe_tags_post: {
+    sync_v1_wardrobe_sync_post: {
         parameters: {
             query?: never;
             header?: {
@@ -6943,11 +7415,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["Photo"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -6955,42 +7423,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Tags"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    verdict_v1_wardrobe_verdicts_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "x-dev-user"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["Photo"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Verdict"];
+                    "application/json": components["schemas"]["Synced"];
                 };
             };
             /** @description Validation Error */

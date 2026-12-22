@@ -18,7 +18,8 @@ import uvicorn
 from fastapi import FastAPI, Request, Response, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from yeti.connectors.fake_wardrobe import CATALOGUE, GROUPS, png
+from yeti.connectors.fake_wardrobe import CATALOGUE, PENDING, png
+from yeti.wardrobe import GROUPS
 
 app = FastAPI()
 # The web app (another origin, for screenshots) calls this too.
@@ -138,39 +139,70 @@ def notice_settings():
     return [{"kind": "reminder", "channel": "phone"}, {"kind": "morning", "channel": "both"}]
 
 
-# The wardrobe, from core's own made-up catalogue: plain-colour pictures, never real photos.
-GARMENTS = [
-    {"id": i, "name": n, "kind": k, "colour": c, "season": s, "formality": f, "group": GROUPS[k]}
-    for i, n, k, c, s, f, _ in CATALOGUE
+# The wardrobe, from core's own made-up catalogue: generated pictures, never real photos.
+def garment_of(row, **more):
+    item_id, name, category, subtype, colour = row[:5]
+    return {
+        "id": item_id, "name": name, "category": category, "subtype": subtype, "colour": colour,
+        "season": "all year", "formality": "casual", "group": GROUPS[category], "status": "active",
+        "source": "album", "uncertain": [], "possible_same_as": None, "cutout": "ok", **more,
+    }  # fmt: skip
+
+
+COLOURS = {r[0]: r[-1] for r in CATALOGUE} | {r[0]: r[5] for r in PENDING}
+GARMENTS = [garment_of(r) for r in CATALOGUE] + [
+    garment_of(r, status="pending", possible_same_as=r[6], uncertain=["colour"]) for r in PENDING
 ]
 OUTFIT = {
+    "set_id": 1,
     "title": "Today · office, then dinner at 19:30",
-    "items": [GARMENTS[n] for n in (0, 3, 5, 8)],
-    "why": "Rain about, so take the layer. It works for dinner.",
+    "outfits": [
+        {"suggestion_id": 11, "rank": 1, "name": "Outfit 1",
+         "why": "Rain about, so take the layer.",
+         "items": [GARMENTS[n] for n in (0, 3, 6, 9)], "collage": "s1-1.png", "worn": False}
+    ],
+    "text": "1. Navy overshirt, Black knit, Dark chinos, White trainers",
     "demo": True,
-}
+}  # fmt: skip
+VERDICT = {
+    "id": 1, "name": "Green shell jacket", "verdict": "skip",
+    "reason": "You already have a jacket like it.", "text": "Skip.", "demo": True,
+}  # fmt: skip
 
 
 @app.get("/v1/wardrobe")
 def wardrobe():
-    return {
-        "items": GARMENTS,
-        "outfit": OUTFIT,
-        "verdicts": [{"buy": False, "why": "You already have 1 blue jeans."}],
-        "suggest": {"office_days": True, "before_events": True, "every_morning": False},
-        "demo": True,
-    }
+    suggest = {"office_days": True, "before_events": True, "every_morning": False}
+    return {"items": GARMENTS, "suggest": suggest, "demo": True}
+
+
+@app.get("/v1/wardrobe/history")
+def wardrobe_history():
+    past = {
+        "set_id": 1, "created_at": "2026-12-22T08:00:00Z", "request": "office", "source": "today",
+        "previous_set_id": None, "outfits": [OUTFIT["outfits"][0] | {"worn": True}],
+    }  # fmt: skip
+    return {"outfit_sets": [past], "verdicts": []}
+
+
+@app.post("/v1/wardrobe/outfits")
+def wardrobe_outfit():
+    return OUTFIT
 
 
 @app.get("/v1/wardrobe/items/{item_id}/photo")
 def garment(item_id: str):
-    colour = next(row[6] for row in CATALOGUE if row[0] == item_id)
-    return Response(png(colour), media_type="image/png")
+    return Response(png(64, 64, [(12, 8, 52, 56, COLOURS[item_id])]), media_type="image/png")
 
 
-@app.post("/v1/wardrobe/tags")
-def garment_tags():
-    return {"kind": "jumper", "colour": "maroon", "season": "winter", "formality": "casual"}
+@app.get("/v1/wardrobe/collages/{file}")
+def collage(file: str):
+    blocks = [
+        (30 + (n % 2) * 130, 30 + (n // 2) * 160, 130 + (n % 2) * 130, 160 + (n // 2) * 160,
+         COLOURS[i["id"]])
+        for n, i in enumerate(OUTFIT["outfits"][0]["items"])
+    ]  # fmt: skip
+    return Response(png(290, 360, blocks), media_type="image/png")
 
 
 ROUTINE_CARD = {
@@ -186,6 +218,8 @@ ROUTINE_CARD = {
 def card_for(message: str) -> dict | None:
     if "wear" in message:
         return {"kind": "outfit", **OUTFIT}
+    if "buy" in message:
+        return {"kind": "verdict", **VERDICT}
     if "every night" in message:
         soon = datetime.now(UTC) + timedelta(minutes=10)
         return {**ROUTINE_CARD, "expires_at": soon.isoformat()}

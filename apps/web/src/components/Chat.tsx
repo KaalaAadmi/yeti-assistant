@@ -5,13 +5,13 @@ import { useCallback, useEffect, useState } from "react";
 
 import { api, sendMessage } from "@/api/client";
 import type { Me } from "@/session";
-import type { Draft, OutfitCard, RoutineCard as Card } from "@yeti/api-client";
+import type { Draft, OutfitCard, RoutineCard as Card, VerdictCard } from "@yeti/api-client";
 import { useCallMe } from "@/useCallMe";
-import { Outfit } from "./Outfit";
+import { Outfit, Verdict } from "./Outfit";
 import { Requests } from "./Requests";
 import { RoutineCard } from "./RoutineCard";
 
-type Message = { id: string; from: "me" | "yeti"; text: string; demo?: boolean; failed?: boolean; cutOff?: boolean; cards?: (Card | OutfitCard)[] };
+type Message = { id: string; from: "me" | "yeti"; text: string; demo?: boolean; failed?: boolean; cutOff?: boolean; cards?: (Card | OutfitCard | VerdictCard)[] };
 type Conversation = { id: string; first_message: string | null };
 
 const SUGGESTIONS = ["When should I leave today?", "Lights off downstairs", "Add oat milk to the shopping list", "What's on tonight?", "Request a film for Friday"];
@@ -134,7 +134,7 @@ export function Chat({ me, onEdit = () => {} }: { me: Me; onEdit?: (d: Draft) =>
                     </button>
                   )}
                   {m.cards?.map((c, n) =>
-                    c.kind === "outfit" ? <Outfit key={n} role={me.role} outfit={c} /> : <RoutineCard key={c.approval_id} role={me.role} card={c} onEdit={onEdit} />,
+                    c.kind === "outfit" ? <Outfit key={n} role={me.role} outfit={c} /> : c.kind === "verdict" ? <Verdict key={n} role={me.role} check={c} /> : <RoutineCard key={c.approval_id} role={me.role} card={c} onEdit={onEdit} />,
                   )}
                 </li>
               ))}

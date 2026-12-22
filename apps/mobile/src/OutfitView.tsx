@@ -1,82 +1,160 @@
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
 import { Image, Text, View } from "react-native";
-import type { components } from "@yeti/api-client";
+import type { components, VerdictCard } from "@yeti/api-client";
 
 import { API_URL } from "./config";
 import { useSession } from "./session";
 import { color, radius, space, ty } from "./theme";
 import { Button } from "./ui";
 
-export type OutfitData = components["schemas"]["Outfit"];
+export type OutfitData = components["schemas"]["OutfitSet"];
+type Opinion = components["schemas"]["Opinion"];
 
-/** A wardrobe photo: core serves it only to its owner, so the request carries the sign-in. */
-export function Garment({ id, name, full = false }: { id: string; name: string; full?: boolean }) {
+const OFFLINE = "I can't reach YETI right now.";
+const CARD = { alignSelf: "stretch", backgroundColor: color.surface.card, borderRadius: radius.card, borderWidth: 1, borderColor: color.border.subtle, padding: space[4], gap: space[3] } as const;
+
+/** A wardrobe picture: core serves it only to its owner, so the request carries the sign-in. */
+function useSource(path: string) {
   const { me } = useSession();
+  return { uri: `${API_URL}/v1/wardrobe/${path}`, headers: { "X-Dev-User": me!.role } };
+}
+
+/** An item's cut-out. `version` fetches it again after a new one is made. */
+export function Garment({ id, name, full = false, version = "" }: { id: string; name: string; full?: boolean; version?: string }) {
+  const source = useSource(`items/${encodeURIComponent(id)}/photo${version ? `?v=${encodeURIComponent(version)}` : ""}`);
   return (
     <View style={{ width: full ? "100%" : "48%", gap: space[1] }}>
-      <Image
-        accessibilityRole="image"
-        accessibilityLabel={name}
-        source={{ uri: `${API_URL}/v1/wardrobe/items/${encodeURIComponent(id)}/photo`, headers: { "X-Dev-User": me!.role } }}
-        style={{ width: "100%", aspectRatio: 1, borderRadius: radius.card, backgroundColor: color.surface.elevated }}
-      />
+      <Image accessibilityRole="image" accessibilityLabel={name} source={source} resizeMode="contain" style={{ width: "100%", aspectRatio: 1, borderRadius: radius.card, backgroundColor: color.surface.elevated }} />
       <Text style={ty.caption}>{name}</Text>
     </View>
   );
 }
 
-/** One outfit: on the Wardrobe screen, on Today and under a chat reply. */
+function Collage({ file, names }: { file: string; names: string }) {
+  const source = useSource(`collages/${encodeURIComponent(file)}`);
+  return <Image accessibilityRole="image" accessibilityLabel={`Collage: ${names}`} source={source} resizeMode="contain" style={{ width: "100%", aspectRatio: 1080 / 1350, borderRadius: radius.card, backgroundColor: color.surface.elevated }} />;
+}
+
+/** One at a time: a second tap before the redraw must not send twice. */
+function useOnce() {
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const running = useRef(false);
+  async function once(run: () => Promise<void>) {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    setNote(null);
+    try {
+      await run();
+    } catch {
+      setNote(OFFLINE);
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  }
+  return { busy, note, setNote, once };
+}
+
+/** A set of outfits: on the Wardrobe screen, on Today and under a chat reply. */
 export function OutfitView({ outfit }: { outfit: OutfitData }) {
   const { api } = useSession();
-  const [shown, setShown] = useState(outfit);
-  const [option, setOption] = useState(0);
-  const [note, setNote] = useState<string | null>(null);
-  // a reload that brings the same outfit keeps the option the person chose
-  const same = `${outfit.title}|${outfit.why}|${outfit.items.map((i) => i.id).join()}`;
-  useEffect(() => {
-    setShown(outfit);
-    setOption(0);
-    setNote(null);
-  }, [same]); // eslint-disable-line react-hooks/exhaustive-deps
+  // "Another set" shows the new one in place, until the server sends a different set
+  const [moved, setMoved] = useState<{ from: number; set: OutfitData } | null>(null);
+  const shown = moved?.from === outfit.set_id ? moved.set : outfit;
+  const { busy, note, setNote, once } = useOnce();
 
-  async function worn() {
-    try {
-      const { response } = await api.POST("/v1/wardrobe/worn", { body: { item_ids: shown.items.map((i) => i.id) } });
+  const wore = (suggestion_id: number) =>
+    once(async () => {
+      const { response } = await api.POST("/v1/wardrobe/worn", { body: { suggestion_id } });
       setNote(response.ok ? "Noted." : "That didn't save.");
-    } catch {
-      setNote("I can't reach YETI right now.");
-    }
-  }
+    });
 
-  // shortcut: asks for another of today's outfit, so an occasion named in chat is not carried over
-  async function another() {
-    setNote(null);
-    try {
-      const { data } = await api.GET("/v1/wardrobe", { params: { query: { option: option + 1 } } });
-      if (!data) return setNote("I couldn't get another one.");
-      setOption(option + 1);
-      setShown(data.outfit);
-    } catch {
-      setNote("I can't reach YETI right now.");
-    }
-  }
+  const another = () =>
+    once(async () => {
+      const { data } = await api.POST("/v1/wardrobe/outfits/{set_id}/another", { params: { path: { set_id: shown.set_id } } });
+      if (data) setMoved({ from: outfit.set_id, set: data });
+      else setNote("I couldn't get another set.");
+    });
 
   return (
-    <View
-      accessibilityLabel="Outfit"
-      style={{ alignSelf: "stretch", backgroundColor: color.surface.card, borderRadius: radius.card, borderWidth: 1, borderColor: color.border.subtle, padding: space[4], gap: space[3] }}
-    >
+    <View accessibilityLabel="Outfit" style={CARD}>
       <Text style={ty.h3}>{shown.title}</Text>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: space[3] }}>
-        {shown.items.map((i) => (
-          <Garment key={i.id} id={i.id} name={i.name} />
-        ))}
-      </View>
-      <Text style={ty.body}>{shown.why}</Text>
+      {shown.outfits.length === 0 && <Text style={ty.body}>{shown.text}</Text>}
+      {shown.outfits.map((o) => {
+        const names = o.items.map((i) => i.name).join(", ");
+        return (
+          <View key={o.suggestion_id} style={{ gap: space[2] }}>
+            {o.collage ? (
+              <Collage file={o.collage} names={names} />
+            ) : (
+              <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: space[3] }}>
+                {o.items.map((i) => (
+                  <Garment key={i.id} id={i.id} name={i.name} />
+                ))}
+              </View>
+            )}
+            <Text style={ty.body}>{`${o.rank}. ${names}`}</Text>
+            {o.why ? <Text style={ty.muted}>{o.why}</Text> : null}
+            <Button title="Wore this" disabled={busy} onPress={() => void wore(o.suggestion_id)} />
+          </View>
+        );
+      })}
       {shown.demo && <Text style={ty.caption}>(demo data)</Text>}
       {note && <Text accessibilityRole="alert" style={ty.small}>{note}</Text>}
-      <Button title="Wore this" onPress={() => void worn()} />
-      <Button title="Another option" tone="secondary" onPress={() => void another()} />
+      {shown.outfits.length > 0 && <Button title="Another set" tone="secondary" disabled={busy} onPress={() => void another()} />}
+    </View>
+  );
+}
+
+export const verdictWord = (v: string) => (v === "buy" ? "Buy" : v === "skip" ? "Skip" : v);
+
+export const opinionLine = (o: Opinion) => `Second opinion: ${verdictWord(o.verdict)}, ${o.agree ? "agrees" : "disagrees"}. ${o.reason ?? ""}`;
+
+/** The local verdict, with Bought, Skipped and the second opinion, which only this tap asks for. */
+export function VerdictView({ check }: { check: VerdictCard }) {
+  const { api } = useSession();
+  const [opinion, setOpinion] = useState<Opinion | null>(null);
+  const [decided, setDecided] = useState<string | null>(null);
+  const { busy, note, setNote, once } = useOnce();
+  const path = { check_id: check.id };
+
+  const ask = () =>
+    once(async () => {
+      const { data } = await api.POST("/v1/wardrobe/buy-checks/{check_id}/second-opinion", { params: { path } });
+      if (data) setOpinion(data);
+      else setNote("I couldn't get a second opinion.");
+    });
+
+  const decide = (decision: "bought" | "skipped") =>
+    once(async () => {
+      const { response } = await api.POST("/v1/wardrobe/buy-checks/{check_id}/decision", { params: { path }, body: { decision } });
+      if (response.ok) setDecided(decision);
+      else setNote("That didn't save.");
+    });
+
+  return (
+    <View accessibilityLabel="Verdict" style={CARD}>
+      <Text style={ty.h3}>{check.name}</Text>
+      <Text style={ty.body}>{`${verdictWord(check.verdict)}. ${check.reason}`}</Text>
+      {opinion && <Text style={ty.body}>{opinionLine(opinion)}</Text>}
+      {check.demo && <Text style={ty.caption}>(demo data)</Text>}
+      {note && <Text accessibilityRole="alert" style={ty.small}>{note}</Text>}
+      {decided ? (
+        <Text style={ty.muted}>{`Noted: ${decided}.`}</Text>
+      ) : (
+        <>
+          <Button title="Bought" tone="secondary" disabled={busy} onPress={() => void decide("bought")} />
+          <Button title="Skipped" tone="secondary" disabled={busy} onPress={() => void decide("skipped")} />
+        </>
+      )}
+      {!opinion && (
+        <>
+          <Button title="Second opinion" disabled={busy} onPress={() => void ask()} />
+          <Text style={ty.caption}>Sends your profile and these photos to a cloud model.</Text>
+        </>
+      )}
     </View>
   );
 }

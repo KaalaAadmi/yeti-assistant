@@ -32,12 +32,15 @@ export type RoutineCard = {
   expires_at: string;
 };
 
-/** An outfit from the wardrobe, as `GET /v1/wardrobe` gives it. */
-export type OutfitCard = { kind: "outfit" } & components["schemas"]["Outfit"];
+/** A set of outfits from the Wardrobe Engine. */
+export type OutfitCard = { kind: "outfit" } & components["schemas"]["OutfitSet"];
+
+/** The local first verdict on something to buy. */
+export type VerdictCard = { kind: "verdict"; id: number; name: string; verdict: string; reason: string; text: string; demo: boolean };
 
 export type ChatEvent =
   | { type: "notice"; text: string }
-  | { type: "card"; card: RoutineCard | OutfitCard }
+  | { type: "card"; card: RoutineCard | OutfitCard | VerdictCard }
   | { type: "text"; text: string }
   | { type: "done"; done: Done }
   | { type: "error"; message: string };
@@ -71,7 +74,7 @@ function parseBlock(block: string): ChatEvent | null {
   const payload = JSON.parse(data);
   if (name === "text") return { type: "text", text: payload.text };
   if (name === "notice") return { type: "notice", text: payload.text };
-  if (name === "card" && (payload.kind === "routine" || payload.kind === "outfit")) return { type: "card", card: payload };
+  if (name === "card" && (payload.kind === "routine" || payload.kind === "outfit" || payload.kind === "verdict")) return { type: "card", card: payload };
   if (name === "done") return { type: "done", done: payload };
   if (name === "error") return { type: "error", message: payload.message };
   return null;

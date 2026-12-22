@@ -3,27 +3,34 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach } from "vitest";
 
 import { Chat } from "./Chat";
-import { Outfit } from "./Outfit";
+import { Outfit, Verdict } from "./Outfit";
 import { TodayScreen } from "./Today";
 import { Wardrobe } from "./Wardrobe";
 
 vi.mock("./Requests", () => ({ Requests: () => null }));
 vi.mock("@/api/events", () => ({ watchEvents: () => () => {} }));
 
-const item = (id: string, name: string, group: string) => ({ id, name, group, kind: name.split(" ")[1], colour: name.split(" ")[0], season: "all year", formality: "casual" });
-const ITEMS = [item("w1", "Navy overshirt", "layers"), item("w4", "Grey tee", "tops")];
-const outfit = { title: "Today · office", items: ITEMS, why: "Rain about, so take the layer.", demo: true };
-const other = { ...outfit, items: [ITEMS[1]], why: "Lighter." };
-const tags = { kind: "jeans", colour: "blue", season: "all year", formality: "casual" };
+const item = (id: string, name: string, group: string, more: object = {}) => ({
+  id, name, group, category: group, subtype: "tee", colour: name.split(" ")[0], season: "all year", formality: "casual",
+  status: "active", source: "album", uncertain: [], possible_same_as: null, cutout: "ok", ...more,
+});
+const ITEMS = [item("L-001", "Navy overshirt", "layers"), item("T-002", "Grey tee", "tops"), item("L-004", "Green shell", "layers", { status: "pending", possible_same_as: "L-001", uncertain: ["colour"] })];
+const one = (suggestion_id: number, items = ITEMS.slice(0, 2)) => ({ suggestion_id, rank: 1, name: "Outfit 1", why: "Easy.", items, collage: "s1-1.png", worn: false });
+const outfit = { set_id: 1, title: "Today · office", outfits: [one(11)], text: "1. Navy overshirt, Grey tee", demo: true };
+const other = { ...outfit, set_id: 2, outfits: [one(21, [ITEMS[1]])] };
+const none = { ...outfit, set_id: 3, outfits: [], text: "Nothing new left to suggest." };
 const suggest = { office_days: true, before_events: true, every_morning: false };
+const check = { id: 7, name: "Green shell jacket", verdict: "skip", reason: "You have one.", text: "Skip.", demo: true };
+const past = {
+  outfit_sets: [{ set_id: 2, created_at: "2026-12-22T08:00:00Z", request: "dinner", source: "chat", previous_set_id: 1, outfits: [{ ...one(21), worn: true }] }],
+  verdicts: [{ id: 7, created_at: "2026-12-22T08:00:00Z", url: "", note: "", product_name: "Green shell jacket", first_verdict: "skip", second_opinions: [{ requested_at: "x", verdict: "buy", agree: false, reason: "Warmer." }], decision: "bought" }],
+};
 
 let sent: { method: string; path: string; body: any }[];
-let fails: boolean;
 const json = (body: unknown, status = 200) => new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 beforeEach(() => {
   sent = [];
-  fails = false;
   URL.createObjectURL = () => "blob:photo";
   URL.revokeObjectURL = () => {};
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -32,17 +39,21 @@ beforeEach(() => {
     const path = url.pathname;
     const text = await request.text();
     if (request.method !== "GET") sent.push({ method: request.method, path, body: text ? JSON.parse(text) : null });
-    if (path.endsWith("/photo")) return new Response("png", { headers: { "Content-Type": "image/png" } });
-    if (path === "/v1/wardrobe") return json({ items: ITEMS, outfit: url.searchParams.get("option") === "1" ? other : outfit, verdicts: [{ buy: false, why: "You already have 1 blue jeans." }], suggest, demo: true });
-    if (path === "/v1/wardrobe/tags") return fails ? json({ detail: "I can't tag photos here: that needs a model that runs at home, and none is set up." }, 503) : json(tags);
-    if (path === "/v1/wardrobe/worn") return json(null, 204);
+    if (path.endsWith("/photo") || path.includes("/collages/")) return new Response("png", { headers: { "Content-Type": "image/png" } });
+    if (path === "/v1/wardrobe") return json({ items: ITEMS, suggest, demo: true });
+    if (path === "/v1/wardrobe/history") return json(past);
+    if (path === "/v1/wardrobe/sync") return json({ text: "Synced. Nothing new." });
+    if (path === "/v1/wardrobe/outfits") return json(outfit);
+    if (path === "/v1/wardrobe/outfits/1/another") return json(other);
+    if (path === "/v1/wardrobe/outfits/2/another") return json(none);
+    if (path === "/v1/wardrobe/worn" || path.endsWith("/decision")) return json(null, 204);
+    if (path.endsWith("/second-opinion")) return json({ requested_at: "x", verdict: "buy", agree: false, reason: "Warmer." });
     if (path === "/v1/wardrobe/settings") return json({ ...suggest, every_morning: true });
-    if (path === "/v1/wardrobe/verdicts") return json({ buy: true, why: "Nothing like it yet." }, 201);
     if (path === "/v1/today") return json({ brief: null, leave_by: null, office_week: { done: 0, target: 3, days: [] }, reminders: [], shopping_open: 0, outfit });
     if (path === "/v1/conversations") return json([]);
     if (path === "/v1/chat")
-      return new Response(`event: card\ndata: ${JSON.stringify({ kind: "outfit", ...outfit })}\n\nevent: done\ndata: ${JSON.stringify({ turn_id: "t", conversation_id: "c", data_class: "personal", demo: true, status: "ok", cut_off: false })}\n\n`);
-    return json(path.startsWith("/v1/wardrobe/items") ? { ...ITEMS[0], ...tags } : {}, request.method === "POST" ? 201 : 200);
+      return new Response(`event: card\ndata: ${JSON.stringify({ kind: "outfit", ...outfit })}\n\nevent: card\ndata: ${JSON.stringify({ kind: "verdict", ...check })}\n\nevent: done\ndata: ${JSON.stringify({ turn_id: "t", conversation_id: "c", data_class: "private", demo: true, status: "ok", cut_off: false })}\n\n`);
+    return json(path.startsWith("/v1/wardrobe/items") ? ITEMS[0] : {});
   });
 });
 afterEach(() => {
@@ -51,94 +62,85 @@ afterEach(() => {
 });
 
 const me = { id: "1", name: "Arnav", role: "owner" } as never;
-const photo = () => new File([new Uint8Array([137, 80, 78, 71])], "shirt.png", { type: "image/png" });
 
-test("shows the outfit with its photos, takes 'wore this' and offers another", async () => {
-  render(<Wardrobe me={me} />);
-  const today = await screen.findByRole("article", { name: "Outfit" });
-  expect(within(today).getByText("Today · office")).toBeInTheDocument();
-  expect(await within(today).findByRole("img", { name: "Navy overshirt" })).toHaveAttribute("src", "blob:photo");
-  expect(within(today).getByText("(demo data)")).toBeInTheDocument();
-  await userEvent.click(within(today).getByRole("button", { name: "Wore this" }));
-  expect(await within(today).findByText("Noted.")).toBeInTheDocument();
-  expect(sent).toEqual([{ method: "POST", path: "/v1/wardrobe/worn", body: { item_ids: ["w1", "w4"] } }]);
-  await userEvent.click(within(today).getByRole("button", { name: "Another option" }));
-  expect(await within(today).findByText("Lighter.")).toBeInTheDocument();
+test("the card shows the collage, takes 'wore this', and moves to another set in place", async () => {
+  render(<Outfit role="owner" outfit={outfit} />);
+  const card = screen.getByRole("article", { name: "Outfit" });
+  expect(await within(card).findByRole("img", { name: "Collage: Navy overshirt, Grey tee" })).toHaveAttribute("src", "blob:photo");
+  await userEvent.click(within(card).getByRole("button", { name: "Wore this" }));
+  expect(await within(card).findByText("Noted.")).toBeInTheDocument();
+  expect(sent).toEqual([{ method: "POST", path: "/v1/wardrobe/worn", body: { suggestion_id: 11 } }]);
+  await userEvent.click(within(card).getByRole("button", { name: "Another set" }));
+  expect(await within(card).findByRole("img", { name: "Collage: Grey tee" })).toBeInTheDocument();
+  await userEvent.click(within(card).getByRole("button", { name: "Another set" }));
+  expect(await within(card).findByText("Nothing new left to suggest.")).toBeInTheDocument();
+  expect(within(card).queryByRole("button", { name: "Another set" })).not.toBeInTheDocument();
 });
 
-test("filters the items and switches when to suggest", async () => {
-  render(<Wardrobe me={me} />);
-  const grid = await screen.findByRole("list", { name: "Items" });
-  expect(within(grid).getAllByRole("listitem")).toHaveLength(2);
-  await userEvent.click(screen.getByRole("tab", { name: "Tops" }));
-  expect(within(grid).getAllByRole("listitem")).toHaveLength(1);
-  await userEvent.click(screen.getByRole("switch", { name: "Every morning" }));
-  await waitFor(() => expect(sent).toEqual([{ method: "PATCH", path: "/v1/wardrobe/settings", body: { every_morning: true } }]));
-  expect(screen.getByRole("switch", { name: "Every morning" })).toBeChecked();
+test("a second opinion is asked only by its button, which says what it sends", async () => {
+  render(<Verdict role="owner" check={check} />);
+  expect(screen.getByText("Sends your profile and these photos to a cloud model.")).toBeInTheDocument();
+  expect(sent).toEqual([]);
+  await userEvent.click(screen.getByRole("button", { name: "Second opinion" }));
+  expect(await screen.findByText("disagrees")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Skipped" }));
+  expect(await screen.findByText("Noted: skipped.")).toBeInTheDocument();
+  expect(sent.map((s) => s.path)).toEqual(["/v1/wardrobe/buy-checks/7/second-opinion", "/v1/wardrobe/buy-checks/7/decision"]);
 });
 
-test("an item is tagged first and saved with the corrected tags", async () => {
+test("new from Immich is accepted, matched, cut out again", async () => {
   render(<Wardrobe me={me} />);
-  await userEvent.upload(await screen.findByLabelText("Add an item"), photo());
-  const form = await screen.findByRole("form", { name: "Add an item" });
-  expect(within(form).getByLabelText("Type")).toHaveValue("jeans");
-  expect(within(form).getByRole("img", { name: "The photo" })).toHaveAttribute("src", "data:image/jpeg;base64,iVBORw==");
-  expect(sent.map((s) => s.path)).toEqual(["/v1/wardrobe/tags"]);
-  fireEvent.change(within(form).getByLabelText("Colour"), { target: { value: "black" } });
-  await userEvent.click(within(form).getByRole("button", { name: "Save to “Clothes”" }));
-  await waitFor(() => expect(sent.at(-1)).toEqual({ method: "POST", path: "/v1/wardrobe/items", body: { photo: "iVBORw==", tags: { ...tags, colour: "black" } } }));
+  const fresh = await screen.findByRole("region", { name: "New from Immich" });
+  expect(within(fresh).getByText("Not sure of: colour.")).toBeInTheDocument();
+  await userEvent.click(within(fresh).getByRole("button", { name: "Use the photo instead" }));
+  await waitFor(() => expect(sent.at(-1)).toEqual({ method: "PATCH", path: "/v1/wardrobe/items/L-004", body: { cutout: "use_crop" } }));
+  await userEvent.click(within(fresh).getByRole("button", { name: "Cut out again" }));
+  await waitFor(() => expect(sent.at(-1)!.body).toEqual({ cutout: "redo" }));
+  await userEvent.click(within(fresh).getByRole("button", { name: "Same item" }));
+  await waitFor(() => expect(sent.at(-1)).toEqual({ method: "POST", path: "/v1/wardrobe/items/L-004/resolve", body: { action: "same", target: "L-001" } }));
 });
 
-test("with no home model it says so and offers nothing to save", async () => {
-  fails = true;
-  render(<Wardrobe me={me} />);
-  await userEvent.upload(await screen.findByLabelText("Add an item"), photo());
-  expect(await screen.findByText(/runs at home/)).toBeInTheDocument();
-  expect(screen.queryByRole("form", { name: "Add an item" })).not.toBeInTheDocument();
-});
-
-test("a tag can be corrected, and a shop photo gets a verdict", async () => {
-  render(<Wardrobe me={me} />);
+test("only the corrected tag is sent; in the wash; sync; the add hint; no file input", async () => {
+  const { container } = render(<Wardrobe me={me} />);
   await userEvent.click(await screen.findByRole("button", { name: "Edit Grey tee" }));
   const form = screen.getByRole("form", { name: "Grey tee" });
-  expect(await within(form).findByRole("img", { name: "Grey tee" })).toBeInTheDocument();
   fireEvent.change(within(form).getByLabelText("Season"), { target: { value: "summer" } });
   await userEvent.click(within(form).getByRole("button", { name: "Save tags" }));
-  await waitFor(() => expect(sent.at(-1)).toEqual({ method: "PATCH", path: "/v1/wardrobe/items/w4", body: { kind: "tee", colour: "Grey", season: "summer", formality: "casual" } }));
-  await userEvent.upload(screen.getByLabelText("Should I buy this?"), photo());
-  await waitFor(() => expect(sent.at(-1)).toMatchObject({ path: "/v1/wardrobe/verdicts" }));
+  await waitFor(() => expect(sent.at(-1)).toEqual({ method: "PATCH", path: "/v1/wardrobe/items/T-002", body: { overrides: { season: "summer" } } }));
+  await userEvent.click(await screen.findByRole("button", { name: "Edit Grey tee" }));
+  await userEvent.click(screen.getByRole("button", { name: "In the wash" }));
+  await waitFor(() => expect(sent.at(-1)!.body).toEqual({ status: "out" }));
+  await userEvent.click(screen.getByRole("button", { name: "Sync" }));
+  expect(await screen.findByText("Synced. Nothing new.")).toBeInTheDocument();
+  expect(screen.getByText(/add it to “Clothes” in Immich/)).toBeInTheDocument();
+  expect(container.querySelector('input[type="file"]')).toBeNull();
 });
 
-test("Today shows the outfit core offers", async () => {
+test("history has the outfit chain with the one worn, and the verdicts", async () => {
+  render(<Wardrobe me={me} />);
+  const history = await screen.findByRole("region", { name: "History" });
+  expect(await within(history).findByText(/set 2, after set 1/)).toBeInTheDocument();
+  expect(within(history).getByText("Worn")).toBeInTheDocument();
+  await userEvent.click(within(history).getByRole("tab", { name: "Verdicts" }));
+  expect(within(history).getByText(/bought/)).toBeInTheDocument();
+  expect(within(history).getByText("disagrees")).toBeInTheDocument();
+});
+
+test("the screen asks for an outfit only when told to", async () => {
+  render(<Wardrobe me={me} />);
+  await screen.findByRole("list", { name: "Items" });
+  expect(sent).toEqual([]);
+  await userEvent.click(screen.getByRole("button", { name: "Suggest" }));
+  expect(await screen.findByRole("article", { name: "Outfit" })).toBeInTheDocument();
+});
+
+test("Today and Chat show the cards", async () => {
   render(<TodayScreen me={me} />);
-  const card = await screen.findByRole("article", { name: "Outfit" });
-  expect(within(card).getByText("Rain about, so take the layer.")).toBeInTheDocument();
-});
-
-test("Chat shows the outfit card", async () => {
+  expect(await screen.findByRole("article", { name: "Outfit" })).toHaveTextContent("Today · office");
+  cleanup();
   render(<Chat me={me} />);
   await userEvent.type(await screen.findByLabelText("Message"), "what should I wear");
   await userEvent.click(screen.getByRole("button", { name: "Send" }));
-  expect(await screen.findByRole("article", { name: "Outfit" })).toHaveTextContent("Grey tee");
-});
-
-test("a second click on Save adds the item once", async () => {
-  render(<Wardrobe me={me} />);
-  await userEvent.upload(await screen.findByLabelText("Add an item"), photo());
-  const save = within(await screen.findByRole("form", { name: "Add an item" })).getByRole("button", { name: "Save to “Clothes”" });
-  fireEvent.click(save);
-  fireEvent.click(save);
-  await waitFor(() => expect(screen.queryByRole("form", { name: "Add an item" })).not.toBeInTheDocument());
-  expect(sent.filter((s) => s.path === "/v1/wardrobe/items")).toHaveLength(1);
-});
-
-test("a reload with the same outfit keeps the chosen option; offline says so", async () => {
-  const { rerender } = render(<Outfit role="owner" outfit={outfit} />);
-  await userEvent.click(screen.getByRole("button", { name: "Another option" }));
-  expect(await screen.findByText("Lighter.")).toBeInTheDocument();
-  rerender(<Outfit role="owner" outfit={{ ...outfit }} />);
-  expect(screen.getByText("Lighter.")).toBeInTheDocument();
-  vi.stubGlobal("fetch", async () => Promise.reject(new TypeError("offline")));
-  await userEvent.click(screen.getByRole("button", { name: "Wore this" }));
-  expect(await screen.findByText("I can't reach the server.")).toBeInTheDocument();
+  expect(await screen.findByRole("article", { name: "Verdict" })).toHaveTextContent("You have one.");
+  expect(screen.getByRole("article", { name: "Outfit" })).toHaveTextContent("Grey tee");
 });
