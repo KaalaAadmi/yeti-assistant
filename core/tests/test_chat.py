@@ -77,6 +77,7 @@ class MemoryChat:
                 t["used_fake_data"],
                 t["created_at"],
                 t["read_web"],
+                t.get("data_class"),
             )
             for t in self.turns.values()
             if t["conversation_id"] == conversation_id
@@ -548,3 +549,21 @@ async def test_a_private_turn_says_so_in_done_so_discord_can_dm_it(registry):
     evs = await run(service, registry, "how did I sleep", private=True)
     assert evs[-1][0] == "done" and evs[-1][1]["data_class"] == "private"
     assert only_turn(service)["data_class"] == "private"
+
+
+async def test_a_follow_up_to_a_private_answer_stays_private(registry):
+    fake = FakeGateway()  # yeti-private is unmapped, as in the dev gateway
+    service = chat_service(fake.gateway())
+    cid = await service.open_conversation(OWNER, None, "web")
+    await service.store.begin_turn(uuid4(), cid, OWNER, "web", "what did my blood test say")
+    (turn,) = service.store.turns.values()
+    turn |= {"reply_text": "Your iron is low.", "data_class": "private"}
+    chunks = [
+        c
+        async for c in service.stream(
+            OWNER, cid, "web", "repeat that", registry=registry, home=None, email=None
+        )
+    ]
+    assert events("".join(chunks)) == [("error", {"message": CANT_DO_THAT})]
+    assert [r[2] for r in fake.requests] == [PRIVATE]  # the history never reaches a cloud role
+    assert list(service.store.turns.values())[-1]["data_class"] == "private"

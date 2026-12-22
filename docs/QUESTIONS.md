@@ -113,3 +113,9 @@ Open questions for Arnav. Newest last.
 approval lapses after 10 minutes, so a flatmate's routine is lost if Arnav doesn't look in time. Option A:
 keep it, and the screen says to save again. Option B: routine saves wait longer (say 7 days), which the
 TRD would need to allow. Built A. Recommend B.
+
+56. **An expired approval's summary is repeated in the asker's next reply.** "The approval for … expired"
+is put at the top of the next answer, and that turn keeps its own class, so Arnav's History can show the
+summary of another person's approval, including one from a private turn. Option A: deliver the notice
+outside the stored reply. Option B: store the class on the approval and mask the turn like it. Recommend
+A. Not changed in this session (found in review; it predates it).

@@ -218,7 +218,8 @@ class PgChatStore:
 
     async def recent_turns(self, conversation_id: UUID, limit: int) -> list[StoredTurn]:
         rows = await self._pool.fetch(
-            "SELECT input_text, reply_text, used_fake_data, created_at, read_web FROM turns"
+            "SELECT input_text, reply_text, used_fake_data, created_at, read_web, data_class"
+            " FROM turns"
             " WHERE conversation_id = $1 ORDER BY created_at DESC LIMIT $2",
             conversation_id,
             limit,

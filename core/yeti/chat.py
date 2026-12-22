@@ -67,6 +67,7 @@ class StoredTurn:
     used_fake_data: bool
     created_at: datetime
     read_web: bool = False  # the turn read web content, so its reply may carry some
+    data_class: str | None = None  # of the finished turn
 
 
 class ChatStore(StatusStore, Protocol):
@@ -490,6 +491,10 @@ class ChatService:
     ) -> AsyncIterator[str]:
         """Server-sent events: `text` chunks, then `done` or `error`. The turn is always stored."""
         turn_id = request_id or uuid4()
+        # The window the model sees, without this turn. A private reply in it is private data in
+        # this turn too, so the whole turn stays on yeti-private.
+        recent = await self.store.recent_turns(conversation_id, HISTORY_TURNS - 1)
+        private = private or any(t.reply_text and t.data_class == "private" for t in recent)
         if brain and brain.memory:  # a cloud turn recalls `personal` facts only (Q30)
             memories = await brain.memory.recall_text(user, message, private=private)
         out = Outcome(role=role_for(FAST, private=private), links=urls_in(message))
@@ -518,7 +523,6 @@ class ChatService:
             if self.models is None:
                 out.reply, out.status, failed = NOT_SET_UP_REPLY, "error", True
             else:
-                recent = await self.store.recent_turns(conversation_id, HISTORY_TURNS)
                 # The replies in `history` may paraphrase a page, so the taint outlives the turn.
                 out.web_in_input = any(t.read_web for t in recent)
                 history = _history(recent)

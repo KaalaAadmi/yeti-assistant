@@ -487,7 +487,7 @@ describe("Media screen", () => {
     expect(await screen.findByText("Ready")).toBeTruthy();
     expect(screen.getByText("Downloading 65%")).toBeTruthy();
     expect(screen.queryByText("Waiting for approval")).toBeNull();
-    expect(screen.getByText("pending")).toBeTruthy();
+    expect(screen.getByText("Pending")).toBeTruthy();
   });
 });
 

@@ -18,5 +18,6 @@ test("another person's private request shows the mask in the private style", asy
   render(<History me={{ role: "owner", name: "Arnav" }} />);
   const [summary] = await screen.findAllByText("Private request");
   expect(summary).toHaveClass("chip", "private");
+  expect(screen.getAllByText("Private request")).toHaveLength(1); // no reply under it
   expect(screen.getByText("Marco")).toBeInTheDocument();
 });
