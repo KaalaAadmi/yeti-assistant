@@ -16,6 +16,7 @@ import {
   Sun,
 } from "lucide-react-native";
 
+import { type OutfitData, OutfitView } from "../../src/OutfitView";
 import { useSession } from "../../src/session";
 import { color, family, radius, space, ty } from "../../src/theme";
 import { Button, Screen } from "../../src/ui";
@@ -33,6 +34,7 @@ type TodayData = {
     late_arrive?: string;
   } | null;
   leave_by: string | null;
+  outfit?: OutfitData | null;
   office_week: {
     week_start?: string;
     days?: { day: string; planned: string | null; actual: string | null }[];
@@ -222,6 +224,8 @@ export default function Today() {
                 ) : null}
               </View>
             ) : null}
+
+            {data?.outfit ? <OutfitView outfit={data.outfit} /> : null}
 
             {/* Office Week */}
             {data?.office_week ? (

@@ -113,6 +113,7 @@ export default function AppLayout() {
       <Tabs.Screen name="note-detail" options={{ href: null }} />
       <Tabs.Screen name="memory" options={{ href: null }} />
       <Tabs.Screen name="media" options={{ href: null }} />
+      <Tabs.Screen name="wardrobe" options={{ href: null }} />
       <Tabs.Screen name="people" options={{ href: null }} />
       <Tabs.Screen name="person-detail" options={{ href: null }} />
       <Tabs.Screen name="history" options={{ href: null }} />

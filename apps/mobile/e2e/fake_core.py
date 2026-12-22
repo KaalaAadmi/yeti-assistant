@@ -18,6 +18,7 @@ import uvicorn
 from fastapi import FastAPI, Request, Response, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
+from yeti.connectors.fake_wardrobe import CATALOGUE, GROUPS, png
 
 app = FastAPI()
 # The web app (another origin, for screenshots) calls this too.
@@ -137,10 +138,41 @@ def notice_settings():
     return [{"kind": "reminder", "channel": "phone"}, {"kind": "morning", "channel": "both"}]
 
 
+# The wardrobe, from core's own made-up catalogue: plain-colour pictures, never real photos.
+GARMENTS = [
+    {"id": i, "name": n, "kind": k, "colour": c, "season": s, "formality": f, "group": GROUPS[k]}
+    for i, n, k, c, s, f, _ in CATALOGUE
+]
+OUTFIT = {
+    "title": "Today · office, then dinner at 19:30",
+    "items": [GARMENTS[n] for n in (0, 3, 5, 8)],
+    "why": "Rain about, so take the layer. It works for dinner.",
+    "demo": True,
+}
+
+
+@app.get("/v1/wardrobe")
+def wardrobe():
+    return {
+        "items": GARMENTS,
+        "outfit": OUTFIT,
+        "verdicts": [{"buy": False, "why": "You already have 1 blue jeans."}],
+        "suggest": {"office_days": True, "before_events": True, "every_morning": False},
+        "demo": True,
+    }
+
+
+@app.get("/v1/wardrobe/items/{item_id}/photo")
+def garment(item_id: str):
+    colour = next(row[6] for row in CATALOGUE if row[0] == item_id)
+    return Response(png(colour), media_type="image/png")
+
+
 @app.get("/v1/today")
 def today():
     return {
         "leave_by": "08:24",
+        "outfit": OUTFIT,
         "brief": {
             "text": "Good morning. You have 2 calendar events today. Met Éireann reports partly cloudy conditions in Dublin.",
             "leave_by": "08:24",

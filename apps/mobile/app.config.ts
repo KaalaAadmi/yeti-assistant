@@ -38,6 +38,14 @@ const config: ExpoConfig = {
   plugins: [
     "expo-router",
     "expo-secure-store",
+    [
+      "expo-image-picker",
+      {
+        cameraPermission: "YETI uses the camera to photograph clothes for your wardrobe.",
+        photosPermission: "YETI reads the photos you pick for your wardrobe.",
+        microphonePermission: false,
+      },
+    ],
     // development builds use Apple's sandbox, preview and production the real service
     ["expo-notifications", { mode: dev ? "development" : "production" }],
     ["expo-build-properties", { android: { usesCleartextTraffic: dev } }],

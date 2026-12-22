@@ -11,6 +11,7 @@ import {
   Settings as SettingsIcon,
   Sparkles,
   Users,
+  Shirt,
 } from "lucide-react-native";
 import { Pressable, ScrollView, Text, View } from "react-native";
 
@@ -28,6 +29,7 @@ export default function More() {
     { label: "Reminders", sub: "Reminders & Timers", icon: Bell, path: "/reminders" },
     { label: "Notes", sub: "Personal & Shared notes", icon: FileText, path: "/notes" },
     { label: "Memory", sub: "Your memory bank", icon: Brain, path: "/memory" },
+    ...(isOwner ? [{ label: "Wardrobe", sub: "Clothes & outfits", icon: Shirt, path: "/wardrobe" }] : []),
     { label: "Media", sub: "Seerr & Jellyfin requests", icon: Film, path: "/media" },
     { label: "History", sub: "Activity & Command log", icon: History, path: "/history" },
   ];

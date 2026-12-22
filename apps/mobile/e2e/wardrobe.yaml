@@ -1,0 +1,22 @@
+appId: dev.yeti.assistant.dev
+---
+# Runs against e2e/fake_core.py (made-up items with plain-colour pictures).
+- runFlow: _open.yaml
+
+- tapOn: "Today, tab.*"
+- scrollUntilVisible:
+    element: "Wore this"
+- takeScreenshot: m12b-today-outfit
+
+- tapOn: "More, tab.*"
+- tapOn: "Wardrobe"
+- assertVisible: "Items · 12"
+- takeScreenshot: m12b-wardrobe
+
+- tapOn: "Outfits"
+- assertVisible: "Another option"
+- takeScreenshot: m12b-wardrobe-outfits
+
+- tapOn: "Verdicts"
+- assertVisible: "You already have 1 blue jeans."
+- takeScreenshot: m12b-wardrobe-verdicts
