@@ -51,6 +51,7 @@ test("a swatch, the brightness slider, the white slider and the switch each send
   const brightness = inCard("slider", "Brightness");
   expect(brightness).toHaveValue("30");
   fireEvent.change(brightness, { target: { value: "70" } });
+  await new Promise((done) => setTimeout(done, 50)); // time for a request, if one had been made
   expect(sent).toHaveLength(1); // nothing is sent while the thumb is moving
   fireEvent.pointerUp(brightness);
   await waitFor(() => expect(sent.at(-1)).toEqual({ action: "light_set", name: "Bedroom Lamp", brightness: 70 }));
