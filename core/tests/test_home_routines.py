@@ -6,6 +6,7 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 
 from tests.memory import boot
+from tests.test_chat import Models, calls_tool
 from tests.test_home import ARNAV, BEDROOM, JESS, MARCO, PRIYA, room_of, who
 from tests.test_permissions import decide, pending, register
 from yeti.clock import FixedClock
@@ -374,3 +375,36 @@ def test_a_removed_persons_routines_are_deleted_with_their_things(house):
     st.removal.clock = lambda: datetime.now(UTC) + timedelta(days=8)
     assert asyncio.run(st.removal.purge_due()) == 1
     assert st.home_routines.store.routines == {}
+
+
+def chat_uses(st, **args):
+    st.chat.models = Models(calls_tool("routines", args, "Done."))
+
+
+def say(client, headers, text="routines please"):
+    return client.post("/v1/chat", json={"message": text}, headers=headers).text
+
+
+def test_chat_can_only_ask_for_a_save_never_make_one(house):
+    client, st, users, access, _ = house
+    chat_uses(st, action="save", definition=wind_down())
+    assert "Done." in say(client, ARNAV)
+    assert listing(client, ARNAV)["routines"] == []
+    (card,) = pending(client, ARNAV)
+    assert "Bedroom Lamp" in card["summary"] and card["category"] == "own"
+
+
+def test_chat_runs_pauses_and_deletes_the_askers_own_by_name(house):
+    client, st, users, access, _ = house
+    save(client, ARNAV, wind_down())
+    chat_uses(st, action="run", name="wind down")
+    say(client, ARNAV)
+    assert lamp(client) == ("on", 30)
+    chat_uses(st, action="pause", name="Wind down")
+    say(client, PRIYA)  # not hers
+    assert listing(client, ARNAV)["routines"][0]["enabled"] is True
+    say(client, ARNAV)
+    assert listing(client, ARNAV)["routines"][0]["enabled"] is False
+    chat_uses(st, action="delete", name="Wind down")
+    say(client, ARNAV)
+    assert listing(client, ARNAV)["routines"] == []

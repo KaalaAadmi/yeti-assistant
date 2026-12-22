@@ -242,6 +242,8 @@ async def build_daily(app: FastAPI, pool, live: Live) -> None:
     st.lists = Lists(PgLists(pool))
     st.clock = clk.system_clock
     st.home_routines = HomeRoutines(st, PgHomeRoutines(pool))
+    if getattr(st, "chat", None):
+        st.chat.home_routines = st.home_routines
     st.outbox = Outbox(
         PgOutbox(pool),
         st.users,

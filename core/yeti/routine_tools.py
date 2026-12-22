@@ -1,0 +1,76 @@
+"""The chat tool for home routines. `chat.py` only calls `register`. It can ask for a routine to be
+saved; only the approver's own device saves it."""
+
+from typing import Literal
+
+from pydantic_ai import Agent
+
+from yeti.auth import User
+from yeti.connectors.base import Refused, ToolResult
+from yeti.daily import Through
+from yeti.home_routines import HomeRoutines, RoutineDef, describe
+from yeti.policy import Call
+
+TOOLS = {
+    "list": "GetRoutines",
+    "save": "ProposeRoutine",
+    "pause": "PauseRoutine",
+    "resume": "ResumeRoutine",
+    "run": "RunRoutine",
+    "delete": "DeleteRoutine",
+}
+
+
+async def act(
+    routines: HomeRoutines, user: User, action: str, name: str, definition, turn_id
+) -> ToolResult:
+    mine = await routines.store.of(user.id)
+    if action == "list":
+        said = [f"{describe(RoutineDef.model_validate(r.definition))}"
+                f"{'' if r.enabled else ' (off)'}" for r in mine]  # fmt: skip
+        return ToolResult(" ".join(said) or "No routines yet.", False)
+    wanted = (definition.name if definition else name or "").strip().lower()
+    found = next((r for r in mine if r.definition["name"].lower() == wanted), None)
+    if action == "save":
+        if definition is None:
+            raise Refused("Say when it runs and what it does.")
+        approval, own = await routines.propose(user, definition, found and found.id, turn_id)
+        where = "your approvals" if own else "the approver's approvals"
+        return ToolResult(
+            f"Not saved yet. It is waiting in {where} until it is signed there with Face ID or a "
+            f"passkey: {approval.summary}",
+            False,
+        )
+    if found is None:
+        raise Refused("You have no routine called that.")
+    if action == "run":
+        await routines.run_now(found)
+    elif action == "delete":
+        await routines.delete(found)
+    else:
+        await routines.set_enabled(found, action == "resume")
+    done = {"run": "Ran", "delete": "Deleted", "pause": "Paused", "resume": "Switched on"}[action]
+    return ToolResult(f"{done} “{found.definition['name']}”.", False)
+
+
+def register(agent: Agent, routines: HomeRoutines, user: User, through: Through, turn_id) -> None:
+    @agent.tool_plain(
+        name="routines",
+        description=(
+            "Home routines: lights, switches and scenes on a trigger. action is list, save, pause, "
+            "resume, run or delete. save needs `definition` with the exact device names; a later "
+            "step takes `at` (HH:MM) and a fade takes `over_minutes`. pause, resume, run and "
+            "delete need `name`. Saving only asks: you cannot approve it."
+        ),
+    )
+    async def routine_tool(
+        action: Literal["list", "save", "pause", "resume", "run", "delete"],
+        name: str | None = None,
+        definition: RoutineDef | None = None,
+    ) -> str:
+        call = Call(
+            "routines",
+            TOOLS[action],
+            {"name": name, "definition": definition.model_dump() if definition else None},
+        )
+        return await through(call, lambda: act(routines, user, action, name, definition, turn_id))

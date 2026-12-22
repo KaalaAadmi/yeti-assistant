@@ -235,7 +235,9 @@ class HomeRoutines:
         r = await self.store.get(routine_id)
         return r if r and r.user_id == user.id else None
 
-    async def propose(self, user, d: RoutineDef, routine_id: UUID | None = None):
+    async def propose(
+        self, user, d: RoutineDef, routine_id: UUID | None = None, turn_id: UUID | None = None
+    ):
         """Ask for the approval that saves it. Nothing is saved here."""
         scope, approver, category, _ = await self.check(user, d)
         need = NeedsApproval(
@@ -253,7 +255,9 @@ class HomeRoutines:
             },
         )
         area = AREA if category == "shared_house" else None
-        approval = await self.st.approvals.request(user, approver, category, None, need, area=area)
+        approval = await self.st.approvals.request(
+            user, approver, category, turn_id, need, area=area
+        )
         return approval, scope == "own"
 
     async def save_approved(self, given: dict) -> ToolResult:

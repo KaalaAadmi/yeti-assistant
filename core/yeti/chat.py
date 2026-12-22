@@ -44,6 +44,7 @@ from yeti.models import FAST, PRIVATE, failure_reply, role_for
 from yeti.office_tools import register as register_office
 from yeti.policy import Call
 from yeti.prompts import Prompts, allowed, default_prompts
+from yeti.routine_tools import register as register_routines
 from yeti.web import register as register_web
 
 if TYPE_CHECKING:  # notes imports db, and db imports this module
@@ -167,6 +168,7 @@ class ChatService:
         self, store: ChatStore, models: ModelSource | None, gate: Gate, live: Live | None = None
     ):
         self.store, self.models, self.gate = store, models, gate
+        self.home_routines = None  # set where the daily stores are built
         self.prompts: Prompts = default_prompts()
         self.clock: Callable[[], datetime] = lambda: datetime.now(HOUSE_TIMEZONE)
         self.live = live or Live(MemoryBus())  # tests and tools that don't watch
@@ -348,6 +350,8 @@ class ChatService:
             )  # fmt: skip
         if daily and daily.office and policy.may_use(user.role, "office"):
             register_office(agent, daily, user, through, self.clock)
+        if self.home_routines and home and policy.may_use(user.role, "routines"):
+            register_routines(agent, self.home_routines, user, through, turn_id)
         if daily and daily.calendar and policy.may_use(user.role, "calendar"):
             register_calendar(agent, daily, user, through, self.clock)
         if media:
