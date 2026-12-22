@@ -70,6 +70,8 @@ from yeti.gate import Gate, waiting_reply
 from yeti.google_api import make_router as google_router
 from yeti.google_store import PgGoogleStore
 from yeti.home import HomeService, PgRooms, make_private
+from yeti.home_routines import HomeRoutines, PgHomeRoutines
+from yeti.home_routines_api import make_router as home_routines_router
 from yeti.leave import leave_answer
 from yeti.lists import Lists, PgLists
 from yeti.live import Live, ValkeyBus, current, running, visible_to
@@ -239,6 +241,7 @@ async def build_daily(app: FastAPI, pool, live: Live) -> None:
     st.timers = ValkeyTimers(st.settings.valkey_url)
     st.lists = Lists(PgLists(pool))
     st.clock = clk.system_clock
+    st.home_routines = HomeRoutines(st, PgHomeRoutines(pool))
     st.outbox = Outbox(
         PgOutbox(pool),
         st.users,
@@ -282,7 +285,14 @@ async def build_daily(app: FastAPI, pool, live: Live) -> None:
         on_lost=partial(day_routines.calendar_lost, st),
     )  # fmt: skip
     st.removal = Removal(
-        st.access, st.memory, st.notes, st.reminders, st.lists, st.location, google=st.google
+        st.access,
+        st.memory,
+        st.notes,
+        st.reminders,
+        st.lists,
+        st.location,
+        google=st.google,
+        routines=st.home_routines,
     )
     st.routines = Routines(PgRoutines(pool))
     st.office = OfficeDays(PgOffice(pool))
@@ -1618,6 +1628,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return Reloaded(source=creds.source, items=list(creds.names))
 
     app.include_router(make_router(app))
+    app.include_router(home_routines_router(app))
     app.include_router(google_router(app))
     return app
 

@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 from yeti.access import PgAccess
 from yeti.approvals import ApprovalService
+from yeti.connectors.fake_home import make_fake_house
 from yeti.credentials import REFRESH_SECONDS, Credentials
 from yeti.db import PgCacheStore, PgChatStore, PgUserStore, connect, run_migrations
 from yeti.home import PgRooms
@@ -35,6 +36,7 @@ async def build_state(settings) -> SimpleNamespace:
     st.access = PgAccess(pool)
     st.location = Location(PgLocation(pool), st.users)
     st.rooms = PgRooms(pool)
+    st.fake_house = make_fake_house()  # so a fade on the fake house sees its own last step
     st.bus = ValkeyBus(settings.valkey_url)
     st.live = live = Live(st.bus)
     st.chat = SimpleNamespace(models=None)  # the closer reads the gateway from here
@@ -46,7 +48,14 @@ async def build_state(settings) -> SimpleNamespace:
     st.push_sender = make_sender(settings)
     await build_daily(app, pool, live)
     st.removal = Removal(
-        st.access, st.memory, st.notes, st.reminders, st.lists, st.location, google=st.google
+        st.access,
+        st.memory,
+        st.notes,
+        st.reminders,
+        st.lists,
+        st.location,
+        google=st.google,
+        routines=st.home_routines,
     )
     st.credentials = Credentials(settings, PgCacheStore(pool))
     await st.credentials.load()

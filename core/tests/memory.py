@@ -26,6 +26,7 @@ from yeti.device_keys import parse as phone_parse
 from yeti.discord_links import MemoryDiscordLinks
 from yeti.google_store import MemoryGoogleStore
 from yeti.home import MemoryRooms
+from yeti.home_routines import MemoryHomeRoutines
 from yeti.lists import MemoryLists
 from yeti.live import MemoryBus
 from yeti.location import MemoryLocation
@@ -126,6 +127,16 @@ class MemoryAccess:
             if a.status == "pending"
             and a.expires_at > now
             and (a.approver_id == user.id or (a.category == "shared_house" and a.area in grants))
+        ]
+
+    async def asked_by(self, user_id, server, now):
+        return [
+            a
+            for a in self.approvals.values()
+            if a.status == "pending"
+            and a.expires_at > now
+            and a.requested_by == user_id
+            and a.action["server"] == server
         ]
 
     async def grantees_of(self, area):
@@ -535,6 +546,8 @@ def boot(make_settings, monkeypatch, chat=None, models=None, **overrides):
     monkeypatch.setattr("yeti.main.PgGoogleStore", lambda p: MemoryGoogleStore())
     access.transitions = MemoryTransitions()
     monkeypatch.setattr("yeti.main.PgTransitions", lambda p: access.transitions)
+    routines = MemoryHomeRoutines()
+    monkeypatch.setattr("yeti.main.PgHomeRoutines", lambda p: routines)
     monkeypatch.setattr("yeti.main.refresh", refresh)
     access.where = where
     access.backend = backend

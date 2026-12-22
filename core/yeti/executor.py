@@ -84,6 +84,8 @@ def make_executor(app: FastAPI, email_store):
                 )
             case _ if (server, tool) in REPLAYABLE_TOOLS:
                 return await replay_own(app, tool, given)
+            case "routines" if tool == "save_routine":
+                return await app.state.home_routines.save_approved(given)
             case "lists":
                 return await app.state.lists.approved(tool, given)
             case "notes" if tool == "DeleteNote":

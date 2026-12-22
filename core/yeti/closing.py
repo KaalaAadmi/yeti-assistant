@@ -181,7 +181,7 @@ class PgClosing:
     async def idle(self, voice_before, text_before):
         rows = await self._pool.fetch(
             "SELECT id, user_id, channel FROM conversations"
-            " WHERE closed_at IS NULL AND user_id IS NOT NULL"
+            " WHERE closed_at IS NULL AND user_id IS NOT NULL AND channel <> 'routine'"
             " AND ((channel = 'voice' AND last_at < $1) OR (channel <> 'voice' AND last_at < $2))"
             " ORDER BY last_at LIMIT $3",
             voice_before, text_before, BATCH,
@@ -220,7 +220,7 @@ class MemoryClosing:
         return [
             Idle(c["id"], c["user_id"], c["channel"])
             for c in self.convs.values()
-            if not c["closed"] and c["user_id"]
+            if not c["closed"] and c["user_id"] and c["channel"] != "routine"
             and c["last_at"] < (voice_before if c["channel"] == "voice" else text_before)
         ]  # fmt: skip
 

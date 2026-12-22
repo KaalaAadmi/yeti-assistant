@@ -141,6 +141,8 @@ def make_jobs(st, connector) -> App:
         now = datetime.fromtimestamp(timestamp, UTC)
         try:
             await st.runner.tick(now)
+            if getattr(st, "home_routines", None):
+                await st.home_routines.tick(now)
             await each_person("morning", now, st.mornings.tick)
         except Exception:
             log.exception("Routine tick failed")

@@ -30,12 +30,21 @@ def export_link(person: dict) -> str | None:
 
 class Removal:
     def __init__(
-        self, access, memory, notes, reminders, lists, location, clock: Callable = None, google=None
+        self,
+        access,
+        memory,
+        notes,
+        reminders,
+        lists,
+        location,
+        clock: Callable = None,
+        google=None,
+        routines=None,
     ):
         self.access, self.memory, self.notes = access, memory, notes
         self.reminders, self.lists, self.location = reminders, lists, location
         self.clock = clock or (lambda: datetime.now(UTC))
-        self.google = google
+        self.google, self.routines = google, routines
 
     async def waiting(self) -> list[dict]:
         return [
@@ -66,6 +75,8 @@ class Removal:
         await self.reminders.store.delete_of(user_id)
         await self.lists.store.delete_of(user_id)
         await self.location.store.delete_of(user_id)
+        if self.routines:
+            await self.routines.store.delete_of(user_id)
         if self.google:  # revoke at Google first: if it is down the whole step is tried again
             await self.google.disconnect(user_id)
         await self.access.purge_person(user_id)

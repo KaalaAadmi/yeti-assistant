@@ -36,6 +36,7 @@ SERVER_CATEGORY = {
 # (`media-admin`, the space report, is one).
 ROLE_SERVERS = {
     "partner": {
+        "routines",
         "home-assistant",
         "email",
         "location",
@@ -51,6 +52,7 @@ ROLE_SERVERS = {
         "devices",
     },  # fmt: skip
     "flatmate": {
+        "routines",
         "home-assistant",
         "email",
         "location",

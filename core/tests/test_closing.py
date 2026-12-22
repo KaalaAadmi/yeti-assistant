@@ -59,6 +59,13 @@ def facts(*items, tag="personal"):
     }
 
 
+async def test_a_routines_own_turns_are_never_summarised_into_memory():
+    closer, store, backend, _ = setup(facts("Likes a dim bedroom"))
+    cid = uuid4()
+    store.add(cid, PARTNER.id, "routine", NOW - timedelta(days=1), turns(("routine: x", "Done")))
+    assert await closer.run_once(NOW) == 0 and not store.convs[cid]["closed"]
+
+
 async def test_an_idle_text_conversation_is_closed_summarised_and_its_facts_kept():
     closer, store, backend, _ = setup(facts("Prefers the Luas when it rains"))
     cid = uuid4()

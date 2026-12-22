@@ -129,6 +129,16 @@ class PgAccess:
         )
         return [_approval(r) for r in rows]
 
+    async def asked_by(self, user_id: UUID, server: str, now: datetime) -> list[Approval]:
+        rows = await self._pool.fetch(
+            f"SELECT {APPROVAL_COLUMNS} FROM approvals WHERE status = 'pending' AND expires_at > $1"
+            " AND requested_by = $2 AND action->>'server' = $3 ORDER BY expires_at",
+            now,
+            user_id,
+            server,
+        )
+        return [_approval(r) for r in rows]
+
     async def grants_of(self, user_id: UUID) -> set[str]:
         rows = await self._pool.fetch(
             "SELECT category FROM approval_grants WHERE user_id = $1", user_id

@@ -841,6 +841,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/home/routines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Listing */
+        get: operations["listing_v1_home_routines_get"];
+        put?: never;
+        /** Propose */
+        post: operations["propose_v1_home_routines_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/home/routines/{routine_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete */
+        delete: operations["delete_v1_home_routines__routine_id__delete"];
+        options?: never;
+        head?: never;
+        /** Switch */
+        patch: operations["switch_v1_home_routines__routine_id__patch"];
+        trace?: never;
+    };
+    "/v1/home/routines/{routine_id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run */
+        post: operations["run_v1_home_routines__routine_id__run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/lists": {
         parameters: {
             query?: never;
@@ -1921,6 +1974,28 @@ export interface components {
             /** Temperature */
             temperature?: number | null;
         };
+        /** HomeRoutineOut */
+        HomeRoutineOut: {
+            definition: components["schemas"]["RoutineDef"];
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Scope */
+            scope: string;
+            /** Summary */
+            summary: string;
+        };
+        /** HomeRoutinesOut */
+        HomeRoutinesOut: {
+            /** Routines */
+            routines: components["schemas"]["HomeRoutineOut"][];
+            /** Waiting */
+            waiting: components["schemas"]["RoutineWaiting"][];
+        };
         /** ItemIn */
         ItemIn: {
             /** Text */
@@ -2486,6 +2561,39 @@ export interface components {
             /** Private To */
             private_to?: string | null;
         };
+        /** RoutineAsked */
+        RoutineAsked: {
+            /**
+             * Approval Id
+             * Format: uuid
+             */
+            approval_id: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Own */
+            own: boolean;
+        };
+        /** RoutineDef */
+        RoutineDef: {
+            /**
+             * Days
+             * @default every
+             */
+            days: "every" | number[];
+            /** Name */
+            name: string;
+            /**
+             * Only If Home
+             * @default false
+             */
+            only_if_home: boolean;
+            /** Steps */
+            steps: components["schemas"]["Step"][];
+            trigger: components["schemas"]["Trigger"];
+        };
         /** RoutineOut */
         RoutineOut: {
             /** Config */
@@ -2505,6 +2613,37 @@ export interface components {
             } | null;
             /** Enabled */
             enabled?: boolean | null;
+        };
+        /** RoutineProposal */
+        RoutineProposal: {
+            definition: components["schemas"]["RoutineDef"];
+            /** Routine Id */
+            routine_id?: string | null;
+        };
+        /** RoutineSwitch */
+        RoutineSwitch: {
+            /** Enabled */
+            enabled: boolean;
+        };
+        /** RoutineWaiting */
+        RoutineWaiting: {
+            /**
+             * Approval Id
+             * Format: uuid
+             */
+            approval_id: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Routine Id
+             * Format: uuid
+             */
+            routine_id: string;
+            /** Summary */
+            summary: string;
         };
         /** ShareIn */
         ShareIn: {
@@ -2556,6 +2695,26 @@ export interface components {
         StartOut: {
             /** Url */
             url: string;
+        };
+        /** Step */
+        Step: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "on" | "off" | "set";
+            /** At */
+            at?: string | null;
+            /** Brightness */
+            brightness?: number | null;
+            /** Color */
+            color?: string | null;
+            /** Device */
+            device: string;
+            /** Over Minutes */
+            over_minutes?: number | null;
+            /** Temperature */
+            temperature?: number | null;
         };
         /** Ticket */
         Ticket: {
@@ -2659,6 +2818,32 @@ export interface components {
              * @default []
              */
             recent: components["schemas"]["RecentMessage"][];
+        };
+        /** Trigger */
+        Trigger: {
+            /** At */
+            at?: string | null;
+            /** Event */
+            event?: ("sunrise" | "sunset" | "arrive" | "leave") | null;
+            /**
+             * Minutes Before
+             * @default 0
+             */
+            minutes_before: number;
+            /**
+             * Offset Minutes
+             * @default 0
+             */
+            offset_minutes: number;
+            /** Title */
+            title?: string | null;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "time" | "sun" | "zone" | "wake" | "leave_by" | "calendar";
+            /** Zone */
+            zone?: string | null;
         };
         /** TurnRecord */
         TurnRecord: {
@@ -4272,6 +4457,173 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listing_v1_home_routines_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeRoutinesOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    propose_v1_home_routines_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoutineProposal"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoutineAsked"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_v1_home_routines__routine_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path: {
+                routine_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    switch_v1_home_routines__routine_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path: {
+                routine_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoutineSwitch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeRoutineOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_v1_home_routines__routine_id__run_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path: {
+                routine_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeRoutineOut"];
                 };
             };
             /** @description Validation Error */
