@@ -731,3 +731,20 @@ async def test_a_notice_is_sent_by_dm_only():
     send = FakeSender()
     await handler(core).handle(msg(), send)
     assert send.dms == [said] and send.said == ["Done."]
+
+
+async def test_a_long_notice_is_split_and_never_loses_the_answer():
+    said = "expired. " * 600  # well past one Discord message
+    core = FakeCore([("notice", {"text": said}), ("text", {"text": "Done."}), done()])
+    send = FakeSender()
+    await handler(core).handle(msg(), send)
+    assert len(send.dms) > 1 and all(len(x) <= 2000 for x in send.dms)
+
+    class Broken(FakeSender):
+        async def dm(self, text):
+            raise RuntimeError("Discord said no")
+
+    send = Broken()
+    core = FakeCore([("notice", {"text": "x"}), ("text", {"text": "Done."}), done()])
+    await handler(core).handle(msg(), send)
+    assert send.said == ["Done."]

@@ -114,3 +114,21 @@ test("picking days one by one keeps the boxes, even when they make up the weekda
   await userEvent.click(screen.getByLabelText("Sat"));
   expect(screen.getByLabelText("Sat")).toBeChecked();
 });
+
+test("a lapsed card's edit is asked for afresh", async () => {
+  const bodies: unknown[] = [];
+  const real = globalThis.fetch;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = input instanceof Request ? input : new Request(input, init);
+    if (request.method === "POST" && new URL(request.url).pathname === "/v1/home/routines") {
+      bodies.push(JSON.parse(await request.text()));
+      return bodies.length === 1 ? json({ detail: "No such routine" }, 404) : json({ approval_id: "a1", own: false, expires_at: "2999-01-01T00:00:00Z" }, 201);
+    }
+    return real(request);
+  });
+  render(<Lights me={{ role: "owner", name: "Arnav" }} edit={{ id: "r9", unsaved: true, definition: definition as never }} />);
+  await userEvent.click(within(await screen.findByRole("form", { name: "New routine" })).getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(bodies).toHaveLength(2));
+  expect(bodies[0]).toMatchObject({ routine_id: "r9" });
+  expect(bodies[1]).not.toHaveProperty("routine_id");
+});

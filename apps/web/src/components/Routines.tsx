@@ -134,7 +134,10 @@ export function Routines({ me, devices, draft, setDraft }: { me: Me; devices: De
   async function save(d: Draft) {
     setNote(null);
     try {
-      const asked = await api(me.role).POST("/v1/home/routines", { body: { definition: cleanRoutine(d.definition), ...(d.id ? { routine_id: d.id } : {}) } });
+      const definition = cleanRoutine(d.definition);
+      let asked = await api(me.role).POST("/v1/home/routines", { body: { definition, ...(d.id ? { routine_id: d.id } : {}) } });
+      // A card that lapsed leaves nothing behind for its id, so it is asked for afresh.
+      if (d.unsaved && asked.response.status === 404) asked = await api(me.role).POST("/v1/home/routines", { body: { definition } });
       if (!asked.data) return setNote(why(asked.error));
       setDraft(null);
       if (!asked.data.own) setNote("Sent to Approvals. It waits there for a day; save it again if it lapses.");

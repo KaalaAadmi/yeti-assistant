@@ -215,8 +215,9 @@ class Handler:
             return
         if notice:  # it may sum up something private, so never in a channel
             try:
-                await send.dm(notice)
-            except DmClosed:
+                for piece in pieces(notice):
+                    await send.dm(piece)
+            except Exception:  # noqa: BLE001  boundary: a lost notice must not lose the answer
                 log.warning("could not DM a notice")
         if waiting:
             text = f"{WAITING}\n{text}"

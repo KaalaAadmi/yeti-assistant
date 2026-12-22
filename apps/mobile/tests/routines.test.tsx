@@ -157,3 +157,18 @@ test.each(["rejected", "expired"])("a card that was %s does not say it saved", a
   expect(screen.queryByText("Saved.")).toBeNull();
   expect(screen.queryByLabelText("Save")).toBeNull();
 });
+
+test("a lapsed card's edit is asked for afresh", async () => {
+  let posts = 0;
+  const post = () => {
+    posts++;
+    return posts === 1 ? json({ detail: "No such routine" }, 404) : json({ approval_id: "a1", own: false, expires_at: "2999-01-01T00:00:00Z" }, 201);
+  };
+  await open("/chat", true, [], { "POST /v1/chat": reply, "POST /v1/home/routines": post });
+  await fireEvent.changeText(await screen.findByLabelText("Message"), "every night");
+  await fireEvent.press(screen.getByLabelText("Send"));
+  await fireEvent.press(await screen.findByLabelText("Edit"));
+  await screen.findByLabelText("Name");
+  await fireEvent.press(screen.getByLabelText("Save"));
+  await waitFor(() => expect(posts).toBe(2));
+});

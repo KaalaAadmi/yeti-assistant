@@ -66,7 +66,7 @@ async def act(
             warning=AFTER_READ if read else "",
         )
         show(await card_of(routines, user, approval))
-        where = "a card here" if own else "the approver's approvals"
+        where = "your approvals" if own else "the approver's approvals"
         return ToolResult(
             f"Not saved yet. It is waiting in {where} until it is signed there with Face ID or a "
             f"passkey: {approval.summary}",

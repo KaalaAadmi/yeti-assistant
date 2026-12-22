@@ -267,9 +267,6 @@ class HomeRoutines:
         scope, approver, category, _ = await self.check(user, d)
         rid = routine_id or uuid4()
         change = await self.store.get(rid) is not None
-        replaced = [
-            a for a in await self.waiting(user) if a.action["input"]["routine_id"] == str(rid)
-        ]
         need = NeedsApproval(
             f"{'Change to a routine' if change else 'Routine'} for {user.called}: "
             f"{describe(d)}{warning}",
@@ -297,8 +294,10 @@ class HomeRoutines:
             area=area,
             minutes=APPROVAL_MINUTES if approver.id == user.id else WAIT_MINUTES,
         )
-        for old in replaced:
-            await self.st.approvals.withdraw(user, old)
+        # Listed after the new one exists, so two saves at once can't both stay signable.
+        for old in await self.waiting(user):
+            if old.id != approval.id and old.action["input"]["routine_id"] == str(rid):
+                await self.st.approvals.withdraw(user, old)
         return approval, approver.id == user.id  # does the asker sign it now?
 
     async def save_approved(self, given: dict) -> ToolResult:
