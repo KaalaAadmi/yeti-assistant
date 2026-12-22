@@ -5,49 +5,14 @@ import { useCallback, useEffect, useState } from "react";
 
 import { api } from "@/api/client";
 import { signWithPasskey } from "@/passkey";
-import type { components } from "@yeti/api-client";
+import { type components, cleanRoutine, DAY_MODES, DAY_NAMES, dayMode, daysFor, type Draft, type HomeRoutines, type RoutineDef, type RoutineStep, type RoutineTrigger, TRIGGERS, triggerOf } from "@yeti/api-client";
 import { light } from "@yeti/design-tokens";
 import type { Me } from "@/session";
 
-type Def = components["schemas"]["RoutineDef"];
-type Step = components["schemas"]["Step"];
-type Trigger = components["schemas"]["Trigger"];
-type Listing = components["schemas"]["HomeRoutinesOut"];
+type Def = RoutineDef;
+type Step = RoutineStep;
+type Trigger = RoutineTrigger;
 export type Device = components["schemas"]["DeviceOut"];
-export type Draft = { id?: string; definition: Def };
-
-const TRIGGERS = [
-  ["time", "At a time"],
-  ["sun", "Sunrise or sunset"],
-  ["zone", "Arrive or leave"],
-  ["wake", "When I'm up"],
-  ["leave_by", "Before leave-by"],
-  ["calendar", "Calendar event"],
-] as const;
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const SETS = { Weekdays: [0, 1, 2, 3, 4], Weekends: [5, 6] };
-const daysMode = (d: Def["days"]) =>
-  d === "every" ? "Every day" : (Object.entries(SETS).find(([, v]) => v.join() === d.join())?.[0] ?? "Pick days");
-
-export const newDraft = (steps: Step[] = []): Draft => ({
-  definition: { name: "", trigger: { type: "time", at: "22:30" } as Trigger, days: "every", steps, only_if_home: false },
-});
-
-/** Only what this kind of trigger and these steps use: core refuses anything else. */
-function clean(d: Def): Def {
-  const t = d.trigger;
-  const keep: Record<string, string[]> = {
-    time: ["at"],
-    sun: ["event", "offset_minutes"],
-    zone: ["event", "zone"],
-    wake: [],
-    leave_by: ["minutes_before"],
-    calendar: ["minutes_before", "title"],
-  };
-  const pick = (o: object, keys?: string[]) =>
-    Object.fromEntries(Object.entries(o).filter(([k, v]) => v !== null && v !== undefined && v !== "" && (!keys || keys.includes(k))));
-  return { ...d, trigger: pick(t, ["type", ...keep[t.type]]) as Trigger, steps: d.steps.map((s) => pick(s) as Step) };
-}
 
 const number = (text: string) => (text === "" ? null : Number(text));
 
@@ -116,7 +81,7 @@ function StepFields({ n, step, devices, change, remove }: { n: number; step: Ste
 /** The routines list and the editor. Saving asks core; a routine that touches only your own room is
  * signed here at once with this browser's passkey, and that signature is the approval. */
 export function Routines({ me, devices, draft, setDraft }: { me: Me; devices: Device[]; draft: Draft | null; setDraft: (d: Draft | null) => void }) {
-  const [listing, setListing] = useState<Listing | null>(null);
+  const [listing, setListing] = useState<HomeRoutines | null>(null);
   const [note, setNote] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -157,7 +122,7 @@ export function Routines({ me, devices, draft, setDraft }: { me: Me; devices: De
   async function save(d: Draft) {
     setNote(null);
     try {
-      const asked = await api(me.role).POST("/v1/home/routines", { body: { definition: clean(d.definition), ...(d.id ? { routine_id: d.id } : {}) } });
+      const asked = await api(me.role).POST("/v1/home/routines", { body: { definition: cleanRoutine(d.definition), ...(d.id ? { routine_id: d.id } : {}) } });
       if (!asked.data) return setNote(why(asked.error));
       setDraft(null);
       if (!asked.data.own) setNote("Sent to Approvals. It waits there for 10 minutes; save it again if it lapses.");
@@ -226,7 +191,7 @@ export function Routines({ me, devices, draft, setDraft }: { me: Me; devices: De
           </label>
           <label>
             When
-            <select value={d.trigger.type} onChange={(e) => patch({ trigger: { type: e.target.value, at: "22:30", event: e.target.value === "sun" ? "sunset" : "arrive", zone: "Home", minutes_before: 10, offset_minutes: 0 } as Trigger })}>
+            <select value={d.trigger.type} onChange={(e) => patch({ trigger: triggerOf(e.target.value) })}>
               {TRIGGERS.map(([value, label]) => (
                 <option key={value} value={value}>{label}</option>
               ))}
@@ -274,14 +239,14 @@ export function Routines({ me, devices, draft, setDraft }: { me: Me; devices: De
           )}
           <fieldset>
             <legend>Days</legend>
-            {["Every day", "Weekdays", "Weekends", "Pick days"].map((mode) => (
+            {DAY_MODES.map((mode) => (
               <label key={mode} className="inline">
-                <input type="radio" name="days" checked={daysMode(d.days) === mode} onChange={() => patch({ days: mode === "Every day" ? "every" : mode === "Pick days" ? [0] : SETS[mode as keyof typeof SETS] })} />
+                <input type="radio" name="days" checked={dayMode(d.days) === mode} onChange={() => patch({ days: daysFor(mode) })} />
                 {mode}
               </label>
             ))}
-            {daysMode(d.days) === "Pick days" &&
-              DAYS.map((name, i) => (
+            {dayMode(d.days) === "Pick days" &&
+              DAY_NAMES.map((name, i) => (
                 <label key={name} className="inline">
                   <input
                     type="checkbox"

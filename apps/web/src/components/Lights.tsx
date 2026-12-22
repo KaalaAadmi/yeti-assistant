@@ -4,10 +4,10 @@ import { Lock, Plus } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { api } from "@/api/client";
-import type { components } from "@yeti/api-client";
+import { type components, type Draft, newDraft } from "@yeti/api-client";
 import { light } from "@yeti/design-tokens";
 import type { Me } from "@/session";
-import { type Draft, newDraft, Routines } from "@/components/Routines";
+import { Routines } from "@/components/Routines";
 
 type Room = components["schemas"]["RoomOut"];
 type Device = components["schemas"]["DeviceOut"];

@@ -1,0 +1,93 @@
+import { fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { renderRouter } from "expo-router/testing-library";
+import * as SecureStore from "expo-secure-store";
+
+import { fakeCore, json } from "./fakeCore";
+
+const lamp = { name: "Floor Lamp", domain: "light", state: "on", area: "Living Room", brightness: 30 };
+const ROOMS = [{ id: "l", ha_area_id: "l", name: "Living Room", private_to: null, access: [], devices: [lamp] }];
+const saved = {
+  id: "r1",
+  definition: { name: "Wind down", trigger: { type: "time", at: "22:30", offset_minutes: 0, minutes_before: 0 }, days: "every", steps: [{ device: "Floor Lamp", action: "off" }], only_if_home: false },
+  summary: "“Wind down”, every day at 22:30: Floor Lamp off.",
+  scope: "own",
+  enabled: true,
+};
+
+let sent: { path: string; body: any }[];
+
+async function open(url: string, own = true, routines: unknown[] = [saved]) {
+  sent = [];
+  await SecureStore.setItemAsync("yeti.dev-user", JSON.stringify({ role: "owner", name: "Arnav" }));
+  await SecureStore.setItemAsync("yeti.device-id", "dev-1");
+  const record = (answer: () => Response) => (u: URL, body: unknown) => {
+    sent.push({ path: u.pathname, body });
+    return answer();
+  };
+  global.fetch = fakeCore({
+    "GET /v1/approvals": () => json([]),
+    "GET /v1/discord/link-requests": () => json([]),
+    "GET /v1/home/rooms": () => json(ROOMS),
+    "GET /v1/home/routines": () => json({ routines, waiting: [] }),
+    "POST /v1/home/routines": record(() => json({ approval_id: "a1", own, expires_at: "2026-12-22T22:00:00Z" }, 201)),
+    "PATCH /v1/home/routines/:id": record(() => json(saved)),
+    "DELETE /v1/home/routines/:id": record(() => new Response(null, { status: 204 })),
+    "POST /v1/home/routines/:id/run": record(() => json(saved)),
+    "GET /v1/approvals/:id/device-challenge": () => json({ nonce: "n", message: "m" }),
+    "POST /v1/approvals/:id/decision": record(() => json({ approval: { status: "approved", result: "Saved the routine “Wind down”." } })),
+  }).impl;
+  await renderRouter("./app", { initialUrl: url });
+  jest.useRealTimers();
+}
+
+test("the list shows each routine and switches it off", async () => {
+  await open("/routines");
+  expect(await screen.findByText("every day at 22:30: Floor Lamp off.")).toBeTruthy();
+  await fireEvent(screen.getByLabelText("Wind down on"), "valueChange", false);
+  await waitFor(() => expect(sent.at(-1)).toEqual({ path: "/v1/home/routines/r1", body: { enabled: false } }));
+});
+
+test("a routine for your own room is saved with this phone's key", async () => {
+  await open("/light?name=Floor%20Lamp", true, []);
+  await fireEvent.press(await screen.findByLabelText("Make a routine with this light"));
+  await fireEvent.changeText(await screen.findByLabelText("Name"), "Wind down");
+  await fireEvent.changeText(screen.getByLabelText("Time"), "23:15");
+  await fireEvent.press(screen.getByLabelText("Weekends"));
+  await fireEvent.press(screen.getByLabelText("Add a step"));
+  await fireEvent.press(screen.getByLabelText("Step 2 Turn off"));
+  await fireEvent.changeText(screen.getByLabelText("Step 2 at a later time"), "00:00");
+  await fireEvent.press(screen.getByLabelText("Save"));
+  expect(await screen.findByText("Saved the routine “Wind down”.")).toBeTruthy();
+  expect(sent[0].body).toEqual({
+    definition: {
+      name: "Wind down",
+      trigger: { type: "time", at: "23:15" },
+      days: [5, 6],
+      only_if_home: false,
+      steps: [
+        { device: "Floor Lamp", action: "set", brightness: 30 },
+        { device: "Floor Lamp", action: "off", at: "00:00" },
+      ],
+    },
+  });
+  expect(sent[1].path).toBe("/v1/approvals/a1/decision");
+  expect(sent[1].body.proof).toMatchObject({ kind: "device_key", device_id: "dev-1" });
+});
+
+test("a shared routine goes to Approvals and this phone signs nothing", async () => {
+  await open("/routines", false);
+  await fireEvent.press(await screen.findByLabelText("Edit Wind down"));
+  await fireEvent.press(await screen.findByLabelText("Save"));
+  expect(await screen.findByText(/Sent to Approvals/)).toBeTruthy();
+  expect(sent).toHaveLength(1);
+  expect(sent[0].body.routine_id).toBe("r1");
+});
+
+test("run now and delete call their routes", async () => {
+  await open("/routines");
+  await fireEvent.press(await screen.findByLabelText("Edit Wind down"));
+  await fireEvent.press(await screen.findByLabelText("Run now"));
+  await waitFor(() => expect(sent.at(-1)?.path).toBe("/v1/home/routines/r1/run"));
+  await fireEvent.press(screen.getByLabelText("Delete routine"));
+  await waitFor(() => expect(sent.at(-1)?.path).toBe("/v1/home/routines/r1"));
+});

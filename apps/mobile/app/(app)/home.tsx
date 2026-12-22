@@ -98,6 +98,7 @@ export default function Home() {
             <Text style={ty.h1} accessibilityRole="header">Home</Text>
             <Text style={ty.muted}>Through Home Assistant</Text>
           </View>
+          <Button title="Routines" tone="secondary" style={{ minHeight: 40, paddingHorizontal: space[4] }} onPress={() => router.push("/routines")} />
           <IconButton
             icon={RotateCw}
             label="Refresh"

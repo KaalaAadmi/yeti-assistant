@@ -9,7 +9,7 @@ import { light } from "@yeti/design-tokens";
 import { useSession } from "../../src/session";
 import { Slider } from "../../src/Slider";
 import { color, radius, space, ty } from "../../src/theme";
-import { IconButton, Screen } from "../../src/ui";
+import { Button, IconButton, Screen } from "../../src/ui";
 
 type Device = components["schemas"]["DeviceOut"];
 type Room = components["schemas"]["RoomOut"];
@@ -145,6 +145,7 @@ export default function Light() {
                 </Pressable>
               ))}
             </View>
+            <Button title="Make a routine with this light" tone="secondary" onPress={() => router.push({ pathname: "/routine", params: { device: name, level: String(level), t: String(Date.now()) } })} />
           </>
         )}
       </ScrollView>

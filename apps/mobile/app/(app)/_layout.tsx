@@ -105,6 +105,8 @@ export default function AppLayout() {
         }}
       />
       <Tabs.Screen name="light" options={{ href: null }} />
+      <Tabs.Screen name="routines" options={{ href: null }} />
+      <Tabs.Screen name="routine" options={{ href: null }} />
       <Tabs.Screen name="lists" options={{ href: null }} />
       <Tabs.Screen name="reminders" options={{ href: null }} />
       <Tabs.Screen name="notes" options={{ href: null }} />
