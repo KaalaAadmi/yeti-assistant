@@ -723,3 +723,11 @@ async def test_the_bot_has_no_way_to_decide_an_approval_or_a_link():
     # the client is the only door to core, and none of its calls decides anything
     names = {n for n in dir(CoreClient) if not n.startswith("_")}
     assert not {n for n in names if "approve" in n or "decision" in n or "decide" in n}
+
+
+async def test_a_notice_is_sent_by_dm_only():
+    said = "The approval for “a secret” expired, so I didn't do it."
+    core = FakeCore([("notice", {"text": said}), ("text", {"text": "Done."}), done()])
+    send = FakeSender()
+    await handler(core).handle(msg(), send)
+    assert send.dms == [said] and send.said == ["Done."]

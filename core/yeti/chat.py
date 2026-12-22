@@ -106,6 +106,7 @@ class Outcome:
     cut_off: bool = False  # the model hit its output limit mid-reply: what streamed is kept
     prompt_versions: dict[str, str] = field(default_factory=dict)  # prompt file -> short hash
     error: Exception | None = None  # why a turn failed, for the eval runner; never stored or shown
+    cards: list[dict] = field(default_factory=list)  # sent after the reply; never stored
 
     def touch(self, data_class: str) -> None:
         if DATA_CLASSES.index(data_class) > DATA_CLASSES.index(self.data_class):
@@ -197,7 +198,7 @@ class ChatService:
         return f"{summary} {voice.DEMO}" if marked and voice.DEMO not in summary else summary
 
     async def _spoken(self, out: Outcome, notice: str, approval: str) -> str:
-        answer = approval or await self._brief(out, out.reply.removeprefix(notice).strip())
+        answer = approval or await self._brief(out, out.reply.strip())
         if not notice:
             return answer
         both = f"{voice.NOTICE_SHORT} {answer}"
@@ -353,8 +354,9 @@ class ChatService:
             register_office(agent, daily, user, through, self.clock)
         if self.home_routines and home and policy.may_use(user.role, "routines"):
             register_routines(
-                agent, self.home_routines, user, through, turn_id, lambda: out.read_a_result
-            )
+                agent, self.home_routines, user, through, turn_id,
+                lambda: out.read_a_result, out.cards.append,
+            )  # fmt: skip
         if daily and daily.calendar and policy.may_use(user.role, "calendar"):
             register_calendar(agent, daily, user, through, self.clock)
         if media:
@@ -518,10 +520,10 @@ class ChatService:
         failed = False
         notice, approval = "", ""
         try:
+            # Its own event and never part of the reply: it may sum up a private approval, and
+            # the reply is stored with this turn's class (Q56).
             if notice := await self.gate.approvals.notices(user):  # expired or didn't run
-                out.reply = notice
-                out.sent = len(notice)
-                yield sse("text", {"text": notice})
+                yield sse("notice", {"text": notice})
             if self.models is None:
                 out.reply, out.status, failed = NOT_SET_UP_REPLY, "error", True
             else:
@@ -694,6 +696,8 @@ class ChatService:
             tokens_in=out.tokens_in,
             tokens_out=out.tokens_out,
         )
+        for card in out.cards:
+            yield sse("card", card)
         if failed:
             yield sse("error", {"message": out.reply})
         else:

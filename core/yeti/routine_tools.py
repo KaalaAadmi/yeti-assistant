@@ -23,8 +23,30 @@ TOOLS = {
 }
 
 
+async def card_of(routines: HomeRoutines, user: User, approval) -> dict:
+    """What Chat shows to be signed: read from the stored approval, never from the model's words."""
+    approver = await routines.st.users.by_id(approval.approver_id)
+    return {
+        "kind": "routine",
+        "approval_id": str(approval.id),
+        "routine_id": approval.action["input"]["routine_id"],
+        "mine": approval.approver_id == user.id,
+        "approver": approver.called if approver else "",
+        "summary": approval.summary,
+        "definition": approval.action["input"]["definition"],
+        "expires_at": approval.expires_at.isoformat(),
+    }
+
+
 async def act(
-    routines: HomeRoutines, user: User, action: str, name: str, definition, turn_id, read: bool
+    routines: HomeRoutines,
+    user: User,
+    action: str,
+    name: str,
+    definition,
+    turn_id,
+    read: bool,
+    show: Callable[[dict], None],
 ) -> ToolResult:
     mine = await routines.store.of(user.id)
     if action == "list":
@@ -36,10 +58,16 @@ async def act(
     if action == "save":
         if definition is None:
             raise Refused("Say when it runs and what it does.")
-        approval, own = await routines.propose(
-            user, definition, found and found.id, turn_id, warning=AFTER_READ if read else ""
+        approval, _ = await routines.propose(
+            user,
+            definition,
+            found.id if found else await routines.waiting_id(user, wanted),
+            turn_id,
+            warning=AFTER_READ if read else "",
         )
-        where = "your approvals" if own else "the approver's approvals"
+        show(await card_of(routines, user, approval))
+        own = approval.approver_id == user.id
+        where = "a card here" if own else "the approver's approvals"
         return ToolResult(
             f"Not saved yet. It is waiting in {where} until it is signed there with Face ID or a "
             f"passkey: {approval.summary}",
@@ -65,6 +93,7 @@ def register(
     through: Through,
     turn_id,
     read: Callable[[], bool],
+    show: Callable[[dict], None],
 ) -> None:
     @agent.tool_plain(
         name="routines",
@@ -86,5 +115,5 @@ def register(
             {"name": name, "definition": definition.model_dump() if definition else None},
         )
         return await through(
-            call, lambda: act(routines, user, action, name, definition, turn_id, read())
+            call, lambda: act(routines, user, action, name, definition, turn_id, read(), show)
         )

@@ -201,10 +201,12 @@ async def test_a_discord_that_is_down_does_not_undo_the_decision():
     assert done.ran and done.approval.status == "approved"
 
 
-async def test_origins_older_than_a_day_are_purged():
+async def test_origins_older_than_two_days_are_purged():
     svc, outcomes, _, clock = world()
     await asked(svc, outcomes)
     clock.advance(hours=25)
+    assert await outcomes.purge(clock()) == 0  # a routine can wait a day
+    clock.advance(hours=24)
     assert await outcomes.purge(clock()) == 1 and outcomes.origins.rows == {}
 
 

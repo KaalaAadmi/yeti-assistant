@@ -7,7 +7,7 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 
 from tests.memory import boot
-from tests.test_chat import Models, calls_tool
+from tests.test_chat import Models, calls_tool, events
 from tests.test_home import ARNAV, BEDROOM, JESS, MARCO, PRIYA, room_of, who
 from tests.test_permissions import decide, pending, register
 from yeti.clock import FixedClock
@@ -171,10 +171,15 @@ def test_approval_activates_exactly_what_was_shown(house):
     quiet = wind_down(steps=[{"device": "Bedroom Lamp", "action": "set", "brightness": 10}])
     loud = wind_down(steps=[{"device": "Bedroom Lamp", "action": "set", "brightness": 90}])
     first = propose(client, ARNAV, quiet, rid).json()["approval_id"]
-    propose(client, ARNAV, loud, rid)  # asked after, not approved
-    decide(client, ARNAV, first, register(client, ARNAV))
+    second = propose(client, ARNAV, loud, rid).json()["approval_id"]  # replaces the first
+    key = register(client, ARNAV)
+    stale = client.get(f"/v1/approvals/{first}/challenge?decision=approve", headers=ARNAV)
+    assert stale.status_code != 200 or decide(client, ARNAV, first, key).json()["ran"] is False
     (saved,) = listing(client, ARNAV)["routines"]
-    assert saved["definition"]["steps"][0]["brightness"] == 10
+    assert saved["definition"]["steps"][0]["brightness"] == 30  # nothing ran for the old one
+    decide(client, ARNAV, second, key)
+    (saved,) = listing(client, ARNAV)["routines"]
+    assert saved["definition"]["steps"][0]["brightness"] == 90
     assert propose(client, PRIYA, wind_down(), rid).status_code == 404  # not hers to edit
 
 
@@ -576,3 +581,142 @@ def test_a_late_trigger_that_is_not_a_clock_time_does_not_blame_downtime(house):
     tick(st, AT + timedelta(minutes=20))
     (turn,) = runs_of(access)
     assert turn["reply_text"] == "Skipped: its time (22:30) had already passed."
+
+
+# --- how long a routine waits, and what is never stored or shown (Q55, Q56) ---------------
+
+
+def lasts(client, headers, approval):
+    card = next(c for c in pending(client, headers) if c["id"] == approval)
+    return datetime.fromisoformat(card["expires_at"]) - datetime.now(UTC)
+
+
+def test_a_routine_waiting_on_someone_else_lasts_a_day(house):
+    client, *_ = house
+    asked = propose(client, MARCO, wind_down(steps=KITCHEN)).json()
+    assert timedelta(hours=23, minutes=59) < lasts(client, ARNAV, asked["approval_id"])
+    assert lasts(client, ARNAV, asked["approval_id"]) <= timedelta(hours=24)
+
+
+def test_other_approvals_keep_ten_minutes(house):
+    client, *_ = house
+    asked = propose(client, ARNAV, wind_down()).json()  # his own: he signs it now
+    assert lasts(client, ARNAV, asked["approval_id"]) <= timedelta(minutes=10)
+
+
+def test_a_lapsed_routine_never_runs(house):
+    client, st, *_ = house
+    card = propose(client, MARCO, wind_down(steps=KITCHEN)).json()["approval_id"]
+    passkey = register(client, ARNAV)
+    url = f"/v1/approvals/{card}/challenge"
+    challenge = client.get(url, params={"decision": "approve"}, headers=ARNAV).json()
+    st.approvals.now = lambda: datetime.now(UTC) + timedelta(hours=24, seconds=1)
+    proof = {"kind": "passkey", "credential": passkey.assert_(challenge)}
+    body = {"decision": "approve", "proof": proof}
+    done = client.post(f"/v1/approvals/{card}/decision", json=body, headers=ARNAV).json()
+    assert done["ran"] is False and done["approval"]["status"] == "expired"
+    tick(st, AT)
+    assert listing(client, MARCO)["routines"] == [] and lamp(client, "Kitchen Lights")[0] == "off"
+
+
+@pytest.mark.parametrize("gone", ["removed", "demoted"])
+def test_a_person_gone_while_their_routine_waits_gets_nothing_saved(house, gone):
+    client, st, *_ = house
+    marco = who(client, MARCO)
+    card = propose(client, MARCO, wind_down(steps=KITCHEN)).json()["approval_id"]
+    if gone == "removed":
+        client.delete(f"/v1/people/{marco}", headers=ARNAV)
+    else:
+        client.patch(f"/v1/people/{marco}", json={"role": "guest"}, headers=ARNAV)
+    done = decide(client, ARNAV, card, register(client, ARNAV))
+    assert done.json()["approval"]["outcome"] == "failed"
+    assert st.home_routines.store.routines == {}
+
+
+def test_history_never_holds_another_persons_approval_summary(house):
+    client, st, *_ = house
+    propose(client, MARCO, wind_down(name="Marcos secret", steps=KITCHEN))
+    st.approvals.now = lambda: datetime.now(UTC) + timedelta(hours=25)
+    chat_uses(st, action="list")
+    say(client, MARCO)
+    seen = client.get("/v1/history", headers=ARNAV).text
+    assert "Done." in seen  # Marco's turn is there; only the notice is not
+    assert "Marcos secret" not in seen and "expired" not in seen
+
+
+def test_the_asker_still_sees_the_notice(house):
+    client, st, *_ = house
+    propose(client, MARCO, wind_down(name="Marcos secret", steps=KITCHEN))
+    st.approvals.now = lambda: datetime.now(UTC) + timedelta(hours=25)
+    chat_uses(st, action="list")
+    got = events(say(client, MARCO))
+    (notice,) = [d["text"] for name, d in got if name == "notice"]
+    assert "Marcos secret" in notice and "expired" in notice
+    text = "".join(d["text"] for name, d in got if name == "text")
+    assert "Marcos secret" not in text
+
+
+# --- the card in Chat ---------------------------------------------------------------------
+
+
+def cards(client, st, headers, definition):
+    chat_uses(st, action="save", definition=definition)
+    return [d for name, d in events(say(client, headers)) if name == "card"]
+
+
+def test_the_card_is_what_the_approval_holds(house):
+    client, st, *_ = house
+    (card,) = cards(client, st, ARNAV, wind_down())
+    (waiting,) = pending(client, ARNAV)
+    assert card["kind"] == "routine" and card["mine"] is True
+    assert card["approval_id"] == waiting["id"] and card["summary"] == waiting["summary"]
+    held = waiting["action"]["input"]
+    assert card["definition"] == held["definition"] and card["routine_id"] == held["routine_id"]
+    done = decide(client, ARNAV, card["approval_id"], register(client, ARNAV))
+    assert done.json()["approval"]["outcome"] == "ran"
+    (saved,) = listing(client, ARNAV)["routines"]
+    assert saved["definition"] == card["definition"] and saved["id"] == card["routine_id"]
+
+
+def test_arnavs_shared_room_routine_is_his_to_sign_and_marcos_is_not(house):
+    client, st, *_ = house
+    (mine,) = cards(client, st, ARNAV, wind_down(steps=KITCHEN))
+    assert mine["mine"] is True
+    (theirs,) = cards(client, st, MARCO, wind_down(steps=KITCHEN))
+    assert theirs["mine"] is False and theirs["approver"] != "Marco"
+
+
+def test_an_edit_replaces_the_waiting_one_with_no_expired_notice(house):
+    client, st, *_ = house
+    (card,) = cards(client, st, ARNAV, wind_down())
+    later = wind_down(name="Later")
+    again = propose(client, ARNAV, later, card["routine_id"])  # Edit, before anything is saved
+    assert again.status_code == 201, again.text
+    assert [c["id"] for c in pending(client, ARNAV)] == [again.json()["approval_id"]]
+    decide(client, ARNAV, again.json()["approval_id"], register(client, ARNAV))
+    (saved,) = listing(client, ARNAV)["routines"]
+    assert (saved["id"], saved["definition"]["name"]) == (card["routine_id"], "Later")
+    st.approvals.now = lambda: datetime.now(UTC) + timedelta(hours=25)
+    chat_uses(st, action="list")
+    assert [n for n, _ in events(say(client, ARNAV)) if n == "notice"] == []
+
+
+def test_only_the_newest_of_two_changes_can_be_saved(house):
+    client, st, *_ = house
+    rid = save(client, ARNAV, wind_down())
+    first = propose(client, ARNAV, wind_down(name="A"), rid).json()["approval_id"]
+    second = propose(client, ARNAV, wind_down(name="B"), rid).json()["approval_id"]
+    assert [c["id"] for c in pending(client, ARNAV)] == [second]
+    key = register(client, ARNAV)
+    decide(client, ARNAV, second, key)
+    old = client.get(f"/v1/approvals/{first}/challenge?decision=approve", headers=ARNAV)
+    assert old.status_code != 200 or decide(client, ARNAV, first, key).json()["ran"] is False
+    assert listing(client, ARNAV)["routines"][0]["definition"]["name"] == "B"
+
+
+def test_another_persons_waiting_routine_cannot_be_replaced(house):
+    client, st, *_ = house
+    card = propose(client, MARCO, wind_down(steps=KITCHEN)).json()
+    rid = listing(client, MARCO)["waiting"][0]["routine_id"]
+    assert propose(client, PRIYA, wind_down(steps=KITCHEN), rid).status_code == 404
+    assert [c["id"] for c in pending(client, ARNAV)] == [card["approval_id"]]

@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
 
 from yeti import clock as clk
 from yeti import policy
+from yeti.approvals import APPROVAL_MINUTES
 from yeti.connectors import factory
 from yeti.connectors.base import ConnectorError, NeedsApproval, Refused, ToolResult
 from yeti.connectors.home_assistant import COLOURS, LIGHT_RANGES
@@ -24,6 +25,7 @@ log = logging.getLogger("yeti.home_routines")
 
 LATE = timedelta(minutes=2)  # later than this, an occurrence is recorded as skipped
 AREA = "house_routines"
+WAIT_MINUTES = 24 * 60  # someone else must sign: nothing changes until the routine runs (Q55)
 NOT_YOURS = "You can't set that routine."
 HHMM = r"^([01]\d|2[0-3]):[0-5]\d$"
 DAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
@@ -236,6 +238,22 @@ class HomeRoutines:
         r = await self.store.get(routine_id)
         return r if r and r.user_id == user.id else None
 
+    async def waiting(self, user) -> list:
+        """This person's proposals that nobody has signed yet."""
+        return await self.st.access.asked_by(user.id, "routines", self.st.approvals.now())
+
+    async def known(self, user, routine_id: UUID) -> bool:
+        """Theirs to change: saved, or asked for and still waiting."""
+        return bool(await self.mine(user, routine_id)) or any(
+            a.action["input"]["routine_id"] == str(routine_id) for a in await self.waiting(user)
+        )
+
+    async def waiting_id(self, user, name: str) -> UUID | None:
+        for a in await self.waiting(user):
+            if a.action["input"]["definition"]["name"].lower() == name:
+                return UUID(a.action["input"]["routine_id"])
+        return None
+
     async def propose(
         self,
         user,
@@ -244,18 +262,24 @@ class HomeRoutines:
         turn_id: UUID | None = None,
         warning: str = "",
     ):
-        """Ask for the approval that saves it. Nothing is saved here."""
+        """Ask for the approval that saves it. Nothing is saved here. An earlier unsigned ask for
+        the same routine is withdrawn, so an old version can't be signed after a new one."""
         scope, approver, category, _ = await self.check(user, d)
+        rid = routine_id or uuid4()
+        change = await self.store.get(rid) is not None
+        replaced = [
+            a for a in await self.waiting(user) if a.action["input"]["routine_id"] == str(rid)
+        ]
         need = NeedsApproval(
-            f"{'Change to a routine' if routine_id else 'Routine'} for {user.called}: "
+            f"{'Change to a routine' if change else 'Routine'} for {user.called}: "
             f"{describe(d)}{warning}",
             {
                 "server": "routines",
                 "tool": "save_routine",
                 "input": {
                     "user_id": str(user.id),
-                    "routine_id": str(routine_id or uuid4()),
-                    "change": routine_id is not None,
+                    "routine_id": str(rid),
+                    "change": change,
                     "category": category,
                     "definition": d.model_dump(),
                     "scope": scope,
@@ -265,8 +289,16 @@ class HomeRoutines:
         )
         area = AREA if category == "shared_house" else None
         approval = await self.st.approvals.request(
-            user, approver, category, turn_id, need, area=area
+            user,
+            approver,
+            category,
+            turn_id,
+            need,
+            area=area,
+            minutes=APPROVAL_MINUTES if approver.id == user.id else WAIT_MINUTES,
         )
+        for old in replaced:
+            await self.st.approvals.withdraw(user, old)
         return approval, scope == "own"
 
     async def save_approved(self, given: dict) -> ToolResult:

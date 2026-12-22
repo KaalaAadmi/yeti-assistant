@@ -129,8 +129,10 @@ async def test_a_waiting_approval_and_an_expired_one_are_spoken_short_and_whole_
     stuck = await approvals.request(OWNER, OWNER, "own", uuid4(), NEED_LOCK)
     await service.access.claim(stuck.id, "approved", OWNER.id, None, approvals.now())
     await approvals.sweep()
-    full, spoken = full_and_spoken(await say(service, registry))
-    assert "That didn't run; ask again if you still want it." in full and "Hello." in full
+    evs = await say(service, registry)
+    full, spoken = full_and_spoken(evs)
+    said = " ".join(d["text"] for name, d in evs if name == "notice")
+    assert "That didn't run; ask again if you still want it." in said and full == "Hello."
     assert voice.fits(spoken)
     assert spoken == f"{voice.NOTICE_SHORT} Hello."
     assert "That didn't run" not in spoken  # the long text is for the app

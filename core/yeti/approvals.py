@@ -148,6 +148,7 @@ class ApprovalService:
         need,
         area: str | None = None,
         summary: str | None = None,
+        minutes: int = APPROVAL_MINUTES,
     ) -> Approval:
         summary = summary or need.summary
         approval = Approval(
@@ -160,7 +161,7 @@ class ApprovalService:
             summary=summary,
             action=need.action,
             status="pending",
-            expires_at=self.now() + timedelta(minutes=APPROVAL_MINUTES),
+            expires_at=self.now() + timedelta(minutes=minutes),
         )
         await self.store.create_approval(approval)
         grantees = await self.store.grantees_of(area) if area else []
@@ -188,6 +189,13 @@ class ApprovalService:
             except Exception:
                 log.exception("Could not send approval notice")
         return approval
+
+    async def withdraw(self, asker: User, approval: Approval) -> None:
+        """The asker replaced what they asked for. Settled as rejected, so nobody can sign it and
+        no "expired" notice follows."""
+        won = await self.store.claim(approval.id, "rejected", asker.id, None, self.now())
+        if won:
+            await self._decided(won, asker)
 
     async def sweep(self) -> int:
         """At start-up: an approved action that never finished is marked interrupted, and no one

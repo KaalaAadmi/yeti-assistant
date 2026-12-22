@@ -71,7 +71,7 @@ def make_router(app) -> APIRouter:
 
     @router.get("/v1/home/routines")
     async def listing(user: Annotated[User, Depends(member)]) -> HomeRoutinesOut:
-        waiting = await st.access.asked_by(user.id, "routines", st.approvals.now())
+        waiting = await st.home_routines.waiting(user)
         return HomeRoutinesOut(
             routines=[_out(r) for r in await st.home_routines.store.of(user.id)],
             waiting=[
@@ -89,8 +89,8 @@ def make_router(app) -> APIRouter:
     async def propose(
         body: RoutineProposal, user: Annotated[User, Depends(member)]
     ) -> RoutineAsked:
-        if body.routine_id:
-            await mine(user, body.routine_id)
+        if body.routine_id and not await st.home_routines.known(user, body.routine_id):
+            raise HTTPException(404, "No such routine")
         try:
             approval, own = await st.home_routines.propose(user, body.definition, body.routine_id)
         except (Refused, ConnectorError) as err:

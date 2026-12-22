@@ -312,8 +312,10 @@ async def test_a_lapsed_or_interrupted_approval_is_told_at_the_next_turn(registr
     await service.access.claim(stuck.id, "approved", OWNER.id, None, approvals.now())
     await approvals.sweep()
     first = await run(service, registry, "hi")
-    assert "That didn't run; ask again if you still want it." in text_of(first)
-    assert "Hello" in text_of(first)
+    (said,) = [d["text"] for name, d in first if name == "notice"]
+    assert "That didn't run; ask again if you still want it." in said
+    assert text_of(first) == "Hello"  # the notice is not part of the reply
+    assert "didn't run" not in only_turn(service)["reply_text"]
     assert "didn't run" not in text_of(await run(service, registry, "hi again"))
 
 

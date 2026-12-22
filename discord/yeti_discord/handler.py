@@ -205,7 +205,7 @@ class Handler:
                     return
                 self.rules.spoke(m.thread_id)
             async with self._following(m.author_id, request_id, status), send.typing():
-                text, data_class, waiting = await self._ask(m, request_id)
+                text, data_class, waiting, notice = await self._ask(m, request_id)
         except httpx2.HTTPError:
             log.warning("core unreachable or refused")  # no message text in the log
             if triaged:  # an unasked-for reply that failed stays silent
@@ -213,6 +213,11 @@ class Handler:
             else:
                 await status.finish(CORE_DOWN)
             return
+        if notice:  # it may sum up something private, so never in a channel
+            try:
+                await send.dm(notice)
+            except DmClosed:
+                log.warning("could not DM a notice")
         if waiting:
             text = f"{WAITING}\n{text}"
             await self._remember(m, request_id, private=data_class == "private")
@@ -267,20 +272,22 @@ class Handler:
         except httpx2.HTTPError:
             log.warning("could not tell core where the request was made")
 
-    async def _ask(self, m: Incoming, request_id: str) -> tuple[str, str, bool]:
+    async def _ask(self, m: Incoming, request_id: str) -> tuple[str, str, bool, str]:
         key = m.thread_id or m.channel_id
-        text, data_class, waiting = "", "public", False
+        text, data_class, waiting, notice = "", "public", False, ""
         chat = self.core.chat(m.author_id, m.text, self.conversations.get(key), request_id)
         async for event in chat:
             if event.name == "text":
                 text += event.data["text"]
             elif event.name == "error":
                 text = event.data["message"]
+            elif event.name == "notice":
+                notice = event.data["text"]
             elif event.name == "done":
                 data_class = event.data["data_class"]
                 waiting = event.data["status"] == "awaiting_approval"
                 self.conversations[key] = event.data["conversation_id"]
-        return text, data_class, waiting
+        return text, data_class, waiting, notice
 
     async def _by_dm(self, text: str, send: Sender, status: StatusMessage) -> None:
         try:
