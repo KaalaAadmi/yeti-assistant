@@ -154,6 +154,12 @@ Marks:
 
 ---
 
+- [ ] **2.16 Web app after the restyle (m12b). [2nd person]**
+  In the web app against real core: plan tomorrow from Today, change a notice channel in Settings, and
+  add someone to your private room from Home. Expect all three to save. Leave a lock approval open past
+  its expiry: expect "Expired at" and no Approve. Set "Call me" to "sir": Today and Chat greet you so.
+  Open People, History and Settings -> Location sharing with real data: expect no errors. (m12b)
+
 ## Part 3: Failure, Security and Quality checks
 
 - [ ] **3.1 Offline chat queue and network resilience (m12). [iPhone]**
@@ -243,6 +249,7 @@ Marks:
 | 2.13 Guest experience | m0, m2, m11, m12 | | |
 | 2.14 Long answers & Continue | m11, m12 | | |
 | 2.15 Notes by id, timers, Back to More | m12b | | |
+| 2.16 Web app after the restyle | m12b | | |
 | 3.1 Offline chat queue | m12 | | |
 | 3.2 Push routing | m12 | | |
 | 3.3 Device lifecycle | m12 | | |

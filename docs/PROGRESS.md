@@ -1090,3 +1090,40 @@ Differences from the web pictures that the previous agent listed, still open:
 - Notes: no autosave, proposal banner, vault search or private log row; detail is read-only.
 - Memory: no Search, no Forget confirmation; Edit kept though the picture has none.
 - Media: core gives no requester or poster for requests.
+
+### Prompt 36 (22 Dec): fixes and the rest of the web restyle
+
+Every web screenshot now runs against real core (`apps/web/e2e/dev_core.py`, fake connectors, seeded
+dev data, `.env` never read). People and Location errors were the fake core missing routes; both work
+against real core.
+
+Bugs found and fixed:
+- Core's CORS list had no `PUT`, so a browser could not plan an office day, set notice channels or add
+  someone to a room (`test_the_web_app_may_use_every_method_core_serves`).
+- Hovering the active nav item painted over its pink fill.
+- An approval that ran out while the page was open still offered Approve. Core already refused it.
+- Media said a flatmate's request waits for approval. The PRD says media needs none.
+
+Done: every web screen in prompt 36 (Home, People, Connectors, History, Proposals, Settings with
+Calendars, Location and Mornings, Toasts). Each has a test and `docs/design/built/web-*.png`.
+
+Differences left, beyond the list above:
+- Home: no "Scenes" button, brightness or "open 40%" (session 3); no "Polled every 5 s"; owner keeps
+  the privacy controls in each card.
+- People: the add form is inline; grants are checkboxes, not a summary and detail page; blocked
+  accounts have their own card; phones show "iPhone" or "Android", not a model; no "Web only" or guest
+  end date (core sends neither).
+- Connectors: one card per core connector with its state string; no descriptions or per-card actions
+  (no API).
+- History: only chat turns appear (core lists no button presses or schedules); no model role or
+  signature in the expanded row.
+- Proposals: no Edit button (App flows asks for Approve, Edit, Reject), no sources, no titles.
+- Settings: no side sub-navigation; Style is Composed or Tired (PRD), not the picture's tones and
+  lengths.
+- Toasts: no 3-card cap or 5 s auto-leave (behaviour, not look); "Snooze", not "In 1 hour".
+- Today: screenshot shows no forecast or commute, because the seed makes no brief.
+
+Not checked: Maestro and the phone's handling of an expired approval; Safari (the nav focus ring did
+not reproduce in Chrome); a passkey approval in the browser.
+
+To try: README, "Arnav's Mac".
