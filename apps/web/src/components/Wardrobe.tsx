@@ -1,7 +1,7 @@
 "use client";
 
 import { Camera } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 import { api } from "@/api/client";
 import type { components } from "@yeti/api-client";
@@ -30,7 +30,7 @@ function why(error: unknown): string {
   return typeof detail === "string" ? detail : "That didn't work.";
 }
 
-function TagForm({ name, tags, change, submit, label, cancel, busy }: { busy: boolean; name: string; tags: Tags; change: (t: Tags) => void; submit: () => void; label: string; cancel: () => void }) {
+function TagForm({ name, tags, change, submit, label, cancel, busy, picture }: { picture: ReactNode; busy: boolean; name: string; tags: Tags; change: (t: Tags) => void; submit: () => void; label: string; cancel: () => void }) {
   return (
     <form
       className="card editor"
@@ -41,6 +41,7 @@ function TagForm({ name, tags, change, submit, label, cancel, busy }: { busy: bo
       }}
     >
       <h2>{name}</h2>
+      <div className="garments">{picture}</div>
       {FIELDS.map(([key, text]) => (
         <label key={key}>
           {text}
@@ -152,8 +153,8 @@ export function Wardrobe({ me }: { me: Me }) {
       </div>
       {busy && <p role="status" className="muted">Working…</p>}
       {note && <p role="status" className="notice">{note}</p>}
-      {adding && <TagForm busy={busy} name="Add an item" tags={adding.tags} change={(tags) => setAdding({ ...adding, tags })} submit={() => void save()} label="Save to “Clothes”" cancel={() => setAdding(null)} />}
-      {editing && <TagForm busy={busy} name={editing.item.name} tags={editing.tags} change={(tags) => setEditing({ ...editing, tags })} submit={() => void retag()} label="Save tags" cancel={() => setEditing(null)} />}
+      {adding && <TagForm busy={busy} picture={<img className="preview" src={`data:image/jpeg;base64,${adding.photo}`} alt="The photo" />} name="Add an item" tags={adding.tags} change={(tags) => setAdding({ ...adding, tags })} submit={() => void save()} label="Save to “Clothes”" cancel={() => setAdding(null)} />}
+      {editing && <TagForm busy={busy} picture={<ItemPhoto role={me.role} id={editing.item.id} name={editing.item.name} />} name={editing.item.name} tags={editing.tags} change={(tags) => setEditing({ ...editing, tags })} submit={() => void retag()} label="Save tags" cancel={() => setEditing(null)} />}
       {data && (
         <div className="list-grid">
           <div className="stack">

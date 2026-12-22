@@ -82,6 +82,7 @@ test("an item is tagged first and saved with the corrected tags", async () => {
   await userEvent.upload(await screen.findByLabelText("Add an item"), photo());
   const form = await screen.findByRole("form", { name: "Add an item" });
   expect(within(form).getByLabelText("Type")).toHaveValue("jeans");
+  expect(within(form).getByRole("img", { name: "The photo" })).toHaveAttribute("src", "data:image/jpeg;base64,iVBORw==");
   expect(sent.map((s) => s.path)).toEqual(["/v1/wardrobe/tags"]);
   fireEvent.change(within(form).getByLabelText("Colour"), { target: { value: "black" } });
   await userEvent.click(within(form).getByRole("button", { name: "Save to “Clothes”" }));
@@ -100,6 +101,7 @@ test("a tag can be corrected, and a shop photo gets a verdict", async () => {
   render(<Wardrobe me={me} />);
   await userEvent.click(await screen.findByRole("button", { name: "Edit Grey tee" }));
   const form = screen.getByRole("form", { name: "Grey tee" });
+  expect(await within(form).findByRole("img", { name: "Grey tee" })).toBeInTheDocument();
   fireEvent.change(within(form).getByLabelText("Season"), { target: { value: "summer" } });
   await userEvent.click(within(form).getByRole("button", { name: "Save tags" }));
   await waitFor(() => expect(sent.at(-1)).toEqual({ method: "PATCH", path: "/v1/wardrobe/items/w4", body: { kind: "tee", colour: "Grey", season: "summer", formality: "casual" } }));

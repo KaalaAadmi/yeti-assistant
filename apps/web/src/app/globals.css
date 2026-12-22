@@ -369,4 +369,5 @@ button.swatch[aria-pressed="true"] { border-color: var(--text-primary); }
 label.button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); cursor: pointer; padding: var(--space-3) var(--space-5); border: 1px solid var(--border-subtle); border-radius: var(--radius-button); }
 label.button.primary { background: var(--accent-primary); color: var(--text-on-accent); border-color: transparent; }
 label.button:focus-within { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.preview { width: 100%; max-width: 240px; border-radius: var(--radius-card); }
 .hidden-file { position: absolute; width: 1px; height: 1px; opacity: 0; }

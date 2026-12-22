@@ -1,7 +1,7 @@
 import * as ImagePicker from "expo-image-picker";
 import { Redirect, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
+import { Image, Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
 import type { components } from "@yeti/api-client";
 import { ChevronLeft } from "lucide-react-native";
 
@@ -151,6 +151,11 @@ export default function Wardrobe() {
 
         {form ? (
           <>
+            {form.id ? (
+              <Garment id={form.id} name={form.name} />
+            ) : (
+              <Image accessibilityLabel="The photo" source={{ uri: `data:image/jpeg;base64,${form.photo}` }} style={{ width: "48%", aspectRatio: 1, borderRadius: radius.card }} />
+            )}
             {!form.id && <Text style={ty.muted}>Tagged by the Wardrobe Engine. Change anything it got wrong.</Text>}
             {FIELDS.map(([key, text]) => (
               <View key={key} style={{ gap: space[1] }}>

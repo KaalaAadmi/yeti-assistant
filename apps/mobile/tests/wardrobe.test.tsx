@@ -59,6 +59,7 @@ test("a photo is tagged first and saved with the corrected tags", async () => {
   await open("/wardrobe");
   await fireEvent.press(await screen.findByLabelText("Take a photo"));
   expect((await screen.findByLabelText("Type")).props.value).toBe("jeans");
+  expect(screen.getByLabelText("The photo").props.source.uri).toBe("data:image/jpeg;base64,iVBORw==");
   expect(sent.map((s) => s.path)).toEqual(["/v1/wardrobe/tags"]);
   await fireEvent.changeText(screen.getByLabelText("Colour"), "black");
   await fireEvent.press(screen.getByLabelText("Save to “Clothes”"));
@@ -84,6 +85,7 @@ test("with no home model it says so and offers nothing to save", async () => {
 test("a tag is corrected", async () => {
   await open("/wardrobe");
   await fireEvent.press(await screen.findByLabelText("Edit Grey tee"));
+  expect(screen.getByLabelText("Grey tee").props.source.uri).toContain("/v1/wardrobe/items/w4/photo");
   await fireEvent.changeText(screen.getByLabelText("Season"), "summer");
   await fireEvent.press(screen.getByLabelText("Save tags"));
   await waitFor(() => expect(sent.at(-1)).toEqual({ path: "/v1/wardrobe/items/w4", body: { kind: "tee", colour: "Grey", season: "summer", formality: "casual" } }));

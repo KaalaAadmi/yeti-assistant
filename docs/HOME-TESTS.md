@@ -170,9 +170,14 @@ Marks:
   routine in the list, and the lamp changing on time (a `routine` turn in History). Save one with "over 10
   min": expect steps once a minute; change the lamp by hand half way and expect the fade to stop. Save one
   that switches off at a later time. As the 2nd person, save a routine on a shared light: expect it to
-  wait in your Approvals (it lapses after 10 minutes) and to run only after you approve. Try sunset,
+  wait in your Approvals (it lapses after 24 hours, and says when) and to run only after you approve. Try sunset,
   arriving home, "when I'm up" and before leave-by on the days they happen. Stop the worker over a
-  routine's time, start it again: expect "Skipped" in History and the lamp unchanged. (m12b)
+  routine's time, start it again: expect "Skipped" in History and the lamp unchanged.
+  Then ask in Chat for a routine on your own room: on the card tap Save and approve with Face ID, and
+  check that the routine saved reads exactly as the card did. Ask for another and tap Edit: expect the
+  editor filled in. As the 2nd person, ask in Chat for a routine on a shared light and leave it past a
+  day: expect the "approval expired" notice with their next reply, by DM if they ask on Discord, and
+  nothing about it in your History. (m12b)
 
 - [ ] **2.19 Wardrobe (m12b). [iPhone]**
   Before the Wardrobe Engine is ever connected, open its LiteLLM routes and confirm every one is a local

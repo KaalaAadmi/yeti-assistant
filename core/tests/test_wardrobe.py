@@ -16,7 +16,8 @@ from tests.test_home import ARNAV, JESS, MARCO, PRIYA, who
 from yeti.clock import FixedClock
 from yeti.connectors.base import Refused
 from yeti.connectors.events import Event
-from yeti.connectors.fake_wardrobe import FakeWardrobe, png
+from yeti.connectors.fake_wardrobe import FakeWardrobe, Tags, png
+from yeti.prompts import default_prompts
 from yeti.wardrobe import line
 
 NOW = datetime(2026, 12, 22, 8, 0, tzinfo=UTC)
@@ -391,3 +392,8 @@ def test_correcting_a_colour_renames_the_item(house):
     assert client.patch("/v1/wardrobe/items/w2", json=same, headers=ARNAV).json()["name"] == (
         "Olive bomber"
     )
+
+
+def test_the_tagging_prompt_asks_for_every_field_core_reads():
+    prompt = default_prompts().render("vision", {"task_type": "wardrobe"})
+    assert all(f'"{field}"' in prompt for field in Tags.model_fields)
