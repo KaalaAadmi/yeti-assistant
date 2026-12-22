@@ -20,3 +20,22 @@ appId: dev.yeti.assistant.dev
 - tapOn: "Verdicts"
 - assertVisible: "You already have 1 blue jeans."
 - takeScreenshot: m12b-wardrobe-verdicts
+
+- tapOn: "Chat, tab.*"
+- tapOn: "Message Ask YETI.*"
+- inputText: "what should I wear"
+- tapOn: "Send"
+- extendedWaitUntil:
+    visible: "Another option"
+    timeout: 30000
+- hideKeyboard
+- takeScreenshot: m12b-chat-outfit
+
+- tapOn: "Message Ask YETI.*"
+- inputText: "lamp off every night"
+- tapOn: "Send"
+- extendedWaitUntil:
+    visible: "Edit"
+    timeout: 30000
+- hideKeyboard
+- takeScreenshot: m12b-chat-routine

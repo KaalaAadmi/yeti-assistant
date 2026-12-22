@@ -168,6 +168,30 @@ def garment(item_id: str):
     return Response(png(colour), media_type="image/png")
 
 
+@app.post("/v1/wardrobe/tags")
+def garment_tags():
+    return {"kind": "jumper", "colour": "maroon", "season": "winter", "formality": "casual"}
+
+
+ROUTINE_CARD = {
+    "kind": "routine", "approval_id": "ap-r", "routine_id": "r-1", "mine": True, "approver": "Arnav",
+    "summary": "“Wind down”, every day at 22:30: Floor Lamp off.",
+    "definition": {
+        "name": "Wind down", "trigger": {"type": "time", "at": "22:30", "offset_minutes": 0, "minutes_before": 0},
+        "days": "every", "steps": [{"device": "Floor Lamp", "action": "off"}], "only_if_home": False,
+    },
+}  # fmt: skip
+
+
+def card_for(message: str) -> dict | None:
+    if "wear" in message:
+        return {"kind": "outfit", **OUTFIT}
+    if "every night" in message:
+        soon = datetime.now(UTC) + timedelta(minutes=10)
+        return {**ROUTINE_CARD, "expires_at": soon.isoformat()}
+    return None
+
+
 @app.get("/v1/today")
 def today():
     return {
@@ -510,6 +534,8 @@ async def chat(request: Request):
         f"Line {n} of the reply." for n in range(1, 25)
     )
     pace = 0.01 if "fast" in body["message"].lower() else 0.12  # "fast" in a message skips the wait
+    if card_for(body["message"].lower()):
+        reply, pace = "Here it is.", 0.01
 
     async def stream():
         status = {"type": "request.status", "turn_id": turn, "outcome": None}
@@ -519,6 +545,8 @@ async def chat(request: Request):
         for word in reply.split(" "):
             yield sse("text", {"text": word + " "})
             await asyncio.sleep(pace)
+        if card := card_for(body["message"].lower()):
+            yield sse("card", card)
         await tell({**status, "status": "done", "outcome": "ok"})
         done = {"turn_id": turn, "conversation_id": conversation, "data_class": "public", "demo": True, "status": "ok", "cut_off": cut}
         yield sse("done", done)

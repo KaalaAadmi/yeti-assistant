@@ -1173,7 +1173,7 @@ goes only to `yeti-private` (`Gateway.look` refuses every other role); with no l
 screen says it can't, and nothing else is tried. Messages, memories and Engine text that mention a body
 or a size stay on `yeti-private`.
 
-Checks: core 1317 passed, 13 skipped with a scratch Postgres (1302 and 28 without); bot 78; web 125;
+Checks: core 1318 passed, 13 skipped with a scratch Postgres (1303 and 28 without); bot 78; web 125;
 phone 124; api-client 18; ruff and tsc clean.
 
 Differences from the design: the web outfit is its own card above the Today grid; photos of the phone
@@ -1182,8 +1182,17 @@ Choose buttons on the phone; a verdict is listed without its photo or "Asked in 
 no photo, Q58); "Another option" on a chat card forgets an occasion named in chat.
 
 Left: no live Engine adapter (Q57); nothing ran against Immich, the Engine or a local model (HOME-TESTS
-2.19); the camera and the photo picker were not exercised in the Simulator (tests fake them). No
-screenshot of the chat outfit card, the chat routine card or the add-item form. New questions 57 to 64.
+2.19); the camera was not exercised (the Simulator has none). The photo picker was, with a generated
+plain-colour image. New questions 57 to 64.
+
+Screenshots (`docs/design/built/`): web `web-wardrobe*`, `web-today`, `web-chat-*`, against real core
+with fake connectors (the add form and chat cards used a scripted stand-in for the model). Phone
+`m12b-wardrobe*`, `m12b-today-outfit`, `m12b-chat-*`, against `apps/mobile/e2e/fake_core.py`, not real
+core. `e2e/wardrobe.yaml` covers all but the add form; it passes as committed. Its first two runs failed
+while the bundle was still loading, so the opening step now waits 90 seconds.
+
+One phone test (`push.test.tsx`, "a tap on an approval opens its sheet") failed once and passed on
+every rerun; the cause was not found.
 
 New dependency: `expo-image-picker` (phone camera and photo library). The dev client must be rebuilt
 (`npx expo prebuild -p ios`, then `npx expo run:ios`).
