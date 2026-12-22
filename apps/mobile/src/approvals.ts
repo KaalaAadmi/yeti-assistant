@@ -1,5 +1,6 @@
 // Approving with this iPhone's key: ask core for a challenge, sign it with the Secure Enclave after
 // Face ID, send the proof. Reject is signed too. Nothing here knows about screens.
+import { SETTLED, tookEffect } from "@yeti/api-client";
 import DeviceKey from "../modules/device-key";
 import { DEVICE_ID, KEY_LABEL } from "./session";
 import * as SecureStore from "expo-secure-store";
@@ -35,6 +36,13 @@ export const isRegistered = async () => !!(await SecureStore.getItemAsync(DEVICE
 export const thisDeviceId = () => SecureStore.getItemAsync(DEVICE_ID);
 
 /** Returns the finished approval's result text. Throws on any failure. */
+/** Core answered, but the approval was already over: nothing was done. */
+export class Settled extends Error {
+  constructor() {
+    super(SETTLED);
+  }
+}
+
 export async function decide(api: Api, kind: Kind, id: string, decision: Decision): Promise<string> {
   const deviceId = await SecureStore.getItemAsync(DEVICE_ID);
   if (!deviceId) throw new NotRegistered();
@@ -49,6 +57,7 @@ export async function decide(api: Api, kind: Kind, id: string, decision: Decisio
   if (kind === "approval") {
     const res = await api.POST("/v1/approvals/{approval_id}/decision", { params: { path: { approval_id: id } }, body: { decision, proof } });
     if (!res.data) throw new Error("decision failed");
+    if (!tookEffect(res.data.approval, decision)) throw new Settled();
     return res.data.approval.result ?? "";
   }
   const res = await api.POST("/v1/discord/link-requests/{request_id}/decision", { params: { path: { request_id: id } }, body: { decision, proof } });

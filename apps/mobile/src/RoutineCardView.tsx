@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Text, View } from "react-native";
 import { clockTime, type RoutineCard } from "@yeti/api-client";
 
-import { decide } from "./approvals";
+import { decide, Settled } from "./approvals";
 import { useSession } from "./session";
 import { color, radius, space, ty } from "./theme";
 import { Button } from "./ui";
@@ -13,16 +13,20 @@ export function RoutineCardView({ card }: { card: RoutineCard }) {
   const { api } = useSession();
   const router = useRouter();
   const [note, setNote] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
+  const [over, setOver] = useState(false);
+  const lapsed = Date.parse(card.expires_at) <= Date.now();
   const [busy, setBusy] = useState(false);
 
   async function save() {
     setBusy(true);
     try {
       setNote((await decide(api, "approval", card.approval_id, "approve")) || "Saved.");
-      setSaved(true);
-    } catch {
-      setNote("Not saved yet. It is waiting in Approvals for 10 minutes: approve it there.");
+      setOver(true);
+    } catch (e) {
+      if (e instanceof Settled) {
+        setOver(true);
+        setNote(e.message);
+      } else setNote("Not saved yet. It is waiting in Approvals for 10 minutes: approve it there.");
     }
     setBusy(false);
   }
@@ -38,8 +42,9 @@ export function RoutineCardView({ card }: { card: RoutineCard }) {
       <Text style={ty.body}>{card.summary}</Text>
       {!card.mine && <Text style={ty.muted}>Waiting for {card.approver} in Approvals until {clockTime(card.expires_at)}.</Text>}
       {note && <Text accessibilityRole="alert" style={ty.muted}>{note}</Text>}
-      {!saved && card.mine && <Button title="Save" disabled={busy} onPress={() => void save()} />}
-      {!saved && <Button title="Edit" tone="secondary" onPress={edit} />}
+      {!over && lapsed && <Text style={ty.muted}>This has expired. Ask again, or edit it.</Text>}
+      {!over && !lapsed && card.mine && <Button title="Save" disabled={busy} onPress={() => void save()} />}
+      {!over && <Button title="Edit" tone="secondary" onPress={edit} />}
     </View>
   );
 }

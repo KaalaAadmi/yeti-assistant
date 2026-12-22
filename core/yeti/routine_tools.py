@@ -58,7 +58,7 @@ async def act(
     if action == "save":
         if definition is None:
             raise Refused("Say when it runs and what it does.")
-        approval, _ = await routines.propose(
+        approval, own = await routines.propose(
             user,
             definition,
             found.id if found else await routines.waiting_id(user, wanted),
@@ -66,7 +66,6 @@ async def act(
             warning=AFTER_READ if read else "",
         )
         show(await card_of(routines, user, approval))
-        own = approval.approver_id == user.id
         where = "a card here" if own else "the approver's approvals"
         return ToolResult(
             f"Not saved yet. It is waiting in {where} until it is signed there with Face ID or a "

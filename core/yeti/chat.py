@@ -108,6 +108,11 @@ class Outcome:
     error: Exception | None = None  # why a turn failed, for the eval runner; never stored or shown
     cards: list[dict] = field(default_factory=list)  # sent after the reply; never stored
 
+    def show(self, card: dict) -> None:
+        """A newer card for the same routine replaces the one it withdrew."""
+        rid = card.get("routine_id")
+        self.cards = [c for c in self.cards if rid is None or c.get("routine_id") != rid] + [card]
+
     def touch(self, data_class: str) -> None:
         if DATA_CLASSES.index(data_class) > DATA_CLASSES.index(self.data_class):
             self.data_class = data_class
@@ -355,7 +360,7 @@ class ChatService:
         if self.home_routines and home and policy.may_use(user.role, "routines"):
             register_routines(
                 agent, self.home_routines, user, through, turn_id,
-                lambda: out.read_a_result, out.cards.append,
+                lambda: out.read_a_result, out.show,
             )  # fmt: skip
         if daily and daily.calendar and policy.may_use(user.role, "calendar"):
             register_calendar(agent, daily, user, through, self.clock)
@@ -658,7 +663,7 @@ class ChatService:
                             brain and brain.memory
                         ):  # now on yeti-private, so private facts may come in
                             memories = await brain.memory.recall_text(user, message, private=True)
-                        out.reply, out.sent = "", 0
+                        out.reply, out.sent, out.cards = "", 0, []
                         await status.agent(status.main, role=PRIVATE, data_class="private")
                 out.status = "ok"
         except ApprovalStop as stop:

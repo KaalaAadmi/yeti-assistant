@@ -39,7 +39,7 @@ async function open(url: string, own = true, routines: unknown[] = [saved], more
     "DELETE /v1/home/routines/:id": record(() => new Response(null, { status: 204 })),
     "POST /v1/home/routines/:id/run": record(() => json({ demo: true })),
     "GET /v1/approvals/:id/device-challenge": () => json({ nonce: "n", message: "m" }),
-    "POST /v1/approvals/:id/decision": record(() => json({ approval: { status: "approved", result: "Saved the routine “Wind down”." } })),
+    "POST /v1/approvals/:id/decision": record(() => json({ approval: { status: "approved", outcome: "ran", result: "Saved the routine “Wind down”." } })),
     ...more,
   }).impl;
   await renderRouter("./app", { initialUrl: url });
@@ -114,7 +114,7 @@ test("days picked one by one stay open, and a minus sign can be typed", async ()
   expect(offset().props.value).toBe("-30");
 });
 
-const card = { kind: "routine", approval_id: "a9", routine_id: "r9", mine: true, approver: "Arnav", summary: "Routine for Arnav: “Night”, every day at 23:00: Floor Lamp off.", expires_at: "2026-12-22T22:00:00Z", definition: { name: "Night", trigger: { type: "time", at: "23:00" }, days: "every", steps: [{ device: "Floor Lamp", action: "off" }], only_if_home: false } };
+const card = { kind: "routine", approval_id: "a9", routine_id: "r9", mine: true, approver: "Arnav", summary: "Routine for Arnav: “Night”, every day at 23:00: Floor Lamp off.", expires_at: "2999-12-22T22:00:00Z", definition: { name: "Night", trigger: { type: "time", at: "23:00" }, days: "every", steps: [{ device: "Floor Lamp", action: "off" }], only_if_home: false } };
 const reply = () =>
   sse(
     'event: notice\ndata: {"text": "The approval for “x” expired."}\n\n',
@@ -146,4 +146,14 @@ test("Edit on the card opens the editor filled in, with nothing to run or delete
   expect(screen.queryByLabelText("Delete routine")).toBeNull();
   await fireEvent.press(screen.getByLabelText("Save"));
   await waitFor(() => expect(sent[0]).toEqual({ path: "/v1/home/routines", body: { routine_id: "r9", definition: card.definition } }));
+});
+
+test.each(["rejected", "expired"])("a card that was %s does not say it saved", async (status) => {
+  await open("/chat", true, [], { "POST /v1/chat": reply, "POST /v1/approvals/:id/decision": () => json({ ran: false, approval: { status, outcome: null, result: null } }) });
+  await fireEvent.changeText(await screen.findByLabelText("Message"), "every night");
+  await fireEvent.press(screen.getByLabelText("Send"));
+  await fireEvent.press(await screen.findByLabelText("Save"));
+  expect(await screen.findByText("This was replaced or has expired.")).toBeTruthy();
+  expect(screen.queryByText("Saved.")).toBeNull();
+  expect(screen.queryByLabelText("Save")).toBeNull();
 });

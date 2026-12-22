@@ -18,7 +18,7 @@ import {
 } from "@yeti/api-client";
 import { light } from "@yeti/design-tokens";
 
-import { decide } from "../../src/approvals";
+import { decide, Settled } from "../../src/approvals";
 import { useSession } from "../../src/session";
 import { color, radius, space, ty } from "../../src/theme";
 import { Button, IconButton, Screen } from "../../src/ui";
@@ -139,8 +139,8 @@ export default function Routine() {
       if (!asked.data.own) return back("Sent to Approvals. It waits there for a day; save it again if it lapses.");
       try {
         back((await decide(api, "approval", asked.data.approval_id, "approve")) || "Saved.");
-      } catch {
-        back("Not saved yet. It is waiting in Approvals for 10 minutes: approve it there.");
+      } catch (e) {
+        back(e instanceof Settled ? e.message : "Not saved yet. It is waiting in Approvals for 10 minutes: approve it there.");
       }
     } catch {
       setNote("Could not reach the server.");

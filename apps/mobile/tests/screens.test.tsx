@@ -172,7 +172,7 @@ async function openApprovalSheet() {
     "GET /v1/approvals/ap1/device-challenge": (u) => json({ device_id: "dev-1", nonce: "N1", message: `msg-${u.searchParams.get("decision")}`, expires_in: 120 }),
     "POST /v1/approvals/ap1/decision": (_u, body) => {
       proofs.push(body);
-      return json({ ran: true, approval: { ...PENDING, status: "approved", result: "The front door is locked." } });
+      return json({ ran: true, approval: { ...PENDING, status: (body as { decision: string }).decision === "reject" ? "rejected" : "approved", result: "The front door is locked." } });
     },
   }, "/approvals");
   await fireEvent.press(await screen.findByLabelText(/Lock front door/));

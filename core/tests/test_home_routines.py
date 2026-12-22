@@ -10,6 +10,7 @@ from tests.memory import boot
 from tests.test_chat import Models, calls_tool, events
 from tests.test_home import ARNAV, BEDROOM, JESS, MARCO, PRIYA, room_of, who
 from tests.test_permissions import decide, pending, register
+from yeti.chat import Outcome
 from yeti.clock import FixedClock
 from yeti.connectors import factory
 from yeti.connectors.base import ConnectorError
@@ -720,3 +721,17 @@ def test_another_persons_waiting_routine_cannot_be_replaced(house):
     rid = listing(client, MARCO)["waiting"][0]["routine_id"]
     assert propose(client, PRIYA, wind_down(steps=KITCHEN), rid).status_code == 404
     assert [c["id"] for c in pending(client, ARNAV)] == [card["approval_id"]]
+
+
+def test_arnav_signs_his_own_shared_room_routine_now(house):
+    client, *_ = house
+    asked = propose(client, ARNAV, wind_down(steps=KITCHEN)).json()
+    assert asked["own"] is True  # he is the approver, so his app signs it at once
+
+
+def test_one_card_per_routine_and_none_left_from_an_escalated_try():
+    out = Outcome()
+    out.show({"routine_id": "r1", "approval_id": "a"})
+    out.show({"routine_id": "r1", "approval_id": "b"})
+    out.show({"kind": "outfit"})
+    assert [c.get("approval_id") for c in out.cards] == ["b", None]

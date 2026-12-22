@@ -299,7 +299,7 @@ class HomeRoutines:
         )
         for old in replaced:
             await self.st.approvals.withdraw(user, old)
-        return approval, scope == "own"
+        return approval, approver.id == user.id  # does the asker sign it now?
 
     async def save_approved(self, given: dict) -> ToolResult:
         user = await self.st.users.by_id(UUID(given["user_id"]))

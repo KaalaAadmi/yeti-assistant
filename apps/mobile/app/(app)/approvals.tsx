@@ -7,7 +7,7 @@ import Animated from "react-native-reanimated";
 import { overlay } from "@yeti/design-tokens";
 import { SIGNED_BY_PHONE, detailsOf, deviceOf, verbOf } from "@yeti/api-client";
 
-import { type Decision, type Kind, NotRegistered, decide, failureCode, isRegistered } from "../../src/approvals";
+import { type Decision, type Kind, NotRegistered, decide, Settled, failureCode, isRegistered } from "../../src/approvals";
 import { success, warning } from "../../src/haptics";
 import { useLive } from "../../src/live";
 import { fade, rise, sheetIn, useReduceMotion } from "../../src/motion";
@@ -121,7 +121,7 @@ export default function Approvals() {
         return void load();
       }
       // Reload first: a successful load clears the note, which would erase this message.
-      const why = code === "NotRegistered" || code === "KeyGone" ? "This iPhone's approval key isn't valid any more. Register it again." : "That didn't work. Please try again.";
+      const why = e instanceof Settled ? e.message : code === "NotRegistered" || code === "KeyGone" ? "This iPhone's approval key isn't valid any more. Register it again." : "That didn't work. Please try again.";
       void load().then(() => setNote(why));
     }
   }

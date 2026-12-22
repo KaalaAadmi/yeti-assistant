@@ -60,3 +60,7 @@ export const cleanRoutine = (d: RoutineDef): RoutineDef => ({
   trigger: pick(d.trigger, ["type", ...KEEP[d.trigger.type]]) as RoutineTrigger,
   steps: d.steps.map((s) => pick(s) as RoutineStep),
 });
+
+/** A decision can come back 200 and have done nothing: the approval was replaced or had expired. */
+export const SETTLED = "This was replaced or has expired.";
+export const tookEffect = (approval: { status: string }, decision: "approve" | "reject") => approval.status === (decision === "approve" ? "approved" : "rejected");
