@@ -54,6 +54,7 @@ def entity_id(name: str, domain: str) -> str:
 def make_fake_house() -> MCPServer:
     things = {name: list(thing) for name, thing in HOUSE.items()}  # name -> [domain, state, area]
     server = MCPServer("fake-home-assistant")
+    levels: dict[str, int] = {}  # a light's brightness percent, kept while it is off
 
     def matching(name, area, domain) -> list[str]:
         domains = [domain] if isinstance(domain, str) else (domain or [])
@@ -86,7 +87,7 @@ def make_fake_house() -> MCPServer:
                 raise ToolError(f"Error calling tool: Failed to call {verb} for: ['{eid}']")
         for n in found:
             things[n][1] = SWITCHED[things[n][0]][0 if on else 1]
-        return confirmed(found)
+        return confirmed(found)  # a light comes back at the level it had
 
     @server.tool(name="intent__HassTurnOn")
     def turn_on(
@@ -113,15 +114,19 @@ def make_fake_house() -> MCPServer:
         name: str | None = None,
         area: str | None = None,
         brightness: int | None = None,
+        color: str | None = None,  # accepted, never reported: the real context shows no colour
+        temperature: int | None = None,
     ) -> str:
         found = matching(name, area, ["light"])
         if not found:
             raise ToolError(
                 f"Error calling tool: No entities matched the name (given name {name!r})"
             )
-        level = max(0, min(100, 100 if brightness is None else brightness))
         for n in found:
+            level = levels.get(n, 100) if brightness is None else max(0, min(100, brightness))
             things[n][1] = "on" if level else "off"
+            if level:
+                levels[n] = level
         return confirmed(found)
 
     @server.tool(name="homeassistant__GetLiveContext")
@@ -150,6 +155,10 @@ def make_fake_house() -> MCPServer:
                 block += f"\n  areas: {a}"
             if n in DEVICE_CLASS:
                 block += f"\n  attributes:\n    device_class: {DEVICE_CLASS[n]}"
+            if d == "light" and state == "on":
+                pct = levels.get(n, 100)
+                block += f"\n  attributes:\n    brightness: '{round(pct * 2.55)}'"
+                block += f"\n    brightness_pct: '{pct}'"
             blocks.append(block)
         return json.dumps({"result": "\n".join([HEADER, *blocks])})
 

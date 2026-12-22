@@ -62,6 +62,7 @@ def make_executor(app: FastAPI, email_store):
                     app.state.credentials,
                     app.state.settings.fake_tool_delay_ms,
                     room_store=getattr(app.state, "rooms", None),
+                    house=getattr(app.state, "fake_house", None),
                 )
                 if home is None:
                     raise ConnectorError("Home Assistant isn't connected.")

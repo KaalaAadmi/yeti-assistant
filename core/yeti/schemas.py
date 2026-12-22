@@ -413,6 +413,7 @@ class DeviceOut(BaseModel):
     domain: str
     state: str
     area: str
+    brightness: int | None = None  # percent, only while a light is on
 
 
 class RoomOut(BaseModel):

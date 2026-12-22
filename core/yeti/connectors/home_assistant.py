@@ -80,6 +80,7 @@ class LiveEntity:
     area: str | None = None  # the area's name: Device control shows no area id
     device_class: str | None = None
     aliases: tuple[str, ...] = ()
+    brightness: int | None = None  # percent, only while a light is on
     block: str = field(default="", compare=False)  # its text as Home Assistant wrote it
 
     def called(self, name: str) -> bool:
@@ -117,6 +118,7 @@ def parse_live_context(context: str) -> list[LiveEntity]:
                     fields.get("areas") or None,
                     fields.get("device_class"),
                     tuple(names[1:]),
+                    _percent(fields.get("brightness_pct")),
                     "\n".join(lines),
                 )
             )
@@ -135,14 +137,18 @@ def parse_live_context(context: str) -> list[LiveEntity]:
         key, _, value = raw.removeprefix("- ").strip().partition(":")
         value = value.strip().strip("'\"")
         if raw.startswith("    "):  # one level deeper: an attribute
-            if in_attributes and key == "device_class":
-                fields["device_class"] = value
+            if in_attributes and key in ("device_class", "brightness_pct"):
+                fields[key] = value
             continue
         in_attributes = key == "attributes"
         if not in_attributes:
             fields[key] = value
     flush()
     return entities
+
+
+def _percent(value: str | None) -> int | None:
+    return int(value) if value and value.isdigit() else None
 
 
 def role_may(role: str, entity: LiveEntity) -> bool:
@@ -188,6 +194,45 @@ def confirmed(text: str) -> list[str] | None:
     return names if names and not failed else None
 
 
+LIGHT_SET = "HassLightSet"
+# CSS colour names Home Assistant accepts. The apps' swatches are a subset (design tokens).
+COLOURS = frozenset(
+    "red orange darkorange gold yellow lime limegreen green teal lightseagreen turquoise cyan "
+    "blue royalblue indigo blueviolet purple violet magenta pink hotpink deeppink coral salmon "
+    "white".split()
+)
+# The design's slider and the Tapo L530 both run 2500 to 6500 K.
+LIGHT_RANGES = {"brightness": (0, 100), "temperature": (2500, 6500)}
+LIGHT_KEYS = ("name", "area", "brightness", "color", "temperature")
+
+
+def light_arguments(arguments: dict) -> dict:
+    """What `HassLightSet` may be sent, or Refused. Nothing else ever reaches Home Assistant.
+    Its light intent has no transition and no RGB value (Q53)."""
+    given = {k: v for k, v in arguments.items() if v is not None}
+    if given.pop("domain", None) not in (None, "light", ["light"]):
+        raise Refused("Only lights can be set.")
+    if extra := sorted(set(given) - set(LIGHT_KEYS)):
+        raise Refused(f"I can't set {', '.join(extra)} on a light.")
+    for key in ("name", "area"):
+        if key in given and not (isinstance(given[key], str) and given[key].strip()):
+            raise Refused("Tell me which light.")
+    if not ("name" in given or "area" in given):
+        raise Refused("Tell me which light.")
+    if not set(given) & {"brightness", "color", "temperature"}:
+        raise Refused("Give a brightness, a colour or a white temperature.")
+    for key, (low, high) in LIGHT_RANGES.items():
+        value = given.get(key, low)
+        if type(value) is not int or not low <= value <= high:  # `True` is not a brightness
+            raise Refused(f"{key} must be a whole number from {low} to {high}.")
+    if "color" in given:
+        if not isinstance(given["color"], str) or given["color"] not in COLOURS:
+            raise Refused("I don't know that colour.")
+        if "temperature" in given:
+            raise Refused("A light takes a colour or a white temperature, not both.")
+    return given
+
+
 class HomeAssistant:
     def __init__(
         self,
@@ -225,8 +270,11 @@ class HomeAssistant:
         return cls(open_client, fake=False, room_store=room_store)
 
     @classmethod
-    def make_fake(cls, delay_ms: int = 0, room_store: "RoomStore | None" = None) -> "HomeAssistant":
-        house = make_fake_house()
+    def make_fake(
+        cls, delay_ms: int = 0, room_store: "RoomStore | None" = None, house=None
+    ) -> "HomeAssistant":
+        """`house` is passed to keep what was switched: without it each call gets a new one."""
+        house = make_fake_house() if house is None else house
         return cls(lambda: Client(house), fake=True, delay_ms=delay_ms, room_store=room_store)
 
     async def _offered(self):
@@ -276,6 +324,8 @@ class HomeAssistant:
             raise Refused("I can't do that through Home Assistant.")
         tool = FULL_NAME[base]
         arguments = arguments or {}
+        if base == LIGHT_SET:
+            arguments = light_arguments(arguments)
         stop: Exception | None = None
         result = None
         targets: list[LiveEntity] = []
@@ -296,7 +346,7 @@ class HomeAssistant:
                             "\n".join([HEADER, *(e.block for e in visible)]), self.fake
                         )
                 else:
-                    targets, stop = await self._targets(client, arguments)
+                    targets, stop = await self._targets(client, arguments, base == LIGHT_SET)
                     stop = stop or await self._stop(base, tool, arguments, targets, user, approved)
                     if stop is None:
                         if self._delay:
@@ -334,9 +384,11 @@ class HomeAssistant:
         if base == "GetLiveContext":
             return
         arguments = arguments or {}
+        if base == LIGHT_SET:
+            arguments = light_arguments(arguments)
         try:
             async with self._open() as client:
-                targets, stop = await self._targets(client, arguments)
+                targets, stop = await self._targets(client, arguments, base == LIGHT_SET)
                 stop = stop or await self._stop(
                     base, FULL_NAME[base], arguments, targets, user, False
                 )
@@ -346,15 +398,19 @@ class HomeAssistant:
             raise stop
 
     async def _targets(
-        self, client: Client, arguments: dict
+        self, client: Client, arguments: dict, light: bool = False
     ) -> tuple[list[LiveEntity], Exception | None]:
         """The devices a call would reach, as Home Assistant itself names them. A call that names
         no device, area or domain, or that goes by floor, can't be classified and is refused."""
         asked = {k: arguments[k] for k in ("name", "area", "domain") if arguments.get(k)}
         if not asked or arguments.get("floor"):
             return [], Refused("Tell me which device.")
+        if light:  # so a lock's name finds nothing, and a mixed room gives its lights
+            asked["domain"] = ["light"]
         res = await client.call_tool(LIVE_CONTEXT, asked)
         found = [] if res.is_error else parse_live_context(_text(res))
+        if light and any(e.domain != "light" for e in found):
+            return [], Refused("Only lights can be set.")
         name = arguments.get("name")
         if isinstance(name, str) and (exact := [e for e in found if e.called(name)]):
             return exact, None  # otherwise every device it might be, to be safe

@@ -22,7 +22,7 @@ from fastapi import (
 )
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictInt
 
 from yeti import clock as clk
 from yeti import day as day_routines
@@ -42,6 +42,7 @@ from yeti.chat import Brain, ChatService
 from yeti.closing import Closer, PgClosing
 from yeti.connectors import factory
 from yeti.connectors.base import ConnectorError, NeedsApproval, Refused, Risk
+from yeti.connectors.fake_home import make_fake_house
 from yeti.connectors.fake_sherpa import FakeSherpa
 from yeti.connectors.fake_web import FakeWeb
 from yeti.connectors.google import Google
@@ -354,6 +355,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.registry = None
     app.state.fake_sherpa = FakeSherpa(factory.FAKE_SHERPA_TOKEN)  # one, so state survives
     app.state.fake_web = FakeWeb()
+    app.state.fake_house = make_fake_house()  # one, so a switched light stays switched
     app.add_middleware(  # the web app calls core from its own origin
         CORSMiddleware,
         allow_origins=app.state.settings.yeti_allowed_origins,
@@ -422,7 +424,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         role = caller.user.role  # offer only what this role may use; the gate checks again
         home = (
             factory.home_assistant(
-                registry, creds, app.state.settings.fake_tool_delay_ms, room_store=app.state.rooms
+                registry,
+                creds,
+                app.state.settings.fake_tool_delay_ms,
+                room_store=app.state.rooms,
+                house=app.state.fake_house,
             )
             if policy.may_use(role, "home-assistant")
             else None
@@ -1235,7 +1241,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     class HomeActionRequest(BaseModel):
         action: str
         name: str
-        brightness: int | None = None
+        brightness: StrictInt | None = None  # ranges are checked by the connector
+        color: str | None = None
+        temperature: StrictInt | None = None
 
     class RoomPrivacyRequest(BaseModel):
         private_to: UUID | None = None
@@ -1246,7 +1254,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def home_service(user: User) -> HomeService:
         creds, registry = app.state.credentials, app.state.registry
         home = factory.home_assistant(
-            registry, creds, app.state.settings.fake_tool_delay_ms, room_store=app.state.rooms
+            registry,
+            creds,
+            app.state.settings.fake_tool_delay_ms,
+            room_store=app.state.rooms,
+            house=app.state.fake_house,
         )
         return HomeService(home, app.state.rooms)
 
@@ -1272,12 +1284,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """The Home screen's buttons. They go through the same rules as chat: a lock, a garage
         close or an arm waits for Arnav's approval, and an unlock, open or disarm is refused."""
         service = home_service(user)
-        tool, arguments = service.tool_for(body.action, body.name, body.brightness)
+        light = body.model_dump(include={"brightness", "color", "temperature"}, exclude_none=True)
+        tool, arguments = service.tool_for(body.action, body.name, **light)
         call = Call("home-assistant", tool, arguments)
+
+        async def logged(result: str, text: str) -> None:
+            risk = policy.risk_of(call)
+            await app.state.access.log_call(None, call, risk, result, text[:500], 0, None)
+
         try:
-            result = await service.execute_action(
-                user, body.action, body.name, brightness=body.brightness
-            )
+            result = await service.execute_action(user, body.action, body.name, **light)
         except NeedsApproval as need:
             ask = policy.decide(user, call, Risk.SENSITIVE, own=need.own)
             owner = await app.state.users.by_role("owner")
@@ -1296,11 +1312,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "waiting_approval": True,
                 "approval_id": str(approval.id),
             }
-        except Refused:
+        except Refused as err:
+            await logged("denied", str(err))
             raise
         except ConnectorError as err:
+            await logged("error", str(err))
             raise HTTPException(502, str(err)) from None
-        await app.state.access.log_call(None, call, Risk.WRITE, "ok", result.text[:500], 0, None)
+        await logged("ok", result.text)
         return {"text": result.text, "fake": result.fake, "waiting_approval": False}
 
     # --- media (Sherpa) ---

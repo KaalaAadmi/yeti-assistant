@@ -16,7 +16,7 @@ import asyncpg
 
 from yeti.auth import User
 from yeti.connectors.base import ConnectorError, ToolResult
-from yeti.connectors.home_assistant import HomeAssistant
+from yeti.connectors.home_assistant import HomeAssistant, LiveEntity
 
 log = logging.getLogger(__name__)
 
@@ -170,6 +170,16 @@ class PgRooms:
         return may_enter(room, user_id, await self.access_of(room.id))
 
 
+def _device(e: LiveEntity, area: str) -> dict:
+    return {
+        "name": e.name,
+        "domain": e.domain,
+        "state": e.state,
+        "area": area,
+        "brightness": e.brightness,
+    }
+
+
 class HomeService:
     def __init__(self, home: HomeAssistant | None, rooms: RoomStore):
         self._home = home
@@ -206,9 +216,7 @@ class HomeService:
                 continue
             room_entities = [e for e in entities if e.area == r.ha_area_id]
             devices = [
-                {"name": e.name, "domain": e.domain, "state": e.state, "area": r.name}
-                for e in room_entities
-                if await self._home.may_control(user, e)
+                _device(e, r.name) for e in room_entities if await self._home.may_control(user, e)
             ]
             listed = await self._rooms.access_of(r.id)
             out.append(
@@ -223,7 +231,7 @@ class HomeService:
             )
 
         loose = [
-            {"name": e.name, "domain": e.domain, "state": e.state, "area": "House"}
+            _device(e, "House")
             for e in entities
             if not e.area and await self._home.may_control(user, e)
         ]
@@ -241,15 +249,15 @@ class HomeService:
         return out
 
     @staticmethod
-    def tool_for(action: str, name: str, brightness: int | None = None) -> tuple[str, dict]:
+    def tool_for(action: str, name: str, **light) -> tuple[str, dict]:
         """A friendly action as the Device control tool and arguments it stands for."""
         arguments: dict = {"name": name}
         if action in ("on", "turn_on", "lights_on", "switch_on", "set_scene", "lock", "arm"):
             return "intent__HassTurnOn", arguments
         if action in ("off", "turn_off", "lights_off", "switch_off", "unlock", "disarm"):
             return "intent__HassTurnOff", arguments
-        if action in ("set_brightness", "brightness"):
-            return "light__HassLightSet", {**arguments, "brightness": brightness or 100}
+        if action in ("light_set", "set_brightness", "brightness"):
+            return "light__HassLightSet", {**arguments, **light}
         raise ConnectorError("I don't know how to do that.")
 
     async def execute_action(
@@ -258,13 +266,13 @@ class HomeService:
         action: str,
         name: str,
         *,
-        brightness: int | None = None,
         approved: bool = False,
+        **light,
     ) -> ToolResult:
         """Run an action on a device through Home Assistant's Device control."""
         if not self._home:
             raise ConnectorError("Home Assistant isn't connected.")
-        tool, arguments = self.tool_for(action, name, brightness)
+        tool, arguments = self.tool_for(action, name, **light)
         return await self._home.call(tool, arguments, user=user, approved=approved)
 
 

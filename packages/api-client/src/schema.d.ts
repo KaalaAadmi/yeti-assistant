@@ -1840,6 +1840,8 @@ export interface components {
         DeviceOut: {
             /** Area */
             area: string;
+            /** Brightness */
+            brightness?: number | null;
             /** Domain */
             domain: string;
             /** Name */
@@ -1912,8 +1914,12 @@ export interface components {
             action: string;
             /** Brightness */
             brightness?: number | null;
+            /** Color */
+            color?: string | null;
             /** Name */
             name: string;
+            /** Temperature */
+            temperature?: number | null;
         };
         /** ItemIn */
         ItemIn: {

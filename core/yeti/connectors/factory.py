@@ -20,12 +20,12 @@ from yeti.settings import Settings
 
 
 def home_assistant(
-    registry: Registry, creds: Credentials, delay_ms: int = 0, room_store=None
+    registry: Registry, creds: Credentials, delay_ms: int = 0, room_store=None, house=None
 ) -> HomeAssistant | None:
     """None when the connector is off: its tools are not offered at all."""
     match registry.mode("home-assistant"):
         case Mode.FAKE:
-            return HomeAssistant.make_fake(delay_ms, room_store=room_store)
+            return HomeAssistant.make_fake(delay_ms, room_store=room_store, house=house)
         case Mode.LIVE | Mode.LIVE_READ_ONLY:
             return HomeAssistant.live(creds.get("home-assistant"), room_store=room_store)  # type: ignore[arg-type]
         case _:

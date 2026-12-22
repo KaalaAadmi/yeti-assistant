@@ -31,7 +31,7 @@ from yeti.auth import User
 from yeti.calendar_tools import register as register_calendar
 from yeti.connectors.base import ConnectorError, Risk, ToolResult, TurnContext
 from yeti.connectors.email import Email
-from yeti.connectors.home_assistant import HomeAssistant
+from yeti.connectors.home_assistant import COLOURS, HomeAssistant
 from yeti.connectors.registry import Registry
 from yeti.connectors.sherpa import Sherpa
 from yeti.connectors.web import Web, strip_links, urls_in
@@ -282,7 +282,9 @@ class ChatService:
                 description=(
                     "Control or read the home. `tool` is one of these, with its arguments: "
                     f"{'; '.join(home_tools)}. Pass `arguments` as an object with exactly those "
-                    'names. A device is named in words, for example {"name": "garage lights"}.'
+                    'names. A device is named in words, for example {"name": "garage lights"}. '
+                    "HassLightSet takes brightness 0 to 100, temperature 2500 to 6500 (kelvin) "
+                    f"or color, one of: {', '.join(sorted(COLOURS))}. It cannot fade."
                 ),
             )
             async def home_assistant(tool: str, arguments: dict | None = None) -> str:
