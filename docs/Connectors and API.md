@@ -123,7 +123,7 @@ Each server lives in `mcp/<name>/`, declares a risk level and data class per too
 
 | Server | Example tools | Risk levels |
 | --- | --- | --- |
-| `home` | `list_rooms`, `get_state`, `lights_on`, `lights_off`, `light_set` (brightness, colour name or white temperature, transition, through Home Assistant's light intent), `set_scene`, `vacuum_clean` | read, write |
+| `home` | `list_rooms`, `get_state`, `lights_on`, `lights_off`, `light_set` (brightness, colour name or white temperature, through Home Assistant's light intent, which has no transition; a fade is YETI sending one brightness step a minute), `set_scene`, `vacuum_clean` | read, write |
 | routines | list\_routines, propose\_routine, save\_routine (signed by the owner's device), pause\_routine, run\_routine, delete\_routine | read, write (sensitive when it touches shared rooms) |
 | wardrobe | suggest\_outfit(date, occasion), outfit\_for\_event(event), wore(outfit), list\_items, add\_item(photo), verdict(photo) | read, write (Arnav only) |
 | people | list\_people, create\_invite, cancel\_invite, set\_role, set\_grants, remove\_person | read, write (Arnav only; every write sensitive) |
@@ -205,7 +205,7 @@ Service callers (`yeti-discord`, Home Assistant, the alert sources) each have th
 | `GET /v1/wardrobe, POST /v1/wardrobe/items` | Items, today's outfit, add a photographed item | Arnav |
 | `GET /v1/tesla` | Car card data, or not\_connected | Arnav |
 | POST /v1/voice/turn | Hold-to-talk from an app: audio in, text and spoken reply out | Everyone |
-| GET /v1/reminders, POST /v1/reminders, PATCH /v1/reminders/{id}, DELETE /v1/reminders/{id}, POST /v1/timers, GET /v1/timers, DELETE /v1/timers/{id} (a person cancels only their own timers) | Reminders and timers | Everyone (own; shared reminders for all) |
+| GET /v1/reminders, POST /v1/reminders, PATCH /v1/reminders/{id}, DELETE /v1/reminders/{id}, POST /v1/timers, GET /v1/timers, DELETE /v1/timers/{id} (a person cancels only their own timers). Home routines: GET, POST, PATCH and DELETE /v1/home/routines, and POST /v1/home/routines/{id}/run; saving one is an approval signed on the person’s own device | Reminders and timers | Everyone (own; shared reminders for all) |
 | GET /v1/memories, PATCH /v1/memories/{id}, DELETE /v1/memories/{id} | What YETI remembers about you | Everyone (own) |
 | GET /v1/location/shares, POST /v1/location/shares, DELETE /v1/location/shares/{viewer\_id}, GET /v1/location/people | Who can see your location (grant: your own approval; withdraw: one tap, at once); the people who share with you, with their current zone and today's changes since the grant | Everyone except guests (own grants only) |
 | POST /v1/approvals/{id}/decision body | The approval ID signed by the device key (phone apps) or a passkey assertion (web app); anything else is refused | The approver's registered device |

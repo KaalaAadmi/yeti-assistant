@@ -155,8 +155,6 @@ tickets and the rest) wait for Gate 0, even when they look quick.
   - Ponytail: the smallest diff that meets the step, reuse what exists, no speculative abstraction.
     Validation, error handling, security, privacy and accessibility are never cut. Run its review on
     the staged diff before each commit, and act on it or say why not.
-- **Finding code:** `graphify query "<question>"` or `graphify explain "<name>"` against
-  `graphify-out/graph.json` (code only).
 - **Start of a session:** `git pull` first (Arnav may have pushed fixes from home), then read this
   file, `docs/QUESTIONS.md` and the last entry of `docs/PROGRESS.md`, including any home-test
   results Arnav wrote there. Say which milestone you're on and what you'll do this session.

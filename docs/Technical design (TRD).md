@@ -4,6 +4,31 @@
 
 *Diagram: The K8 Plus runs the house and YETI; the AI box adds model power (YETI architecture · 2 boxes, 3 ways in)*
 
++ Voice PE in the room · Hey Yeti, mic and speaker
++ YETI apps · iOS, Android, web, laptop
++ Discord, Open WebUI · chat fallbacks
++ K8 Plus · always on, runs the house
+  + Home Assistant · voice: STT, voice ID, TTS
+  + YETI core · agent, policy, routines, log
+  + Vault sync · CouchDB + LiveSync bridge
+  + Shared Postgres + Valkey · log, memory index, state
+  + MCP tool servers · home, notes, web, browser...
+  + LiteLLM + OmniRoute · local first, cloud fallback
++ MS-S1 Max · models and isolated work
+  + Immich ML · faces, photo search
+  + Coding sandbox · one container per job
+  + ComfyUI · image and video jobs
+  + llama-swap · all model roles
++ Voice PE in the room → Home Assistant
++ YETI apps → YETI core
++ Discord, Open WebUI → YETI core
++ Home Assistant → YETI core
++ YETI core → Vault sync
++ YETI core → MCP tool servers
++ YETI core → Shared Postgres + Valkey
++ YETI core → LiteLLM + OmniRoute
++ LiteLLM + OmniRoute → llama-swap
+
 Every request lands in YETI core on the K8 Plus. It reads and writes the vault and its database there, calls tools through MCP servers, and asks LiteLLM for a model role; LiteLLM sends that to the AI box's llama-swap, or to free and then capped cloud models until the AI box arrives.
 
 ## Deployment: which box runs what
@@ -370,7 +395,7 @@ Every `sensitive` tool call names what it touches (whose data, the shared house,
 | Tool tokens | Each connector gets its own narrowest token (see Connectors). No Docker socket, no Portainer, Authentik admin, Cloudflare or torrent client access. |
 | Discord | Two bots with separate tokens, neither with Administrator. The YETI bot reads the server's channels and members are told so; private answers go only by DM; approvals never happen in Discord, only on the approver's own device. Sherpa reads no messages and has no delete code. |
 | Prompt injection | Web pages, emails, notes and tool output are wrapped as untrusted data. Browsing runs as a separate helper with no home or vault tools. Sensitive actions always need an approval, whatever the model was told. |
-| Approvals | Signed, single-use, expire after 10 minutes. Routed to whoever owns what the action touches and accepted only from that person's registered device (see Approvals). |
+| Approvals | Signed, single-use, expire after 10 minutes (a saved routine waiting for another person’s approval waits 24 hours, because it changes nothing until it runs). Routed to whoever owns what the action touches and accepted only from that person's registered device (see Approvals). |
 | Network | Tailscale access rules: the AI box can reach only LiteLLM, Postgres and Valkey on the K8 Plus; the browser and sandbox containers can't reach the home network at all. |
 | Audit | The command log records every tool call with who asked; it can't be edited from the apps. |
 | Backups | Backrest (restic) nightly: a dump of each database on the shared Postgres and of Immich's, the vault folder, Home Assistant and YETI config, to Google Drive plus a USB SSD; test restore monthly. |
