@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach } from "vitest";
 
 import { Chat } from "./Chat";
+import { Outfit } from "./Outfit";
 import { TodayScreen } from "./Today";
 import { Wardrobe } from "./Wardrobe";
 
@@ -117,4 +118,25 @@ test("Chat shows the outfit card", async () => {
   await userEvent.type(await screen.findByLabelText("Message"), "what should I wear");
   await userEvent.click(screen.getByRole("button", { name: "Send" }));
   expect(await screen.findByRole("article", { name: "Outfit" })).toHaveTextContent("Grey tee");
+});
+
+test("a second click on Save adds the item once", async () => {
+  render(<Wardrobe me={me} />);
+  await userEvent.upload(await screen.findByLabelText("Add an item"), photo());
+  const save = within(await screen.findByRole("form", { name: "Add an item" })).getByRole("button", { name: "Save to “Clothes”" });
+  fireEvent.click(save);
+  fireEvent.click(save);
+  await waitFor(() => expect(screen.queryByRole("form", { name: "Add an item" })).not.toBeInTheDocument());
+  expect(sent.filter((s) => s.path === "/v1/wardrobe/items")).toHaveLength(1);
+});
+
+test("a reload with the same outfit keeps the chosen option; offline says so", async () => {
+  const { rerender } = render(<Outfit role="owner" outfit={outfit} />);
+  await userEvent.click(screen.getByRole("button", { name: "Another option" }));
+  expect(await screen.findByText("Lighter.")).toBeInTheDocument();
+  rerender(<Outfit role="owner" outfit={{ ...outfit }} />);
+  expect(screen.getByText("Lighter.")).toBeInTheDocument();
+  vi.stubGlobal("fetch", async () => Promise.reject(new TypeError("offline")));
+  await userEvent.click(screen.getByRole("button", { name: "Wore this" }));
+  expect(await screen.findByText("I can't reach the server.")).toBeInTheDocument();
 });

@@ -139,3 +139,13 @@ test("Chat shows the outfit card", async () => {
   await fireEvent.press(screen.getByLabelText("Send"));
   expect(await screen.findByLabelText("Outfit")).toBeTruthy();
 });
+
+test("a second tap on Save adds the item once", async () => {
+  await open("/wardrobe");
+  await fireEvent.press(await screen.findByLabelText("Take a photo"));
+  const save = await screen.findByLabelText("Save to “Clothes”");
+  void fireEvent.press(save);
+  await fireEvent.press(save);
+  await waitFor(() => expect(screen.queryByLabelText("Save to “Clothes”")).toBeNull());
+  expect(sent.filter((s) => s.path === "/v1/wardrobe/items")).toHaveLength(1);
+});

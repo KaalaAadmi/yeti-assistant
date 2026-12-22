@@ -1,7 +1,7 @@
 "use client";
 
 import { Camera } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api } from "@/api/client";
 import type { components } from "@yeti/api-client";
@@ -30,7 +30,7 @@ function why(error: unknown): string {
   return typeof detail === "string" ? detail : "That didn't work.";
 }
 
-function TagForm({ name, tags, change, submit, label, cancel }: { name: string; tags: Tags; change: (t: Tags) => void; submit: () => void; label: string; cancel: () => void }) {
+function TagForm({ name, tags, change, submit, label, cancel, busy }: { busy: boolean; name: string; tags: Tags; change: (t: Tags) => void; submit: () => void; label: string; cancel: () => void }) {
   return (
     <form
       className="card editor"
@@ -48,7 +48,7 @@ function TagForm({ name, tags, change, submit, label, cancel }: { name: string; 
         </label>
       ))}
       <div className="acts">
-        <button type="submit" className="primary">{label}</button>
+        <button type="submit" className="primary" disabled={busy}>{label}</button>
         <button type="button" onClick={cancel}>Cancel</button>
       </div>
     </form>
@@ -61,6 +61,24 @@ export function Wardrobe({ me }: { me: Me }) {
   const [group, setGroup] = useState<string>("all");
   const [adding, setAdding] = useState<{ photo: string; tags: Tags } | null>(null);
   const [editing, setEditing] = useState<{ item: Item; tags: Tags } | null>(null);
+
+  const [busy, setBusy] = useState(false);
+  const running = useRef(false); // state alone lets a second tap through before the redraw
+
+  async function once(run: () => Promise<unknown>) {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    setNote(null);
+    try {
+      await run();
+    } catch {
+      setNote("I can't reach the server.");
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  }
 
   const load = useCallback(async () => {
     try {
@@ -78,12 +96,7 @@ export function Wardrobe({ me }: { me: Me }) {
     input.value = ""; // the same photo can be picked again
     if (!file) return;
     if (file.size > MAX) return setNote("That photo is too large. 8 MB at most.");
-    setNote(null);
-    try {
-      await run(await base64(file));
-    } catch {
-      setNote("I can't reach the server.");
-    }
+    await once(async () => run(await base64(file)));
   }
 
   const tag = (photo: string) =>
@@ -96,27 +109,30 @@ export function Wardrobe({ me }: { me: Me }) {
       .POST("/v1/wardrobe/verdicts", { body: { photo } })
       .then((res) => (res.data ? load() : setNote(why(res.error))));
 
-  async function save() {
-    if (!adding) return;
-    const res = await api(me.role).POST("/v1/wardrobe/items", { body: adding });
-    if (!res.data) return setNote(why(res.error));
-    setAdding(null);
-    await load();
-  }
+  const save = () =>
+    once(async () => {
+      if (!adding) return;
+      const res = await api(me.role).POST("/v1/wardrobe/items", { body: adding });
+      if (!res.data) return setNote(why(res.error));
+      setAdding(null);
+      await load();
+    });
 
-  async function retag() {
-    if (!editing) return;
-    const res = await api(me.role).PATCH("/v1/wardrobe/items/{item_id}", { params: { path: { item_id: editing.item.id } }, body: editing.tags });
-    if (!res.data) return setNote(why(res.error));
-    setEditing(null);
-    await load();
-  }
+  const retag = () =>
+    once(async () => {
+      if (!editing) return;
+      const res = await api(me.role).PATCH("/v1/wardrobe/items/{item_id}", { params: { path: { item_id: editing.item.id } }, body: editing.tags });
+      if (!res.data) return setNote(why(res.error));
+      setEditing(null);
+      await load();
+    });
 
-  async function toggle(key: (typeof TOGGLES)[number][0], on: boolean) {
-    const res = await api(me.role).PATCH("/v1/wardrobe/settings", { body: { [key]: on } });
-    if (res.data) setData((d) => d && { ...d, suggest: res.data });
-    else setNote(why(res.error));
-  }
+  const toggle = (key: (typeof TOGGLES)[number][0], on: boolean) =>
+    once(async () => {
+      const res = await api(me.role).PATCH("/v1/wardrobe/settings", { body: { [key]: on } });
+      if (res.data) setData((d) => d && { ...d, suggest: res.data });
+      else setNote(why(res.error));
+    });
 
   const shown = data?.items.filter((i) => group === "all" || i.group === group) ?? [];
   return (
@@ -134,9 +150,10 @@ export function Wardrobe({ me }: { me: Me }) {
           <input type="file" accept="image/jpeg,image/png" className="hidden-file" aria-label="Add an item" onChange={(e) => void withPhoto(e.target, tag)} />
         </label>
       </div>
+      {busy && <p role="status" className="muted">Working…</p>}
       {note && <p role="status" className="notice">{note}</p>}
-      {adding && <TagForm name="Add an item" tags={adding.tags} change={(tags) => setAdding({ ...adding, tags })} submit={() => void save()} label="Save to “Clothes”" cancel={() => setAdding(null)} />}
-      {editing && <TagForm name={editing.item.name} tags={editing.tags} change={(tags) => setEditing({ ...editing, tags })} submit={() => void retag()} label="Save tags" cancel={() => setEditing(null)} />}
+      {adding && <TagForm busy={busy} name="Add an item" tags={adding.tags} change={(tags) => setAdding({ ...adding, tags })} submit={() => void save()} label="Save to “Clothes”" cancel={() => setAdding(null)} />}
+      {editing && <TagForm busy={busy} name={editing.item.name} tags={editing.tags} change={(tags) => setEditing({ ...editing, tags })} submit={() => void retag()} label="Save tags" cancel={() => setEditing(null)} />}
       {data && (
         <div className="list-grid">
           <div className="stack">

@@ -31,7 +31,13 @@ export function OutfitView({ outfit }: { outfit: OutfitData }) {
   const [shown, setShown] = useState(outfit);
   const [option, setOption] = useState(0);
   const [note, setNote] = useState<string | null>(null);
-  useEffect(() => setShown(outfit), [outfit]);
+  // a reload that brings the same outfit keeps the option the person chose
+  const same = `${outfit.title}|${outfit.why}|${outfit.items.map((i) => i.id).join()}`;
+  useEffect(() => {
+    setShown(outfit);
+    setOption(0);
+    setNote(null);
+  }, [same]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function worn() {
     try {

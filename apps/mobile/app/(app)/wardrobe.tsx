@@ -1,6 +1,6 @@
 import * as ImagePicker from "expo-image-picker";
 import { Redirect, useRouter } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
 import type { components } from "@yeti/api-client";
 import { ChevronLeft } from "lucide-react-native";
@@ -56,6 +56,8 @@ export default function Wardrobe() {
   const [group, setGroup] = useState<string>("all");
   const [form, setForm] = useState<Form | null>(null);
   const owner = me?.role === "owner";
+  const [busy, setBusy] = useState(false);
+  const running = useRef(false); // state alone lets a second tap through before the redraw
 
   const load = useCallback(async () => {
     try {
@@ -72,12 +74,19 @@ export default function Wardrobe() {
 
   if (!owner) return <Redirect href="/chat" />;
 
+  // one save or photo at a time: a second tap would add the item twice
   async function guard(run: () => Promise<void>) {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
     setNote(null);
     try {
       await run();
     } catch {
       setNote(OFFLINE);
+    } finally {
+      running.current = false;
+      setBusy(false);
     }
   }
 
@@ -137,6 +146,7 @@ export default function Wardrobe() {
           <IconButton icon={ChevronLeft} label={form ? "Back to Wardrobe" : "Back to More"} onPress={() => (form ? setForm(null) : router.navigate("/more"))} />
           <Text style={ty.h1} accessibilityRole="header">{form ? form.name : "Wardrobe"}</Text>
         </View>
+        {busy && <Text style={ty.muted}>Working…</Text>}
         {note && <Text accessibilityRole="alert" style={ty.small}>{note}</Text>}
 
         {form ? (
@@ -154,7 +164,7 @@ export default function Wardrobe() {
                 />
               </View>
             ))}
-            <Button title={form.id ? "Save tags" : "Save to “Clothes”"} disabled={FIELDS.some(([k]) => !form.tags[k]?.trim())} onPress={() => void save()} />
+            <Button title={form.id ? "Save tags" : "Save to “Clothes”"} disabled={busy || FIELDS.some(([k]) => !form.tags[k]?.trim())} onPress={() => void save()} />
           </>
         ) : (
           data && (
