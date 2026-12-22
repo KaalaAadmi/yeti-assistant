@@ -22,6 +22,20 @@ Example: a flatmate in the living room says "Hey Yeti, turn off the lights".
 
 *Diagram: Up means 15 minutes out of bed; re-waking happens only on office days (Wake detection · 5 states)*
 
++ Signals: bed load cells, radar zones, ensuite motion, phone charger, iOS alarm and Sleep Focus, voice reply.
++ Fitbit sleep data only confirms afterwards; it never triggers a change of state.
++ Asleep · in bed, phone charging, · no movement
++ Stirring · alarm stopped, Sleep Focus · off, or phone off charger
++ Up: brief and plan · out of bed 15 min, ensuite · or desk activity, or says yes
++ Back asleep · in bed and still 10 min, · within 90 min of Up
++ Re-wake · office days only: voice, · then the phone alarm
++ Asleep → Stirring
++ Stirring → Up: brief and plan
++ Up: brief and plan → Back asleep
++ Back asleep → Up: brief and plan
++ Back asleep → Re-wake
++ Re-wake → Stirring
+
 On a home day, Back asleep simply waits until Arnav gets up again. The state lives in Valkey, every change is logged, and each morning's outcome is checked against Fitbit's sleep data to tune the thresholds.
 
 **Before the sensors arrive (Phase 0, milestone 10).** The same five states run on the signals the phone already gives through the Home Assistant Companion app: charging stopped, Sleep Focus off, and the home Wi-Fi. A reply such as "I'm up", or the first message of the day in any channel, also counts. Stirring becomes Up after 15 minutes without the phone going back on charge or Sleep Focus coming back on. If that happens within 90 minutes of Up, the state is Back asleep. Bed, radar and ensuite signals plug into the same machine later. Office days may also be marked off (leave or a bank holiday): an off day isn't counted and isn't asked about.
@@ -81,7 +95,7 @@ Both arrive in the app's Proposals inbox and work the same way.
    - Arnav says "remember that..." about a note he owns (memory)
 2. YETI writes the proposal to `YETI/Proposals/` with the change as a diff, why it thinks so, and its sources. For a skill it also attaches the dry-run result.
 3. The app shows a card: the diff, the reason, Approve / Edit / Reject.
-4. **Approve:** YETI applies the change, notes it in `YETI/Changelog.md` and re-indexes the note. **Edit:** opens the note in Obsidian. **Reject:** YETI records the rejection so it doesn't propose the same thing again.
+4. **Approve:** YETI applies the change, notes it in `YETI/Changelog.md` and re-indexes the note. **Edit:** opens the note in Obsidian (comes with the skill proposals in P1, using an OBSIDIAN\_VAULT\_NAME setting; until then the apps offer Approve and Reject only). **Reject:** YETI records the rejection so it doesn't propose the same thing again.
 5. Instruction-only skills that use only read tools skip the card and switch on directly; Arnav gets a notification instead.
 
 ## Request with parallel sub-agents

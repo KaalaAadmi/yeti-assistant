@@ -35,7 +35,7 @@ Everyone in the flat can use YETI by voice and through the apps. Each person sig
 - **Consent first.** Nobody's voice is enrolled without their agreement, and every user is told that commands are logged.
 - **Private replies stay private.** YETI only speaks Arnav's private information aloud when the room sensors say he's alone. Otherwise it says "Sent to your phone, sir." And sends the data to the app and the app shows a notification which when opened shows the details.
 - **Quiet mode** when Arnav's girlfriend stays over: no morning brief out loud, and alerts go to the app only.
-- **Each person sees only their own command history.** Arnav, as owner, can see everyone's.
+- **Each person sees only their own command history.** Arnav, as owner, can see everyone's, except the words of another person’s private request. For those he sees who asked, when, from where and the outcome, with “Private request” in place of the request, the reply and any tool output. Core masks it, so both apps and the conversations API show the same.
 
 **Who approves what.** Approval goes to whoever owns what the action touches, never automatically to the person who asked.
 
