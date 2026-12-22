@@ -298,7 +298,8 @@ describe("Reminders screen", () => {
       {
         ...NONE,
         "GET /v1/reminders": () => json(REMINDERS_DATA),
-        "GET /v1/timers": () => json(TIMERS_DATA),
+        // due_at counts from when the screen asks, not from when this file loaded
+        "GET /v1/timers": () => json(TIMERS_DATA.map((t, i) => ({ ...t, due_at: new Date(Date.now() + [180_000, 60_000][i]).toISOString() }))),
         "DELETE /v1/timers/:timer_id": () => {
           cancelled = true;
           return json({ success: true });
