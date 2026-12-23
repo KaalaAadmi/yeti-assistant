@@ -186,7 +186,7 @@ export function Wardrobe({ me }: { me: Me }) {
             {pending.length > 0 && (
               <section aria-label="New from Immich" className="stack">
                 <h2>New from Immich</h2>
-                <ul className="garments">
+                <ul className="garments incoming">
                   {pending.map((i) => <Pending key={i.id} role={me.role} item={i} others={mine} version={String(redone)} resolve={(body) => void resolve(i.id, body)} cut={(cutout) => void patch(i.id, { cutout })} />)}
                 </ul>
               </section>
