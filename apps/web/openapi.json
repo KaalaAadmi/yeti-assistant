@@ -292,6 +292,18 @@
               }
             ],
             "title": "Request Id"
+          },
+          "surface": {
+            "anyOf": [
+              {
+                "const": "voice",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Surface"
           }
         },
         "required": [
@@ -3153,6 +3165,21 @@
         "title": "Said",
         "type": "object"
       },
+      "SayIn": {
+        "properties": {
+          "text": {
+            "maxLength": 600,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "SayIn",
+        "type": "object"
+      },
       "ServiceRow": {
         "properties": {
           "connected": {
@@ -3894,6 +3921,24 @@
         "title": "ToolCallRecord",
         "type": "object"
       },
+      "Transcript": {
+        "properties": {
+          "duration_ms": {
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "duration_ms"
+        ],
+        "title": "Transcript",
+        "type": "object"
+      },
       "Triage": {
         "properties": {
           "reply": {
@@ -4035,6 +4080,11 @@
       },
       "TurnRecord": {
         "properties": {
+          "channel": {
+            "default": "web",
+            "title": "Channel",
+            "type": "string"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -4190,6 +4240,24 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "VoiceState": {
+        "properties": {
+          "listen": {
+            "title": "Listen",
+            "type": "boolean"
+          },
+          "speak": {
+            "title": "Speak",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "listen",
+          "speak"
+        ],
+        "title": "VoiceState",
         "type": "object"
       },
       "WardrobeItem": {
@@ -11001,6 +11069,173 @@
           }
         },
         "summary": "Usage"
+      }
+    },
+    "/v1/voice": {
+      "get": {
+        "operationId": "state_v1_voice_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "State"
+      }
+    },
+    "/v1/voice/speak": {
+      "post": {
+        "operationId": "speak_v1_voice_speak_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SayIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "audio/mpeg": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Speak"
+      }
+    },
+    "/v1/voice/transcribe": {
+      "post": {
+        "operationId": "transcribe_v1_voice_transcribe_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "audio": {
+                    "format": "binary",
+                    "type": "string"
+                  },
+                  "duration_ms": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "audio",
+                  "duration_ms"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Transcript"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Transcribe"
       }
     },
     "/v1/wardrobe": {

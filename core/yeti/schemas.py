@@ -30,6 +30,7 @@ class TurnRecord(BaseModel):
     data_class: str | None
     used_fake_data: bool
     created_at: datetime
+    channel: str = "web"  # "voice": the words were spoken, so the app marks them with a mic
     masked: bool = False  # another person's private request: its words are withheld
 
 

@@ -16,6 +16,8 @@ log = logging.getLogger(__name__)
 
 FAST, DEEP, PRIVATE = "yeti-fast", "yeti-deep", "yeti-private"
 CODER, WRITER, VISION = "yeti-coder", "yeti-writer", "yeti-vision"
+# Speech. Local models only, like `yeti-private`: the gateway config must give them no fallback.
+STT, TTS = "yeti-stt", "yeti-tts"
 # Seconds a role may take. Settings override these. Thinking roles need minutes, not seconds.
 DEFAULT_TIMEOUTS = {
     FAST: 30,
@@ -24,6 +26,8 @@ DEFAULT_TIMEOUTS = {
     CODER: 300,
     WRITER: 300,
     VISION: 120,
+    STT: 60,
+    TTS: 60,
 }
 FALLBACK_TIMEOUT = 30
 
@@ -67,10 +71,33 @@ class Gateway:
             max_retries=0,
             http_client=http_client,
         )
+        self._client = client
         self._provider = OpenAIProvider(openai_client=client)
 
     def timeout_for(self, role: str) -> float:
         return self._timeouts.get(role, FALLBACK_TIMEOUT)
+
+    async def mapped(self, role: str) -> bool:
+        """Does the gateway serve this role? Asked before any audio or speech text is sent."""
+        try:
+            served = await self._client.models.list(timeout=self.timeout_for(role))
+        except Exception as exc:  # boundary: an unreachable gateway serves nothing
+            log.warning("Could not list the gateway's models: %s", type(exc).__name__)
+            return False
+        return any(model.id == role for model in served.data)
+
+    async def transcribe(self, audio: bytes, name: str, content_type: str) -> str:
+        got = await self._client.audio.transcriptions.create(
+            model=STT, file=(name, audio, content_type), timeout=self.timeout_for(STT)
+        )
+        return got.text.strip()
+
+    async def speak(self, text: str) -> bytes:
+        # the local server maps the voice name; "alloy" is the one every such server accepts
+        got = await self._client.audio.speech.create(
+            model=TTS, voice="alloy", input=text, timeout=self.timeout_for(TTS)
+        )
+        return got.content
 
     def model(self, role: str) -> OpenAIChatModel:
         return OpenAIChatModel(

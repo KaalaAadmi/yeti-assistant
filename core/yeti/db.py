@@ -353,8 +353,8 @@ class PgChatStore:
 
     async def history(self, conversation_id: UUID) -> list[dict]:
         rows = await self._pool.fetch(
-            "SELECT id, input_text, reply_text, status, data_class, used_fake_data, created_at"
-            " FROM turns WHERE conversation_id = $1 ORDER BY created_at",
+            "SELECT id, input_text, reply_text, status, data_class, used_fake_data, created_at,"
+            " channel FROM turns WHERE conversation_id = $1 ORDER BY created_at",
             conversation_id,
         )
         return [dict(r) for r in rows]

@@ -158,6 +158,7 @@ from yeti.settings import Settings, load_settings
 from yeti.timers import ValkeyTimers, new_timer
 from yeti.triage import should_reply
 from yeti.vault import Conflict, Gone, PgIndex, PgProposals, Vault
+from yeti.voice_api import make_router as voice_router
 from yeti.wake import PgTransitions, WakeService
 from yeti.wardrobe import Wardrobe
 from yeti.wardrobe_api import make_router as wardrobe_router
@@ -444,6 +445,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         image_urls: list[Annotated[str, Field(max_length=1000)]] = Field(
             default_factory=list, max_length=4
         )
+        surface: Literal["voice"] | None = None  # from the apps' mic: the words were spoken
 
     @app.post("/v1/chat")
     async def chat(
@@ -481,11 +483,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             else None
         )
         dm = body.dm and caller.channel == "discord"
+        # Only an app can mark a turn as spoken: from Discord it would drop the shared-channel
+        # privacy rules. The conversation keeps its own channel, so it isn't closed as a voice one.
+        spoken = body.surface == "voice" and caller.channel == "web"
         photos = body.image_urls if dm and role == "owner" else []
         events = service.stream(
             caller.user,
             conversation_id,
-            caller.channel,
+            "voice" if spoken else caller.channel,
             body.message,
             registry=registry,
             home=home,
@@ -1687,6 +1692,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(invites_router(app))
     app.include_router(house_router(app))
     app.include_router(google_router(app))
+    app.include_router(voice_router(app))
     return app
 
 

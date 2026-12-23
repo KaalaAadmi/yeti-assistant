@@ -58,6 +58,7 @@ class MemoryChat:
     def __init__(self):
         self.owners: dict = {}
         self.turns: dict = {}
+        self.channels: dict = {}  # conversation id -> the surface it was opened on
         self.statuses: dict = {}  # turn id -> every live_status written, in order
         self.runs: dict = {}
 
@@ -66,7 +67,7 @@ class MemoryChat:
 
     async def new_conversation(self, user, channel):
         cid = uuid4()
-        self.owners[cid] = user.id
+        self.owners[cid], self.channels[cid] = user.id, channel
         return cid
 
     async def recent_turns(self, conversation_id, limit):
@@ -175,6 +176,9 @@ class Models:
     def model(self, role):
         self.roles.append(role)
         return FunctionModel(stream_function=self.stream)
+
+    async def mapped(self, role):
+        return False  # no speech model here
 
 
 async def _up(url):
