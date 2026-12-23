@@ -14,12 +14,13 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from yeti import clock as clk
+from yeti.connectors.registry import Mode
 from yeti.credentials import litellm_api_key
 
 log = logging.getLogger("yeti.house")
 
 TIMEOUT = 3.0
-LIVE = ("live", "live_read_only")
+LIVE = (Mode.LIVE.value, Mode.LIVE_READ_ONLY.value)
 # What a real scan of the boxes might find. Made up, and shown only while nothing is live.
 FOUND = (("Firefly III", "K8 Plus", 1212), ("Mealie", "K8 Plus", 9925))
 

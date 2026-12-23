@@ -1,6 +1,7 @@
 """Services, System and Usage: Arnav's alone, read only, and honest about what they can't know."""
 
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -9,6 +10,7 @@ from tests.memory import boot
 from tests.test_permissions import ARNAV, JESS, MARCO, PRIYA
 from yeti import house_api
 from yeti.clock import FixedClock
+from yeti.connectors.registry import ConnectorStatus, Mode, Registry
 
 PATHS = ["/v1/services", "/v1/system", "/v1/usage"]
 NOW = datetime(2026, 12, 22, 12, 0, tzinfo=UTC)
@@ -103,3 +105,11 @@ def test_usage_shows_litellms_own_figures(house):
     monkeypatch.setattr(house_api, "spend_of", spent)
     got = client.get("/v1/usage", headers=ARNAV).json()
     assert (got["spend_usd"], got["budget_usd"]) == (1.25, 20.0)
+
+
+@pytest.mark.parametrize(
+    "mode,connected", [(m, m in (Mode.LIVE, Mode.LIVE_READ_ONLY)) for m in Mode]
+)
+def test_only_live_connectors_count_as_connected(mode, connected):
+    registry = Registry({"tfi": ConnectorStatus("tfi", mode, None)})
+    assert house_api.rows(SimpleNamespace(registry=registry))[0].connected is connected

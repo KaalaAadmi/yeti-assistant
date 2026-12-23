@@ -12,7 +12,7 @@ type SystemData = components["schemas"]["System"];
 type UsageData = components["schemas"]["Usage"];
 
 const FAILED = "I couldn't read that from the server.";
-const STATE: Record<string, string> = { fake: "Made-up data", live: "Connected", live_read_only: "Connected, read-only", off: "Off", off_unconfigured: "Not set up", off_unreachable: "Unreachable" };
+const STATE: Record<string, string> = { fake: "Made-up data", live: "Connected", "live (read-only)": "Connected, read-only", "off (no credential)": "Not set up", "off (unreachable)": "Unreachable" };
 
 function useRead<T>(read: () => Promise<{ data?: T }>) {
   const [data, setData] = useState<T | null>(null);
@@ -48,7 +48,7 @@ function Connected({ rows }: { rows: Row[] }) {
       {rows.map((r) => (
         <li key={r.name} className="row">
           <div className="grow"><strong>{r.name}</strong> <span className="muted">{r.host ?? ""}</span></div>
-          <span className={`chip${r.connected ? " ok" : r.state.startsWith("off_") ? " warn-chip" : ""}`}>{STATE[r.state] ?? r.state}</span>
+          <span className={`chip${r.connected ? " ok" : r.state.startsWith("off") ? " warn-chip" : ""}`}>{STATE[r.state] ?? r.state}</span>
         </li>
       ))}
     </ul>
