@@ -5,6 +5,7 @@ import json
 import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from uuid import UUID
 
 import httpx2
@@ -21,6 +22,7 @@ from yeti.clock import FixedClock
 from yeti.connectors.base import ConnectorError, Refused
 from yeti.connectors.events import Event
 from yeti.connectors.wardrobe import Engine, Missing, segment
+from yeti.wardrobe import Wardrobe
 
 NOW = datetime(2026, 12, 22, 8, 0, tzinfo=UTC)
 DAY = NOW.date()
@@ -131,12 +133,14 @@ def test_the_fake_engine_serves_exactly_the_documented_routes(make_settings):
 def test_the_fake_engines_answers_have_the_documented_shapes():
     """Routes alone don't show drift: the wrappers and the nested review are documented too."""
     app = connectors.fake_wardrobe.FakeWardrobe()
+    link = {"url": "https://shop.example/j"}
 
     async def run():
         transport = httpx2.ASGITransport(app=app.asgi)
         async with httpx2.AsyncClient(transport=transport, base_url="http://engine") as http:
-            await http.post("/outfits", json={})
-            await http.post("/buy-check", json={"url": "https://shop.example/j"})
+            made = (await http.post("/outfits", json={})).json()
+            more = (await http.post("/outfits/1/another")).json()
+            check = (await http.post("/buy-check", json=link)).json()
             second = (await http.post("/buy-check/1/second-opinion")).json()
             sets = (await http.get("/outfit-sets")).json()
             checks = (await http.get("/buy-checks")).json()
@@ -144,17 +148,93 @@ def test_the_fake_engines_answers_have_the_documented_shapes():
             await http.get("/catalogue")
             later = (await http.get("/items/T-001")).json()
             bought = (await http.post("/buy-check/1/decision", json={"decision": "bought"})).json()
-        return second, sets, checks, redo, later, bought
+        return made, more, check, second, sets, checks, redo, later, bought
 
-    second, sets, checks, redo, later, bought = asyncio.run(run())
+    made, more, check, second, sets, checks, redo, later, bought = asyncio.run(run())
+    # per object, transcribed from "Exact shapes" and the routes table: a field that file does not
+    # list, at the level it lists it, fails here
+    outfits = {"set_id", "outfits", "text", "collages", "request", "weather", "rejected", "dropped"}
+    outfit = {
+        "suggestion_id", "rank", "name", "top", "layers", "bottom", "shoes", "accessories",
+        "styling", "needs", "why", "conditions", "items", "item_ids", "collage",
+    }  # fmt: skip
+    for got in (made, more):
+        assert set(got) == outfits and all(set(o) == outfit for o in got["outfits"])
+        assert set(got["request"]) == {"occasion", "location", "when", "date", "start", "end"}
+        assert set(got["weather"]) == {"source"}
+    assert set(check) == {
+        "status", "id", "candidate", "notes", "first_pass", "pairs_check", "review",
+        "second_opinion", "text",
+    }  # fmt: skip
+    assert set(check["candidate"]) == {"source", "colourways", "fetch_status", "my_note", "product"}
+    assert set(check["candidate"]["product"]) <= {"name", "brand", "offers", "material"}
+    assert set(check["first_pass"]) == {
+        "verdict", "condition", "reason", "colourway", "decided_by", "pairs", "redundant_with",
+        "fills_gap", "beats_it", "buy_instead", "unassessed_colours",
+    }  # fmt: skip
+    assert set(check["first_pass"]["colourway"]) == {"pick", "ranked"}
+    assert set(check["first_pass"]["colourway"]["ranked"][0]) == {"colour", "works", "note"}
+    assert set(check["first_pass"]["decided_by"][0]) == {"check", "finding"}
+    assert set(check["first_pass"]["pairs"][0]) == {"items", "occasion"}
+    assert set(check["pairs_check"]) == {"valid_pairs", "dropped", "notes"}
     assert set(second) == {"id", "requested_at", "review", "text"}
     assert set(second["review"]) == {
         "agree", "verdict", "condition", "colourway", "reason", "corrections",
     }  # fmt: skip
     assert set(sets) == {"sets"} and set(checks) == {"checks"}
+    assert set(sets["sets"][0]) == {
+        "id", "created_at", "request", "source", "previous_set_id", "suggestions",
+    }  # fmt: skip
+    assert set(sets["sets"][0]["suggestions"][0]) == {
+        "id", "rank", "name", "item_ids", "has_collage", "chosen_at",
+    }  # fmt: skip
+    assert set(checks["checks"][0]) == {
+        "id", "created_at", "url", "note", "product_name", "first_verdict", "second_opinions",
+        "decision", "item_id",
+    }  # fmt: skip
     assert set(checks["checks"][0]["second_opinions"][0]) == {"requested_at", "verdict", "agree"}
+    verdicts = {check["first_pass"]["verdict"], second["review"]["verdict"]}
+    assert verdicts <= {"BUY", "SKIP", "BUY_ONLY_IF"}
     assert redo["cutout"] == "none" and later["cutout"] == "ok"
     assert bought["item"]["cutout"] == "none" and bought["item"]["source"] == "purchase"
+
+
+def test_each_outfit_reads_its_own_collage_never_a_position_in_the_list(house):
+    client, st, _ = house
+    st.fake_wardrobe.bare = {1}  # the first has none, so a positional match would give it rank 2's
+    made = outfit(client)
+    first, second = made["outfits"]
+    assert first["collage"] is None and second["collage"] == f"s{made['set_id']}-2.png"
+
+
+@pytest.mark.parametrize(
+    "product, name", [({"name": "Field jacket"}, "Field jacket"), ({}, "This item")]
+)
+def test_a_buy_check_is_named_from_the_shops_product_and_keeps_its_condition(product, name):
+    def engine_says(request):
+        return httpx2.Response(
+            200,
+            json={
+                "status": "ok", "id": 1, "candidate": {"name": "Wrong level", "product": product},
+                "first_pass": {"verdict": "BUY_ONLY_IF", "condition": "it is under 80 euro.",
+                               "reason": "It fills a gap."},
+            },
+        )  # fmt: skip
+
+    st = SimpleNamespace()
+    wardrobe = Wardrobe(st)
+    wardrobe.engine = lambda user: asyncio.sleep(
+        0,
+        Engine(
+            lambda: httpx2.AsyncClient(
+                transport=httpx2.MockTransport(engine_says), base_url="http://engine"
+            ),
+            fake=True,
+        ),
+    )
+    got = asyncio.run(wardrobe.buy_check(None, "https://shop.example/j"))
+    assert (got.name, got.verdict) == (name, "buy with a condition")
+    assert got.reason == "Only if it is under 80 euro. It fills a gap."
 
 
 def test_an_old_check_says_to_run_it_again():

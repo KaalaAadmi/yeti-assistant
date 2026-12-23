@@ -2,8 +2,7 @@
 connector talks real HTTP to it (as with the fake Sherpa). Made-up clothes and generated pictures,
 never real photos. State is in memory: one per app.
 
-The shapes of `/outfits` and `/buy-check`, and how an outfit names its collage, are not documented
-(Q65): these are what `yeti/wardrobe.py` reads."""
+Each answer holds only fields that file lists ("Exact shapes")."""
 
 import json
 import struct
@@ -95,6 +94,7 @@ class FakeWardrobe:
             self.colours[item_id] = rgb
         self.cutting: set[str] = set()  # cut-outs the Engine makes after it has replied
         self.sets: list[dict] = []  # oldest first
+        self.bare: set[int] = set()  # ranks that get no collage, as when the Engine's one failed
         self.wears: list[dict] = []
         self.checks: list[dict] = []
         self.log: list[tuple[str, str, dict | None]] = []  # (method, path, body) of every call
@@ -225,22 +225,39 @@ class FakeWardrobe:
             if len(fresh) == 2:
                 break
         set_id = len(self.sets) + 1
-        outfits = [
-            {"suggestion_id": set_id * 10 + rank, "rank": rank, "name": f"Outfit {rank}",
-             "item_ids": combo, "why": "Easy to add or drop a layer.",
-             "collage": f"/files/collages/s{set_id}-{rank}.png", "chosen_at": None}
-            for rank, combo in enumerate(fresh, 1)
-        ]  # fmt: skip
+        set_id = len(self.sets) + 1
+        outfits = [self._outfit(set_id, rank, combo) for rank, combo in enumerate(fresh, 1)]
         self.sets.append(
             {"id": set_id, "created_at": _now(), "request": request_text, "source": source,
-             "previous_set_id": previous, "suggestions": outfits}
+             "previous_set_id": previous, "suggestions": outfits, "chosen": {}}
         )  # fmt: skip
         names = "; ".join(
             f"{o['rank']}. " + ", ".join(self.items[i]["name"] for i in o["item_ids"])
             for o in outfits
         )
         text = names or "Nothing new left to suggest from what's in the wardrobe."
-        return JSONResponse({"set_id": set_id, "outfits": outfits, "text": text})
+        today = datetime.now(UTC).date().isoformat()
+        return JSONResponse(
+            {"set_id": set_id, "outfits": outfits, "text": text,
+             "collages": [o["collage"] for o in outfits if o["collage"]],
+             "request": {"occasion": request_text, "location": "Dublin", "when": "today",
+                         "date": today, "start": None, "end": None},
+             "weather": {"source": "forecast"}, "rejected": [], "dropped": []}
+        )  # fmt: skip
+
+    def _outfit(self, set_id: int, rank: int, combo: list[str]) -> dict:
+        def one(prefix: str) -> str | None:
+            return next((i for i in combo if i[0] == prefix), None)
+
+        return {
+            "suggestion_id": set_id * 10 + rank, "rank": rank, "name": f"Outfit {rank}",
+            "top": one("T"), "layers": [i for i in combo if i[0] == "L"], "bottom": one("B"),
+            "shoes": one("S"), "accessories": [], "styling": "", "needs": [],
+            "why": "Easy to add or drop a layer.", "conditions": "",
+            "items": {i: f"{i} {self.items[i]['name']}" for i in combo}, "item_ids": combo,
+            "collage": None if rank in self.bare
+            else f"http://wardrobe-engine:8000/files/collages/s{set_id}-{rank}.png",
+        }  # fmt: skip
 
     def _outfits(self, request, body):
         worn = {frozenset(w["item_ids"]) for w in self.wears}
@@ -262,23 +279,32 @@ class FakeWardrobe:
         out = []
         for s in reversed(self.sets):
             suggestions = [
-                {k: o[k] for k in ("rank", "name", "item_ids", "chosen_at")}
-                | {"id": o["suggestion_id"], "has_collage": True}
+                {k: o[k] for k in ("rank", "name", "item_ids")}
+                | {
+                    "id": o["suggestion_id"],
+                    "has_collage": o["collage"] is not None,
+                    "chosen_at": s["chosen"].get(o["suggestion_id"]),
+                }
                 for o in s["suggestions"]
             ]
-            out.append(s | {"suggestions": suggestions})
+            listed = {k: s[k] for k in ("id", "created_at", "request", "source", "previous_set_id")}
+            out.append(listed | {"suggestions": suggestions})
         return JSONResponse({"sets": out[:limit]})
 
     def _wear(self, request, body):
         item_ids = body.get("item_ids")
         if suggestion := body.get("suggestion_id"):
             found = [
-                o for s in self.sets for o in s["suggestions"] if o["suggestion_id"] == suggestion
+                (s, o)
+                for s in self.sets
+                for o in s["suggestions"]
+                if o["suggestion_id"] == suggestion
             ]
             if not found:
                 return _error("unknown suggestion", 404)
-            found[0]["chosen_at"] = _now()
-            item_ids = found[0]["item_ids"]
+            made, outfit = found[0]
+            made["chosen"][suggestion] = _now()
+            item_ids = outfit["item_ids"]
         if not item_ids or any(i not in self.items for i in item_ids):
             return _error("unknown item", 404)
         worn_on = body.get("date") or datetime.now(UTC).date().isoformat()
@@ -293,7 +319,7 @@ class FakeWardrobe:
                 o
                 for s in self.sets
                 for o in s["suggestions"]
-                if o["collage"].endswith(f"/{stem}.png")
+                if (o["collage"] or "").endswith(f"/{stem}.png")
             ),
             None,
         )
@@ -312,16 +338,30 @@ class FakeWardrobe:
         if not (body.get("url") or body.get("image_urls") or body.get("images_b64")):
             return JSONResponse({"status": "need_images", "text": "Send a link or a photo."})
         check_id = len(self.checks) + 1
-        first = {"verdict": "skip", "reason": "You already have a jacket like it."}
+        first = {
+            "verdict": "SKIP", "condition": "", "reason": "You already have a jacket like it.",
+            "colourway": {"pick": "green",
+                          "ranked": [{"colour": "green", "works": True, "note": ""}]},
+            "decided_by": [{"check": "redundancy", "finding": "close to the rain jacket"}],
+            "pairs": [{"items": ["B-001", "T-002"], "occasion": "casual"}],
+            "redundant_with": ["L-003"], "fills_gap": None, "beats_it": None, "buy_instead": None,
+            "unassessed_colours": [],
+        }  # fmt: skip
+        name = "Green shell jacket"
         self.checks.append(
             {"id": check_id, "created_at": _now(), "url": body.get("url"), "note": body.get("note"),
-             "product_name": "Green shell jacket", "first_verdict": first["verdict"],
+             "product_name": name, "first_verdict": first["verdict"],
              "second_opinions": [], "decision": None, "item_id": None}
         )  # fmt: skip
+        candidate = {
+            "source": "link" if body.get("url") else "photo", "colourways": ["green"],
+            "fetch_status": "ok", "my_note": body.get("note"),
+            "product": {"name": name, "brand": "Example", "offers": [], "material": "nylon"},
+        }  # fmt: skip
         return JSONResponse(
-            {"status": "ok", "id": check_id, "candidate": {"name": "Green shell jacket"},
-             "notes": [], "first_pass": first, "pairs_check": None, "review": None,
-             "second_opinion": "available", "text": f"Skip: {first['reason']}"}
+            {"status": "ok", "id": check_id, "candidate": candidate, "notes": [],
+             "first_pass": first, "pairs_check": {"valid_pairs": [], "dropped": [], "notes": []},
+             "review": None, "second_opinion": "available", "text": f"Skip: {first['reason']}"}
         )  # fmt: skip
 
     def _check(self, request):
@@ -333,7 +373,7 @@ class FakeWardrobe:
             return _error("unknown check", 404)
         if not check["second_opinions"] or request.query_params.get("again") == "true":
             check["second_opinions"].append(
-                {"requested_at": _now(), "verdict": "buy", "agree": False}
+                {"requested_at": _now(), "verdict": "BUY", "agree": False}
             )
         latest = check["second_opinions"][-1]
         review = {

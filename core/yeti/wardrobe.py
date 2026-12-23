@@ -2,8 +2,7 @@
 
 It is Arnav's alone: every method checks that. The Engine keeps the catalogue, the photos, the wear
 log and the verdicts and does the choosing; YETI keeps only when to suggest. What the Engine says is
-read here and nowhere else, field by field. The shapes of an outfit set and of a buy check are not
-documented (Q65)."""
+read here and nowhere else, field by field, as `wardrobe-engine-api.md` gives them."""
 
 import asyncio
 import logging
@@ -139,6 +138,25 @@ def collage_of(value: object) -> str | None:
     return name if FILE.fullmatch(name) else None
 
 
+VERDICTS = {"BUY": "buy", "SKIP": "skip", "BUY_ONLY_IF": "buy with a condition"}
+
+
+def verdict_of(value: object) -> str:
+    said = clean(value or "", 20)
+    return VERDICTS.get(said.upper(), said.lower())
+
+
+def reason_of(raw: dict) -> str:
+    condition = clean(raw.get("condition") or "", 200).rstrip(".")
+    only = f"Only if {condition}. " if condition else ""
+    return clean(only + str(raw.get("reason") or ""), 500)
+
+
+def asked_of(value: object) -> str:
+    """A past set's request: words, or the resolved `{occasion, ...}` object."""
+    return clean((value.get("occasion") if isinstance(value, dict) else value) or "", 200)
+
+
 def outfit_of(raw: dict, items: dict[str, WardrobeItem]) -> SetOutfit:
     return SetOutfit(
         suggestion_id=int(raw.get("suggestion_id") or raw["id"]),
@@ -154,9 +172,9 @@ def outfit_of(raw: dict, items: dict[str, WardrobeItem]) -> SetOutfit:
 def opinion_of(raw: dict) -> Opinion:
     return Opinion(
         requested_at=clean(raw.get("requested_at") or "", 40),
-        verdict=clean(raw.get("verdict") or "", 20),
+        verdict=verdict_of(raw.get("verdict")),
         agree=bool(raw.get("agree")),
-        reason=clean(raw.get("reason") or "", 300),
+        reason=reason_of(raw),
     )
 
 
@@ -351,7 +369,7 @@ class Wardrobe:
             PastSet(
                 set_id=int(s["id"]),
                 created_at=clean(s.get("created_at") or "", 40),
-                request=clean(s.get("request") or "", 200),
+                request=asked_of(s.get("request")),
                 source=clean(s.get("source") or "", 20),
                 previous_set_id=s.get("previous_set_id"),
                 outfits=[outfit_of(o, items) for o in s.get("suggestions") or []],
@@ -367,7 +385,7 @@ class Wardrobe:
                 url=clean(c.get("url") or "", 500),
                 note=clean(c.get("note") or "", 200),
                 product_name=clean(c.get("product_name") or "", 120),
-                first_verdict=clean(c.get("first_verdict") or "", 20),
+                first_verdict=verdict_of(c.get("first_verdict")),
                 second_opinions=[opinion_of(o) for o in c.get("second_opinions") or []],
                 decision=c.get("decision"),
             )
@@ -385,11 +403,12 @@ class Wardrobe:
         if got.get("status") != "ok":
             raise Refused(clean(got.get("text") or "", 300) or ASK_FOR_ONE)
         first = got.get("first_pass") or {}
+        product = (got.get("candidate") or {}).get("product") or {}
         return BuyCheck(
             id=int(got["id"]),
-            name=clean((got.get("candidate") or {}).get("name") or "This item", 120),
-            verdict=clean(first.get("verdict") or "", 20),
-            reason=clean(first.get("reason") or "", 300),
+            name=clean(product.get("name") or "This item", 120),
+            verdict=verdict_of(first.get("verdict")),
+            reason=reason_of(first),
             text=clean(got.get("text") or "", 800),
             demo=engine.fake,
         )
