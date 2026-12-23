@@ -200,6 +200,25 @@ Marks:
   9. As anyone else: no Wardrobe in either app, `/wardrobe` shows nothing, and nothing about it under
      Connectors. (m12b)
 
+- [ ] **2.20 Inviting someone (m12b). [iPhone] [2nd person]**
+  Set `YETI_WEB_URL` to the web app's address as the other device reaches it. The invite adds them to YETI
+  only: an Authentik account and real sign-in are milestone 13.
+  1. In People, add a made-up name as flatmate and approve it. Expect nobody new in the list yet.
+  2. Show the link. Open it on the other device and tap the button: expect "Welcome", and the person in People.
+  3. Open the same link again: expect "That invite link doesn't work."
+  4. Make another, cancel it, approve the cancel: its link says the same.
+  5. As anyone else: People offers no way to invite. Remove the made-up person. (m12b)
+
+- [ ] **2.21 Services, System and Usage (m12b). [iPhone]**
+  1. Services: expect each connector's real state, "Connected, read-only" where it is read-only, no made-up
+     "Found" list, and "Scanning the boxes isn't available yet". Add one item to the Vaultwarden collection,
+     tap Check again, and expect its state to change.
+  2. System: expect Database, Valkey and Model gateway "Up". Stop Valkey on the dev machine and Check again:
+     expect "Down" with no address or error text. Start it again. No restart button anywhere.
+  3. Usage: expect this month's counts and, if LiteLLM keeps spend for YETI's key, its figure in dollars;
+     otherwise "Not available", never $0.
+  4. As anyone else: none of the three in the web sidebar or the phone's More. (m12b)
+
 ---
 
 ## Part 3: Failure, Security and Quality checks
@@ -295,6 +314,8 @@ Marks:
 | 2.17 The real bedroom light | m12b | | |
 | 2.18 Light routines | m12b | | |
 | 2.19 Wardrobe | m12b | | |
+| 2.20 Inviting someone | m12b | | |
+| 2.21 Services, System and Usage | m12b | | |
 | 3.1 Offline chat queue | m12 | | |
 | 3.2 Push routing | m12 | | |
 | 3.3 Device lifecycle | m12 | | |

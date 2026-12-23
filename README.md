@@ -103,7 +103,8 @@ npm run api                  # after changing core's routes: regenerates src/api
 
 Needs `YETI_DEV_LOGIN=true` and `YETI_ALLOWED_ORIGINS=http://localhost:3000` in `.env` (both are in
 `.env.example`). Pick one of the four fake people, then chat. Answers from fake data end with
-"(demo data)". Only the owner sees the Connectors page. Change core's address with
+"(demo data)". Only the owner sees the Connectors, Services, System and Usage pages. To invite someone,
+the owner uses People; the link opens `/join` on `YETI_WEB_URL`. Change core's address with
 `NEXT_PUBLIC_YETI_CORE_URL`. `typescript` is pinned to 5 because `openapi-typescript` 7 does not
 work with TypeScript 7.
 

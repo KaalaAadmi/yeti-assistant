@@ -177,3 +177,15 @@ it stays until you decide.
 decides the class (Q30), so "wears the navy overshirt on dates" could later reach a cloud model, which Q64
 rules out for the turn itself. Option A: keep. Option B: anything summarised from a private turn is
 `private`. Recommend B.
+
+## Milestone 12b (People, Services, System, Usage)
+
+69. **Typing a key into the app.** The technical spec's "Connecting services" has Arnav paste a key in the
+app; credentials otherwise come only from the Vaultwarden YETI collection, which YETI never writes to.
+Option A: no key entry; Services shows state and "Check again", and keys are added in Vaultwarden.
+Option B: YETI gets write access to the collection. Recommend A. Built A.
+
+70. **Most people changes need no approval.** The spec counts every write to people as sensitive. Invites
+and cancelling one now wait for approval, but role changes, grants and removing someone (built in
+milestone 2) apply at once for Arnav. Option A: keep. Option B: put them behind the same approval.
+Recommend B, as its own small change. Built A (unchanged).
