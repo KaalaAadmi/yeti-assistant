@@ -105,13 +105,17 @@ class CoreClient:
     async def buy_check_button(
         self, discord_user_id: str, check_id: int, action: str
     ) -> str | None:
-        """Bought, Skipped or Second opinion, as the person who pressed. None: core refused it."""
+        """Bought, Skipped or Second opinion, as the person who pressed. None: core refused it
+        and gave no reason worth showing."""
         reply = await self._http.post(
             "/v1/discord/buy-check",
             json={"id": check_id, "action": action},
             headers=self._headers(discord_user_id),
         )
-        return reply.json()["text"] if reply.is_success else None
+        if reply.is_success:
+            return reply.json()["text"]
+        # core's own plain reason, such as a check too old to ask about; a 404 stays unexplained
+        return reply.json()["detail"] if reply.status_code in (400, 503) else None
 
     async def triage(
         self,

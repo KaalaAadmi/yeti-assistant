@@ -173,6 +173,21 @@ async def test_the_client_sends_the_service_token_and_the_user_and_reads_the_str
     assert events[0].data == {"text": "Hi "}
 
 
+@pytest.mark.parametrize(
+    "status,detail,said",
+    [(400, "That check is too old.", "That check is too old."), (404, "Not Found", None)],
+)
+async def test_a_refused_verdict_button_says_why_but_never_that_something_is_missing(
+    status, detail, said
+):
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(status, json={"detail": detail})
+
+    http = httpx2.AsyncClient(base_url="http://core", transport=httpx2.MockTransport(respond))
+    client = CoreClient("http://core", "tok", http)
+    assert await client.buy_check_button("42", 1, "second_opinion") == said
+
+
 # --- the handler --------------------------------------------------------------------------
 
 
