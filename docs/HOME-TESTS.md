@@ -180,16 +180,25 @@ Marks:
   nothing about it in your History. (m12b)
 
 - [ ] **2.19 Wardrobe (m12b). [iPhone]**
-  Before the Wardrobe Engine is ever connected, open its LiteLLM routes and confirm every one is a local
-  model with no cloud fallback (Q60). There is no live adapter yet (Q57), so these use YETI's made-up
-  clothes, marked "(demo data)". Rebuild the iPhone app first: it has a new native module (photos).
-  With `yeti-private` mapped to the local model: on the iPhone, More, Wardrobe, Take a photo of one item;
-  expect tags that match it, correct one, save, and see it in the grid and on the web. Under Verdicts,
-  photograph something in a shop. Switch `yeti-private` off and try again: expect "I can't tag photos
-  here", and nothing sent to any other model (check the LiteLLM log). Ask in Chat "what should I wear?",
-  then "what should I wear to the dinner?"; say you wore it and ask again. On an office day expect the
-  outfit in the morning brief and on Today. As the 2nd person, expect no Wardrobe anywhere. In a shared
-  Discord channel, ask what to wear: expect no item named. (m12b)
+  Needs the Engine's `yeti-routes` branch merged and deployed, Q65's shapes checked, the `wardrobe` item in
+  Vaultwarden and `wardrobe` in `CONNECTORS_LIVE`. First confirm in the Engine's LiteLLM that
+  `wardrobe-vision` and `wardrobe-text` are local with no fallback, and that its `FALLBACK_MODEL` is empty
+  (`wardrobe-review`, the second opinion, is the one cloud route). Rebuild the iPhone app first: the photo
+  picker's native module is gone (`npx expo prebuild -p ios`, then `npx expo run:ios`).
+  1. Photograph one item with the iPhone camera, let Immich upload it, and add it to the album "Clothes".
+     Tap Sync. Expect it under "New from Immich" with a clean cut-out and tags that match. Cut-outs are made
+     after the Engine replies, so allow a little time. Accept it.
+  2. Do the same with a mirror selfie: expect no cut-out of you.
+  3. Ask in Chat "what should I wear?": expect a styled collage.
+  4. Tap Another set twice: expect no repeated outfit.
+  5. Tap Wore this: under History, Outfits, expect the chain of sets and the one worn.
+  6. In Chat, send a shop link and "should I get this?" (and try a photo in a Discord DM): expect a verdict,
+     and no cloud call in the LiteLLM log. Tap Second opinion: now expect one, shown under the local verdict
+     with "agrees" or "disagrees". Then tap Bought or Skipped.
+  7. On an office day expect the outfit on Today, and a brief line that names no item.
+  8. In a shared Discord channel, ask what to wear: expect no item named.
+  9. As anyone else: no Wardrobe in either app, `/wardrobe` shows nothing, and nothing about it under
+     Connectors. (m12b)
 
 ---
 

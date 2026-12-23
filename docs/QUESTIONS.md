@@ -125,32 +125,55 @@ A. Not changed in this session (found in review; it predates it). ANSWERED: A. B
 57. **The Wardrobe Engine has no API contract.** Nothing in `docs/` gives its routes, so there is no
 live adapter: `wardrobe` set to live is off. Option A: Arnav adds the Engine's routes and auth to
 `Connectors and API.md`, and the adapter is written to them. Option B: the adapter guesses. Recommend A.
-Built: a fake Engine with the same methods core calls.
+Built: a fake Engine with the same methods core calls. ANSWERED: A. The routes are in `docs/wardrobe-engine-api.md` and the live adapter is written to them; `CONNECTORS_LIVE` stays empty until the Engine's branch is merged and deployed.
 
 58. **Connectors and API gives two tool lists for `wardrobe`.** One has `suggest_outfit`,
 `outfit_for_event`, `wore`, `list_items`, `add_item`, `verdict`; the other `add_item`, `outfit_today`,
 `log_worn`, `shop_verdict`. Built: chat has `get_outfit` (which covers events and "another option") and
 `log_worn`. Adding an item and judging a shop photo are screen only, because Chat takes no photo.
-Recommend: keep these two names and say so in the spec, until photo upload in Chat exists.
+Recommend: keep these two names and say so in the spec, until photo upload in Chat exists. ANSWERED: keep the two names (`get_outfit`, `log_worn`).
 
 59. **Is `yeti-vision` local?** It can fall back to a cloud model, so only `yeti-private` counts as
 local for wardrobe photos. Option A: keep. Option B: make `yeti-vision` local with no fallback and use
-it. Recommend A until B is true of the box.
+it. Recommend A until B is true of the box. ANSWERED: A. Core now sends no wardrobe photo to any model at all.
 
 60. **The Engine's own model routes are outside core's guard.** App flows says the Engine tags photos
 through its own LiteLLM routes, so core cannot stop it using a cloud model. Recommend: confirm at home
-that those routes are local with no cloud fallback before the live adapter goes on (HOME-TESTS 2.19).
+that those routes are local with no cloud fallback before the live adapter goes on (HOME-TESTS 2.19). ANSWERED: the second opinion runs only when Arnav taps the button. It sends his profile, the catalogue text and the shop images to the cloud reviewer, and he keeps it that way. Everything else in the Engine stays local: the vision and text routes are local with no fallback, and `FALLBACK_MODEL` is empty.
 
 61. **Where are shop verdicts kept?** The Data model has no table for them. Built: the Engine (here the
-fake) keeps them. Option A: keep. Option B: a YETI table. Recommend A.
+fake) keeps them. Option A: keep. Option B: a YETI table. Recommend A. ANSWERED: A, the Engine keeps them.
 
 62. **"The evening before or that morning" for an event outfit.** Built: that morning (the brief and
-Today). Recommend adding the evening before to the night-before check-in only if the morning is too late.
+Today). Recommend adding the evening before to the night-before check-in only if the morning is too late. ANSWERED: the morning, as built.
 
 63. **`wardrobe_items` in the Data model is not built.** The Engine owns the catalogue, so only
-`outfit_log` exists, and its `item_ids` are text (the Engine's ids), not uuid. Recommend the spec says so.
+`outfit_log` exists, and its `item_ids` are text (the Engine's ids), not uuid. Recommend the spec says so. ANSWERED: the spec now says so (no `wardrobe_items` table). `outfit_log` is dropped too (migration 28): the Engine keeps the wear log.
 
 64. **Sizes and body words are recognised by a fixed pattern.** A message that matches it stays on
 `yeti-private`. It misses indirect wording ("I've got broader lately"), and a shopping item such as
 "jeans W32" read back in a later turn is not caught. Option A: keep the pattern and add words as they
-are missed. Option B: keep every wardrobe turn and everything it touches private. Recommend A.
+are missed. Option B: keep every wardrobe turn and everything it touches private. Recommend A. ANSWERED: A, plus one rule, built: a turn that calls `get_outfit` or `log_worn`, or shows a wardrobe item, is private, and a size read back from a list or reminder keeps the turn on `yeti-private`.
+
+## Milestone 12b (the Wardrobe Engine)
+
+65. **Two Engine shapes are not written down.** `wardrobe-engine-api.md` says "as before" for `POST /outfits`
+and doesn't give the fields of `candidate` or `first_pass` in `POST /buy-check`, or how an outfit names its
+collage. YETI reads `outfits[].{suggestion_id, rank, name, why, item_ids, collage, chosen_at}`,
+`candidate.name` and `first_pass.{verdict, reason}`, as its fake serves them. Recommend: add these shapes
+to the file from the Engine's `yeti-routes` branch before `wardrobe` goes live.
+
+66. **How does production YETI reach the Engine? (milestone 13)** The Engine has no published port. Option A:
+core and worker join the K8 Plus's `homelab` network. Option B: the Engine gets a port bound to the
+Tailscale address only. Recommend A: nothing new is published.
+
+67. **A buy check is refused after a web read.** `BuyCheck` counts as a write, so after a web search or fetch
+in the last ten turns "should I get this? <link>" is refused with "I read a web page just now" (`LogWorn`
+too). Option A: keep. Option B: let `BuyCheck` through: its link must be one in Arnav's own message, and
+it only asks the Engine for an opinion (it stores a verdict). Recommend B. Built A: it is a taint rule, so
+it stays until you decide.
+
+68. **The memory summariser may tag a wardrobe fact `personal`.** It runs on `yeti-private`, but its own tag
+decides the class (Q30), so "wears the navy overshirt on dates" could later reach a cloud model, which Q64
+rules out for the turn itself. Option A: keep. Option B: anything summarised from a private turn is
+`private`. Recommend B.
