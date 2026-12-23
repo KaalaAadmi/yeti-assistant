@@ -1671,6 +1671,40 @@ export interface paths {
         patch: operations["change_routine_v1_routines__name__patch"];
         trace?: never;
     };
+    "/v1/services": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Services */
+        get: operations["services_v1_services_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/system": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** System */
+        get: operations["system_v1_system_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/timers": {
         parameters: {
             query?: never;
@@ -1743,6 +1777,23 @@ export interface paths {
          * @description "Brief me": make today's brief once. A second call returns the stored one.
          */
         post: operations["make_brief_v1_today_brief_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Usage */
+        get: operations["usage_v1_usage_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2126,6 +2177,13 @@ export interface components {
             /** Request Id */
             request_id?: string | null;
         };
+        /** Check */
+        Check: {
+            /** Name */
+            name: string;
+            /** Up */
+            up: boolean;
+        };
         /** ClothingPatch */
         ClothingPatch: {
             /** Cutout */
@@ -2285,6 +2343,15 @@ export interface components {
             says: string;
             /** Value */
             value: string;
+        };
+        /** Found */
+        Found: {
+            /** Box */
+            box: string;
+            /** Name */
+            name: string;
+            /** Port */
+            port: number;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -3030,6 +3097,13 @@ export interface components {
             /** Target */
             target?: string | null;
         };
+        /** RoleTurns */
+        RoleTurns: {
+            /** Role */
+            role: string;
+            /** Turns */
+            turns: number;
+        };
         /** RoomAccessRequest */
         RoomAccessRequest: {
             /**
@@ -3152,6 +3226,28 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** ServiceRow */
+        ServiceRow: {
+            /** Connected */
+            connected: boolean;
+            /** Host */
+            host: string | null;
+            /** Name */
+            name: string;
+            /** State */
+            state: string;
+        };
+        /** Services */
+        Services: {
+            /** Connectors */
+            connectors: components["schemas"]["ServiceRow"][];
+            /** Demo */
+            demo: boolean;
+            /** Found */
+            found: components["schemas"]["Found"][];
+            /** Scan Available */
+            scan_available: boolean;
+        };
         /** SetOutfit */
         SetOutfit: {
             /** Collage */
@@ -3265,6 +3361,13 @@ export interface components {
         Synced: {
             /** Text */
             text: string;
+        };
+        /** System */
+        System: {
+            /** Checks */
+            checks: components["schemas"]["Check"][];
+            /** Connectors */
+            connectors: components["schemas"]["ServiceRow"][];
         };
         /**
          * Tags
@@ -3441,6 +3544,21 @@ export interface components {
             status: string;
             /** Used Fake Data */
             used_fake_data: boolean;
+        };
+        /** Usage */
+        Usage: {
+            /** Budget Usd */
+            budget_usd: number | null;
+            /** Month */
+            month: string;
+            /** Private Turns */
+            private_turns: number;
+            /** Roles */
+            roles: components["schemas"]["RoleTurns"][];
+            /** Spend Usd */
+            spend_usd: number | null;
+            /** Turns */
+            turns: number;
         };
         /** ValidationError */
         ValidationError: {
@@ -7174,6 +7292,46 @@ export interface operations {
             };
         };
     };
+    services_v1_services_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Services"];
+                };
+            };
+        };
+    };
+    system_v1_system_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["System"];
+                };
+            };
+        };
+    };
     list_timers_v1_timers_get: {
         parameters: {
             query?: never;
@@ -7329,6 +7487,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    usage_v1_usage_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Usage"];
                 };
             };
         };

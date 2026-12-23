@@ -351,6 +351,17 @@ class MemoryAccess:
         self.users.users[user.id] = user
         self.emails[user.id] = email
 
+    async def ping(self):
+        return None
+
+    async def turn_counts(self, since):
+        seen: dict = {}
+        for t in self.turns.values():
+            if t["created_at"] >= since:
+                k = (t.get("model_role"), t["data_class"])
+                seen[k] = seen.get(k, 0) + 1
+        return [(*k, n) for k, n in seen.items()]
+
     async def add_invite(self, name, role, grants, expires_at, by):
         invite_id = uuid4()
         self.invite_rows[invite_id] = dict(

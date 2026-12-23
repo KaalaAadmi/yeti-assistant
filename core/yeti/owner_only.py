@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 
 from yeti.auth import current_user
 
-PATHS = ("/v1/wardrobe",)
+PATHS = ("/v1/wardrobe", "/v1/services", "/v1/system", "/v1/usage")
 
 
 async def owner_only(request: Request, call_next):

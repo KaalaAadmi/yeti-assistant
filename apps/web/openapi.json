@@ -300,6 +300,24 @@
         "title": "ChatRequest",
         "type": "object"
       },
+      "Check": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "up": {
+            "title": "Up",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "up"
+        ],
+        "title": "Check",
+        "type": "object"
+      },
       "ClothingPatch": {
         "properties": {
           "cutout": {
@@ -718,6 +736,29 @@
           "value"
         ],
         "title": "DiscordOfficeDayIn",
+        "type": "object"
+      },
+      "Found": {
+        "properties": {
+          "box": {
+            "title": "Box",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "port": {
+            "title": "Port",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "box",
+          "port"
+        ],
+        "title": "Found",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -2786,6 +2827,24 @@
         "title": "Resolve",
         "type": "object"
       },
+      "RoleTurns": {
+        "properties": {
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "turns": {
+            "title": "Turns",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "role",
+          "turns"
+        ],
+        "title": "RoleTurns",
+        "type": "object"
+      },
       "RoomAccessRequest": {
         "properties": {
           "user_id": {
@@ -3092,6 +3151,75 @@
           "text"
         ],
         "title": "Said",
+        "type": "object"
+      },
+      "ServiceRow": {
+        "properties": {
+          "connected": {
+            "title": "Connected",
+            "type": "boolean"
+          },
+          "host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "state",
+          "host",
+          "connected"
+        ],
+        "title": "ServiceRow",
+        "type": "object"
+      },
+      "Services": {
+        "properties": {
+          "connectors": {
+            "items": {
+              "$ref": "#/components/schemas/ServiceRow"
+            },
+            "title": "Connectors",
+            "type": "array"
+          },
+          "demo": {
+            "title": "Demo",
+            "type": "boolean"
+          },
+          "found": {
+            "items": {
+              "$ref": "#/components/schemas/Found"
+            },
+            "title": "Found",
+            "type": "array"
+          },
+          "scan_available": {
+            "title": "Scan Available",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "connectors",
+          "found",
+          "scan_available",
+          "demo"
+        ],
+        "title": "Services",
         "type": "object"
       },
       "SetOutfit": {
@@ -3429,6 +3557,30 @@
           "text"
         ],
         "title": "Synced",
+        "type": "object"
+      },
+      "System": {
+        "properties": {
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/Check"
+            },
+            "title": "Checks",
+            "type": "array"
+          },
+          "connectors": {
+            "items": {
+              "$ref": "#/components/schemas/ServiceRow"
+            },
+            "title": "Connectors",
+            "type": "array"
+          }
+        },
+        "required": [
+          "checks",
+          "connectors"
+        ],
+        "title": "System",
         "type": "object"
       },
       "Tags": {
@@ -3943,6 +4095,61 @@
           "created_at"
         ],
         "title": "TurnRecord",
+        "type": "object"
+      },
+      "Usage": {
+        "properties": {
+          "budget_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Usd"
+          },
+          "month": {
+            "title": "Month",
+            "type": "string"
+          },
+          "private_turns": {
+            "title": "Private Turns",
+            "type": "integer"
+          },
+          "roles": {
+            "items": {
+              "$ref": "#/components/schemas/RoleTurns"
+            },
+            "title": "Roles",
+            "type": "array"
+          },
+          "spend_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spend Usd"
+          },
+          "turns": {
+            "title": "Turns",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "turns",
+          "private_turns",
+          "roles",
+          "spend_usd",
+          "budget_usd"
+        ],
+        "title": "Usage",
         "type": "object"
       },
       "ValidationError": {
@@ -10409,6 +10616,42 @@
         "summary": "Change Routine"
       }
     },
+    "/v1/services": {
+      "get": {
+        "operationId": "services_v1_services_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Services"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Services"
+      }
+    },
+    "/v1/system": {
+      "get": {
+        "operationId": "system_v1_system_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/System"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "System"
+      }
+    },
     "/v1/timers": {
       "get": {
         "operationId": "list_timers_v1_timers_get",
@@ -10655,6 +10898,24 @@
           }
         },
         "summary": "Make Brief"
+      }
+    },
+    "/v1/usage": {
+      "get": {
+        "operationId": "usage_v1_usage_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Usage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Usage"
       }
     },
     "/v1/wardrobe": {

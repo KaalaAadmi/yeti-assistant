@@ -205,6 +205,18 @@ class PgAccess:
             )
         return turns
 
+    async def ping(self) -> None:
+        await self._pool.fetchval("SELECT 1")
+
+    async def turn_counts(self, since: datetime) -> list[tuple[str | None, str | None, int]]:
+        """Counts only: no words leave this query."""
+        rows = await self._pool.fetch(
+            "SELECT model_role, data_class, count(*) AS n FROM turns WHERE created_at >= $1"
+            " GROUP BY model_role, data_class",
+            since,
+        )
+        return [(r["model_role"], r["data_class"], r["n"]) for r in rows]
+
     # passkeys ------------------------------------------------------------------------------
     async def passkeys_of(self, user_id: UUID) -> list[Passkey]:
         rows = await self._pool.fetch(
