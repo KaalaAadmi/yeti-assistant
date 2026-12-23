@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     yeti_port: int = 8000
     yeti_secret_key: str
     yeti_allowed_origins: CsvList = []
+    yeti_web_url: str = "http://localhost:3000"  # the web app's address, for invite links
     yeti_dev_login: bool = False
     yeti_personality_default: Literal["composed", "tired"] = "composed"  # the house style
 

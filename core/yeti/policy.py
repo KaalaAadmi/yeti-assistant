@@ -30,6 +30,7 @@ SERVER_CATEGORY = {
     "office": "own",
     "calendar": "own",
     "devices": "own",
+    "people": "people",
 }
 
 # What each role may use at all. Owner: everything. A server missing here is owner-only
@@ -138,9 +139,11 @@ def risk_of(call: Call) -> Risk:
     """The risk before the connector looks at the inputs. A connector may still ask for approval."""
     if (call.server, call.tool.lower()) in FORBIDDEN:
         return Risk.FORBIDDEN
-    if (call.server == "notes" and call.tool in ("DeleteNote", "delete_note")) or (
-        call.server == "memory" and call.tool in ("ForgetMemory", "forget_memory")
-    ):
+    if (
+        (call.server == "notes" and call.tool in ("DeleteNote", "delete_note"))
+        or (call.server == "memory" and call.tool in ("ForgetMemory", "forget_memory"))
+        or call.server == "people"
+    ):  # every people write (Connectors and API)
         return Risk.SENSITIVE
     if call.server == "web" or base_tool(call.tool).startswith("Get"):
         return Risk.READ

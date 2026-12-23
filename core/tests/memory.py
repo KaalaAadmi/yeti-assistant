@@ -50,6 +50,7 @@ class MemoryAccess:
         self.users = users
         self.approvals: dict[UUID, Approval] = {}
         self.calls: list[dict] = []
+        self.invite_rows: dict[UUID, dict] = {}
         self.grants: dict[UUID, set[str]] = {}
         self.keys: dict[UUID, list[Passkey]] = {}
         self.owner_of_key: dict[UUID, UUID] = {}
@@ -349,6 +350,45 @@ class MemoryAccess:
     async def add_person(self, user, email):
         self.users.users[user.id] = user
         self.emails[user.id] = email
+
+    async def add_invite(self, name, role, grants, expires_at, by):
+        invite_id = uuid4()
+        self.invite_rows[invite_id] = dict(
+            id=invite_id, display_name=name, role=role, grants=grants, expires_at=expires_at,
+            token_hash=None, done=False,
+        )  # fmt: skip
+        return invite_id
+
+    def _open(self, row, now):
+        return not row["done"] and row["expires_at"] > now
+
+    async def open_invites(self, now):
+        keys = ("id", "display_name", "role", "grants", "expires_at")
+        return [{k: r[k] for k in keys} for r in self.invite_rows.values() if self._open(r, now)]
+
+    async def set_invite_token(self, invite_id, token_hash, now):
+        row = self.invite_rows.get(invite_id)
+        if row is None or not self._open(row, now):
+            return False
+        row["token_hash"] = token_hash
+        return True
+
+    async def cancel_invite(self, invite_id, now):
+        row = self.invite_rows.get(invite_id)
+        if row is None or not self._open(row, now):
+            return False
+        row["done"] = True
+        return True
+
+    async def redeem_invite(self, token_hash, personality, now):
+        for row in self.invite_rows.values():
+            if row["token_hash"] == token_hash and self._open(row, now):
+                row["done"] = True
+                person = User(uuid4(), row["display_name"], row["role"], personality)
+                await self.add_person(person, None)
+                self.grants[person.id] = set(row["grants"])
+                return {"display_name": row["display_name"], "role": row["role"]}
+        return None
 
     async def update_person(self, person_id, fields, grants, by):
         u = self.users.users[person_id]

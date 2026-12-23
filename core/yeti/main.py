@@ -74,6 +74,7 @@ from yeti.google_store import PgGoogleStore
 from yeti.home import HomeService, PgRooms, make_private
 from yeti.home_routines import HomeRoutines, PgHomeRoutines
 from yeti.home_routines_api import make_router as home_routines_router
+from yeti.invites_api import make_router as invites_router
 from yeti.leave import leave_answer
 from yeti.lists import Lists, PgLists
 from yeti.live import Live, ValkeyBus, current, running, visible_to
@@ -1069,7 +1070,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def people() -> list[PersonOut]:
         return [PersonOut(**p) for p in await app.state.access.people()]
 
-    @app.post("/v1/people", dependencies=[Depends(require_owner)])
+    def dev_only() -> None:
+        """Adds a person with no approval, so only the development stack has it. Invites are
+        the real way in."""
+        if not app.state.settings.dev_login_enabled:
+            raise HTTPException(404, "Not Found")
+
+    @app.post("/v1/people", dependencies=[Depends(dev_only), Depends(require_owner)])
     async def add_person(
         body: PersonIn,
         owner: Annotated[User, Depends(current_user)],
@@ -1660,6 +1667,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(make_router(app))
     app.include_router(home_routines_router(app))
     app.include_router(wardrobe_router(app))
+    app.include_router(invites_router(app))
     app.include_router(google_router(app))
     return app
 

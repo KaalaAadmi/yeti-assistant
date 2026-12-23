@@ -22,6 +22,9 @@ APPROVAL_COLUMNS = (
     " decided_by, decided_at, decided_device, outcome, result, told_at"
 )
 
+# unused, not cancelled, and still in time (the clock follows)
+OPEN_INVITE = "used_at IS NULL AND cancelled_at IS NULL AND expires_at >"
+
 
 def _approval(row: asyncpg.Record) -> Approval:
     return Approval(**{**dict(row), "action": json.loads(row["action"])})
@@ -422,6 +425,76 @@ class PgAccess:
             user.personality,
         )
 
+    # invites -------------------------------------------------------------------------------
+    async def add_invite(
+        self, name: str, role: str, grants: list[str], expires_at: datetime, by: UUID
+    ) -> UUID:
+        return await self._pool.fetchval(
+            "INSERT INTO invites (id, display_name, role, grants, expires_at, created_by)"
+            " VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+            uuid4(),
+            name,
+            role,
+            grants,
+            expires_at,
+            by,
+        )
+
+    async def open_invites(self, now: datetime) -> list[dict]:
+        rows = await self._pool.fetch(
+            "SELECT id, display_name, role, grants, expires_at FROM invites"
+            f" WHERE {OPEN_INVITE} $1 ORDER BY created_at",
+            now,
+        )
+        return [dict(r) for r in rows]
+
+    async def set_invite_token(self, invite_id: UUID, token_hash: str, now: datetime) -> bool:
+        """A new link replaces the old one. It never moves `expires_at`."""
+        done = await self._pool.execute(
+            f"UPDATE invites SET token_hash = $2 WHERE id = $1 AND {OPEN_INVITE} $3",
+            invite_id,
+            token_hash,
+            now,
+        )
+        return done == "UPDATE 1"
+
+    async def cancel_invite(self, invite_id: UUID, now: datetime) -> bool:
+        done = await self._pool.execute(
+            f"UPDATE invites SET cancelled_at = $2 WHERE id = $1 AND {OPEN_INVITE} $2",
+            invite_id,
+            now,
+        )
+        return done == "UPDATE 1"
+
+    async def redeem_invite(self, token_hash: str, personality: str, now: datetime) -> dict | None:
+        """One UPDATE takes the invite, so of two joins at once one gets the row. The person is
+        made in the same transaction: if that fails, the invite is still unused."""
+        async with self._pool.acquire() as conn, conn.transaction():
+            row = await conn.fetchrow(
+                "UPDATE invites SET used_at = $2 WHERE token_hash = $1"
+                f" AND {OPEN_INVITE} $2 RETURNING id, display_name, role, grants, created_by",
+                token_hash,
+                now,
+            )
+            if row is None:
+                return None
+            person_id = uuid4()
+            await conn.execute(
+                "INSERT INTO users (id, display_name, role, personality) VALUES ($1, $2, $3, $4)",
+                person_id,
+                row["display_name"],
+                row["role"],
+                personality,
+            )
+            await conn.executemany(
+                "INSERT INTO approval_grants (user_id, category, granted_by) VALUES ($1, $2, $3)",
+                [(person_id, c, row["created_by"]) for c in row["grants"]],
+            )
+            await conn.execute(
+                "UPDATE invites SET person_id = $2 WHERE id = $1", row["id"], person_id
+            )
+            return {"display_name": row["display_name"], "role": row["role"]}
+
     async def update_person(
         self, person_id: UUID, fields: dict, grants: list[str] | None, by: UUID
     ):
@@ -471,6 +544,7 @@ class PgAccess:
         async with self._pool.acquire() as conn, conn.transaction():
             await conn.execute("DELETE FROM devices WHERE user_id = $1", person_id)
             await conn.execute("DELETE FROM approval_grants WHERE user_id = $1", person_id)
+            await conn.execute("DELETE FROM invites WHERE person_id = $1", person_id)  # their name
             await conn.execute(
                 "UPDATE users SET purged_at = now(), display_name = 'Former member', email = NULL,"
                 " discord_id = NULL, authentik_sub = NULL WHERE id = $1 AND purged_at IS NULL",
