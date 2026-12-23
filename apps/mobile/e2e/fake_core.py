@@ -460,6 +460,32 @@ def invite_link(invite_id: str):
     return {"url": url, "qr": qr_of(url)}
 
 
+def rows():
+    states = (("wardrobe", "fake"), ("home-assistant", "live"), ("tfi", "off (unreachable)"))
+    return [{"name": n, "state": s, "host": "homelab", "connected": s == "live"} for n, s in states]
+
+
+@app.get("/v1/services")
+def get_services():
+    found = [{"name": "Mealie", "box": "K8 Plus", "port": 9925}]
+    return {"connectors": rows(), "found": found, "scan_available": True, "demo": True}
+
+
+@app.get("/v1/system")
+def get_system():
+    checks = [{"name": n, "up": n != "Valkey"} for n in ("Database", "Valkey", "Model gateway")]
+    return {"checks": checks, "connectors": rows()}
+
+
+@app.get("/v1/usage")
+def get_usage():
+    roles = [{"role": "yeti-fast", "turns": 41}, {"role": "yeti-private", "turns": 6}]
+    return {
+        "month": "2026-12", "turns": 47, "private_turns": 6, "roles": roles,
+        "spend_usd": None, "budget_usd": None,
+    }
+
+
 @app.get("/v1/people/discord-blocks")
 def discord_blocks():
     return [{"discord_id": "9", "discord_name": "sam#1234", "rejections": 3}]

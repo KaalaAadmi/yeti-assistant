@@ -119,6 +119,9 @@ export default function AppLayout() {
       <Tabs.Screen name="history" options={{ href: null }} />
       <Tabs.Screen name="proposals" options={{ href: null }} />
       <Tabs.Screen name="connectors" options={{ href: null }} />
+      <Tabs.Screen name="services" options={{ href: null }} />
+      <Tabs.Screen name="system" options={{ href: null }} />
+      <Tabs.Screen name="usage" options={{ href: null }} />
       <Tabs.Screen name="discord-link" options={{ href: null }} />
       <Tabs.Screen name="settings" options={{ href: null }} />
       <Tabs.Screen name="register" options={{ href: null }} />

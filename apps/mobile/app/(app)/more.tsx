@@ -1,6 +1,9 @@
 import { useRouter } from "expo-router";
 import {
+  Activity,
   Bell,
+  Boxes,
+  ChartColumn,
   Brain,
   CheckSquare,
   ChevronRight,
@@ -37,6 +40,9 @@ export default function More() {
   const ownerTools = [
     { label: "Proposals", sub: "Review system proposals", icon: Sparkles, path: "/proposals" },
     { label: "Connectors", sub: "Integration health", icon: Cpu, path: "/connectors" },
+    { label: "Services", sub: "Apps on your boxes", icon: Boxes, path: "/services" },
+    { label: "System", sub: "What YETI depends on", icon: Activity, path: "/system" },
+    { label: "Usage", sub: "This month's counts", icon: ChartColumn, path: "/usage" },
   ];
 
   return (
