@@ -28,6 +28,7 @@ export function People({ me }: { me: Me }) {
   const [role, setRole] = useState<Role>("flatmate");
   const [grants, setGrants] = useState<(typeof GRANTS)[number][]>([]);
   const [invites, setInvites] = useState<Invite[]>([]);
+  const [asking, setAsking] = useState(false);
   const [links, setLinks] = useState<Record<string, Link>>({});
 
   const load = useCallback(async () => {
@@ -53,7 +54,9 @@ export function People({ me }: { me: Me }) {
 
   async function add(e: React.FormEvent) {
     e.preventDefault();
-    const { data } = await api(me.role).POST("/v1/people/invites", { body: { display_name: name, role, grants } });
+    if (asking) return; // a second click would ask for a second invite
+    setAsking(true);
+    const { data } = await api(me.role).POST("/v1/people/invites", { body: { display_name: name, role, grants } }).finally(() => setAsking(false));
     setNote(data ? `Approve it in Approvals. Then show ${name}'s link here.` : "Could not ask for that invite.");
     if (data) {
       setName("");
@@ -145,7 +148,7 @@ export function People({ me }: { me: Me }) {
           ))}
         </div>
         <div className="acts">
-          <button type="submit" className="primary">Create invite</button>
+          <button type="submit" className="primary" disabled={asking}>Create invite</button>
         </div>
         <p className="muted">One use, 24 hours. You approve it on this device first.</p>
       </form>

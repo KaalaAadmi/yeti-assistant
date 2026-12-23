@@ -4,7 +4,9 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 from uuid import uuid4
 
+import httpx2
 import pytest
+from fastapi.testclient import TestClient
 
 from tests.memory import boot
 from tests.test_permissions import ARNAV, JESS, MARCO, PRIYA
@@ -96,6 +98,15 @@ def test_usage_counts_this_dublin_month_and_never_shows_words(house):
     assert "secret" not in got.text
 
 
+async def test_a_key_that_keeps_no_spend_is_unknown_not_zero(monkeypatch):
+    real = httpx2.AsyncClient
+    answer = httpx2.MockTransport(lambda _: httpx2.Response(200, json={"info": {}}))
+    monkeypatch.setattr(house_api.httpx2, "AsyncClient", lambda **kw: real(transport=answer))
+    monkeypatch.setattr(house_api, "litellm_api_key", lambda *_: "k")
+    st = SimpleNamespace(settings=SimpleNamespace(litellm_base_url="http://gw"), credentials=None)
+    assert await house_api.spend_of(st) == (None, None)
+
+
 def test_usage_shows_litellms_own_figures(house):
     client, _, monkeypatch = house
 
@@ -113,3 +124,12 @@ def test_usage_shows_litellms_own_figures(house):
 def test_only_live_connectors_count_as_connected(mode, connected):
     registry = Registry({"tfi": ConnectorStatus("tfi", mode, None)})
     assert house_api.rows(SimpleNamespace(registry=registry))[0].connected is connected
+
+
+def test_a_path_prefix_in_front_of_core_opens_nothing(house):
+    """Behind `--root-path /api` the request path starts with the prefix."""
+    client, *_ = house
+    with TestClient(client.app, root_path="/api") as behind:
+        behind.app.state.clock = FixedClock(NOW)
+        for path in PATHS:
+            assert behind.get(f"/api{path}", headers=MARCO).status_code == 404, path

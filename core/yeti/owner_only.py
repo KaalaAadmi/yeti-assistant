@@ -10,7 +10,8 @@ PATHS = ("/v1/wardrobe", "/v1/services", "/v1/system", "/v1/usage")
 
 
 async def owner_only(request: Request, call_next):
-    path = request.url.path
+    # without the prefix a proxy or `--root-path` puts in front, which would otherwise match nothing
+    path = request.url.path.removeprefix(request.scope.get("root_path", ""))
     if any(path == p or path.startswith(f"{p}/") for p in PATHS):
         try:
             user = await current_user(request, request.headers.get("x-dev-user"))

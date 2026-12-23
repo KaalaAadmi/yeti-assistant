@@ -1,3 +1,4 @@
+import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { Image, Pressable, Share, Text, TextInput, View } from "react-native";
 import type { components } from "@yeti/api-client";
@@ -32,6 +33,7 @@ export function Invites({ refresh }: { refresh: number }) {
   const [role, setRole] = useState<Role>("flatmate");
   const [grants, setGrants] = useState<Grant[]>([]);
   const [note, setNote] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -42,6 +44,8 @@ export function Invites({ refresh }: { refresh: number }) {
     }
   }, [api]);
   useEffect(() => void load(), [load, refresh]);
+  // approving happens on another tab, and this screen stays mounted
+  useFocusEffect(useCallback(() => void load(), [load]));
 
   async function guard(run: () => Promise<void>) {
     setNote(null);
@@ -54,12 +58,13 @@ export function Invites({ refresh }: { refresh: number }) {
 
   const add = () =>
     guard(async () => {
+      setAsking(true); // a second tap would ask for a second invite
       const { data } = await api.POST("/v1/people/invites", { body: { display_name: name.trim(), role, grants } });
       if (!data) return setNote("Could not ask for that invite.");
       setNote(`Approve it in Approvals. Then show ${name.trim()}'s link here.`);
       setName("");
       setGrants([]);
-    });
+    }).finally(() => setAsking(false));
 
   const show = (i: Invite) =>
     guard(async () => {
@@ -87,7 +92,7 @@ export function Invites({ refresh }: { refresh: number }) {
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
           {GRANTS.map(([value, label]) => <Chip key={value} label={label} a11y={`Can approve ${label}`} on={grants.includes(value)} press={() => setGrants((all) => (all.includes(value) ? all.filter((g) => g !== value) : [...all, value]))} />)}
         </View>
-        <Button title="Create invite" disabled={!name.trim()} onPress={() => void add()} />
+        <Button title="Create invite" disabled={asking || !name.trim()} onPress={() => void add()} />
         <Text style={ty.caption}>One use, 24 hours. You approve it on this phone first.</Text>
       </View>
       {note && <Text accessibilityRole="alert" style={ty.small}>{note}</Text>}

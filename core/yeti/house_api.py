@@ -10,10 +10,11 @@ from collections import Counter
 
 import httpx2
 import valkey.asyncio as valkey
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from yeti import clock as clk
+from yeti.auth import require_owner
 from yeti.connectors.registry import Mode
 from yeti.credentials import litellm_api_key
 
@@ -114,7 +115,7 @@ def rows(st) -> list[ServiceRow]:
 
 
 def make_router(app) -> APIRouter:
-    router = APIRouter()
+    router = APIRouter(dependencies=[Depends(require_owner)])  # `owner_only` answers 404 first
     st = app.state
 
     @router.get("/v1/services")

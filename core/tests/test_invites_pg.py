@@ -74,6 +74,16 @@ async def test_expiry_cancel_and_moving_out(world):
     assert not await pool.fetchval("SELECT 1 FROM invites WHERE id = $1", invite_id)
 
 
+async def test_a_cancelled_link_is_dead(world):
+    pool, access, owner = world
+    token = uuid4().hex
+    invite_id = await invite(access, owner, token)
+    assert await access.cancel_invite(invite_id, NOW)
+    assert not await access.redeem_invite(token, "composed", NOW)
+    assert not await access.set_invite_token(invite_id, uuid4().hex, NOW)
+    assert await access.open_invites(NOW) == []
+
+
 async def test_the_usage_counts_and_the_database_ping(world):
     pool, access, owner = world
     cid, later = uuid4(), NOW + timedelta(days=4000)  # no real turn is that late

@@ -60,3 +60,9 @@ test("only the owner's More has the three", async () => {
   await open("/more");
   for (const name of ["Services", "System", "Usage"]) expect(await screen.findByLabelText(name)).toBeTruthy();
 });
+
+test("a flatmate's More has none of the three", async () => {
+  await open("/more", "flatmate", "Marco");
+  expect(await screen.findByLabelText("Lists")).toBeTruthy();
+  for (const name of ["Services", "System", "Usage"]) expect(screen.queryByLabelText(name)).toBeNull();
+});
