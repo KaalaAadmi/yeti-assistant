@@ -442,6 +442,24 @@ def get_people():
     ]
 
 
+@app.get("/v1/people/invites")
+def get_invites():
+    return [{"id": "i1", "display_name": "Priya's brother", "role": "guest", "grants": [], "expires_at": (datetime.now(UTC) + timedelta(hours=23)).isoformat()}]
+
+
+@app.post("/v1/people/invites")
+def add_invite():
+    return {"approval_id": "n1"}
+
+
+@app.post("/v1/people/invites/{invite_id}/link")
+def invite_link(invite_id: str):
+    from yeti.invites_api import qr_of
+
+    url = "http://localhost:3000/join#demo-token"
+    return {"url": url, "qr": qr_of(url)}
+
+
 @app.get("/v1/people/discord-blocks")
 def discord_blocks():
     return [{"discord_id": "9", "discord_name": "sam#1234", "rejections": 3}]

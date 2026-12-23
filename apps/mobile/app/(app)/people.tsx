@@ -11,6 +11,7 @@ import {
 import type { components } from "@yeti/api-client";
 import { ChevronLeft, ChevronRight } from "lucide-react-native";
 
+import { Invites } from "../../src/Invites";
 import { useSession } from "../../src/session";
 import { color, radius, space, ty } from "../../src/theme";
 import { Button, IconButton, Screen } from "../../src/ui";
@@ -40,6 +41,7 @@ export default function People() {
   const [blocked, setBlocked] = useState<Block[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [pulls, setPulls] = useState(0);
   const [note, setNote] = useState<string | null>(null);
 
   const isOwner = me?.role === "owner";
@@ -84,6 +86,7 @@ export default function People() {
 
   const onRefresh = () => {
     setRefreshing(true);
+    setPulls((n) => n + 1);
     void load();
   };
 
@@ -181,6 +184,8 @@ export default function People() {
             })}
           </View>
         )}
+
+        <Invites refresh={pulls} />
 
         {blocked.length > 0 && (
           <View style={{ gap: space[2] }}>

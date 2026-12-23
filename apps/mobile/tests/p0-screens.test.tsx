@@ -509,6 +509,7 @@ describe("People and Person Detail screens", () => {
   const routes = (blocks: object[]) => ({
     ...NONE,
     "GET /v1/people": () => json(PEOPLE),
+    "GET /v1/people/invites": () => json([]),
     "GET /v1/people/discord-blocks": () => json(blocks),
     "GET /v1/devices": (url: URL) => json(PHONES[url.searchParams.get("person") ?? ""] ?? []),
   });
