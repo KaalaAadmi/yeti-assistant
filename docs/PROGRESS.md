@@ -1198,3 +1198,44 @@ New dependency: `expo-image-picker` (phone camera and photo library). The dev cl
 (`npx expo prebuild -p ios`, then `npx expo run:ios`).
 
 To try: README, "Arnav's Mac", then Wardrobe in the web app, or More, Wardrobe on the phone.
+
+## Prompt 40: wardrobe from Immich, and milestone 12b session 5 (branch `m12b-parity`)
+
+**Part A, wardrobe.** YETI takes and uploads no photos. The live Engine adapter follows the shapes in
+`wardrobe-engine-api.md`; it has never run against the real Engine and `CONNECTORS_LIVE` stays empty.
+The wardrobe is Arnav's alone on every route, tool and screen; a turn that touches it goes private; a
+second opinion is only his own tap. Q57 to Q64 answered; 65 to 68 new. `expo-image-picker` is removed.
+The development build was rebuilt for the Simulator; the iPhone needs `npx expo prebuild -p ios`, then
+`npx expo run:ios`.
+
+**Part B, both apps.** Invites (approved by Arnav, one use, 24 hours, token stored as a hash, nobody
+exists until it is used; no Authentik account, that is milestone 13). Services, System and Usage, Arnav
+only, read only. New dependency: `segno` (draws the invite's QR code). New setting: `YETI_WEB_URL`.
+`POST /v1/people` now works only with dev login on. Questions 69 and 70.
+
+Differences from the design: no key entry, port scan, restart, box meters, disks, internet, backups,
+updates, budget raise or Jobs; the scan's "Found" list is made-up and shown only while nothing is live;
+spend is LiteLLM's running total for YETI's key, not a monthly figure; the phone shares an invite link
+and has no Copy button; joining gives no sign-in yet.
+
+**The flaky phone test.** With Testing Library's 1 s wait, a cold run failed first-load tests; the wait
+is 10 s. Later cold runs failed with 30 s timeouts on this 8 GB Mac while swap was nearly full (Xcode,
+Simulator and dev servers running). With those stopped and Jest held to two workers, a cold run passed
+132 of 132 in 34 s. Both changed together, so which mattered more is not known.
+
+Checks: core 1353 passed, 13 skipped (scratch Postgres); bot 83; web 134 and typecheck; phone 133 and
+`tsc` (the cold run was at 132); ruff clean.
+
+Open from review, not fixed: a removed person's name stays in old approval and command-log text, and
+cancelled or expired invites keep theirs; invite and cancel are logged but History does not show calls
+made outside a turn; two people may get the same name; "Check again" says nothing when the reload fails;
+a connector's state on System is from the last probe, not from now; `/openapi.json` names the owner-only
+routes to anyone; a flatmate's Discord DM photo with no words is asked as "Should I buy this?"; the
+Bought and Skipped buttons stay live after a press.
+
+Left: nothing ran against Immich, the Engine or a local model (HOME-TESTS 2.19); the phone wardrobe
+screenshots and `m12b-wardrobe-add.png`, `web-wardrobe-add.png` still show session 4's screens; HOME-TESTS
+2.20 and 2.21 are new.
+
+To try: README, "Arnav's Mac"; then People, Services, System and Usage as Arnav, and `/join` from an
+invite link.

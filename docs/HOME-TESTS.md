@@ -201,8 +201,9 @@ Marks:
      Connectors. (m12b)
 
 - [ ] **2.20 Inviting someone (m12b). [iPhone] [2nd person]**
-  Set `YETI_WEB_URL` to the web app's address as the other device reaches it. The invite adds them to YETI
-  only: an Authentik account and real sign-in are milestone 13.
+  The other device must reach both the web app and core: set `YETI_WEB_URL` and `NEXT_PUBLIC_YETI_CORE_URL`
+  to the addresses as it sees them, add the web app's address to `YETI_ALLOWED_ORIGINS`, and run core on
+  that address (section 8). The invite adds them to YETI only: an Authentik account and real sign-in are milestone 13.
   1. In People, add a made-up name as flatmate and approve it. Expect nobody new in the list yet.
   2. Show the link. Open it on the other device and tap the button: expect "Welcome", and the person in People.
   3. Open the same link again: expect "That invite link doesn't work."
