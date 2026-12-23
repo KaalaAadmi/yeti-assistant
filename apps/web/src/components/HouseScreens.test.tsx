@@ -20,10 +20,10 @@ beforeEach(() => {
     "/v1/usage": { month: "2026-12", turns: 12, private_turns: 3, roles: [{ role: "yeti-fast", turns: 9 }], spend_usd: null, budget_usd: null },
     "/v1/dev/users": [{ id: "1", display_name: "Arnav", role: "owner" }, { id: "2", display_name: "Marco", role: "flatmate" }],
   };
-  vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
     const path = new URL(input instanceof Request ? input.url : String(input)).pathname;
     return path in data ? json(data[path]) : json([]);
-  });
+  }));
 });
 afterEach(() => {
   cleanup();
@@ -39,6 +39,19 @@ test("Services lists what is connected and marks a made-up scan", async () => {
   expect(screen.getByText("(demo data)")).toBeInTheDocument();
   expect(screen.getByText("Connected")).toBeInTheDocument();
   expect(screen.getByText("Made-up data")).toBeInTheDocument();
+});
+
+test("Check again says when the reload failed, and not when it worked", async () => {
+  const failed = "Check again didn't work. What you see is from before.";
+  render(<Services me={me} />);
+  await screen.findByText("Mealie");
+  const answer = vi.mocked(globalThis.fetch);
+  vi.stubGlobal("fetch", async (input: Request) => (input.method === "POST" ? json({}, 503) : answer(input)));
+  await userEvent.click(screen.getByRole("button", { name: "Check again" }));
+  expect(await screen.findByText(failed)).toBeInTheDocument();
+  vi.stubGlobal("fetch", async (input: Request) => (input.method === "POST" ? json({ source: "vault", items: [] }) : answer(input)));
+  await userEvent.click(screen.getByRole("button", { name: "Check again" }));
+  await vi.waitFor(() => expect(screen.queryByText(failed)).not.toBeInTheDocument());
 });
 
 test("System shows what is down, and offers no restart", async () => {

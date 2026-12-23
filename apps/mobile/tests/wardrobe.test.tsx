@@ -152,6 +152,8 @@ test("a second opinion is asked only by its button, which says what it sends", a
   expect(await screen.findByText("Second opinion: Buy, disagrees. Warmer.")).toBeTruthy();
   await fireEvent.press(screen.getByLabelText("Skipped"));
   expect(await screen.findByText("Noted: skipped.")).toBeTruthy();
+  expect(screen.queryByLabelText("Bought")).toBeNull();
+  expect(screen.queryByLabelText("Skipped")).toBeNull();
   expect(sent.map((s) => s.path)).toEqual(["/v1/wardrobe/buy-checks/7/second-opinion", "/v1/wardrobe/buy-checks/7/decision"]);
 });
 

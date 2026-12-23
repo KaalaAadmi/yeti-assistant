@@ -2,6 +2,8 @@ import asyncio
 import json
 from contextlib import asynccontextmanager
 from dataclasses import replace
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import httpx2
 import pytest
@@ -35,6 +37,8 @@ def done(**kw):
 
 
 class FakeCore:
+    saved = True
+
     """Stands in for CoreClient. Every call is recorded."""
 
     def __init__(self, events=(), triage=True, boom=False, statuses=(), linked=()):
@@ -77,7 +81,7 @@ class FakeCore:
 
     async def buy_check_button(self, user_id, check_id, action):
         self.calls.append(("buy_check_button", user_id, check_id, action))
-        return "Second opinion: buy."
+        return self.saved, "Second opinion: buy."
 
     async def chat(
         self, user_id, message, conversation_id=None, request_id=None, *, dm=False, images=()
@@ -185,7 +189,7 @@ async def test_a_refused_verdict_button_says_why_but_never_that_something_is_mis
 
     http = httpx2.AsyncClient(base_url="http://core", transport=httpx2.MockTransport(respond))
     client = CoreClient("http://core", "tok", http)
-    assert await client.buy_check_button("42", 1, "second_opinion") == said
+    assert (await client.buy_check_button("42", 1, "second_opinion"))[1] == said
 
 
 # --- the handler --------------------------------------------------------------------------
@@ -816,5 +820,51 @@ async def test_a_verdict_press_counts_only_from_the_person_the_dm_is_with():
     assert await press_verdict(core, "u1", None, custom) is None
     assert await press_verdict(core, "u1", "u1", "verdict:second_opinion:x") is None
     assert core.calls == []
-    assert await press_verdict(core, "u1", "u1", custom) == "Second opinion: buy."
+    assert await press_verdict(core, "u1", "u1", custom) == ("Second opinion: buy.", True)
     assert core.calls == [("buy_check_button", "u1", 7, "second_opinion")]
+
+
+@pytest.mark.parametrize("saved", [True, False])
+async def test_bought_and_skipped_go_grey_after_one_press_and_return_if_it_failed(saved):
+    import discord
+
+    from yeti_discord.bot import answer_verdict
+
+    view = discord.ui.View(timeout=None)
+    for action in ("bought", "skipped", "second_opinion"):
+        view.add_item(discord.ui.Button(label=action, custom_id=f"verdict:{action}:7"))
+    shown: list[list[bool]] = []
+
+    def record(view):
+        shown.append([b.disabled for b in view.children])
+
+    class Response:
+        async def edit_message(self, view):
+            record(view)
+
+    class Message:
+        async def edit(self, view):
+            record(view)
+
+    class Followup:
+        async def send(self, words, ephemeral):
+            assert ephemeral
+
+    interaction = SimpleNamespace(response=Response(), message=Message(), followup=Followup())
+    core = FakeCore()
+    core.saved = saved
+    with patch.object(discord.ui.View, "from_message", return_value=view):
+        await answer_verdict(interaction, core, "u1", "verdict:bought:7")
+    grey, live = [True, True, False], [False, False, False]
+    assert shown == ([grey] if saved else [grey, live])
+
+
+@pytest.mark.parametrize("author, asked", [("owner", True), ("555", False)])
+async def test_a_photo_alone_is_a_question_only_from_arnav(author, asked):
+    core, send = FakeCore([("text", {"text": "x"}), done()], linked=("555",)), FakeSender()
+    h = handler(core)
+    photo = msg("", author_id=author, guild_id=None, images=("https://cdn/x.png",))
+    await h.handle(photo, send)
+    assert any(c[0] == "chat" for c in core.calls) is asked
+    if not asked:
+        assert "I can't look at photos here." in [*send.said, *send.dms, *send.shown]

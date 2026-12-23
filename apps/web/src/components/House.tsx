@@ -30,6 +30,8 @@ function useRead<T>(read: () => Promise<{ data?: T }>) {
   return { data, note, load };
 }
 
+const CHECK_FAILED = "Check again didn't work. What you see is from before.";
+
 function Head({ title, sub, children }: { title: string; sub: string; children?: React.ReactNode }) {
   return (
     <div className="page-head">
@@ -57,15 +59,18 @@ function Connected({ rows }: { rows: Row[] }) {
 
 export function Services({ me }: { me: Me }) {
   const { data, note, load } = useRead<ServicesData>(useCallback(() => api(me.role).GET("/v1/services"), [me.role]));
+  const [failed, setFailed] = useState(false);
   // the keys are in Vaultwarden: checking again re-reads them and probes each service
   async function check() {
-    await api(me.role).POST("/v1/admin/credentials/reload").catch(() => {}); // load() says if core is gone
+    const done = await api(me.role).POST("/v1/admin/credentials/reload").then((r) => !!r.data, () => false);
     await load();
+    setFailed(!done);
   }
   return (
     <section className="wide">
       <Head title="Services" sub="Apps on your boxes that YETI can use. Keys live in your Vaultwarden YETI collection."><button onClick={() => void check()}>Check again</button></Head>
       {note && <p role="status" className="notice">{note}</p>}
+      {failed && <p role="alert" className="notice">{CHECK_FAILED}</p>}
       {data && (
         <div className="stack">
           <section className="card" aria-label="Found, not connected">

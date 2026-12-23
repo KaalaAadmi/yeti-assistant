@@ -73,6 +73,12 @@ const connectors = (rows: Row[]) => rows.map((r) => <Line key={r.name} name={r.n
 
 export function Services() {
   const { api } = useSession();
+  const [failed, setFailed] = useState(false);
+  const check = async (reload: () => unknown) => {
+    const done = await api.POST("/v1/admin/credentials/reload").then((r) => !!r.data, () => false);
+    await reload();
+    setFailed(!done);
+  };
   return (
     <Page title="Services" sub="Apps on your boxes that YETI can use. Keys live in your Vaultwarden YETI collection." read={useCallback((c: Client) => c.GET("/v1/services"), [])}>
       {(data, reload) => (
@@ -85,7 +91,8 @@ export function Services() {
           </View>
           <View style={card}>{connectors(data.connectors)}</View>
           {/* keys are in Vaultwarden: checking again re-reads them and probes each service */}
-          <Button title="Check again" tone="secondary" onPress={() => void api.POST("/v1/admin/credentials/reload").then(reload, reload)} />
+          {failed && <Text accessibilityRole="alert" style={ty.small}>Check again didn’t work. What you see is from before.</Text>}
+          <Button title="Check again" tone="secondary" onPress={() => void check(reload)} />
         </>
       )}
     </Page>

@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react-native";
+import { fireEvent, screen } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
 import * as SecureStore from "expo-secure-store";
 
@@ -32,6 +32,13 @@ test("Services lists connections and marks the made-up scan", async () => {
   expect(await screen.findByText("Mealie")).toBeTruthy();
   expect(screen.getByText("(demo data)")).toBeTruthy();
   expect(screen.getByText("Connected, read-only")).toBeTruthy();
+});
+
+test("Check again says when the reload failed", async () => {
+  await open("/services"); // the fake core has no reload route, so the POST is refused
+  await screen.findByText("Mealie");
+  await fireEvent.press(screen.getByLabelText("Check again"));
+  expect(await screen.findByText(/Check again didn’t work/)).toBeTruthy();
 });
 
 test("System shows what is down and offers no restart", async () => {

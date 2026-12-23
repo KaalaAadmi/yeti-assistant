@@ -284,6 +284,9 @@ class Handler:
         text, data_class, waiting, notice = "", "public", False, ""
         dm = m.guild_id is None
         images = m.images if dm else ()
+        # only Arnav's photos are judged; anyone else's alone is never turned into a question
+        if images and not m.text and m.author_id != self.rules.config.owner_id:
+            return NO_PHOTOS, "public", False, "", None
         asked = m.text or ("Should I buy this?" if images else m.text)
         verdict = None
         chat = self.core.chat(
@@ -345,6 +348,7 @@ async def press(core, presser_id: str, recipient_id: str | None, custom_id: str)
     return PRESSED if saved else PRESS_FAILED
 
 
+NO_PHOTOS = "I can't look at photos here."
 VERDICT_PREFIX = "verdict"
 SENDS = "Second opinion sends your profile and these photos to a cloud model."
 VERDICT_BUTTONS = (
@@ -360,20 +364,29 @@ def verdict_offer(card: dict) -> tuple[str, list[tuple[str, str]]]:
     return text, [(f"{VERDICT_PREFIX}:{a}:{card['id']}", label) for a, label in VERDICT_BUTTONS]
 
 
+def decides(custom_id: str) -> bool:
+    """Bought or Skipped: the two that are pressed once."""
+    return custom_id.split(":")[:2] in (
+        [VERDICT_PREFIX, "bought"],
+        [VERDICT_PREFIX, "skipped"],
+    )
+
+
 async def press_verdict(
     core, presser_id: str, recipient_id: str | None, custom_id: str
-) -> str | None:
+) -> tuple[str, bool] | None:
     """Like `press`: it counts only in a DM, from the person the DM is with. Core then lets only
-    Arnav's account through."""
+    Arnav's account through. (What to say, whether core did it), or None to ignore the press."""
     parts = custom_id.split(":")
     if recipient_id is None or presser_id != recipient_id or len(parts) != 3:
         return None
     if parts[0] != VERDICT_PREFIX or not parts[2].isdigit():
         return None
     try:
-        return await core.buy_check_button(presser_id, int(parts[2]), parts[1]) or PRESS_FAILED_HERE
+        done, words = await core.buy_check_button(presser_id, int(parts[2]), parts[1])
     except httpx2.HTTPError:
-        return PRESS_FAILED_HERE
+        return PRESS_FAILED_HERE, False
+    return words or PRESS_FAILED_HERE, done
 
 
 async def deliver_outbox(core, send_dm, send_reply=None) -> int:

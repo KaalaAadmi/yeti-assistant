@@ -17,6 +17,7 @@ from yeti_discord.handler import (
     Handler,
     Undeliverable,
     button_id,
+    decides,
     deliver_outbox,
     press,
     press_verdict,
@@ -194,6 +195,26 @@ def link_menu(owner_id: str, members: list[dict]) -> discord.ui.View:
     return view
 
 
+async def answer_verdict(interaction, core, me: str, custom_id: str) -> None:
+    """A press on a verdict. Bought and Skipped go grey at once, so they are pressed once; if core
+    didn't save it they come back."""
+    once = decides(custom_id)
+    if once:
+        view = discord.ui.View.from_message(interaction.message)
+        spent = [b for b in view.children if decides(b.custom_id)]
+        for button in spent:
+            button.disabled = True
+        await interaction.response.edit_message(view=view)
+    else:
+        await interaction.response.defer(ephemeral=True, thinking=True)  # it takes a while
+    words, done = await press_verdict(core, me, me, custom_id) or (links.NOT_FOR_YOU, False)
+    if once and not done:
+        for button in spent:
+            button.disabled = False
+        await interaction.message.edit(view=view)
+    await interaction.followup.send(words, ephemeral=True)
+
+
 def build(handler: Handler, rules: Rules) -> discord.Client:
     bot = discord.Client(intents=intents())
     tree = discord.app_commands.CommandTree(bot)
@@ -260,9 +281,7 @@ def build(handler: Handler, rules: Rules) -> discord.Client:
         if custom_id.startswith(f"{VERDICT_PREFIX}:"):
             if interaction.guild_id is not None:
                 return
-            await interaction.response.defer(ephemeral=True, thinking=True)  # it takes a while
-            words = await press_verdict(handler.core, me, me, custom_id)
-            await interaction.followup.send(words or links.NOT_FOR_YOU, ephemeral=True)
+            await answer_verdict(interaction, handler.core, me, custom_id)
             return
         words = await press(
             handler.core,

@@ -89,6 +89,7 @@ test("a second opinion is asked only by its button, which says what it sends", a
   expect(await screen.findByText("disagrees")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Skipped" }));
   expect(await screen.findByText("Noted: skipped.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^(Bought|Skipped)$/ })).not.toBeInTheDocument();
   expect(sent.map((s) => s.path)).toEqual(["/v1/wardrobe/buy-checks/7/second-opinion", "/v1/wardrobe/buy-checks/7/decision"]);
 });
 
