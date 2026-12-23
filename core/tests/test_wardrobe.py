@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID
 
+import httpx2
 import pytest
 from pydantic_ai import BinaryContent
 from pydantic_ai.messages import ToolReturnPart, UserPromptPart
@@ -125,6 +126,47 @@ def test_the_fake_engine_serves_exactly_the_documented_routes(make_settings):
     }
     assert len(documented) == 17
     assert served == documented
+
+
+def test_the_fake_engines_answers_have_the_documented_shapes():
+    """Routes alone don't show drift: the wrappers and the nested review are documented too."""
+    app = connectors.fake_wardrobe.FakeWardrobe()
+
+    async def run():
+        transport = httpx2.ASGITransport(app=app.asgi)
+        async with httpx2.AsyncClient(transport=transport, base_url="http://engine") as http:
+            await http.post("/outfits", json={})
+            await http.post("/buy-check", json={"url": "https://shop.example/j"})
+            second = (await http.post("/buy-check/1/second-opinion")).json()
+            sets = (await http.get("/outfit-sets")).json()
+            checks = (await http.get("/buy-checks")).json()
+            redo = (await http.patch("/items/T-001", json={"cutout": "redo"})).json()
+            await http.get("/catalogue")
+            later = (await http.get("/items/T-001")).json()
+            bought = (await http.post("/buy-check/1/decision", json={"decision": "bought"})).json()
+        return second, sets, checks, redo, later, bought
+
+    second, sets, checks, redo, later, bought = asyncio.run(run())
+    assert set(second) == {"id", "requested_at", "review", "text"}
+    assert set(second["review"]) == {
+        "agree", "verdict", "condition", "colourway", "reason", "corrections",
+    }  # fmt: skip
+    assert set(sets) == {"sets"} and set(checks) == {"checks"}
+    assert set(checks["checks"][0]["second_opinions"][0]) == {"requested_at", "verdict", "agree"}
+    assert redo["cutout"] == "none" and later["cutout"] == "ok"
+    assert bought["item"]["cutout"] == "none" and bought["item"]["source"] == "purchase"
+
+
+def test_an_old_check_says_to_run_it_again():
+    def old(request):
+        return httpx2.Response(400, json={"error": "made before the change"})
+
+    engine = Engine(
+        lambda: httpx2.AsyncClient(transport=httpx2.MockTransport(old), base_url="http://engine"),
+        fake=False,
+    )
+    with pytest.raises(Refused, match="Run the buy check again"):
+        asyncio.run(engine.second_opinion(1))
 
 
 def test_a_read_only_engine_is_never_written_to():
@@ -415,7 +457,8 @@ def test_the_second_opinion_is_arnavs_button(house):
         assert client.post(url, headers=headers).status_code == 404
     assert not [p for p in paths(st) if "second-opinion" in p]
     got = client.post(url, headers=ARNAV).json()
-    assert got["verdict"] == "buy" and got["agree"] is False
+    assert got["verdict"] == "buy" and got["agree"] is False and got["reason"]
+    assert got["requested_at"]
     decided = client.post(
         "/v1/wardrobe/buy-checks/1/decision", json={"decision": "skipped"}, headers=ARNAV
     )

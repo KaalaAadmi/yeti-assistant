@@ -50,7 +50,7 @@ class Engine:
             can_write=can_write,
         )
 
-    async def _send(self, method: str, path: str, **kw) -> httpx2.Response:
+    async def _send(self, method: str, path: str, bad_request: str = "", **kw) -> httpx2.Response:
         if method != "GET" and not self.can_write:
             raise Refused(READ_ONLY)
         try:
@@ -61,6 +61,8 @@ class Engine:
             raise ConnectorError("I can't reach the Wardrobe Engine.") from err
         if res.status_code == 404:
             raise Missing("The Wardrobe Engine doesn't have that.")
+        if res.status_code == 400 and bad_request:
+            raise Refused(bad_request)
         if res.status_code >= 400:
             log.warning("wardrobe said %s to %s", res.status_code, method)
             raise ConnectorError(FAILED)
@@ -110,7 +112,7 @@ class Engine:
         return await self._json("POST", f"/outfits/{segment(set_id)}/another")
 
     async def outfit_sets(self, limit: int = 20) -> list[dict]:
-        return await self._json("GET", "/outfit-sets", params={"limit": limit})
+        return (await self._json("GET", "/outfit-sets", params={"limit": limit}))["sets"]
 
     async def wear(self, body: dict) -> dict:
         return await self._json("POST", "/wears", json=body)
@@ -122,10 +124,15 @@ class Engine:
 
     async def second_opinion(self, check_id: object) -> dict:
         """The one call that reaches a cloud model. Only Arnav's own tap may get here."""
-        return await self._json("POST", f"/buy-check/{segment(check_id)}/second-opinion")
+        got = await self._json(
+            "POST",
+            f"/buy-check/{segment(check_id)}/second-opinion",
+            bad_request="That check is too old for a second opinion. Run the buy check again.",
+        )
+        return {**(got.get("review") or {}), "requested_at": got.get("requested_at")}
 
     async def decision(self, check_id: object, body: dict) -> dict:
         return await self._json("POST", f"/buy-check/{segment(check_id)}/decision", json=body)
 
     async def buy_checks(self, limit: int = 20) -> list[dict]:
-        return await self._json("GET", "/buy-checks", params={"limit": limit})
+        return (await self._json("GET", "/buy-checks", params={"limit": limit}))["checks"]

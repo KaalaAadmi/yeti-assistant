@@ -77,6 +77,13 @@ export function Wardrobe({ me }: { me: Me }) {
     }
   }, [me.role]);
   useEffect(() => void load(), [load]);
+  // shortcut: the Engine cuts out after it replies, so read once more; a slower one shows next visit
+  const later = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(later.current), []);
+  const readAgain = () => {
+    clearTimeout(later.current);
+    later.current = setTimeout(() => void load(), 20_000);
+  };
 
   async function once(run: () => Promise<unknown>) {
     if (running.current) return;
@@ -100,6 +107,7 @@ export function Wardrobe({ me }: { me: Me }) {
       setEditing(null);
       setRedone((n) => n + 1);
       await load();
+      if ("cutout" in body) readAgain();
     });
 
   const resolve = (item_id: string, body: components["schemas"]["Resolve"]) =>
@@ -115,6 +123,7 @@ export function Wardrobe({ me }: { me: Me }) {
       if (!res.data) return setNote(why(res.error));
       await load();
       setNote(res.data.text);
+      readAgain();
     });
 
   const suggest = () =>

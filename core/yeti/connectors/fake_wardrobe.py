@@ -93,6 +93,7 @@ class FakeWardrobe:
                 status="pending", possible_same_as=same, uncertain=["colour"],
             )  # fmt: skip
             self.colours[item_id] = rgb
+        self.cutting: set[str] = set()  # cut-outs the Engine makes after it has replied
         self.sets: list[dict] = []  # oldest first
         self.wears: list[dict] = []
         self.checks: list[dict] = []
@@ -145,7 +146,11 @@ class FakeWardrobe:
     def _catalogue(self, request, body):
         wanted = request.query_params.get("status", "active,out,pending").split(",")
         items = [i for i in self.items.values() if i["status"] in wanted]
-        return JSONResponse({"count": len(items), "items": items})
+        response = JSONResponse({"count": len(items), "items": items})
+        for item_id in self.cutting:
+            self.items[item_id]["cutout"] = "ok"
+        self.cutting.clear()
+        return response
 
     def _item(self, request, body):
         item = self.items.get(request.path_params["id"])
@@ -159,7 +164,10 @@ class FakeWardrobe:
         if status := body.get("status"):
             item["status"] = "active" if status == "back" else status
         if cutout := body.get("cutout"):
-            item["cutout"] = "ok" if cutout == "redo" else cutout
+            if cutout == "redo":
+                self.cutting.add(item["id"])
+                cutout = "none"
+            item["cutout"] = cutout
         return JSONResponse(item)
 
     def _resolve(self, request, body):
@@ -259,7 +267,7 @@ class FakeWardrobe:
                 for o in s["suggestions"]
             ]
             out.append(s | {"suggestions": suggestions})
-        return JSONResponse(out[:limit])
+        return JSONResponse({"sets": out[:limit]})
 
     def _wear(self, request, body):
         item_ids = body.get("item_ids")
@@ -325,11 +333,17 @@ class FakeWardrobe:
             return _error("unknown check", 404)
         if not check["second_opinions"] or request.query_params.get("again") == "true":
             check["second_opinions"].append(
-                {"agree": False, "verdict": "buy", "condition": "", "colourway": "",
-                 "reason": "It is warmer than the one you have.", "corrections": [],
-                 "requested_at": _now(), "text": "Buy: it is warmer than the one you have."}
-            )  # fmt: skip
-        return JSONResponse(check["second_opinions"][-1])
+                {"requested_at": _now(), "verdict": "buy", "agree": False}
+            )
+        latest = check["second_opinions"][-1]
+        review = {
+            "agree": latest["agree"], "verdict": latest["verdict"], "condition": "",
+            "colourway": "", "reason": "It is warmer than the one you have.", "corrections": [],
+        }  # fmt: skip
+        return JSONResponse(
+            {"id": check["id"], "requested_at": latest["requested_at"], "review": review,
+             "text": "Buy: it is warmer than the one you have."}
+        )  # fmt: skip
 
     def _decision(self, request, body):
         check = self._check(request)
@@ -338,8 +352,18 @@ class FakeWardrobe:
         if body.get("decision") not in ("bought", "skipped"):
             return _error("bad decision", 400)
         check["decision"] = body["decision"]
-        return JSONResponse({"decision": body["decision"]})
+        if body["decision"] != "bought":
+            return JSONResponse({"decision": "skipped"})
+        item_id = f"P-{check['id']:03}"
+        self.items[item_id] = _item(
+            item_id, check["product_name"], "layer", "jacket", body.get("colour") or "green",
+            "all year", "casual", source="purchase", cutout="none",
+        )  # fmt: skip
+        self.colours[item_id] = (44, 104, 84)
+        self.cutting.add(item_id)
+        check["item_id"] = item_id
+        return JSONResponse({"decision": "bought", "item": self.items[item_id]})
 
     def _buy_checks(self, request, body):
         limit = int(request.query_params.get("limit", 20))
-        return JSONResponse(list(reversed(self.checks))[:limit])
+        return JSONResponse({"checks": list(reversed(self.checks))[:limit]})

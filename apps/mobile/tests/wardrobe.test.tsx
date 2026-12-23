@@ -25,6 +25,7 @@ const past = {
 };
 
 let sent: { path: string; body: any }[];
+let reads = 0; // GETs of the screen
 
 async function open(url: string, role = "owner") {
   sent = [];
@@ -37,7 +38,10 @@ async function open(url: string, role = "owner") {
     "GET /v1/approvals": () => json([]),
     "GET /v1/discord/link-requests": () => json([]),
     "GET /v1/conversations": () => json([]),
-    "GET /v1/wardrobe": () => json({ items: ITEMS, suggest, demo: true }),
+    "GET /v1/wardrobe": () => {
+      reads += 1;
+      return json({ items: ITEMS, suggest, demo: true });
+    },
     "GET /v1/wardrobe/history": () => json(past),
     "POST /v1/wardrobe/sync": record(() => json({ text: "Synced. Nothing new." })),
     "POST /v1/wardrobe/outfits": record(() => json(outfit)),
@@ -68,6 +72,18 @@ test("the screen says how to add clothes, offers no camera, and asks for no outf
   expect(screen.queryByLabelText("Take a photo")).toBeNull();
   expect(screen.queryByLabelText("Choose a photo")).toBeNull();
   expect(sent).toEqual([]);
+});
+
+test("a cut-out made after the reply is read again shortly after", async () => {
+  await open("/wardrobe");
+  await screen.findByText("Not sure of: colour.");
+  jest.useFakeTimers();
+  await fireEvent.press(screen.getByLabelText("Cut out again"));
+  await waitFor(() => expect(reads).toBeGreaterThan(1));
+  const before = reads;
+  await jest.advanceTimersByTimeAsync(20_000);
+  await waitFor(() => expect(reads).toBe(before + 1));
+  jest.useRealTimers();
 });
 
 test("new from Immich: accept, same as, cut-out choices", async () => {

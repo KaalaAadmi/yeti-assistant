@@ -27,6 +27,7 @@ const past = {
 };
 
 let sent: { method: string; path: string; body: any }[];
+let reads = 0; // GETs of the screen
 const json = (body: unknown, status = 200) => new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 beforeEach(() => {
@@ -40,6 +41,7 @@ beforeEach(() => {
     const text = await request.text();
     if (request.method !== "GET") sent.push({ method: request.method, path, body: text ? JSON.parse(text) : null });
     if (path.endsWith("/photo") || path.includes("/collages/")) return new Response("png", { headers: { "Content-Type": "image/png" } });
+    if (path === "/v1/wardrobe") reads += 1;
     if (path === "/v1/wardrobe") return json({ items: ITEMS, suggest, demo: true });
     if (path === "/v1/wardrobe/history") return json(past);
     if (path === "/v1/wardrobe/sync") return json({ text: "Synced. Nothing new." });
@@ -86,6 +88,18 @@ test("a second opinion is asked only by its button, which says what it sends", a
   await userEvent.click(screen.getByRole("button", { name: "Skipped" }));
   expect(await screen.findByText("Noted: skipped.")).toBeInTheDocument();
   expect(sent.map((s) => s.path)).toEqual(["/v1/wardrobe/buy-checks/7/second-opinion", "/v1/wardrobe/buy-checks/7/decision"]);
+});
+
+test("a cut-out made after the reply is read again shortly after", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  render(<Wardrobe me={me} />);
+  const fresh = await screen.findByRole("region", { name: "New from Immich" });
+  fireEvent.click(within(fresh).getByRole("button", { name: "Cut out again" }));
+  await waitFor(() => expect(reads).toBeGreaterThan(1));
+  const before = reads;
+  await vi.advanceTimersByTimeAsync(20_000);
+  await waitFor(() => expect(reads).toBe(before + 1));
+  vi.useRealTimers();
 });
 
 test("new from Immich is accepted, matched, cut out again", async () => {

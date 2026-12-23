@@ -87,6 +87,14 @@ export default function Wardrobe() {
     if (owner) void load();
   }, [owner, load]);
 
+  // shortcut: the Engine cuts out after it replies, so read once more; a slower one shows next visit
+  const later = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(later.current), []);
+  const readAgain = () => {
+    clearTimeout(later.current);
+    later.current = setTimeout(() => void load(), 20_000);
+  };
+
   if (!owner) return <Redirect href="/chat" />;
 
   async function guard(run: () => Promise<void>) {
@@ -111,6 +119,7 @@ export default function Wardrobe() {
       setForm(null);
       setRedone((n) => n + 1);
       await load();
+      if ("cutout" in body) readAgain();
     });
 
   const resolve = (item_id: string, body: components["schemas"]["Resolve"]) =>
@@ -127,6 +136,7 @@ export default function Wardrobe() {
       if (!res.data) return setNote(why(res.error));
       await load();
       setNote(res.data.text);
+      readAgain();
     });
 
   const suggest = () =>
