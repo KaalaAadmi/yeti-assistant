@@ -72,3 +72,24 @@ async def test_expiry_cancel_and_moving_out(world):
     person = await pool.fetchval("SELECT person_id FROM invites WHERE id = $1", invite_id)
     await access.purge_person(person)
     assert not await pool.fetchval("SELECT 1 FROM invites WHERE id = $1", invite_id)
+
+
+async def test_the_usage_counts_and_the_database_ping(world):
+    pool, access, owner = world
+    cid, later = uuid4(), NOW + timedelta(days=4000)  # no real turn is that late
+    await pool.execute(
+        "INSERT INTO conversations (id, user_id, channel) VALUES ($1, $2, 'web')", cid, owner
+    )
+    for data_class in ("private", "private", "public"):
+        await pool.execute(
+            "INSERT INTO turns (id, conversation_id, user_id, channel, input_text, model_role,"
+            " data_class, status, created_at) VALUES ($1, $2, $3, 'web', 'x', 'yeti-fast', $4,"
+            " 'ok', $5)",
+            uuid4(), cid, owner, data_class, later,
+        )  # fmt: skip
+    try:
+        await access.ping()
+        got = sorted(await access.turn_counts(later))
+        assert got == [("yeti-fast", "private", 2), ("yeti-fast", "public", 1)]
+    finally:
+        await pool.execute("DELETE FROM conversations WHERE id = $1", cid)

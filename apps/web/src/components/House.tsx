@@ -59,7 +59,7 @@ export function Services({ me }: { me: Me }) {
   const { data, note, load } = useRead<ServicesData>(useCallback(() => api(me.role).GET("/v1/services"), [me.role]));
   // the keys are in Vaultwarden: checking again re-reads them and probes each service
   async function check() {
-    await api(me.role).POST("/v1/admin/credentials/reload");
+    await api(me.role).POST("/v1/admin/credentials/reload").catch(() => {}); // load() says if core is gone
     await load();
   }
   return (
@@ -118,6 +118,8 @@ export function System({ me }: { me: Me }) {
   );
 }
 
+// the gateway keeps one running total per key, not a figure for the month
+const SPEND_NOTE = "YETI’s key, since its budget was last reset. Not only this month.";
 const money = (v: number) => `$${v.toFixed(2)}`; // LiteLLM counts in US dollars
 
 export function Usage({ me }: { me: Me }) {
@@ -130,8 +132,8 @@ export function Usage({ me }: { me: Me }) {
       {data && (
         <div className="stack">
           <div className="list-grid">
-            <div className="card"><span className="caption">Cloud spend (LiteLLM)</span><h2>{data.spend_usd == null ? "Not available" : money(data.spend_usd)}</h2>{data.budget_usd != null && <p className="muted">of {money(data.budget_usd)}</p>}</div>
-            <div className="card"><span className="caption">Requests this month</span><h2>{data.turns}</h2><p className="muted">{data.private_turns} private, answered only in the house</p></div>
+            <div className="card"><span className="caption">LiteLLM spend</span><h2>{data.spend_usd == null ? "Not available" : money(data.spend_usd)}</h2>{data.budget_usd != null && <p className="muted">of {money(data.budget_usd)}</p>}<p className="muted">{SPEND_NOTE}</p></div>
+            <div className="card"><span className="caption">Requests this month</span><h2>{data.turns}</h2><p className="muted">{data.private_turns} private, kept in the house</p></div>
           </div>
           <section className="card" aria-label="By role">
             <h2>By role</h2>

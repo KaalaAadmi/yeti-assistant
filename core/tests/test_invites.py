@@ -181,3 +181,14 @@ def test_adding_a_person_without_an_invite_is_a_development_route_only(house):
     client.app.state.settings = off
     got = client.post("/v1/people", json={"display_name": "X", "role": "guest"}, headers=ARNAV)
     assert got.status_code == 404
+
+
+def test_a_repeated_grant_or_a_padded_name_is_tidied_before_it_is_asked(house):
+    """Twice the same grant would break the insert at join time, so the link would never work."""
+    client, _, _, passkey = house
+    body = {**NEW, "display_name": "  Sam ", "grants": ["shared_lists", "shared_lists"]}
+    invited(client, passkey, body)
+    (row,) = client.get("/v1/people/invites", headers=ARNAV).json()
+    assert (row["display_name"], row["grants"]) == ("Sam", ["shared_lists"])
+    blank = {**NEW, "display_name": "   "}
+    assert client.post("/v1/people/invites", json=blank, headers=ARNAV).status_code == 422

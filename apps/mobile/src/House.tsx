@@ -108,22 +108,25 @@ export function System() {
   );
 }
 
+// the gateway keeps one running total per key, not a figure for the month
+const SPEND_NOTE = "YETI’s key, since its budget was last reset. Not only this month.";
 const money = (v: number) => `$${v.toFixed(2)}`; // LiteLLM counts in US dollars
 
 export function Usage() {
   return (
-    <Page title="Usage" sub="This month. Counts only, never what was said." read={useCallback((c: Client) => c.GET("/v1/usage"), [])}>
+    <Page title="Usage" sub="Counts for this month, never what was said." read={useCallback((c: Client) => c.GET("/v1/usage"), [])}>
       {(data) => (
         <>
           <View style={card}>
-            <Text style={ty.caption}>CLOUD SPEND (LITELLM)</Text>
+            <Text style={ty.caption}>LITELLM SPEND</Text>
             <Text style={ty.h2}>{data.spend_usd == null ? "Not available" : money(data.spend_usd)}</Text>
             {data.budget_usd != null && <Text style={ty.muted}>of {money(data.budget_usd)}</Text>}
+            <Text style={ty.muted}>{SPEND_NOTE}</Text>
           </View>
           <View style={card}>
             <Text style={ty.caption}>REQUESTS THIS MONTH</Text>
             <Text style={ty.h2}>{data.turns}</Text>
-            <Text style={ty.muted}>{data.private_turns} private, answered only in the house</Text>
+            <Text style={ty.muted}>{data.private_turns} private, kept in the house</Text>
           </View>
           <View style={card}>
             <Text style={ty.h3} accessibilityRole="header">By role</Text>

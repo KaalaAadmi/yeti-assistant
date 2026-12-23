@@ -13,7 +13,7 @@ from uuid import UUID
 
 import segno
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from yeti import policy
 from yeti.auth import User, current_user, require_owner
@@ -27,9 +27,16 @@ CLOSED = "That invite has already been used, cancelled or expired."
 
 
 class InviteIn(BaseModel):
-    display_name: Annotated[str, Field(min_length=1, max_length=80)]
+    display_name: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)
+    ]
     role: Literal["partner", "flatmate", "guest"]
     grants: list[Area] = []
+
+    @field_validator("grants")
+    @classmethod
+    def once_each(cls, grants: list[str]) -> list[str]:
+        return list(dict.fromkeys(grants))  # one row each, or the join fails on the primary key
 
 
 class InviteOut(BaseModel):
