@@ -1223,18 +1223,19 @@ is 10 s. Later cold runs failed with 30 s timeouts on this 8 GB Mac while swap w
 Simulator and dev servers running). With those stopped and Jest held to two workers, a cold run passed
 132 of 132 in 34 s. Both changed together, so which mattered more is not known.
 
-Checks: core 1353 passed, 13 skipped (scratch Postgres); bot 83; web 134 and typecheck; phone 133 and
-`tsc` (the cold run was at 132); ruff clean.
+Checks: core 1354 passed, 13 skipped (scratch Postgres); bot 83; web 134; api-client 18; phone 135
+(warm cache; the last cold run was at 132); typecheck, `tsc` and ruff clean.
 
-Open from review, not fixed: a removed person's name stays in old approval and command-log text, and
+Open from review, not fixed: `YETI_WEB_URL` falls back to localhost in production with no warning, so
+an invite's QR would point nowhere (milestone 13); a removed person's name stays in old approval and command-log text, and
 cancelled or expired invites keep theirs; invite and cancel are logged but History does not show calls
 made outside a turn; two people may get the same name; "Check again" says nothing when the reload fails;
 a connector's state on System is from the last probe, not from now; `/openapi.json` names the owner-only
 routes to anyone; a flatmate's Discord DM photo with no words is asked as "Should I buy this?"; the
 Bought and Skipped buttons stay live after a press.
 
-Left: nothing ran against Immich, the Engine or a local model (HOME-TESTS 2.19); the phone wardrobe
-screenshots and `m12b-wardrobe-add.png`, `web-wardrobe-add.png` still show session 4's screens; HOME-TESTS
+Left: nothing ran against Immich, the Engine or a local model (HOME-TESTS 2.19);
+`m12b-wardrobe-add.png` and `web-wardrobe-add.png` show session 4's add form, which is gone; HOME-TESTS
 2.20 and 2.21 are new.
 
 To try: README, "Arnav's Mac"; then People, Services, System and Usage as Arnav, and `/join` from an
