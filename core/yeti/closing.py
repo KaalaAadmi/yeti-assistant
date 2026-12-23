@@ -153,7 +153,8 @@ class Closer:
         title, summary = data.get("title"), data.get("summary")
         if self.memory:
             source = title.strip()[:80] if isinstance(title, str) and title.strip() else None
-            await self._retain(conv, user, data.get("facts"), text, source, now.date().isoformat())
+            day = now.date().isoformat()
+            await self._retain(conv, user, data.get("facts"), text, source, day, private=private)
         await self.store.close(
             conv.id,
             title[:200] if isinstance(title, str) else None,
@@ -161,8 +162,9 @@ class Closer:
         )
 
     async def _retain(
-        self, conv: Idle, user: User, facts, text: str, source: str | None, source_at: str
-    ) -> None:
+        self, conv: Idle, user: User, facts, text: str, source: str | None, source_at: str,
+        *, private: bool,
+    ) -> None:  # fmt: skip
         if not isinstance(facts, list):
             return
         others = [u.display_name for u in await self.users.all() if u.id != user.id]
@@ -182,7 +184,9 @@ class Closer:
                 else None
             ) or str(uuid5(conv.id, fact.strip().lower()))
             await self.memory.retain(
-                user, fact, document_id=doc, tag=tag_for(item, fact),
+                user, fact, document_id=doc,
+                # from a private conversation, whatever the summariser suggests (Q68)
+                tag=PRIVATE_TAG if private else tag_for(item, fact),
                 source=source, source_at=source_at,
             )  # fmt: skip
 

@@ -278,6 +278,14 @@ async def test_a_fact_remembers_the_conversation_it_came_from():
     assert (fact.source, fact.source_at) == ("Tea", NOW.date().isoformat())
 
 
+async def test_a_fact_from_a_private_conversation_is_private_whatever_its_tag():
+    closer, store, backend, _ = setup(facts("Wears the navy overshirt on dates", tag="personal"))
+    spoken = turns(("what should I wear", "The navy one"), data_class="private")
+    store.add(uuid4(), PARTNER.id, "web", NOW - timedelta(hours=7), spoken)
+    await closer.run_once(NOW)
+    assert list(backend.tags.values()) == ["private"]
+
+
 async def test_the_summarisers_tag_is_stored_with_the_fact():
     assert await tags_after(facts("Likes tea")) == ["personal"]
     assert await tags_after(facts("Lives near the canal", tag="private")) == ["private"]
