@@ -5,31 +5,28 @@
 *Diagram: Each phase starts only when the one before passes its gate (Roadmap · 5 phases, 4 gates)*
 
 + Phase 0 · Foundations and both apps (in progress)
-  + Built against fakes: chat with approvals, memory and notes,
-  + reminders and lists, home control, media, web research,
-  + mornings, Discord, the iPhone and web apps, lights, routines.
+  + Built against fakes: chat with approvals, memory and notes, reminders and lists, home control, media, web research, mornings, Discord, the iPhone and web apps, lights, routines.
   + Left: wardrobe, invites, Services and System (12b), production
   + on the box with Authentik sign-in (13), the end-to-end home run.
 + Gate 0: the end-to-end home test run passes; Arnav says Phase 0 is done
-+ Phase 1 · First release (much of it built in Phase 0) · Built in Phase 0: iOS app, memory, notes, Home Assistant, · reminders, lists, morning brief, office days and commute, · media requests, web research. Still to check or build: media · suggestions, parallel sub-agents, budget controls.
++ Phase 1 · First release (much of it built in Phase 0) · Built in Phase 0: iOS app, memory, notes, Home Assistant, reminders, lists, morning brief, office days and commute, media requests, web research. Still to check or build: media suggestions, parallel sub-agents, budget controls.
 + Gate: Arnav uses it daily for 2 weeks; tests pass 90%
-+ Phase 2 · Voice and room (needs the Voice PE and sensors) · Voice PE and speaker, yeti-stt with speaker ID, Kokoro, Hey Yeti, · Android app for the flat, bed load cells, radar, ensuite motion, · wake detection, quiet mode, the vacuum.
++ Phase 2 · Voice and room (needs the Voice PE and sensors) · Voice PE and speaker, yeti-stt with speaker ID, Kokoro, Hey Yeti, Android app for the flat, bed load cells, radar, ensuite motion, wake detection, quiet mode, the vacuum.
 + Gate: under 1 false wake a day; wake detection right 9 in 10
-+ Phase 3 · AI box (here; LiteLLM already routes to it) · Every agent on local models first, cloud only as a fallback; · Immich ML, coding sandbox, skills YETI writes, homelab ops, bills, · gym plan, birthdays, ShotListed re-index, image and video jobs.
++ Phase 3 · AI box (here; LiteLLM already routes to it) · Every agent on local models first, cloud only as a fallback; Immich ML, coding sandbox, skills YETI writes, homelab ops, bills, gym plan, birthdays, ShotListed re-index, image and video jobs.
 + Gate: tests pass 95% on local models; cloud under €20 a month
-+ Phase 4 · Later · Laptop assistant (notch, screen, apps); Tesla once the car is bought; · new open models such as Qwen4 swapped in behind the same roles.
++ Phase 4 · Later
+  + Laptop assistant (notch, screen, apps); Tesla once the car is bought;
+  + new open models such as Qwen4 swapped in behind the same roles.
 + Side track
-  + No new hardware; runs
-  + alongside Phases 1 to 3
-  + YETI's own browser on the
-  + K8 Plus, fenced network
+  + No new hardware; runs alongside Phases 1 to 3
+  + YETI's own browser on the K8 Plus, fenced network
   + Tesla card and tools:
   + “Not connected yet”
   + ShotListed code changes
   + Media suggestions from
   + SuggestArr, Blockbusterr
-  + All move to local models
-  + on the AI box
+  + All move to local models on the AI box
 + Phase 0 · Foundations and both apps (in progress) → Side track: after Gate 0
 
 Phases 0 and 1 need no new hardware. Phase 2 starts when the Voice PE and sensors arrive, Phase 3 when the AI box does; neither has a date yet, so the gates, not the calendar, decide when each phase starts. The side track needs no new hardware either and can be picked up any time after Gate 0. Phase 0 includes the YETI Discord bot, so core can be tried end to end before any app exists; media requests already work through Sherpa.

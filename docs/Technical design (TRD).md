@@ -146,7 +146,7 @@ YETI only ever asks LiteLLM for a role, so switching to local models, or to a ne
 | `yeti-writer` | Long-form writing; no tools | OpenRouter free models | Mistral Small 3.2; an abliterated build is allowed here only, because this role has no tools |
 | `yeti-backup` | When a model fails or hits its limits | Gemini free tier, OmniRoute providers | Groq `gpt-oss-120b`, then capped paid cloud (DeepSeek V4-Flash via OpenRouter) |
 | `yeti-private` | Anything with health, money, private notes or personal household notes | Qwen3 4B on the K8 Plus processor | Qwen4-35B-A3B on the AI box (the same model as yeti-fast); never falls back to cloud |
-| `yeti-vision` | Wardrobe tagging, browser screenshots, laptop screen awareness | Gemini free, test images only | Qwen4-35B-A3B itself (it reads images and video); Qwen3-VL 8B only if wardrobe tagging is worse |
+| `yeti-vision` | Browser screenshots, laptop screen awareness (wardrobe tagging is not YETI’s: the Wardrobe Engine does it on its own local route) | Gemini free, test images only | Qwen4-35B-A3B itself (it reads images and video); Qwen3-VL 8B only if reading images is worse |
 | `yeti-embed` | Memory and notes search | Qwen3-Embedding-0.6B on the K8 Plus | Same model, so no re-indexing |
 
 **Memory on the AI box.** The always-loaded set (Qwen4-35B-A3B at 4-bit with its n-gram table and vision file, about 37GB; embeddings; Immich ML; the context caches) takes about 55GB of the 128GB. A separate vision model is no longer loaded. Writer, FLUX.1-dev and Wan 2.2, plus gpt-oss-120b or a dense coder if they win their test sets, share the one remaining large slot and take turns; llama-swap and the ComfyUI queue unload one before loading the next. gpt-oss-120b (about 63GB) still fits there, with less room to spare. Images take tens of seconds to minutes; video clips take many minutes, so video runs overnight.
@@ -156,7 +156,7 @@ YETI only ever asks LiteLLM for a role, so switching to local models, or to a ne
 | Role | Model | Generation | Prompt reading | Good for |
 | --- | --- | --- | --- | --- |
 | `yeti-fast`, `yeti-private` | Qwen4-35B-A3B (about 4B active); Qwen3.6-35B-A3B as the fallback | estimated 40–65 tokens/s; one early report of 45 tokens/s at 6-bit on Strix Halo (Qwen3.6: about 70–100) | not yet measured on this chip; expect slower than Qwen3.6's 600–2,100 tokens/s | Conversation: a spoken sentence takes a quarter of a second |
-| `yeti-vision` | Qwen4-35B-A3B itself; Qwen3-VL 8B only as the fallback | same as yeti-fast |  | Wardrobe, screens, pages |
+| `yeti-vision` | Qwen4-35B-A3B itself; Qwen3-VL 8B only as the fallback | same as yeti-fast |  | Screens, pages |
 | `yeti-deep` | Qwen4-35B-A3B with thinking on | same as yeti-fast; thinking adds seconds before the answer |  | Planning; spoken only as a short summary |
 | `yeti-deep` fallback | gpt-oss-120b (5B active) | 31–55 tokens/s, measured | 340–1,150 tokens/s | Same |
 | `yeti-writer` | Mistral Small 3.2 24B (dense) | about 12–15 tokens/s |  | Background writing |
@@ -268,7 +268,7 @@ Notes link with `[[wikilinks]]` and carry front matter: `type` (person, project,
 A skill is a folder in `YETI/Skills/<name>/` with a `SKILL.md` (front matter `name`, `description`, `tools`, `data_class`, then instructions) and optional `scripts/`. It's the same format Claude Code reads, so skills work in both.
 
 - **Loading.** Only each active skill's name and one-line description go in the prompt. The agent calls `load_skill(name)` to read the full instructions when it needs them, which keeps prompts small for local models and Groq's token limits.
-- **Built-in skills at launch:** morning brief, office-day planner, shopping lists, spending summary, birthdays, news brief, gym plan, wardrobe (from the Wardrobe Engine prompt), homelab triage, coding brief.
+- **Built-in skills at launch:** morning brief, office-day planner, shopping lists, spending summary, birthdays, news brief, gym plan, wardrobe (through the Wardrobe Engine service, Arnav only), homelab triage, coding brief.
 - **Skills YETI writes.**
   1. The `eval` worker spots a repeated multi-step procedure in the command log, or a task that took many attempts.
   2. YETI drafts a skill in `YETI/Skills/_drafts/`.
@@ -348,6 +348,8 @@ Every `sensitive` tool call names what it touches (whose data, the shared house,
 
 ## Connecting services
 
+**Decided in 12b (Q69): no key is ever typed into the apps.** Credentials come only from the Vaultwarden YETI collection, which YETI reads and never writes. Arnav adds a service’s key there, and the Services screen shows each connector’s state with “Check again”, which reloads the collection. Where this section says a key is entered in the app, read it as “added to Vaultwarden”.
+
 - **Where settings live.** Each connector's address and credentials come from YETI's `.env` (`YETI_<APP>_URL`, `YETI_<APP>_KEY`) or from the Services screen in Arnav's app. Values saved in the app are stored encrypted in `connector_configs` and win over `.env`; the screen shows which one is in use.
 - **Discovery.** On request, YETI connects to every TCP port on the K8 Plus and the AI box (nothing else on the network) and recognises apps by their replies, using a catalogue of every app in the HomeLab repo. For each match it suggests connecting it, leaving it, or shows it's already connected.
 - **Setup guide.** For each app the catalogue says where the key is (the steps from ENV-SETUP.md), the narrowest credential that works and what YETI will do with it. YETI tests the key with one read-only call, then saves it. Apps whose keys give full control (the \*arr apps) are connected the safe way instead, through Sherpa or the read-only proxy, and the guide says why.
@@ -378,7 +380,7 @@ Every `sensitive` tool call names what it touches (whose data, the shared house,
 | `private.md` | `yeti-private` | handling health, money and private notes |
 | `coder.md` | `yeti-coder` in OpenCode | repo rules, tests, when to stop and ask |
 | `writer.md` | `yeti-writer` | long-form writing, no tools |
-| `vision.md` | `yeti-vision` | wardrobe tagging, reading screens and pages |
+| `vision.md` | `yeti-vision` | reading screens and pages |
 | `summariser.md` | `summarise` worker | conversation summaries, memory facts per person |
 | `memory-check.md` | `index` worker | spotting contradictions, writing proposals |
 | `skill-drafter.md` | `eval` worker | drafting new skills |

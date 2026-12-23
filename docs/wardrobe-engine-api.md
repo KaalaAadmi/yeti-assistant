@@ -6,7 +6,7 @@ Taken from `KaalaAadmi/wardrobe-engine` at commit `74d795e`: its README's "Servi
 either.
 
 Routes and fields marked **(to add)** or **(changes)** are built on the Engine's `yeti-routes` branch
-(commits `5b75f77` to `d43d00f`, reported 23 Dec), not merged or deployed yet. Until Arnav merges and redeploys
+(commits `5b75f77` to `2e6bac3`, reported 23 and 24 Dec), not merged or deployed yet. Until Arnav merges and redeploys
 it, YETI builds against its fake Engine only. The shapes below are the ones that branch returns.
 
 ## Where it runs and how YETI authenticates
@@ -116,3 +116,51 @@ YETI passes through catalogue fields it doesn't know, and shows the ones the des
 The Engine has no published port. Production YETI (core and worker) must either join the K8
 Plus's `homelab` network, or the Engine gets a port bound to the Tailscale address only.
 Decide this in milestone 13.
+
+## Exact shapes (Q65), read from the `yeti-routes` code
+
+**An outfit** in `POST /outfits` and `POST /outfits/{set_id}/another`:
+- `suggestion_id`, `rank` (1 to 5), `name`;
+- the slots, as item IDs: `top`, `layers[]`, `bottom`, `shoes` and `accessories[]`. Any of
+  them can be `null` or empty;
+- `styling`, `needs[]`, `why`, `conditions`;
+- `items`: a map from item ID to label, for example `{"T-004": "T-004 ecru boxy tee"}`.
+
+- `item_ids`: the outfit's item IDs in slot order (`top`, then `layers`, `bottom`, `shoes` and
+  `accessories`), added by `2e6bac3`;
+- `collage`: its own collage URL (`<PUBLIC_BASE_URL>/files/collages/<name>.png`), or `null` when
+  it has none or its collage failed (`2e6bac3`).
+
+`chosen_at` is only in `GET /outfit-sets`. The top-level `collages` list is still there for the
+chat text. It only grows when a collage succeeds, so **never match collages to outfits by
+position**. Read `outfit.collage`. Core fetches it with the token and serves it to Arnav only.
+
+**The rest of the outfits response:**
+- `request`: `{occasion, location, when, date, start, end}` as resolved;
+- `weather`: its `source` is `seasonal_normals` beyond the forecast;
+- `rejected`: `[{idea, reason}]`;
+- `dropped`: `[...]`;
+- `set_id`;
+- `text`.
+
+**A buy-check** (`POST /buy-check`, `status: "ok"`):
+- **`candidate`:**
+  - `source`: `link` or `photo`;
+  - `colourways`;
+  - `fetch_status`;
+  - `my_note`;
+  - `product`: the shop's data, for example `name`, `brand`, `offers` and `material`. It can
+    be `{}` for a photo-only check. **The name is `candidate.product.name`**, not
+    `candidate.name`. Show "This item" when it is missing.
+- **`first_pass`:**
+  - `verdict`: `BUY`, `SKIP` or `BUY_ONLY_IF`;
+  - `condition`, which is the text after "only if";
+  - `reason`;
+  - `colourway`: `{pick, ranked: [{colour, works, note}]}`;
+  - `decided_by`: `[{check, finding}]`;
+  - `pairs`: `[{items, occasion}]`;
+  - `redundant_with`, `fills_gap`, `beats_it`, `buy_instead`, `unassessed_colours`.
+- `pairs_check`: `{valid_pairs, dropped, notes}`.
+
+**A second opinion's `review`:** `{agree, verdict, condition, colourway, reason, corrections[]}`.
+Its `verdict` uses the same three values. Here `colourway` is a plain string.

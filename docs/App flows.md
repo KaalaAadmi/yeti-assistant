@@ -24,11 +24,11 @@ Example: a flatmate in the living room says "Hey Yeti, turn off the lights".
 
 + Signals: bed load cells, radar zones, ensuite motion, phone charger, iOS alarm and Sleep Focus, voice reply.
 + Fitbit sleep data only confirms afterwards; it never triggers a change of state.
-+ Asleep · in bed, phone charging, · no movement
++ Asleep · in bed, phone charging, no movement
 + Stirring · alarm stopped, Sleep Focus · off, or phone off charger
-+ Up: brief and plan · out of bed 15 min, ensuite · or desk activity, or says yes
-+ Back asleep · in bed and still 10 min, · within 90 min of Up
-+ Re-wake · office days only: voice, · then the phone alarm
++ Up: brief and plan · out of bed 15 min, ensuite or desk activity, or says yes
++ Back asleep · in bed and still 10 min, within 90 min of Up
++ Re-wake · office days only: voice, then the phone alarm
 + Asleep → Stirring
 + Stirring → Up: brief and plan
 + Up: brief and plan → Back asleep
