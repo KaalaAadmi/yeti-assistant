@@ -161,31 +161,48 @@ are missed. Option B: keep every wardrobe turn and everything it touches private
 and doesn't give the fields of `candidate` or `first_pass` in `POST /buy-check`, or how an outfit names its
 collage. YETI reads `outfits[].{suggestion_id, rank, name, why, item_ids, collage, chosen_at}`,
 `candidate.name` and `first_pass.{verdict, reason}`, as its fake serves them. Recommend: add these shapes
-to the file from the Engine's `yeti-routes` branch before `wardrobe` goes live.
+to the file from the Engine's `yeti-routes` branch before `wardrobe` goes live. ANSWERED: the shapes are in the file ("Exact shapes"), and the fake and adapter follow them (prompt 42).
 
 66. **How does production YETI reach the Engine? (milestone 13)** The Engine has no published port. Option A:
 core and worker join the K8 Plus's `homelab` network. Option B: the Engine gets a port bound to the
-Tailscale address only. Recommend A: nothing new is published.
+Tailscale address only. Recommend A: nothing new is published. ANSWERED: A, in milestone 13 (prompt 42).
 
 67. **A buy check is refused after a web read.** `BuyCheck` counts as a write, so after a web search or fetch
 in the last ten turns "should I get this? <link>" is refused with "I read a web page just now" (`LogWorn`
 too). Option A: keep. Option B: let `BuyCheck` through: its link must be one in Arnav's own message, and
 it only asks the Engine for an opinion (it stores a verdict). Recommend B. Built A: it is a taint rule, so
-it stays until you decide.
+it stays until you decide. ANSWERED: B, for `BuyCheck` only, and only for a link in his own message this turn. Built.
 
 68. **The memory summariser may tag a wardrobe fact `personal`.** It runs on `yeti-private`, but its own tag
 decides the class (Q30), so "wears the navy overshirt on dates" could later reach a cloud model, which Q64
 rules out for the turn itself. Option A: keep. Option B: anything summarised from a private turn is
-`private`. Recommend B.
+`private`. Recommend B. ANSWERED: B. Built.
 
 ## Milestone 12b (People, Services, System, Usage)
 
 69. **Typing a key into the app.** The technical spec's "Connecting services" has Arnav paste a key in the
 app; credentials otherwise come only from the Vaultwarden YETI collection, which YETI never writes to.
 Option A: no key entry; Services shows state and "Check again", and keys are added in Vaultwarden.
-Option B: YETI gets write access to the collection. Recommend A. Built A.
+Option B: YETI gets write access to the collection. Recommend A. Built A. ANSWERED: A. The technical spec says so.
 
 70. **Most people changes need no approval.** The spec counts every write to people as sensitive. Invites
 and cancelling one now wait for approval, but role changes, grants and removing someone (built in
 milestone 2) apply at once for Arnav. Option A: keep. Option B: put them behind the same approval.
-Recommend B, as its own small change. Built A (unchanged).
+Recommend B, as its own small change. Built A (unchanged). ANSWERED: B. Built.
+
+## Milestone 12b (prompt 42)
+
+71. **Does undoing a removal need approval?** Removing someone now waits for approval (Q70), but Undo
+applies at once: it was not in the answer, and it gives a person their access back. Option A: keep.
+Option B: put it behind the same approval. Recommend B. Built A (unchanged).
+
+72. **Two Engine shapes are still unwritten:** the request body of `POST /outfits` (the file says "as
+before") and whether `request` in `GET /outfit-sets` is text or the resolved object. YETI sends
+`{request, weather, source}` as before and reads either form. Recommend: add both to the file before
+`wardrobe` goes live.
+
+73. **How far does "a former member" reach?** Built: approvals, History's turn and tool text, and invites,
+matching the name as a whole word and as written ("marco" in lower case stays). Conversation titles and
+summaries, notices and memories of other people are not changed. Where someone else has the same name,
+only the removed person's own rows change. Recommend: keep, and add titles and summaries if you want them
+gone too.

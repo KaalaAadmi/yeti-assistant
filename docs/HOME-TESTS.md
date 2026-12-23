@@ -88,7 +88,7 @@ Marks:
   Have Marco request once more and leave it for 10 minutes -> expect approval to expire, logged as expired in History, and announced on Marco's next turn. (m2, m12)
 
 - [ ] **2.5 Delegated area approvals (m2). [2nd person]**
-  As Arnav in People, grant Marco the `house_devices` permission area.
+  As Arnav in People, grant Marco the `house_devices` permission area, and approve the change in Approvals.
   As Priya, ask to lock the front door.
   Expect Marco to be able to approve Priya's house device request from his device, but unable to approve any `homelab` or `arnav` actions. (m2)
 
@@ -180,7 +180,7 @@ Marks:
   nothing about it in your History. (m12b)
 
 - [ ] **2.19 Wardrobe (m12b). [iPhone]**
-  Needs the Engine's `yeti-routes` branch merged and deployed, Q65's shapes checked, the `wardrobe` item in
+  Needs the Engine's `yeti-routes` branch merged and deployed (its shapes are in `wardrobe-engine-api.md`), the `wardrobe` item in
   Vaultwarden and `wardrobe` in `CONNECTORS_LIVE`. First confirm in the Engine's LiteLLM that
   `wardrobe-vision` and `wardrobe-text` are local with no fallback, and that its `FALLBACK_MODEL` is empty
   (`wardrobe-review`, the second opinion, is the one cloud route). Rebuild the iPhone app first: the photo
@@ -194,7 +194,10 @@ Marks:
   5. Tap Wore this: under History, Outfits, expect the chain of sets and the one worn.
   6. In Chat, send a shop link and "should I get this?" (and try a photo in a Discord DM): expect a verdict,
      and no cloud call in the LiteLLM log. Tap Second opinion: now expect one, shown under the local verdict
-     with "agrees" or "disagrees". Then tap Bought or Skipped.
+     with "agrees" or "disagrees". Then tap Bought or Skipped: the two buttons stop working after one press.
+     After asking YETI to search the web, ask about a link you type yourself: expect a verdict. Ask it to
+     check a link from the page it found: expect "I read a web page just now". Send a photo with no words
+     from another linked account: expect "I can't look at photos here."
   7. On an office day expect the outfit on Today, and a brief line that names no item.
   8. In a shared Discord channel, ask what to wear: expect no item named.
   9. As anyone else: no Wardrobe in either app, `/wardrobe` shows nothing, and nothing about it under
@@ -208,12 +211,15 @@ Marks:
   2. Show the link. Open it on the other device and tap the button: expect "Welcome", and the person in People.
   3. Open the same link again: expect "That invite link doesn't work."
   4. Make another, cancel it, approve the cancel: its link says the same.
-  5. As anyone else: People offers no way to invite. Remove the made-up person. (m12b)
+  5. Change the made-up person's role: expect "Approve the change", and the old role until you approve it in
+     Approvals. Tick a "Can approve" box and check the same. Then remove them: nothing happens until you
+     approve. Undo works for 7 days.
+  6. As anyone else: People offers no way to invite. (m12b)
 
 - [ ] **2.21 Services, System and Usage (m12b). [iPhone]**
   1. Services: expect each connector's real state, "Connected, read-only" where it is read-only, no made-up
      "Found" list, and "Scanning the boxes isn't available yet". Add one item to the Vaultwarden collection,
-     tap Check again, and expect its state to change.
+     tap Check again, and expect its state to change. With core stopped, Check again says it didn't work.
   2. System: expect Database, Valkey and Model gateway "Up". Stop Valkey on the dev machine and Check again:
      expect "Down" with no address or error text. Start it again. No restart button anywhere.
   3. Usage: expect this month's counts and, if LiteLLM keeps spend for YETI's key, its figure in dollars;
@@ -267,8 +273,9 @@ Marks:
 
 - [ ] **3.9 Removing a person and 7-day memory grace period (m5, m6).**
   In People screen, remove a test person.
-  Expect person disabled immediately.
-  Verify in database that memory bank and personal notes are scheduled for deletion after 7 days, and that Undo can restore them before the grace period expires. (m5, m6)
+  Expect nothing to change until you approve it in Approvals; then the person is disabled immediately.
+  Verify in database that memory bank and personal notes are scheduled for deletion after 7 days, and that Undo can restore them before the grace period expires. After the 7 days, their name in Approvals and History reads "a former
+  member". (m5, m6)
 
 - [ ] **3.10 UI performance, Reduce Motion, and orb rendering (m12). [iPhone]**
   Open chat with multiple streaming requests.
