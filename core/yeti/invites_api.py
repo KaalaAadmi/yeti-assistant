@@ -175,7 +175,7 @@ def make_router(app) -> APIRouter:
         if not await st.access.set_invite_token(invite_id, digest(token), st.clock()):
             raise HTTPException(404, CLOSED)
         # after `#`, so no server or proxy ever sees it
-        url = f"{st.settings.yeti_web_url.rstrip('/')}/join#{token}"
+        url = f"{str(st.settings.yeti_web_url).rstrip('/')}/join#{token}"
         return InviteLink(url=url, qr=qr_of(url))
 
     @router.post("/v1/join")

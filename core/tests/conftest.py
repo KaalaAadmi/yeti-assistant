@@ -50,6 +50,8 @@ def make_settings():
             bw_password=BW_PASSWORD,
         )
         values.update(overrides)
+        if values.get("yeti_env") == "production":
+            values.setdefault("yeti_web_url", "https://yeti.example")
         return Settings(_env_file=None, **values)
 
     return make

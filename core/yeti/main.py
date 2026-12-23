@@ -382,8 +382,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         await app.state.timers.close()
         await pool.close()
 
-    app = FastAPI(title="YETI core", lifespan=lifespan)
-    app.state.settings = settings or load_settings()
+    settings = settings or load_settings()
+    # The API's own description names every route, the owner-only ones too: development only.
+    hidden = {} if settings.dev_login_enabled else {"openapi_url": None}  # takes /docs with it
+    app = FastAPI(title="YETI core", lifespan=lifespan, **hidden)
+    app.state.settings = settings
     app.state.registry = None
     app.state.fake_sherpa = FakeSherpa(factory.FAKE_SHERPA_TOKEN)  # one, so state survives
     app.state.fake_wardrobe = FakeWardrobe()  # one, so what was done stays done

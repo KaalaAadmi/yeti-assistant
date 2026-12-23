@@ -188,6 +188,10 @@ def test_litellm_key_is_required_in_development_only(make_settings, monkeypatch,
         if key != "LITELLM_API_KEY":
             monkeypatch.setenv(key, value)
     monkeypatch.setenv("YETI_ENV", "production")
+    with pytest.raises(SystemExit) as no_web:
+        load_settings(tmp_path / "no.env")
+    assert str(no_web.value) == "Missing required setting: YETI_WEB_URL"
+    monkeypatch.setenv("YETI_WEB_URL", "https://yeti.example")
     assert load_settings(tmp_path / "no.env").litellm_api_key is None
     monkeypatch.setenv("YETI_ENV", "development")
     with pytest.raises(SystemExit) as exit_:
@@ -275,3 +279,20 @@ def test_the_gateway_reads_its_master_key_from_the_environment_and_binds_locally
     assert "master_key: os.environ/LITELLM_MASTER_KEY" in config
     assert not [line for line in config.splitlines() if "sk-" in line and "#" not in line]
     assert "--host 127.0.0.1" in config
+
+
+DESCRIPTIONS = ("/openapi.json", "/docs", "/redoc")
+
+
+@pytest.mark.parametrize("env", [{"yeti_env": "production"}, {"yeti_dev_login": False}])
+def test_the_api_describes_itself_only_while_dev_login_is_on(make_settings, env):
+    hidden = TestClient(create_app(make_settings(**env)))
+    assert [hidden.get(p).status_code for p in DESCRIPTIONS] == [404, 404, 404]
+    shown = TestClient(create_app(make_settings(yeti_dev_login=True)))
+    assert [shown.get(p).status_code for p in DESCRIPTIONS] == [200, 200, 200]
+
+
+def test_production_does_not_start_without_the_web_apps_address(make_settings):
+    with pytest.raises(ValueError, match="YETI_WEB_URL"):
+        make_settings(yeti_env="production", yeti_web_url=None)
+    assert make_settings().yeti_web_url == "http://localhost:3000"

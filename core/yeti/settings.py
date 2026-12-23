@@ -25,7 +25,8 @@ class Settings(BaseSettings):
     yeti_port: int = 8000
     yeti_secret_key: str
     yeti_allowed_origins: CsvList = []
-    yeti_web_url: str = "http://localhost:3000"  # the web app's address, for invite links
+    # For invite links. Required in production; development falls back to localhost.
+    yeti_web_url: str | None = None
     yeti_dev_login: bool = False
     yeti_personality_default: Literal["composed", "tired"] = "composed"  # the house style
 
@@ -133,7 +134,10 @@ class Settings(BaseSettings):
         if self.is_dev:
             if not self.litellm_api_key:
                 raise MissingSetting("LITELLM_API_KEY")
+            self.yeti_web_url = self.yeti_web_url or "http://localhost:3000"
             return self
+        if not self.yeti_web_url:
+            raise MissingSetting("YETI_WEB_URL")
         for name, is_set in (
             ("CONNECTORS_LIVE", bool(self.connectors_live)),
             ("DEV_EMAIL_TO", bool(self.dev_email_to)),
