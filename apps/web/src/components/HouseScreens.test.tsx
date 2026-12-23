@@ -1,0 +1,68 @@
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach } from "vitest";
+
+import { Services, System, Usage } from "./House";
+import { Shell } from "./Shell";
+
+vi.mock("./Requests", () => ({ Requests: () => null }));
+vi.mock("@/api/events", () => ({ watchEvents: () => () => {} }));
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+const row = (name: string, state: string) => ({ name, state, host: "homelab", connected: state.startsWith("live") });
+let data: Record<string, unknown>;
+
+beforeEach(() => {
+  window.sessionStorage.clear();
+  data = {
+    "/v1/services": { connectors: [row("wardrobe", "fake"), row("home-assistant", "live")], found: [{ name: "Mealie", box: "K8 Plus", port: 9925 }], scan_available: true, demo: true },
+    "/v1/system": { checks: [{ name: "Database", up: true }, { name: "Valkey", up: false }], connectors: [row("tfi", "off_unreachable")] },
+    "/v1/usage": { month: "2026-12", turns: 12, private_turns: 3, roles: [{ role: "yeti-fast", turns: 9 }], spend_usd: null, budget_usd: null },
+    "/v1/dev/users": [{ id: "1", display_name: "Arnav", role: "owner" }, { id: "2", display_name: "Marco", role: "flatmate" }],
+  };
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+    const path = new URL(input instanceof Request ? input.url : String(input)).pathname;
+    return path in data ? json(data[path]) : json([]);
+  });
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const me = { id: "1", name: "Arnav", role: "owner" } as never;
+
+test("Services lists what is connected and marks a made-up scan", async () => {
+  render(<Services me={me} />);
+  const found = await screen.findByRole("region", { name: "Found, not connected" });
+  expect(within(found).getByText("Mealie")).toBeInTheDocument();
+  expect(screen.getByText("(demo data)")).toBeInTheDocument();
+  expect(screen.getByText("Connected")).toBeInTheDocument();
+  expect(screen.getByText("Made-up data")).toBeInTheDocument();
+});
+
+test("System shows what is down, and offers no restart", async () => {
+  render(<System me={me} />);
+  expect((await screen.findByText("Valkey")).closest("li")).toHaveTextContent("Down");
+  expect(screen.getByText("Database").closest("li")).toHaveTextContent("Up");
+  expect(screen.queryByRole("button", { name: /restart/i })).not.toBeInTheDocument();
+});
+
+test("Usage says not available, never zero, when LiteLLM keeps no spend", async () => {
+  render(<Usage me={me} />);
+  expect(await screen.findByText("Not available")).toBeInTheDocument();
+  expect(screen.queryByText(/\$0/)).not.toBeInTheDocument();
+  expect(screen.getByText("yeti-fast").closest("li")).toHaveTextContent("9");
+});
+
+test("only the owner is offered the three pages", async () => {
+  render(<Shell />);
+  await userEvent.click(await screen.findByRole("button", { name: /Marco/ }));
+  await screen.findByLabelText("Message");
+  for (const name of ["Services", "System", "Usage"]) expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+  cleanup();
+  window.sessionStorage.clear();
+  render(<Shell />);
+  await userEvent.click(await screen.findByRole("button", { name: /Arnav/ }));
+  for (const name of ["Services", "System", "Usage"]) expect(await screen.findByRole("button", { name })).toBeInTheDocument();
+});

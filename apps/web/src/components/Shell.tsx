@@ -1,7 +1,7 @@
 "use client";
 
 import type { Draft } from "@yeti/api-client";
-import { Bell, FilePen, Film, History as HistoryIcon, House, Lightbulb, ListChecks, Menu, MessageCircle, Notebook, Plug, ShieldCheck, SlidersHorizontal, Sun, Users, X, Repeat, Shirt } from "lucide-react";
+import { Activity, Bell, Boxes, ChartColumn, FilePen, Film, History as HistoryIcon, House, Lightbulb, ListChecks, Menu, MessageCircle, Notebook, Plug, ShieldCheck, SlidersHorizontal, Sun, Users, X, Repeat, Shirt } from "lucide-react";
 import { Wardrobe } from "./Wardrobe";
 import { useEffect, useState } from "react";
 
@@ -21,6 +21,7 @@ import { Memory } from "./Memory";
 import { Orb } from "./Orb";
 import { Lists } from "./Lists";
 import { Notes } from "./Notes";
+import { Services, System, Usage } from "./House";
 import { People } from "./People";
 import { Proposals } from "./Proposals";
 import { Reminders } from "./Reminders";
@@ -28,7 +29,7 @@ import { Settings } from "./Settings";
 import { Toasts } from "./Toasts";
 import { TodayScreen } from "./Today";
 
-type Page = "chat" | "today" | "home" | "routines" | "media" | "approvals" | "history" | "people" | "connectors" | "settings" | "notes" | "reminders" | "lists" | "memory" | "proposals" | "wardrobe";
+type Page = "chat" | "today" | "home" | "routines" | "media" | "approvals" | "history" | "people" | "connectors" | "settings" | "notes" | "reminders" | "lists" | "memory" | "proposals" | "wardrobe" | "services" | "system" | "usage";
 type Item = { page: Page; label: string; icon: typeof Sun };
 
 const MAIN: Item[] = [
@@ -48,10 +49,13 @@ const MAIN: Item[] = [
 const HOUSE: Item[] = [
   { page: "people", label: "People", icon: Users },
   { page: "connectors", label: "Connectors", icon: Plug },
+  { page: "services", label: "Services", icon: Boxes },
+  { page: "system", label: "System", icon: Activity },
+  { page: "usage", label: "Usage", icon: ChartColumn },
   { page: "history", label: "History", icon: HistoryIcon },
   { page: "proposals", label: "Proposals", icon: FilePen },
 ];
-const OWNER_ONLY: Page[] = ["people", "connectors", "proposals", "wardrobe"];
+const OWNER_ONLY: Page[] = ["people", "connectors", "proposals", "wardrobe", "services", "system", "usage"];
 
 /** What waits for this person: pending approvals plus Discord link requests. Refreshes on the live stream. */
 function useWaiting(me: Me | null): number {
@@ -151,6 +155,9 @@ export function Shell() {
         {page === "people" && <People me={me} />}
         {page === "wardrobe" && me.role === "owner" && <Wardrobe me={me} />}
         {page === "connectors" && <Connectors me={me} />}
+        {page === "services" && me.role === "owner" && <Services me={me} />}
+        {page === "system" && me.role === "owner" && <System me={me} />}
+        {page === "usage" && me.role === "owner" && <Usage me={me} />}
       </div>
     </div>
   );
