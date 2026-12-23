@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/api/client";
 import type { components } from "@yeti/api-client";
 import type { Me } from "@/session";
-import { ItemPhoto, OpinionLine, Outfit, type OutfitSet, VerdictChip } from "./Outfit";
+import { ItemPhoto, OpinionLine, Outfit, type OutfitSet, VerdictChip, why } from "./Outfit";
 
 type Data = components["schemas"]["WardrobeOut"];
 type Item = components["schemas"]["WardrobeItem"];
@@ -18,11 +18,6 @@ const TOGGLES = [["office_days", "On office days"], ["before_events", "Before ca
 const FIELDS = [["name", "Name"], ["category", "Category"], ["subtype", "Type"], ["colour", "Colour"], ["season", "Season"], ["formality", "Formality"]] as const;
 const ADD_HINT = "To add clothes, take a photo of one item, then add it to “Clothes” in Immich.";
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-IE", { weekday: "short", day: "numeric", month: "short" });
-
-function why(error: unknown): string {
-  const detail = (error as { detail?: unknown } | undefined)?.detail;
-  return typeof detail === "string" ? detail : "That didn't work.";
-}
 
 /** A new item from Immich: its cut-out is checked once, here. */
 function Pending({ role, item, others, version, resolve, cut }: { role: string; item: Item; others: Item[]; version: string; resolve: (body: components["schemas"]["Resolve"]) => void; cut: (how: "use_crop" | "redo") => void }) {

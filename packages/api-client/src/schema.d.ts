@@ -7295,7 +7295,9 @@ export interface operations {
     services_v1_services_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -7310,12 +7312,23 @@ export interface operations {
                     "application/json": components["schemas"]["Services"];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     system_v1_system_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -7328,6 +7341,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["System"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -7494,7 +7516,9 @@ export interface operations {
     usage_v1_usage_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -7507,6 +7531,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Usage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -7,6 +7,12 @@ import { useSession } from "./session";
 import { color, radius, space, ty } from "./theme";
 import { Button } from "./ui";
 
+/** Core's own plain reason; a list of validation errors is not one. */
+export function why(error: unknown, otherwise = "That didn't work."): string {
+  const detail = (error as { detail?: unknown } | undefined)?.detail;
+  return typeof detail === "string" ? detail : otherwise;
+}
+
 export type OutfitData = components["schemas"]["OutfitSet"];
 type Opinion = components["schemas"]["Opinion"];
 
@@ -131,7 +137,7 @@ export function VerdictView({ check }: { check: VerdictCard }) {
     once(async () => {
       const { data, error } = await api.POST("/v1/wardrobe/buy-checks/{check_id}/second-opinion", { params: { path } });
       if (data) setOpinion(data);
-      else setNote((error as { detail?: unknown })?.detail ? String((error as { detail?: unknown }).detail) : "I couldn't get a second opinion.");
+      else setNote(why(error, "I couldn't get a second opinion."));
     });
 
   const decide = (decision: "bought" | "skipped") =>

@@ -640,3 +640,14 @@ def test_no_picture_ever_reaches_a_model(house):
     # and core has no way to send one: nothing builds an image part for a model
     source = Path(__file__).resolve().parents[1] / "yeti"
     assert not [p for p in source.rglob("*.py") if re.search(BinaryContent.__name__, p.read_text())]
+
+
+def test_an_engine_answer_with_a_field_missing_is_a_503_not_a_crash(house, monkeypatch):
+    client, _, _ = house
+
+    async def empty(self, body):
+        return {}
+
+    monkeypatch.setattr(Engine, "outfits", empty)
+    got = client.post("/v1/wardrobe/outfits", json={"occasion": ""}, headers=ARNAV)
+    assert got.status_code == 503, got.text

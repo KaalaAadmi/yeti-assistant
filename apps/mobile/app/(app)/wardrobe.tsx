@@ -4,7 +4,7 @@ import { Pressable, ScrollView, Switch, Text, TextInput, View } from "react-nati
 import type { components } from "@yeti/api-client";
 import { ChevronLeft } from "lucide-react-native";
 
-import { Garment, type OutfitData, OutfitView, opinionLine, verdictWord } from "../../src/OutfitView";
+import { Garment, type OutfitData, OutfitView, opinionLine, verdictWord, why } from "../../src/OutfitView";
 import { useSession } from "../../src/session";
 import { color, radius, space, ty } from "../../src/theme";
 import { Button, IconButton, Screen, Section } from "../../src/ui";
@@ -28,11 +28,6 @@ const ADD_HINT = "To add clothes, take a photo of one item with the camera, then
 const OFFLINE = "I can't reach YETI right now.";
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-IE", { weekday: "short", day: "numeric", month: "short" });
-
-const why = (error: unknown) => {
-  const detail = (error as { detail?: unknown } | undefined)?.detail;
-  return typeof detail === "string" ? detail : "That didn't work.";
-};
 
 function Chips<T extends string>({ options, value, onPick }: { options: readonly (readonly [T, string])[]; value: T; onPick: (v: T) => void }) {
   return (

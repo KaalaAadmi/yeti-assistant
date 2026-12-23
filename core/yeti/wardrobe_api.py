@@ -2,6 +2,7 @@
 Engine. No photo goes in; pictures come out only through these routes, never cached. Anyone else
 gets a 404 before a route is reached (`owner_only`)."""
 
+import logging
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -10,7 +11,7 @@ from pydantic import BaseModel, Field, model_validator
 from yeti import clock as clk
 from yeti.auth import Caller, current_user, discord_caller
 from yeti.connectors.base import ConnectorError, Refused
-from yeti.connectors.wardrobe import Missing
+from yeti.connectors.wardrobe import FAILED, Missing
 from yeti.db import User
 from yeti.wardrobe import Opinion, OutfitSet, PastSet, PastVerdict, WardrobeItem
 
@@ -94,6 +95,9 @@ class Said(BaseModel):
     text: str
 
 
+log = logging.getLogger("yeti.wardrobe")
+
+
 async def ask(call):
     try:
         return await call
@@ -103,6 +107,9 @@ async def ask(call):
         raise HTTPException(400, str(err)) from err
     except ConnectorError as err:
         raise HTTPException(503, str(err)) from err
+    except KeyError as err:  # a reply without a field we read: some shapes are undocumented (Q65)
+        log.warning("wardrobe reply had no %s", err)
+        raise HTTPException(503, FAILED) from err
 
 
 def _image(found: tuple[bytes, str]) -> Response:
