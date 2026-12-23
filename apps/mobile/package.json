@@ -55,6 +55,7 @@
   "jest": {
     "preset": "jest-expo",
     "testTimeout": 30000,
+    "maxWorkers": 2,
     "setupFilesAfterEnv": [
       "<rootDir>/tests/setup.tsx"
     ],
