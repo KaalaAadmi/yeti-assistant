@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach } from "vitest";
 
@@ -77,6 +77,7 @@ async function respond(request: Request): Promise<Response> {
   }
   if (pathname === "/v1/connect/google")
     return json({ configured: true, connected: google, needs_reconnect: false, unreachable: false, calendars: google ? CALENDARS : [] });
+  if (pathname === "/v1/people/invites") return json([]);
   if (pathname === "/v1/people/removed") return json([]);
   if (pathname === "/v1/people") return json(m === "POST" ? { ...PERSON, display_name: "Sam" } : [{ ...PERSON, discord_linked: discordLinked }]);
   if (pathname === "/v1/notes") return json([{ id: "n1", scope: "personal", title: null, body: "Buy oat milk", mine: true, created_at: "2030-01-01T00:00:00Z", updated_at: "2030-01-01T00:00:00Z" }]);
@@ -146,7 +147,7 @@ test("history shows a request with its tool call", async () => {
   expect(await screen.findByText(/home-assistant\.HassTurnOn \(sensitive\)/)).toBeInTheDocument();
 });
 
-test("only the owner has People; adding sends an Idempotency-Key and a grant is a PATCH", async () => {
+test("only the owner has People; a grant is a PATCH", async () => {
   await signInAs(/Marco/);
   await screen.findByLabelText("Message");
   expect(screen.queryByRole("button", { name: "People" })).not.toBeInTheDocument();
@@ -155,13 +156,7 @@ test("only the owner has People; adding sends an Idempotency-Key and a grant is 
 
   await signInAs(/Arnav/);
   await userEvent.click(await screen.findByRole("button", { name: "People" }));
-  await userEvent.type(await screen.findByLabelText("Name"), "Sam");
-  await userEvent.click(screen.getByRole("button", { name: "Add person" }));
-  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Added Sam."));
-  const add = calls.find((c) => c.method === "POST" && c.url === "/v1/people")!;
-  expect(add.headers["idempotency-key"]).toBeTruthy();
-
-  await userEvent.click(await screen.findByRole("checkbox", { name: "Devices" }));
+  await userEvent.click(await within(await screen.findByRole("table")).findByRole("checkbox", { name: "Devices" }));
   await waitFor(() => expect(calls.some((c) => c.method === "PATCH")).toBe(true));
   expect(calls.find((c) => c.method === "PATCH")!.body).toEqual({ grants: ["house_devices"] });
 });

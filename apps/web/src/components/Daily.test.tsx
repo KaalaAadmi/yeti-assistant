@@ -43,6 +43,7 @@ async function respond(request: Request): Promise<Response> {
   if (pathname === "/v1/lists/items/i1") return json({ ok: true });
   if (pathname.startsWith("/v1/office-days/")) return json({ day: "2026-11-20", planned: "home", actual: null });
   if (pathname === "/v1/people") return json([]);
+  if (pathname === "/v1/people/invites") return json([]);
   if (pathname === "/v1/people/removed") return json([GONE]);
   if (pathname === "/v1/people/discord-blocks") return json([]);
   if (pathname === "/v1/people/p9/restore") return json({ id: "p9", display_name: "Sam", email: null, role: "flatmate", grants: [] });

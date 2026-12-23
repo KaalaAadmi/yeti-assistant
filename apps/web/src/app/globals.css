@@ -370,3 +370,5 @@ label.button { display: inline-flex; align-items: center; justify-content: cente
 label.button.primary { background: var(--accent-primary); color: var(--text-on-accent); border-color: transparent; }
 label.button:focus-within { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 .collage { width: 100%; max-width: 320px; border-radius: var(--radius-card); background: var(--surface-elevated); }
+.qr { width: 220px; height: 220px; border-radius: var(--radius-sm); }
+.link { overflow-wrap: anywhere; }

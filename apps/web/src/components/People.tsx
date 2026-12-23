@@ -9,6 +9,8 @@ import type { Me } from "@/session";
 type Person = components["schemas"]["PersonOut"];
 type Removed = components["schemas"]["RemovedPerson"];
 type Block = components["schemas"]["DiscordBlock"];
+type Invite = components["schemas"]["InviteOut"];
+type Link = components["schemas"]["InviteLink"];
 type Role = "partner" | "flatmate" | "guest";
 type Device = components["schemas"]["PhoneOut"];
 const GRANTS = ["shared_calendar", "shared_lists", "shared_notes", "house_routines", "house_devices"] as const;
@@ -24,21 +26,24 @@ export function People({ me }: { me: Me }) {
   const [note, setNote] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [role, setRole] = useState<Role>("flatmate");
-  // One key per form fill, so a double click or retry adds one person.
-  const [key, setKey] = useState(() => crypto.randomUUID());
+  const [grants, setGrants] = useState<(typeof GRANTS)[number][]>([]);
+  const [invites, setInvites] = useState<Invite[]>([]);
+  const [links, setLinks] = useState<Record<string, Link>>({});
 
   const load = useCallback(async () => {
-    const [people, waiting, blocked, devs] = await Promise.all([
+    const [people, waiting, blocked, devs, open] = await Promise.all([
       api(me.role).GET("/v1/people"),
       api(me.role).GET("/v1/people/removed"),
       api(me.role).GET("/v1/people/discord-blocks"),
       api(me.role).GET("/v1/devices"),
+      api(me.role).GET("/v1/people/invites"),
     ]);
     if (people.data && waiting.data && blocked.data) {
       setRows(people.data);
       setRemoved(waiting.data);
       setBlocks(blocked.data);
       if (devs.data) setDevices(devs.data);
+      if (open.data) setInvites(open.data);
     } else setNote("Something went wrong on the server. Please try again.");
   }, [me.role]);
 
@@ -48,16 +53,24 @@ export function People({ me }: { me: Me }) {
 
   async function add(e: React.FormEvent) {
     e.preventDefault();
-    const { data } = await api(me.role).POST("/v1/people", {
-      params: { header: { "idempotency-key": key } },
-      body: { display_name: name, role, grants: [] },
-    });
-    setNote(data ? `Added ${data.display_name}.` : "Could not add that person.");
+    const { data } = await api(me.role).POST("/v1/people/invites", { body: { display_name: name, role, grants } });
+    setNote(data ? `Approve it in Approvals. Then show ${name}'s link here.` : "Could not ask for that invite.");
     if (data) {
       setName("");
-      setKey(crypto.randomUUID());
+      setGrants([]);
     }
-    await load();
+  }
+
+  async function show(i: Invite) {
+    const { data } = await api(me.role).POST("/v1/people/invites/{invite_id}/link", { params: { path: { invite_id: i.id } } });
+    if (data) setLinks((l) => ({ ...l, [i.id]: data }));
+    else setNote("That invite is closed.");
+    if (!data) await load();
+  }
+
+  async function cancel(i: Invite) {
+    const { data } = await api(me.role).DELETE("/v1/people/invites/{invite_id}", { params: { path: { invite_id: i.id } } });
+    setNote(data ? "Approve the cancel in Approvals." : "That invite is closed.");
   }
 
   async function toggle(p: Person, grant: (typeof GRANTS)[number]) {
@@ -113,15 +126,55 @@ export function People({ me }: { me: Me }) {
         </div>
       </div>
       {note && <p role="status" className="notice">{note}</p>}
-      <form className="card add-row" onSubmit={(e) => void add(e)}>
-        <input aria-label="Name" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} required />
-        <select aria-label="Role" value={role} onChange={(e) => setRole(e.target.value === "partner" || e.target.value === "guest" ? e.target.value : "flatmate")}>
-          <option value="partner">Partner</option>
-          <option value="flatmate">Flatmate</option>
-          <option value="guest">Guest</option>
-        </select>
-        <button type="submit">Add person</button>
+      <form className="card stack" aria-label="Add someone" onSubmit={(e) => void add(e)}>
+        <h2>Add someone</h2>
+        <div className="acts">
+          <input aria-label="Name" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} />
+          <select aria-label="Role" value={role} onChange={(e) => setRole(e.target.value === "partner" || e.target.value === "guest" ? e.target.value : "flatmate")}>
+            <option value="partner">Partner</option>
+            <option value="flatmate">Flatmate</option>
+            <option value="guest">Guest</option>
+          </select>
+        </div>
+        <div className="grants">
+          <span className="caption">Can approve</span>
+          {GRANTS.map((g) => (
+            <label key={g}>
+              <input type="checkbox" checked={grants.includes(g)} onChange={() => setGrants((all) => (all.includes(g) ? all.filter((x) => x !== g) : [...all, g]))} /> {GRANT[g]}
+            </label>
+          ))}
+        </div>
+        <div className="acts">
+          <button type="submit" className="primary">Create invite</button>
+        </div>
+        <p className="muted">One use, 24 hours. You approve it on this device first.</p>
       </form>
+      {invites.length > 0 && (
+        <section className="card" aria-label="Invited">
+          <h2>Invited</h2>
+          <div className="rows">
+            {invites.map((i) => (
+              <div key={i.id} className="stack">
+                <div className="row">
+                  <div className="grow">{i.display_name} <span className="chip">{word(i.role)}</span> <span className="muted">ends in {Math.max(0, Math.floor((Date.parse(i.expires_at) - Date.now()) / 3600_000))} h</span></div>
+                  <button onClick={() => void show(i)} aria-label={`Show ${i.display_name}'s link`}>Show link</button>
+                  <button className="danger" onClick={() => void cancel(i)} aria-label={`Cancel ${i.display_name}'s invite`}>Cancel</button>
+                </div>
+                {links[i.id] && (
+                  <div className="stack">
+                    <img className="qr" src={links[i.id].qr} alt={`QR code for ${i.display_name}'s invite`} />
+                    <code className="link">{links[i.id].url}</code>
+                    <div className="acts">
+                      <button onClick={() => void navigator.clipboard.writeText(links[i.id].url).then(() => setNote("Link copied."), () => setNote("Copy it by hand."))}>Copy link</button>
+                    </div>
+                    <p className="muted">Works once. Showing it again makes a new link and the old one stops.</p>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
       <div className="card table-card">
         <table>
           <thead>
