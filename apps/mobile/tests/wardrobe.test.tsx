@@ -27,7 +27,7 @@ const past = {
 let sent: { path: string; body: any }[];
 let reads = 0; // GETs of the screen
 
-async function open(url: string, role = "owner") {
+async function open(url: string, role = "owner", more: Record<string, () => Response> = {}) {
   sent = [];
   await SecureStore.setItemAsync("yeti.dev-user", JSON.stringify({ role, name: "Arnav" }));
   const record = (answer: () => Response) => (u: URL, body: unknown) => {
@@ -59,6 +59,7 @@ async function open(url: string, role = "owner") {
         `event: card\ndata: ${JSON.stringify({ kind: "verdict", ...check })}\n\n`,
         `event: done\ndata: ${JSON.stringify({ turn_id: "t", conversation_id: "c", data_class: "private", demo: true, status: "ok", cut_off: false })}\n\n`,
       ),
+    ...more,
   });
   global.fetch = core.impl;
   await renderRouter("./app", { initialUrl: url });
@@ -124,6 +125,8 @@ test("an outfit: collage, wore this, another set in place, and when nothing is l
   await fireEvent.press(screen.getByLabelText("Another set"));
   expect(await screen.findByText("Nothing new left to suggest.")).toBeTruthy();
   expect(screen.queryByLabelText("Another set")).toBeNull();
+  expect(screen.getByLabelText("Collage: Navy overshirt, Grey tee")).toBeTruthy(); // still there
+  expect(screen.getByLabelText("Worn")).toBeDisabled();
   await fireEvent(screen.getByLabelText("Every morning"), "valueChange", true);
   await waitFor(() => expect(sent.at(-1)).toEqual({ path: "/v1/wardrobe/settings", body: { every_morning: true } }));
 });
@@ -172,4 +175,14 @@ test("More hides Wardrobe from a flatmate", async () => {
   await open("/more", "flatmate");
   expect(await screen.findByLabelText("Lists")).toBeTruthy();
   expect(screen.queryByLabelText("Wardrobe")).toBeNull();
+});
+
+test("a check too old for a second opinion says what to do", async () => {
+  await open("/chat", "owner", {
+    "POST /v1/wardrobe/buy-checks/7/second-opinion": () => json({ detail: "Run the buy check again." }, 400),
+  });
+  await fireEvent.changeText(await screen.findByLabelText("Message"), "should I buy this?");
+  await fireEvent.press(screen.getByLabelText("Send"));
+  await fireEvent.press(await screen.findByLabelText("Second opinion"));
+  expect(await screen.findByText("Run the buy check again.")).toBeTruthy();
 });

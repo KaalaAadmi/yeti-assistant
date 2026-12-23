@@ -169,7 +169,7 @@ export function Wardrobe({ me }: { me: Me }) {
           {FIELDS.map(([key, text]) => (
             <label key={key}>
               {text}
-              <input required maxLength={60} value={editing.changed[key] ?? editing.item[key]} onChange={(e) => setEditing({ ...editing, changed: { ...editing.changed, [key]: e.target.value } })} />
+              <input required={key in editing.changed} maxLength={60} value={editing.changed[key] ?? editing.item[key]} onChange={(e) => setEditing({ ...editing, changed: { ...editing.changed, [key]: e.target.value } })} />
             </label>
           ))}
           <div className="acts">

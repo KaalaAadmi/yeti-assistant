@@ -71,11 +71,13 @@ test("the card shows the collage, takes 'wore this', and moves to another set in
   expect(await within(card).findByRole("img", { name: "Collage: Navy overshirt, Grey tee" })).toHaveAttribute("src", "blob:photo");
   await userEvent.click(within(card).getByRole("button", { name: "Wore this" }));
   expect(await within(card).findByText("Noted.")).toBeInTheDocument();
+  expect(within(card).getByRole("button", { name: "Worn" })).toBeDisabled(); // one wear, one tap
   expect(sent).toEqual([{ method: "POST", path: "/v1/wardrobe/worn", body: { suggestion_id: 11 } }]);
   await userEvent.click(within(card).getByRole("button", { name: "Another set" }));
   expect(await within(card).findByRole("img", { name: "Collage: Grey tee" })).toBeInTheDocument();
   await userEvent.click(within(card).getByRole("button", { name: "Another set" }));
   expect(await within(card).findByText("Nothing new left to suggest.")).toBeInTheDocument();
+  expect(within(card).getByRole("img", { name: "Collage: Grey tee" })).toBeInTheDocument(); // still there to wear
   expect(within(card).queryByRole("button", { name: "Another set" })).not.toBeInTheDocument();
 });
 
@@ -157,4 +159,22 @@ test("Today and Chat show the cards", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Send" }));
   expect(await screen.findByRole("article", { name: "Verdict" })).toHaveTextContent("You have one.");
   expect(screen.getByRole("article", { name: "Outfit" })).toHaveTextContent("Grey tee");
+});
+
+test("a check too old for a second opinion says what to do", async () => {
+  vi.stubGlobal("fetch", async () => json({ detail: "Run the buy check again." }, 400));
+  render(<Verdict role="owner" check={check} />);
+  await userEvent.click(screen.getByRole("button", { name: "Second opinion" }));
+  expect(await screen.findByText("Run the buy check again.")).toBeInTheDocument();
+});
+
+test("an item the Engine gave no season can still have its colour corrected", async () => {
+  ITEMS[1] = { ...ITEMS[1], season: "" };
+  render(<Wardrobe me={me} />);
+  await userEvent.click(await screen.findByRole("button", { name: "Edit Grey tee" }));
+  const colour = screen.getByLabelText("Colour");
+  await userEvent.clear(colour);
+  await userEvent.type(colour, "Charcoal");
+  await userEvent.click(screen.getByRole("button", { name: "Save tags" }));
+  await waitFor(() => expect(sent.at(-1)!.body).toEqual({ overrides: { colour: "Charcoal" } }));
 });

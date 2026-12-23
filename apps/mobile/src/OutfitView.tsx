@@ -64,18 +64,25 @@ export function OutfitView({ outfit }: { outfit: OutfitData }) {
   const [moved, setMoved] = useState<{ from: number; set: OutfitData } | null>(null);
   const shown = moved?.from === outfit.set_id ? moved.set : outfit;
   const { busy, note, setNote, once } = useOnce();
+  const [worn, setWorn] = useState<number[]>([]);
+  const [spent, setSpent] = useState<number | null>(null); // the set with nothing after it
 
   const wore = (suggestion_id: number) =>
     once(async () => {
       const { response } = await api.POST("/v1/wardrobe/worn", { body: { suggestion_id } });
       setNote(response.ok ? "Noted." : "That didn't save.");
+      if (response.ok) setWorn((w) => [...w, suggestion_id]);
     });
 
   const another = () =>
     once(async () => {
       const { data } = await api.POST("/v1/wardrobe/outfits/{set_id}/another", { params: { path: { set_id: shown.set_id } } });
-      if (data) setMoved({ from: outfit.set_id, set: data });
-      else setNote("I couldn't get another set.");
+      if (!data) setNote("I couldn't get another set.");
+      else if (data.outfits.length) setMoved({ from: outfit.set_id, set: data });
+      else {
+        setSpent(shown.set_id);
+        setNote(data.text);
+      }
     });
 
   return (
@@ -97,13 +104,13 @@ export function OutfitView({ outfit }: { outfit: OutfitData }) {
             )}
             <Text style={ty.body}>{`${o.rank}. ${names}`}</Text>
             {o.why ? <Text style={ty.muted}>{o.why}</Text> : null}
-            <Button title="Wore this" disabled={busy} onPress={() => void wore(o.suggestion_id)} />
+            <Button title={worn.includes(o.suggestion_id) ? "Worn" : "Wore this"} disabled={busy || worn.includes(o.suggestion_id)} onPress={() => void wore(o.suggestion_id)} />
           </View>
         );
       })}
       {shown.demo && <Text style={ty.caption}>(demo data)</Text>}
       {note && <Text accessibilityRole="alert" style={ty.small}>{note}</Text>}
-      {shown.outfits.length > 0 && <Button title="Another set" tone="secondary" disabled={busy} onPress={() => void another()} />}
+      {shown.outfits.length > 0 && spent !== shown.set_id && <Button title="Another set" tone="secondary" disabled={busy} onPress={() => void another()} />}
     </View>
   );
 }
@@ -122,9 +129,9 @@ export function VerdictView({ check }: { check: VerdictCard }) {
 
   const ask = () =>
     once(async () => {
-      const { data } = await api.POST("/v1/wardrobe/buy-checks/{check_id}/second-opinion", { params: { path } });
+      const { data, error } = await api.POST("/v1/wardrobe/buy-checks/{check_id}/second-opinion", { params: { path } });
       if (data) setOpinion(data);
-      else setNote("I couldn't get a second opinion.");
+      else setNote((error as { detail?: unknown })?.detail ? String((error as { detail?: unknown }).detail) : "I couldn't get a second opinion.");
     });
 
   const decide = (decision: "bought" | "skipped") =>

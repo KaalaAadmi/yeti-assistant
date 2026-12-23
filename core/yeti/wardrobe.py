@@ -5,10 +5,11 @@ log and the verdicts and does the choosing; YETI keeps only when to suggest. Wha
 read here and nowhere else, field by field. The shapes of an outfit set and of a buy check are not
 documented (Q65)."""
 
+import asyncio
 import logging
 import re
 from collections.abc import Callable
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Literal
 
 from pydantic import BaseModel
@@ -35,6 +36,9 @@ IN_APP = "Your outfit is in the app, on the Wardrobe screen."
 NOTHING_NEW = "Nothing new left to suggest from what's in the wardrobe."
 BRIEF_LINE = "Outfit: your outfit is on Today."  # a brief names no item
 ASK_FOR_ONE = "Send me a link, or a photo in a Discord DM."
+# Today's screen waits this long for the Engine, whose local models can take minutes.
+TODAY_WAIT = 5.0
+TRY_AGAIN = timedelta(minutes=10)  # after a suggestion that failed
 
 
 class WardrobeItem(BaseModel):
@@ -162,6 +166,8 @@ class Wardrobe:
         # Today's set, so opening Today twice doesn't make the Engine choose twice.
         # shortcut: in memory, so a restart makes one more set.
         self.made: dict[tuple, OutfitSet] = {}
+        self.making: dict[tuple, asyncio.Task] = {}  # so two opens ask the Engine once
+        self.failed: dict[tuple, datetime] = {}
 
     async def engine(self, user):
         if user.role != "owner" or user.id is None:
@@ -263,7 +269,7 @@ class Wardrobe:
         got = await engine.another(set_id)
         made = await self._set(engine, got, self._title(clk.today(self.st.clock()), []))
         for key, old in self.made.items():  # Today keeps showing the set he moved to
-            if old.set_id == set_id:
+            if old.set_id == set_id and made.outfits:  # an empty one replaces nothing
                 made.title = old.title
                 self.made[key] = made
         return made
@@ -287,25 +293,42 @@ class Wardrobe:
             return False
 
     async def suggestion(self, user, day: date) -> OutfitSet | None:
-        """Today's outfit, when one is due. Never raises."""
+        """Today's outfit, when one is due. Never raises, and never waits long: a slow Engine
+        finishes in the background and the next open shows its answer."""
         if not await self.due(user, day):
             return None
         try:
             plan, event, _ = await self._day(user, day)
             key = (user.id, day, plan, event)
-            if key not in self.made:
-                made = await self.outfit(user, day, source="today")
-                self.made = {k: v for k, v in self.made.items() if k[1] == day} | {key: made}
-            return self.made[key]
+            if key in self.made:
+                return self.made[key]
+            if (at := self.failed.get(key)) and self.st.clock() - at < TRY_AGAIN:
+                return None
+            if key not in self.making:
+                self.making[key] = asyncio.create_task(self._make(user, day, key))
+            return await asyncio.wait_for(asyncio.shield(self.making[key]), TODAY_WAIT)
+        except TimeoutError:
+            return None
         except Exception:  # boundary
             log.warning("No outfit suggestion", exc_info=True)
             return None
 
+    async def _make(self, user, day: date, key: tuple) -> OutfitSet | None:
+        try:
+            made = await self.outfit(user, day, source="today")
+            self.made = {k: v for k, v in self.made.items() if k[1] == day} | {key: made}
+            return made
+        except Exception:  # boundary: a background task must not lose its error
+            log.warning("No outfit suggestion", exc_info=True)
+            self.failed[key] = self.st.clock()
+            return None
+        finally:
+            self.making.pop(key, None)
+
     async def latest_set(self, user) -> dict | None:
-        """The last set he was shown in chat, else the last one of any kind."""
+        """The newest set with an outfit in it: the last one he was shown, wherever that was."""
         sets = await (await self.engine(user)).outfit_sets(limit=10)
-        said = [s for s in sets if s.get("source") in ("chat", "discord")]
-        return (said or sets or [None])[0]
+        return next((s for s in sets if s.get("suggestions")), None)
 
     async def wear(
         self, user, *, suggestion_id: int | None = None, item_ids: list[str] | None = None

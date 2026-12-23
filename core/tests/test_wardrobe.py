@@ -18,7 +18,7 @@ from tests.test_chat import Models, events
 from tests.test_home import ARNAV, JESS, MARCO, PRIYA, who
 from yeti import connectors
 from yeti.clock import FixedClock
-from yeti.connectors.base import Refused
+from yeti.connectors.base import ConnectorError, Refused
 from yeti.connectors.events import Event
 from yeti.connectors.wardrobe import Engine, Missing, segment
 
@@ -167,6 +167,67 @@ def test_an_old_check_says_to_run_it_again():
     )
     with pytest.raises(Refused, match="Run the buy check again"):
         asyncio.run(engine.second_opinion(1))
+
+
+def test_wearing_number_one_means_the_set_he_saw_last(house):
+    client, st, _ = house
+    ask(client, st, "get_outfit", {"occasion": "date"})  # a chat set
+    newer = outfit(client)  # then a newer one on a screen
+    ask(client, st, "log_worn", {"number": 1}, "wearing number 1")
+    assert posts(st, "/wears") == [{"suggestion_id": newer["outfits"][0]["suggestion_id"]}]
+
+
+def test_an_empty_another_set_is_not_the_one_he_wears_or_keeps(house):
+    client, st, _ = house
+    made = outfit(client)
+    while made["outfits"]:
+        kept = made
+        url = f"/v1/wardrobe/outfits/{made['set_id']}/another"
+        made = client.post(url, headers=ARNAV).json()
+    ask(client, st, "log_worn", {"number": 1}, "wearing number 1")
+    assert posts(st, "/wears") == [{"suggestion_id": kept["outfits"][0]["suggestion_id"]}]
+
+
+def test_today_does_not_wait_for_a_slow_engine(house, monkeypatch):
+    client, st, _ = house
+    st.office.planned = office
+    release = asyncio.Event()
+    real, calls = st.wardrobe.outfit, []
+
+    async def slow(*args, **kwargs):
+        calls.append(1)
+        await release.wait()
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(st.wardrobe, "outfit", slow)
+    monkeypatch.setattr("yeti.wardrobe.TODAY_WAIT", 0.05)
+    for _ in range(2):
+        assert client.get("/v1/today", headers=ARNAV).json()["outfit"] is None
+    assert len(calls) == 1  # the one request is still running
+    client.portal.call(release.set)
+    assert client.get("/v1/today", headers=ARNAV).json()["outfit"]["outfits"]
+
+
+def test_a_failed_suggestion_is_not_asked_for_again_at_once(house, monkeypatch):
+    client, st, _ = house
+    st.office.planned = office
+    calls = []
+
+    async def broken(*args, **kwargs):
+        calls.append(1)
+        raise ConnectorError("down")
+
+    monkeypatch.setattr(st.wardrobe, "outfit", broken)
+    for _ in range(2):
+        assert client.get("/v1/today", headers=ARNAV).status_code == 200
+    assert len(calls) == 1
+    st.clock = FixedClock(NOW + timedelta(minutes=11))
+    client.get("/v1/today", headers=ARNAV)
+    assert len(calls) == 2
+
+
+async def office(*args):
+    return "office"
 
 
 def test_a_read_only_engine_is_never_written_to():

@@ -1,4 +1,4 @@
-import { Redirect, useRouter } from "expo-router";
+import { Redirect, useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
 import type { components } from "@yeti/api-client";
@@ -83,9 +83,12 @@ export default function Wardrobe() {
       setNote(OFFLINE);
     }
   }, [api]);
-  useEffect(() => {
-    if (owner) void load();
-  }, [owner, load]);
+  // the tab stays mounted: read again each time it is opened
+  useFocusEffect(
+    useCallback(() => {
+      if (owner) void load();
+    }, [owner, load]),
+  );
 
   // shortcut: the Engine cuts out after it replies, so read once more; a slower one shows next visit
   const later = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -217,7 +220,7 @@ export default function Wardrobe() {
                   <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: space[3] }}>
                     {shown.map((i) => (
                       <Pressable key={i.id} accessibilityRole="button" accessibilityLabel={`Edit ${i.name}`} onPress={() => setForm({ item: i, changed: {} })} style={{ width: "48%" }}>
-                        <Garment id={i.id} name={i.name} full version={redone ? `${redone}` : ""} />
+                        <Garment id={i.id} name={i.name} full version={`${i.cutout}${redone || ""}`} />
                         {i.status === "out" && <Text style={ty.caption}>In the wash</Text>}
                       </Pressable>
                     ))}

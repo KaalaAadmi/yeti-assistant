@@ -55,18 +55,25 @@ export function Outfit({ role, outfit }: { role: string; outfit: OutfitSet }) {
   const [moved, setMoved] = useState<{ from: number; set: OutfitSet } | null>(null);
   const shown = moved?.from === outfit.set_id ? moved.set : outfit;
   const { busy, note, setNote, once } = useOnce();
+  const [worn, setWorn] = useState<number[]>([]);
+  const [spent, setSpent] = useState<number | null>(null); // the set with nothing after it
 
   const wore = (suggestion_id: number) =>
     once(async () => {
       const { response } = await api(role).POST("/v1/wardrobe/worn", { body: { suggestion_id } });
       setNote(response.ok ? "Noted." : "That didn't save.");
+      if (response.ok) setWorn((w) => [...w, suggestion_id]);
     });
 
   const another = () =>
     once(async () => {
       const { data } = await api(role).POST("/v1/wardrobe/outfits/{set_id}/another", { params: { path: { set_id: shown.set_id } } });
-      if (data) setMoved({ from: outfit.set_id, set: data });
-      else setNote("I couldn't get another set.");
+      if (!data) setNote("I couldn't get another set.");
+      else if (data.outfits.length) setMoved({ from: outfit.set_id, set: data });
+      else {
+        setSpent(shown.set_id);
+        setNote(data.text);
+      }
     });
 
   return (
@@ -81,14 +88,14 @@ export function Outfit({ role, outfit }: { role: string; outfit: OutfitSet }) {
             <p><strong>{o.rank}.</strong> {names}</p>
             {o.why && <p className="muted">{o.why}</p>}
             <div className="acts">
-              <button type="button" className="primary" disabled={busy} onClick={() => void wore(o.suggestion_id)}><Check size={16} aria-hidden="true" />Wore this</button>
+              <button type="button" className="primary" disabled={busy || worn.includes(o.suggestion_id)} onClick={() => void wore(o.suggestion_id)}><Check size={16} aria-hidden="true" />{worn.includes(o.suggestion_id) ? "Worn" : "Wore this"}</button>
             </div>
           </section>
         );
       })}
       {shown.demo && <span className="demo">(demo data)</span>}
       {note && <p role="status" className="muted">{note}</p>}
-      {shown.outfits.length > 0 && (
+      {shown.outfits.length > 0 && spent !== shown.set_id && (
         <div className="acts">
           <button type="button" disabled={busy} onClick={() => void another()}>Another set</button>
         </div>
@@ -118,9 +125,9 @@ export function Verdict({ role, check }: { role: string; check: Omit<VerdictCard
 
   const ask = () =>
     once(async () => {
-      const { data } = await api(role).POST("/v1/wardrobe/buy-checks/{check_id}/second-opinion", { params: { path } });
+      const { data, error } = await api(role).POST("/v1/wardrobe/buy-checks/{check_id}/second-opinion", { params: { path } });
       if (data) setOpinion(data);
-      else setNote("I couldn't get a second opinion.");
+      else setNote((error as { detail?: unknown })?.detail ? String((error as { detail?: unknown }).detail) : "I couldn't get a second opinion.");
     });
 
   const decide = (decision: "bought" | "skipped") =>
