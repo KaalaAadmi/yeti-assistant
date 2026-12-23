@@ -1,0 +1,128 @@
+"""The purge's last step on real Postgres: the name leaves approvals, the command log and invites.
+
+Skipped without DATABASE_TEST_URL (a migrated scratch database). It deletes what it makes.
+"""
+
+import json
+import os
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
+import pytest
+
+from yeti.access import PgAccess
+from yeti.removal import without_name
+
+URL = os.environ.get("DATABASE_TEST_URL")
+pytestmark = pytest.mark.skipif(not URL, reason="set DATABASE_TEST_URL to run against Postgres")
+
+
+@pytest.fixture
+async def house():
+    asyncpg = pytest.importorskip("asyncpg")
+    pool = await asyncpg.create_pool(URL, min_size=1, max_size=2)
+    made: list = []
+
+    async def person(name):
+        made.append(uuid4())
+        await pool.execute(
+            "INSERT INTO users (id, display_name, role) VALUES ($1, $2, 'flatmate')", made[-1], name
+        )
+        return made[-1]
+
+    async def said(user_id, text):
+        """A turn with a tool call and an approval, all naming somebody in `text`."""
+        conversation, turn, card = uuid4(), uuid4(), uuid4()
+        await pool.execute(
+            "INSERT INTO conversations (id, user_id, channel) VALUES ($1, $2, 'web')",
+            conversation,
+            user_id,
+        )
+        await pool.execute(
+            "INSERT INTO turns (id, conversation_id, user_id, channel, input_text, reply_text,"
+            " status) VALUES ($1, $2, $3, 'web', $4, $4, 'ok')",
+            turn,
+            conversation,
+            user_id,
+            text,
+        )
+        await pool.execute(
+            "INSERT INTO approvals (id, turn_id, requested_by, approver_id, summary, action,"
+            " status, expires_at) VALUES ($1, $2, $3, $3, $4, $5::jsonb, 'expired', $6)",
+            card,
+            turn,
+            user_id,
+            text,
+            json.dumps({"server": "email", "tool": "SendEmail", "input": {"body": text}}),
+            datetime.now(UTC) + timedelta(hours=1),
+        )
+        await pool.execute(
+            "INSERT INTO tool_calls (id, turn_id, server, tool, risk, input, result,"
+            " output_summary, approval_id)"
+            " VALUES ($1, $2, 'email', 'SendEmail', 'sensitive', $3::jsonb, 'ok', $4, $5)",
+            uuid4(),
+            turn,
+            json.dumps({"body": text}),
+            text,
+            card,
+        )
+        return turn
+
+    async def read(turn):
+        return await pool.fetchrow(
+            "SELECT t.input_text, t.reply_text, a.summary, a.action::text, c.input::text,"
+            " c.output_summary FROM turns t JOIN approvals a ON a.turn_id = t.id"
+            " JOIN tool_calls c ON c.turn_id = t.id WHERE t.id = $1",
+            turn,
+        )
+
+    yield pool, PgAccess(pool), person, said, read
+    await pool.execute(
+        "DELETE FROM tool_calls WHERE turn_id IN (SELECT id FROM turns WHERE user_id = ANY($1))",
+        made,
+    )
+    await pool.execute("DELETE FROM approvals WHERE requested_by = ANY($1)", made)
+    await pool.execute("DELETE FROM conversations WHERE user_id = ANY($1)", made)
+    await pool.execute("DELETE FROM invites WHERE created_by = ANY($1)", made)
+    await pool.execute("DELETE FROM users WHERE id = ANY($1)", made)
+    await pool.close()
+
+
+async def test_a_purged_persons_name_leaves_approvals_the_command_log_and_invites(house):
+    pool, access, person, said, read = house
+    name = f"Zed{uuid4().hex[:6]}"
+    gone, other = await person(name), await person("Someone else")
+    theirs = await said(gone, f"email {name} about {name}'s keys")
+    about = await said(other, f"tell {name} the bins are out, not {name}ko")
+    cancelled = await access.add_invite(
+        name, "guest", [], datetime.now(UTC) + timedelta(hours=1), other
+    )
+    await access.purge_person(gone)
+    for turn in (theirs, about):
+        row = await read(turn)
+        assert all("a former member" in value for value in row), row
+        assert not any(f"{name} " in value or f"{name}'" in value for value in row), row
+        assert json.loads(row["action"])["tool"] == "SendEmail"
+    assert f"{name}ko" in (await read(about))["input_text"]  # a whole word only
+    assert (
+        await pool.fetchval("SELECT display_name FROM invites WHERE id = $1", cancelled)
+        == "a former member"
+    )
+
+
+async def test_a_name_someone_else_has_is_changed_only_on_the_removed_persons_own_rows(house):
+    _, access, person, said, read = house
+    name = f"Sam{uuid4().hex[:6]}"
+    gone, namesake = await person(name), await person(name)
+    theirs, others = await said(gone, f"I am {name}"), await said(namesake, f"I am {name}")
+    await access.purge_person(gone)
+    assert (await read(theirs))["input_text"] == "I am a former member"
+    assert (await read(others))["input_text"] == f"I am {name}"
+
+
+def test_without_name_touches_values_not_keys():
+    given = {"Marco": "Marco, marcos", "list": ["ask Marco"]}
+    assert without_name(given, "Marco") == {
+        "Marco": "a former member, marcos",
+        "list": ["ask a former member"],
+    }

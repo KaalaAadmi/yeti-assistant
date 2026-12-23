@@ -16,6 +16,7 @@ from yeti.device_keys import PhoneKey
 from yeti.device_keys import parse as phone_parse
 from yeti.passkeys import Passkey
 from yeti.policy import Call
+from yeti.removal import without_name
 
 APPROVAL_COLUMNS = (
     "id, turn_id, requested_by, approver_id, category, area, summary, action, status, expires_at,"
@@ -28,6 +29,62 @@ OPEN_INVITE = "used_at IS NULL AND cancelled_at IS NULL AND expires_at >"
 
 def _approval(row: asyncpg.Record) -> Approval:
     return Approval(**{**dict(row), "action": json.loads(row["action"])})
+
+
+async def _forget_name(conn, person_id: UUID) -> None:
+    """Their name in approvals, the command log and invites becomes "a former member". If someone
+    else in the house has the same name, only rows tied to this person's id change: the name alone
+    can't say which of the two is meant."""
+    name = await conn.fetchval(
+        "SELECT display_name FROM users WHERE id = $1 AND purged_at IS NULL", person_id
+    )
+    if not name:
+        return
+    shared = await conn.fetchval(
+        "SELECT EXISTS (SELECT 1 FROM users WHERE id <> $1 AND purged_at IS NULL"
+        " AND display_name = $2)",
+        person_id,
+        name,
+    )
+    only = person_id if shared else None  # None: every row that has the name
+
+    async def rewrite(table: str, columns: tuple[str, ...], where: str) -> None:
+        found = await conn.fetch(
+            f"SELECT id, {', '.join(columns)} FROM {table} WHERE $1::uuid IS NULL OR {where}", only
+        )
+        for row in found:
+            old = {c: row[c] for c in columns}
+            new = {}
+            for column, value in old.items():
+                if column in ("action", "input") and value is not None:  # jsonb
+                    data = json.loads(value)
+                    if column == "action":  # the server and tool names stay as they are
+                        data["input"] = without_name(data.get("input"), name)
+                    else:
+                        data = without_name(data, name)
+                    if data != json.loads(value):
+                        new[column] = json.dumps(data)
+                elif (changed := without_name(value, name)) != value:
+                    new[column] = changed
+            if new:
+                sets = ", ".join(
+                    f"{c} = ${n}" + ("::jsonb" if c in ("action", "input") else "")
+                    for n, c in enumerate(new, 2)
+                )
+                await conn.execute(
+                    f"UPDATE {table} SET {sets} WHERE id = $1", row["id"], *new.values()
+                )
+
+    await rewrite("approvals", ("summary", "action", "result"), "$1 IN (requested_by, approver_id)")
+    await rewrite("turns", ("input_text", "reply_text"), "user_id = $1")
+    await rewrite(
+        "tool_calls",
+        ("input", "output_summary"),
+        "turn_id IN (SELECT id FROM turns WHERE user_id = $1)"
+        " OR approval_id IN (SELECT id FROM approvals WHERE $1 IN (requested_by, approver_id))",
+    )
+    if not shared:  # their own used invite is deleted by the caller
+        await rewrite("invites", ("display_name",), "false")
 
 
 class PgAccess:
@@ -554,6 +611,7 @@ class PgAccess:
         """The last step of the deletion: devices and grants go, the name is anonymised, and
         `purged_at` says it is done. Repeating it changes nothing."""
         async with self._pool.acquire() as conn, conn.transaction():
+            await _forget_name(conn, person_id)  # before the row below loses it
             await conn.execute("DELETE FROM devices WHERE user_id = $1", person_id)
             await conn.execute("DELETE FROM approval_grants WHERE user_id = $1", person_id)
             await conn.execute("DELETE FROM invites WHERE person_id = $1", person_id)  # their name

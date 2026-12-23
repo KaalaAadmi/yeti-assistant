@@ -4,18 +4,33 @@ At once: `users.removed_at` is set. Every user query hides a removed person, so 
 chat or be recalled, and the reminder sweep skips them. Nothing is deleted, so undo works.
 After seven days `purge_due` deletes the memory bank, personal notes, reminders, personal lists,
 location events, the Google sign-in (revoked at Google first) and shares, then devices and grants,
-and last it anonymises the row and sets `purged_at`. Every step can be repeated. If one fails,
+and last it anonymises the row, takes their name out of approvals, the command log and invites,
+and sets `purged_at`. Every step can be repeated. If one fails,
 `purged_at` stays empty and the next hourly run starts again. A Hindsight outage never leaves a
 half-forgotten person marked as done.
 """
 
 import logging
+import re
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 log = logging.getLogger("yeti.removal")
 WAIT = timedelta(days=7)
+FORMER = "a former member"
+
+
+def without_name(value, name: str):
+    """`value` with the name, as a whole word and as written, replaced. In a tool's input only the
+    values change, never a key."""
+    if isinstance(value, str):
+        return re.sub(rf"(?<!\w){re.escape(name)}(?!\w)", FORMER, value)
+    if isinstance(value, dict):
+        return {k: without_name(v, name) for k, v in value.items()}
+    if isinstance(value, list):
+        return [without_name(v, name) for v in value]
+    return value
 
 
 def deletes_at(removed_at: datetime) -> datetime:
