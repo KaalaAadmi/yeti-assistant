@@ -22,6 +22,8 @@ beforeEach(() => {
     if (path === "/v1/people/invites") return json(request.method === "POST" ? { approval_id: "a1" } : [invite]);
     if (path === "/v1/people/invites/i1") return json({ approval_id: "a2" });
     if (path === "/v1/people/invites/i1/link") return json({ url: "http://localhost:3000/join#tok", qr: "data:image/png;base64,AAAA" });
+    if (path === "/v1/people" && request.method === "GET") return json([{ id: "p1", display_name: "Marco", role: "flatmate", grants: [], discord_linked: false }]);
+    if (path === "/v1/people/p1") return json({ approval_id: "a3" });
     if (path === "/v1/join") return ++joins > 1 ? json({ detail: "That invite link doesn't work." }, 404) : json({ display_name: "Sam", role: "flatmate" });
     return json([]);
   });
@@ -51,6 +53,18 @@ test("add someone asks for approval; an open invite shows its link and QR only w
   expect(within(open).getByText("http://localhost:3000/join#tok")).toBeInTheDocument();
   await userEvent.click(within(open).getByRole("button", { name: "Cancel Sam's invite" }));
   await waitFor(() => expect(sent.at(-1)!.method).toBe("DELETE"));
+});
+
+test("changing a grant or removing someone only asks for approval", async () => {
+  vi.stubGlobal("confirm", () => true);
+  render(<People me={me} />);
+  const row = (await screen.findByText("Marco")).closest("tr")!;
+  await userEvent.click(within(row).getByRole("checkbox", { name: "Lists" }));
+  expect(await screen.findByText("Approve the change for Marco in Approvals.")).toBeInTheDocument();
+  expect(within(row).getByRole("checkbox", { name: "Lists" })).not.toBeChecked();
+  await userEvent.click(within(row).getByRole("button", { name: "Remove" }));
+  expect(await screen.findByText("Approve removing Marco in Approvals.")).toBeInTheDocument();
+  expect(sent.map((s) => s.method)).toEqual(["PATCH", "DELETE"]);
 });
 
 test("the join page uses the link only on a tap, then forgets the token", async () => {

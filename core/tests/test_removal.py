@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
-from tests.memory import boot
+from tests.memory import boot, remove_person
 from yeti.removal import WAIT
 
 ARNAV = {"X-Dev-User": "owner"}
@@ -37,11 +37,10 @@ def test_removing_someone_deletes_nothing_and_undo_brings_them_back(make_setting
     with http:
         marco = marco_of(users)
         seed(http, access, marco)
-        gone = http.delete(f"/v1/people/{marco.id}", headers=ARNAV)
-        assert gone.status_code == 200
+        remove_person(http, marco.id)
+        (gone,) = http.get("/v1/people/removed", headers=ARNAV).json()
         assert (
-            datetime.fromisoformat(gone.json()["deletes_at"])
-            - datetime.fromisoformat(gone.json()["removed_at"])
+            datetime.fromisoformat(gone["deletes_at"]) - datetime.fromisoformat(gone["removed_at"])
         ) == WAIT
         assert http.get("/v1/people", headers=ARNAV).json() != []
         assert marco.id not in [p["id"] for p in http.get("/v1/people", headers=ARNAV).json()]
@@ -72,7 +71,7 @@ async def test_seven_days_later_everything_of_theirs_is_deleted_once(make_settin
         marco = marco_of(users)
         st = seed(http, access, marco)
         await fill(st, marco)
-        assert http.delete(f"/v1/people/{marco.id}", headers=ARNAV).status_code == 200
+        remove_person(http, marco.id)
         removal = st.removal
         assert await removal.purge_due() == 0  # day 0: the wait is on
         assert access.purged == []
@@ -98,7 +97,7 @@ async def test_a_memory_outage_leaves_them_waiting_and_the_next_run_finishes(
     with http:
         marco = marco_of(users)
         st = seed(http, access, marco)
-        assert http.delete(f"/v1/people/{marco.id}", headers=ARNAV).status_code == 200
+        remove_person(http, marco.id)
         st.removal.clock = lambda: datetime.now(UTC) + WAIT + timedelta(hours=1)
         real = st.memory.forget_person
 

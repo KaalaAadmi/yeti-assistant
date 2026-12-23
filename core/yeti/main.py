@@ -75,6 +75,7 @@ from yeti.home import HomeService, PgRooms, make_private
 from yeti.home_routines import HomeRoutines, PgHomeRoutines
 from yeti.home_routines_api import make_router as home_routines_router
 from yeti.house_api import make_router as house_router
+from yeti.invites_api import Asked, ask
 from yeti.invites_api import make_router as invites_router
 from yeti.leave import leave_answer
 from yeti.lists import Lists, PgLists
@@ -97,7 +98,7 @@ from yeti.policy import Call
 from yeti.prompts import default_prompts
 from yeti.push import ACTIONS, make_sender
 from yeti.reminders import PgReminders, Reminder, Reminders
-from yeti.removal import Removal, export_link
+from yeti.removal import Removal
 from yeti.routines import PgRoutines, Routines
 from yeti.runner import PgRuns, Runner
 from yeti.schemas import (
@@ -1111,23 +1112,35 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.patch("/v1/people/{person_id}", dependencies=[Depends(require_owner)])
     async def change_person(
         person_id: UUID, body: PersonPatch, owner: Annotated[User, Depends(current_user)]
-    ) -> PersonOut:
-        await existing_person(person_id)
-        fields = body.model_dump(exclude_unset=True, exclude={"grants"})
-        await app.state.access.update_person(
-            person_id, fields, list(body.grants) if body.grants is not None else None, owner.id
-        )
-        return PersonOut(**(await app.state.access.person(person_id)))
+    ) -> Asked:
+        """Nothing changes until he approves it on his device (Q70)."""
+        found = await existing_person(person_id)
+        fields = body.model_dump(exclude_unset=True, exclude={"grants"}, exclude_none=True)
+        grants = list(dict.fromkeys(body.grants)) if body.grants is not None else None
+        parts = []
+        if "role" in fields:
+            parts.append(f"role {found['role']} to {fields['role']}")
+        if "email" in fields:
+            parts.append(f"email to {fields['email']}")
+        if grants is not None:
+            can = ", ".join(g.replace("_", " ") for g in grants) or "nothing"
+            parts.append(f"can approve: {can}")
+        if not parts:
+            raise HTTPException(400, "Nothing to change")
+        summary = f"Change {found['display_name']}: {'; '.join(parts)}"
+        given = {"person_id": str(person_id), "fields": fields, "grants": grants}
+        return await ask(app, owner, "change_person", summary, given | {"user_id": str(owner.id)})
 
     @app.delete("/v1/people/{person_id}", dependencies=[Depends(require_owner)])
-    async def remove_person(person_id: UUID) -> RemovedPerson:
-        """The clock starts now. Nothing is deleted for 7 days, and `restore` undoes it."""
-        found = await existing_person(person_id)
-        await app.state.access.remove_person(person_id)
-        removed = await app.state.removal.waiting()
-        row = next(r for r in removed if r["id"] == person_id)
-        log.info("Removed %s; export link %s", found["display_name"], export_link(found))
-        return RemovedPerson(**row)
+    async def remove_person(
+        person_id: UUID, owner: Annotated[User, Depends(current_user)]
+    ) -> Asked:
+        """Waits for his approval. Then the clock starts: nothing is deleted for 7 days, and
+        `restore` undoes it."""
+        name = (await existing_person(person_id))["display_name"]
+        summary = f"Remove {name} from the house (their data is deleted in 7 days)"
+        given = {"person_id": str(person_id), "user_id": str(owner.id)}
+        return await ask(app, owner, "remove_person", summary, given)
 
     @app.get("/v1/people/removed", dependencies=[Depends(require_owner)])
     async def removed_people() -> list[RemovedPerson]:

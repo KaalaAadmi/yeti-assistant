@@ -5,7 +5,7 @@ import asyncio
 
 import pytest
 
-from tests.memory import Clock, boot
+from tests.memory import Clock, boot, remove_person
 from tests.test_approvals import AlwaysValid, Refuses
 
 TOKEN = "discord-service-token-0123456789"
@@ -165,8 +165,7 @@ def test_a_guest_a_removed_person_and_arnav_cannot_be_picked(world):
     c, users, _, people = world
     assert ask(c, people, "owner").status_code == 409
     assert ask(c, people, "guest").status_code == 409
-    gone = c.delete(f"/v1/people/{people['flatmate'].id}", headers=ARNAV)
-    assert gone.status_code == 200
+    remove_person(c, people["flatmate"].id)
     assert ask(c, people, "flatmate").status_code == 409
 
 
@@ -254,7 +253,7 @@ def test_a_person_unlinks_themself_from_settings_and_arnav_unlinks_anyone(world)
 def test_removing_a_person_drops_their_link(world):
     c, users, _, people = world
     link(users, "222", people["partner"])
-    c.delete(f"/v1/people/{people['partner'].id}", headers=ARNAV)
+    remove_person(c, people["partner"].id)
     assert c.get("/v1/discord/linked", headers=bot("222")).json() == {"linked": False}
 
 

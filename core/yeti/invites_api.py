@@ -6,6 +6,7 @@ The sign-in itself is Authentik's, in milestone 13: joining gives nothing to sig
 import base64
 import hashlib
 import io
+import logging
 import secrets
 from datetime import datetime, timedelta
 from typing import Annotated, Literal
@@ -19,8 +20,10 @@ from yeti import policy
 from yeti.auth import User, current_user, require_owner
 from yeti.connectors.base import NeedsApproval, Refused, Risk, ToolResult
 from yeti.policy import Call
+from yeti.removal import export_link
 from yeti.schemas import Area
 
+log = logging.getLogger("yeti.people")
 LASTS = timedelta(hours=24)
 NO_LINK = "That invite link doesn't work. Ask Arnav for a new one."
 CLOSED = "That invite has already been used, cancelled or expired."
@@ -93,23 +96,54 @@ async def cancel_invite(app, given: dict) -> ToolResult:
     return ToolResult(f"Invite for {given['display_name']} cancelled.", False)
 
 
+async def ask(app, user: User, tool: str, summary: str, given: dict) -> Asked:
+    """Every change to who is in the house waits for his approval, on his device (Q70)."""
+    st = app.state
+    call = Call("people", tool, given)
+    verdict = policy.decide(user, call, Risk.SENSITIVE)
+    action = {"server": call.server, "tool": tool, "input": given}
+    need = NeedsApproval(summary, action)
+    approval = await st.approvals.request(user, user, verdict.category, None, need)
+    await st.access.log_call(
+        None, call, Risk.SENSITIVE, "pending_approval", summary, 0, approval.id
+    )
+    return Asked(approval_id=approval.id)
+
+
+async def changeable(app, person_id: UUID) -> dict:
+    """Checked when it is asked and again when it runs: an approval can be a day old."""
+    found = await app.state.access.person(person_id)
+    if found is None:
+        raise Refused("That person is no longer here.")
+    if found["role"] == "owner":
+        raise Refused("The owner can't be changed or removed here.")
+    return found
+
+
+async def change_person(app, given: dict) -> ToolResult:
+    person_id = UUID(given["person_id"])
+    name = (await changeable(app, person_id))["display_name"]
+    await app.state.access.update_person(
+        person_id, given["fields"], given["grants"], UUID(given["user_id"])
+    )
+    return ToolResult(f"Changed {name}.", False)
+
+
+async def remove_person(app, given: dict) -> ToolResult:
+    person_id = UUID(given["person_id"])
+    found = await changeable(app, person_id)
+    await app.state.access.remove_person(person_id)
+    log.info("Removed a person; export link %s", export_link(found))  # no name in the log
+    name = found["display_name"]
+    return ToolResult(f"{name} is removed. Their data is deleted in 7 days.", False)
+
+
 def make_router(app) -> APIRouter:
     router = APIRouter()
     st = app.state
     Owner = Annotated[User, Depends(current_user)]
     owner_only = [Depends(require_owner)]
     base = "/v1/people/invites"
-
-    async def ask(user: User, tool: str, summary: str, given: dict) -> Asked:
-        call = Call("people", tool, given)
-        verdict = policy.decide(user, call, Risk.SENSITIVE)
-        action = {"server": call.server, "tool": tool, "input": given}
-        need = NeedsApproval(summary, action)
-        approval = await st.approvals.request(user, user, verdict.category, None, need)
-        await st.access.log_call(
-            None, call, Risk.SENSITIVE, "pending_approval", summary, 0, approval.id
-        )
-        return Asked(approval_id=approval.id)
 
     async def open_invite(invite_id: UUID) -> dict:
         rows = await st.access.open_invites(st.clock())
@@ -127,13 +161,13 @@ def make_router(app) -> APIRouter:
         summary = f"Invite {body.display_name} as {body.role}"
         summary += f" (can approve: {can})" if can else ""
         given = body.model_dump() | {"user_id": str(user.id)}
-        return await ask(user, "create_invite", summary, given)
+        return await ask(app, user, "create_invite", summary, given)
 
     @router.delete(f"{base}/{{invite_id}}", dependencies=owner_only)
     async def cancel(invite_id: UUID, user: Owner) -> Asked:
         name = (await open_invite(invite_id))["display_name"]
         given = {"invite_id": str(invite_id), "display_name": name}
-        return await ask(user, "cancel_invite", f"Cancel the invite for {name}", given)
+        return await ask(app, user, "cancel_invite", f"Cancel the invite for {name}", given)
 
     @router.post(f"{base}/{{invite_id}}/link", dependencies=owner_only)
     async def link(invite_id: UUID) -> InviteLink:

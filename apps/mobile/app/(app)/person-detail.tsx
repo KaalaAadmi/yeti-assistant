@@ -62,12 +62,12 @@ export default function PersonDetail() {
   const changeRole = async (newRole: "partner" | "flatmate" | "guest") => {
     if (!id || !isOwner) return;
     try {
-      await api.PATCH("/v1/people/{person_id}", {
+      // nothing changes until it is approved (Q70), so the screen keeps the current role
+      const { data } = await api.PATCH("/v1/people/{person_id}", {
         params: { path: { person_id: id } },
         body: { role: newRole },
       });
-      setPerson((prev) => (prev ? { ...prev, role: newRole } : null));
-      setNote(`Role changed to ${newRole}.`);
+      setNote(data ? `Approve the change to ${newRole} in Approvals.` : "Could not change role.");
     } catch {
       setNote("Could not change role.");
     }
@@ -77,10 +77,10 @@ export default function PersonDetail() {
     if (!id || !isOwner) return;
     setConfirmRemove(false);
     try {
-      await api.DELETE("/v1/people/{person_id}", {
+      const { data } = await api.DELETE("/v1/people/{person_id}", {
         params: { path: { person_id: id } },
       });
-      router.back();
+      setNote(data ? "Approve the removal in Approvals." : "Could not remove person.");
     } catch {
       setNote("Could not remove person.");
     }
@@ -245,7 +245,7 @@ export default function PersonDetail() {
                   onPress={() => setConfirmRemove(true)}
                 />
                 <Text style={[ty.caption, { color: color.text.muted }]}>
-                  Removing stops sign-in at once, deletes devices, Discord link and voiceprint, sends an export link, and deletes memories and personal notes after 7 days.
+                  Once approved, removing stops sign-in, deletes devices, Discord link and voiceprint, sends an export link, and deletes memories and personal notes after 7 days.
                 </Text>
               </View>
             )}
@@ -268,7 +268,7 @@ export default function PersonDetail() {
           >
             <Text style={[ty.h2, { textAlign: "center" }]}>Remove {person?.display_name}?</Text>
             <Text style={[ty.body, { textAlign: "center", color: color.text.secondary }]}>
-              Their devices and account access will be revoked immediately.
+              Once you approve it, their devices and account access are revoked.
             </Text>
             <View style={{ gap: space[2], marginTop: space[2] }}>
               <Button title="Remove from YETI" tone="danger" onPress={() => void removePerson()} />

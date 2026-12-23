@@ -64,6 +64,12 @@ def sent_mail(access):
     return [c for c in access.calls if c["server"] == "email" and c["result"] == "ok"]
 
 
+def approved(client, response, passkey):
+    assert response.status_code == 200, response.text
+    done = decide(client, ARNAV, response.json()["approval_id"], passkey)
+    assert done.status_code == 200 and done.json()["ran"] is True, done.text
+
+
 # --- who can do what ---------------------------------------------------------------------
 
 
@@ -306,20 +312,18 @@ def test_the_asker_and_other_people_cannot_decide_someone_elses_approval(
 def test_someone_arnav_granted_the_category_can_approve_it_and_only_it(make_settings, monkeypatch):
     client, users, access, _ = world(make_settings, monkeypatch)
     with client:
-        register(client, ARNAV)
+        arnav_key = register(client, ARNAV)
         priya_key = register(client, PRIYA)
         priya = await_user(users, "partner")
         ask(client, MARCO)
         (waiting,) = access.approvals.values()
         assert pending(client, PRIYA) == []
-        granted = client.patch(
-            f"/v1/people/{priya.id}", json={"grants": ["house_devices"]}, headers=ARNAV
-        )
-        assert granted.json()["grants"] == ["house_devices"]
+        url = f"/v1/people/{priya.id}"
+        granted = client.patch(url, json={"grants": ["house_devices"]}, headers=ARNAV)
+        approved(client, granted, arnav_key)
         assert [a["id"] for a in pending(client, PRIYA)] == [str(waiting.id)]
         assert decide(client, PRIYA, str(waiting.id), priya_key).json()["ran"] is True
-        withdrawn = client.patch(f"/v1/people/{priya.id}", json={"grants": []}, headers=ARNAV)
-        assert withdrawn.json()["grants"] == []
+        approved(client, client.patch(url, json={"grants": []}, headers=ARNAV), arnav_key)
         ask(client, MARCO)
         assert pending(client, PRIYA) == []
 
@@ -412,6 +416,7 @@ def test_arnav_adds_changes_and_removes_people_and_a_removed_person_is_out(
 ):
     client, users, *_ = world(make_settings, monkeypatch)
     with client:
+        arnav_key = register(client, ARNAV)
         key = {"Idempotency-Key": "add-sam-1", **ARNAV}
         body = {"display_name": "Sam", "role": "flatmate", "grants": ["house_devices"]}
         sam = client.post("/v1/people", json=body, headers=key).json()
@@ -421,9 +426,13 @@ def test_arnav_adds_changes_and_removes_people_and_a_removed_person_is_out(
             "Sam"
         ) == 1
         assert (sam["role"], sam["grants"]) == ("flatmate", ["house_devices"])
-        changed = client.patch(f"/v1/people/{sam['id']}", json={"role": "partner"}, headers=ARNAV)
-        assert changed.json()["role"] == "partner" and changed.json()["grants"] == ["house_devices"]
-        gone = client.delete(f"/v1/people/{sam['id']}", headers=ARNAV).json()
+        url = f"/v1/people/{sam['id']}"
+        changed = client.patch(url, json={"role": "partner"}, headers=ARNAV)
+        approved(client, changed, arnav_key)
+        (now,) = [p for p in client.get("/v1/people", headers=ARNAV).json() if p["id"] == sam["id"]]
+        assert now["role"] == "partner" and now["grants"] == ["house_devices"]
+        approved(client, client.delete(url, headers=ARNAV), arnav_key)
+        (gone,) = client.get("/v1/people/removed", headers=ARNAV).json()
         assert gone["id"] == sam["id"] and gone["deletes_at"] > gone["removed_at"]
         assert sam["id"] not in [p["id"] for p in client.get("/v1/people", headers=ARNAV).json()]
         assert client.delete(f"/v1/people/{sam['id']}", headers=ARNAV).status_code == 404
@@ -435,6 +444,43 @@ def test_arnav_adds_changes_and_removes_people_and_a_removed_person_is_out(
             assert call().status_code == 400  # there is always one owner
         bad = client.post("/v1/people", json={"display_name": "X", "role": "owner"}, headers=ARNAV)
         assert bad.status_code == 422
+
+
+CHANGES = {
+    "role": lambda c, url: c.patch(url, json={"role": "partner"}, headers=ARNAV),
+    "grants": lambda c, url: c.patch(url, json={"grants": ["shared_lists"]}, headers=ARNAV),
+    "removal": lambda c, url: c.delete(url, headers=ARNAV),
+}
+
+
+@pytest.mark.parametrize("change", CHANGES)
+def test_a_change_to_a_person_does_nothing_without_his_signed_approval(
+    make_settings, monkeypatch, change
+):
+    client, users, *_ = world(make_settings, monkeypatch)
+    with client:
+        arnav_key = register(client, ARNAV)
+        marco = await_user(users, "flatmate")
+
+        def seen():
+            rows = client.get("/v1/people", headers=ARNAV).json()
+            return next(((p["role"], p["grants"]) for p in rows if p["id"] == str(marco.id)), None)
+
+        before = seen()
+        asked = CHANGES[change](client, f"/v1/people/{marco.id}")
+        (waiting,) = pending(client, ARNAV)
+        assert waiting["category"] == "people" and marco.display_name in waiting["summary"]
+        card = asked.json()["approval_id"]
+        url = f"/v1/approvals/{card}/decision"
+        unsigned = client.post(url, json={"decision": "approve"}, headers=ARNAV)
+        assert unsigned.status_code >= 400 and seen() == before
+        forged = {"kind": "passkey", "credential": {}}
+        body = {"decision": "approve", "proof": forged}
+        assert client.post(url, json=body, headers=ARNAV).status_code >= 400
+        assert seen() == before
+        assert client.get(f"/v1/approvals/{card}/challenge", headers=MARCO).status_code >= 400
+        approved(client, asked, arnav_key)
+        assert seen() != before
 
 
 # --- passkeys ----------------------------------------------------------------------------

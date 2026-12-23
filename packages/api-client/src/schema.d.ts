@@ -1504,12 +1504,16 @@ export interface paths {
         post?: never;
         /**
          * Remove Person
-         * @description The clock starts now. Nothing is deleted for 7 days, and `restore` undoes it.
+         * @description Waits for his approval. Then the clock starts: nothing is deleted for 7 days, and
+         *     `restore` undoes it.
          */
         delete: operations["remove_person_v1_people__person_id__delete"];
         options?: never;
         head?: never;
-        /** Change Person */
+        /**
+         * Change Person
+         * @description Nothing changes until he approves it on his device (Q70).
+         */
         patch: operations["change_person_v1_people__person_id__patch"];
         trace?: never;
     };
@@ -6872,7 +6876,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RemovedPerson"];
+                    "application/json": components["schemas"]["Asked"];
                 };
             };
             /** @description Validation Error */
@@ -6909,7 +6913,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PersonOut"];
+                    "application/json": components["schemas"]["Asked"];
                 };
             };
             /** @description Validation Error */

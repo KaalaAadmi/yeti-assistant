@@ -503,8 +503,7 @@ def unlink_me():
 
 @app.patch("/v1/people/{person_id}")
 async def patch_person(person_id: str, request: Request):
-    body = await request.json()
-    return {"id": person_id, **body}
+    return {"approval_id": "person-change"}
 
 
 @app.get("/v1/history")

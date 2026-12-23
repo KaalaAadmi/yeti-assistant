@@ -9880,7 +9880,7 @@
     },
     "/v1/people/{person_id}": {
       "delete": {
-        "description": "The clock starts now. Nothing is deleted for 7 days, and `restore` undoes it.",
+        "description": "Waits for his approval. Then the clock starts: nothing is deleted for 7 days, and\n`restore` undoes it.",
         "operationId": "remove_person_v1_people__person_id__delete",
         "parameters": [
           {
@@ -9915,7 +9915,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RemovedPerson"
+                  "$ref": "#/components/schemas/Asked"
                 }
               }
             },
@@ -9935,6 +9935,7 @@
         "summary": "Remove Person"
       },
       "patch": {
+        "description": "Nothing changes until he approves it on his device (Q70).",
         "operationId": "change_person_v1_people__person_id__patch",
         "parameters": [
           {
@@ -9979,7 +9980,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PersonOut"
+                  "$ref": "#/components/schemas/Asked"
                 }
               }
             },

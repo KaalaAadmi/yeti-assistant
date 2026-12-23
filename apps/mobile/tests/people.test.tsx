@@ -1,0 +1,43 @@
+import { fireEvent, screen } from "@testing-library/react-native";
+import { renderRouter } from "expo-router/testing-library";
+import * as SecureStore from "expo-secure-store";
+
+import { fakeCore, json } from "./fakeCore";
+
+jest.mock("../src/live", () => ({
+  LiveProvider: ({ children }: { children: React.ReactNode }) => children,
+  useLive: () => ({ requests: {}, offline: false, pulse: 0 }),
+}));
+
+const marco = { id: "p1", display_name: "Marco", role: "flatmate", grants: [], discord_linked: false };
+
+async function open() {
+  await SecureStore.setItemAsync("yeti.dev-user", JSON.stringify({ role: "owner", name: "Arnav" }));
+  const core = fakeCore({
+    "GET /v1/approvals": () => json([]),
+    "GET /v1/discord/link-requests": () => json([]),
+    "GET /v1/people": () => json([marco]),
+    "GET /v1/devices": () => json([]),
+    "PATCH /v1/people/p1": () => json({ approval_id: "a1" }),
+    "DELETE /v1/people/p1": () => json({ approval_id: "a2" }),
+  });
+  global.fetch = core.impl;
+  await renderRouter("./app", { initialUrl: "/person-detail?id=p1" });
+  jest.useRealTimers();
+  return core;
+}
+
+it("asks for approval to change a role and keeps showing the old one", async () => {
+  await open();
+  await fireEvent.press(await screen.findByLabelText("Role: Partner"));
+  expect(await screen.findByText("Approve the change to partner in Approvals.")).toBeTruthy();
+  expect(screen.getByLabelText("Role: Flatmate").props.accessibilityState.selected).toBe(true);
+});
+
+it("asks for approval to remove someone and stays on their page", async () => {
+  const core = await open();
+  await fireEvent.press(await screen.findByText("Remove Marco from YETI…"));
+  await fireEvent.press(screen.getByText("Remove from YETI"));
+  expect(await screen.findByText("Approve the removal in Approvals.")).toBeTruthy();
+  expect(core.calls.some((c) => c.method === "DELETE")).toBe(true);
+});

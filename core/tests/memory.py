@@ -621,3 +621,15 @@ class MemoryEmail:
 
     async def record(self, to_user, subject, turn_id, approval_id, dev_redirected):
         self.log.append(dict(subject=subject, approval_id=approval_id))
+
+
+# Setup only: a change to a person as if already approved. The approval itself is tested in
+# test_permissions.py.
+def set_person(client, person_id, fields: dict | None = None, grants: list[str] | None = None):
+    person_id = UUID(str(person_id))
+    access = client.app.state.access
+    client.portal.call(access.update_person, person_id, fields or {}, grants, person_id)
+
+
+def remove_person(client, person_id):
+    client.portal.call(client.app.state.access.remove_person, UUID(str(person_id)))

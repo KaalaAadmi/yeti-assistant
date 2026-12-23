@@ -11,7 +11,7 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-from tests.memory import SoftwarePhone, b64
+from tests.memory import SoftwarePhone, b64, set_person
 from tests.test_permissions import (
     ARNAV,
     EMAIL,
@@ -474,7 +474,7 @@ def test_a_partner_with_a_grant_decides_from_her_own_phone(make_settings, monkey
         phone_for(client, ARNAV)
         priya = phone_for(client, PRIYA)
         who = await_user(users, "partner")
-        client.patch(f"/v1/people/{who.id}", json={"grants": ["house_devices"]}, headers=ARNAV)
+        set_person(client, who.id, grants=["house_devices"])
         ask(client, MARCO)
         (waiting,) = pending(client, PRIYA)
         assert decide(client, PRIYA, waiting["id"], priya).json()["ran"] is True

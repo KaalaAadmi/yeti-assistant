@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
-from tests.memory import boot
+from tests.memory import boot, remove_person, set_person
 from tests.test_chat import Models, calls_tool, events
 from tests.test_home import ARNAV, BEDROOM, JESS, MARCO, PRIYA, room_of, who
 from tests.test_permissions import decide, pending, register
@@ -247,7 +247,7 @@ def test_a_demoted_persons_routine_stops(house):
     client, st, users, access, _ = house
     marco = who(client, MARCO)
     save(client, MARCO, wind_down(steps=KITCHEN), approver=ARNAV)
-    client.patch(f"/v1/people/{marco}", json={"role": "guest"}, headers=ARNAV)
+    set_person(client, marco, {"role": "guest"})
     access.calls.clear()
     tick(st, AT)
     assert lamp(client, "Kitchen Lights")[0] == "off" and access.calls == []
@@ -380,7 +380,7 @@ def test_a_removed_persons_routines_are_deleted_with_their_things(house):
     client, st, users, access, _ = house
     marco = who(client, MARCO)
     save(client, MARCO, wind_down(steps=KITCHEN), approver=ARNAV)
-    assert client.delete(f"/v1/people/{marco}", headers=ARNAV).status_code in (200, 204)
+    remove_person(client, marco)
     st.removal.clock = lambda: datetime.now(UTC) + timedelta(days=8)
     assert asyncio.run(st.removal.purge_due()) == 1
     assert st.home_routines.store.routines == {}
@@ -499,7 +499,7 @@ def test_a_shared_room_turned_private_stops_a_routine_for_someone_on_its_list(ho
 def test_a_house_routines_grantee_may_sign_someone_elses(house):
     client, st, *_ = house
     priya = who(client, PRIYA)
-    client.patch(f"/v1/people/{priya}", json={"grants": ["house_routines"]}, headers=ARNAV)
+    set_person(client, priya, grants=["house_routines"])
     save(client, MARCO, wind_down(steps=KITCHEN), approver=PRIYA)
 
 
@@ -626,9 +626,9 @@ def test_a_person_gone_while_their_routine_waits_gets_nothing_saved(house, gone)
     marco = who(client, MARCO)
     card = propose(client, MARCO, wind_down(steps=KITCHEN)).json()["approval_id"]
     if gone == "removed":
-        client.delete(f"/v1/people/{marco}", headers=ARNAV)
+        remove_person(client, marco)
     else:
-        client.patch(f"/v1/people/{marco}", json={"role": "guest"}, headers=ARNAV)
+        set_person(client, marco, {"role": "guest"})
     done = decide(client, ARNAV, card, register(client, ARNAV))
     assert done.json()["approval"]["outcome"] == "failed"
     assert st.home_routines.store.routines == {}

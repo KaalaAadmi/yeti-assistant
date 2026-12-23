@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from yeti.connectors import factory
 from yeti.connectors.base import ConnectorError, Refused, ToolResult, TurnContext
 from yeti.daily import set_reminder
-from yeti.invites_api import cancel_invite, create_invite
+from yeti.invites_api import cancel_invite, change_person, create_invite, remove_person
 from yeti.office_tools import day_of, plan_day
 from yeti.policy import NOT_ALLOWED, REPLAYABLE_TOOLS
 
@@ -89,6 +89,10 @@ def make_executor(app: FastAPI, email_store):
                 return await create_invite(app, given)
             case "people" if tool == "cancel_invite":
                 return await cancel_invite(app, given)
+            case "people" if tool == "change_person":
+                return await change_person(app, given)
+            case "people" if tool == "remove_person":
+                return await remove_person(app, given)
             case "routines" if tool == "save_routine":
                 return await app.state.home_routines.save_approved(given)
             case "lists":

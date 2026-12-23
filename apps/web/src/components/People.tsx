@@ -78,16 +78,18 @@ export function People({ me }: { me: Me }) {
 
   async function toggle(p: Person, grant: (typeof GRANTS)[number]) {
     const grants = p.grants.includes(grant) ? p.grants.filter((g) => g !== grant) : [...p.grants, grant];
-    await api(me.role).PATCH("/v1/people/{person_id}", {
+    const { data } = await api(me.role).PATCH("/v1/people/{person_id}", {
       params: { path: { person_id: p.id } },
       body: { grants: GRANTS.filter((g) => grants.includes(g)) },
     });
+    setNote(data ? `Approve the change for ${p.display_name} in Approvals.` : "Could not ask for that change.");
     await load();
   }
 
   async function remove(p: Person) {
     if (!window.confirm(`Remove ${p.display_name}? Their data is deleted in 7 days. You can undo until then.`)) return;
-    await api(me.role).DELETE("/v1/people/{person_id}", { params: { path: { person_id: p.id } } });
+    const { data } = await api(me.role).DELETE("/v1/people/{person_id}", { params: { path: { person_id: p.id } } });
+    setNote(data ? `Approve removing ${p.display_name} in Approvals.` : "Could not ask to remove them.");
     await load();
   }
 
