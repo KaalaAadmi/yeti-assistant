@@ -731,3 +731,29 @@ def test_an_engine_answer_with_a_field_missing_is_a_503_not_a_crash(house, monke
     monkeypatch.setattr(Engine, "outfits", empty)
     got = client.post("/v1/wardrobe/outfits", json={"occasion": ""}, headers=ARNAV)
     assert got.status_code == 503, got.text
+
+
+# --- Q67: a buy check after a web read, for his own link only -------------------------------------
+
+
+def after_a_web_read(client, st, url, text):
+    first, _ = ask(client, st, "web_search", {"query": "jackets"}, text="look up jackets")
+    again = first[-1][1]["conversation_id"]
+    got, model = ask(client, st, "buy_check", {"url": url}, text=text, conversation_id=again)
+    return got, model
+
+
+def test_a_link_he_typed_is_judged_even_after_a_web_read(house):
+    client, st, _ = house
+    url = "https://shop.example/jacket"
+    got, _ = after_a_web_read(client, st, url, f"should I get this? {url}")
+    assert [d["kind"] for e, d in got if e == "card"] == ["verdict"]
+    assert posts(st, "/buy-check")
+
+
+@pytest.mark.parametrize("text", ["should I get it?", "compare with https://shop.example/mine"])
+def test_a_link_from_a_page_is_refused_after_a_web_read(house, text):
+    client, st, _ = house
+    _, model = after_a_web_read(client, st, "https://page.example/buy-me", text)
+    assert not posts(st, "/buy-check")
+    assert any("I read a web page just now" in str(r) for r in model.returned)

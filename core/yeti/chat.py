@@ -263,6 +263,7 @@ class ChatService:
                     after_read=out.read_a_result,
                     after_web=out.read_web or out.web_in_input,
                     precheck=precheck,
+                    said_links=urls_in(message),
                 )
             except Pending as wait:
                 log.info("Turn %s stopped for approval", turn_id)  # the summary names people
