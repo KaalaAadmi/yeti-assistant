@@ -7,6 +7,8 @@ app in `apps/web/`. The spec lives in `docs/`; start with `AGENTS.md`.
 
 What differs from the retired work laptop:
 
+- This Mac has 8 GB. Before a cold test run (the phone suite above all), stop the Simulator and the
+  dev servers: with swap nearly full, first-load tests time out. Jest is held to two workers.
 - Tools come from Homebrew: `uv`, `dbmate`, `postgresql@17`, `pgvector`, `valkey`, `gitleaks`,
   `pre-commit`. Node comes from nvm (v24). Run `pre-commit install` once, for the secret scan.
 - JavaScript uses `npm ci` in `apps/web`, `apps/mobile` and `packages/api-client`. There is no pnpm
