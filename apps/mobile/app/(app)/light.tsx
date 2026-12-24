@@ -6,6 +6,7 @@ import Svg, { Circle, Defs, RadialGradient, Stop } from "react-native-svg";
 import type { components } from "@yeti/api-client";
 import { light } from "@yeti/design-tokens";
 
+import { detailOf } from "../../src/refused";
 import { useSession } from "../../src/session";
 import { Slider } from "../../src/Slider";
 import { color, radius, space, ty } from "../../src/theme";
@@ -45,8 +46,7 @@ export default function Light() {
     setNote(null);
     try {
       const { error, response } = await api.POST("/v1/home/actions", { body: { action, name, ...change } });
-      const detail = (error as { detail?: unknown } | undefined)?.detail;
-      if (!response.ok) setNote(typeof detail === "string" ? detail : "That didn't work.");
+      if (!response.ok) setNote(detailOf(error, "That didn't work."));
       await load();
     } catch {
       setNote("Could not reach the server.");

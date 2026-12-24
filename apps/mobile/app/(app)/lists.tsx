@@ -14,7 +14,7 @@ import { Check, ChevronLeft, Plus, Trash2 } from "lucide-react-native";
 import Swipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import type { components } from "@yeti/api-client";
 
-import { refused } from "../../src/refused";
+import { detailOf, refused } from "../../src/refused";
 import { useSession } from "../../src/session";
 import { color, motion, radius, space, ty } from "../../src/theme";
 import { IconButton, Screen } from "../../src/ui";
@@ -99,8 +99,7 @@ export default function Lists() {
   const deleteItem = async (itemId: string) => {
     try {
       const { data, error } = await api.DELETE("/v1/lists/items/{item_id}", { params: { path: { item_id: itemId } } });
-      const detail = (error as { detail?: unknown } | undefined)?.detail;
-      if (!data) setNote(typeof detail === "string" ? detail : "Could not delete item.");
+      if (!data) setNote(detailOf(error, "Could not delete item."));
       else setNote(data.waiting_approval ? "Asked for approval to remove that item from the shared list." : null);
     } catch {
       setNote("Could not delete item.");

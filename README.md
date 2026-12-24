@@ -35,6 +35,8 @@ Web screenshots, against real core with seeded fake data:
 SHOTS_DATABASE_URL=postgresql+asyncpg://yeti_dev@localhost:5544/yeti_shots core/.venv/bin/python apps/web/e2e/dev_core.py
 (cd apps/web && npm run dev)     # port 3000
 (cd apps/web && node e2e/shoot.mjs owner ../../docs/design/built web- 1440 Today Home)
+# the phone against the same core, on a booted Simulator with Metro running:
+maestro test apps/mobile/e2e/p0_real.yaml
 ```
 
 ## Three setups

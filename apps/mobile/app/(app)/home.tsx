@@ -23,6 +23,7 @@ import {
 import type { components } from "@yeti/api-client";
 
 import { RoomAccess } from "../../src/RoomAccess";
+import { detailOf } from "../../src/refused";
 import { useSession } from "../../src/session";
 import { color, radius, space, ty } from "../../src/theme";
 import { Button, IconButton, Screen } from "../../src/ui";
@@ -71,8 +72,7 @@ export default function Home() {
         body: { action, name },
       });
       if (!res.response.ok) {
-        const detail = (res.error as { detail?: unknown } | undefined)?.detail;
-        setNote(typeof detail === "string" ? detail : "That didn't work.");
+        setNote(detailOf(res.error, "That didn't work."));
       } else if (res.data?.waiting_approval) {
         setNote("Action sent. Waiting for owner's approval.");
       } else {
