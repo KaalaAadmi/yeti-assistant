@@ -19,6 +19,7 @@ import { Button, IconButton, Screen } from "../../src/ui";
 type Person = components["schemas"]["PersonOut"];
 type Phone = components["schemas"]["PhoneOut"];
 type Block = components["schemas"]["DiscordBlock"];
+type Removed = components["schemas"]["RemovedPerson"];
 
 /** "iPhone · Android phone", or "Web only" when they have no phone with a key. */
 function phonesLine(phones: Phone[]): string {
@@ -39,6 +40,7 @@ export default function People() {
   const [people, setPeople] = useState<Person[]>([]);
   const [phones, setPhones] = useState<Record<string, Phone[]>>({});
   const [blocked, setBlocked] = useState<Block[]>([]);
+  const [removed, setRemoved] = useState<Removed[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [pulls, setPulls] = useState(0);
@@ -48,7 +50,12 @@ export default function People() {
 
   const load = useCallback(async () => {
     try {
-      const [res, blocks] = await Promise.all([api.GET("/v1/people"), api.GET("/v1/people/discord-blocks")]);
+      const [res, blocks, gone] = await Promise.all([
+        api.GET("/v1/people"),
+        api.GET("/v1/people/discord-blocks"),
+        api.GET("/v1/people/removed"),
+      ]);
+      if (gone.data) setRemoved(gone.data);
       if (res.data) {
         setPeople(res.data);
         const lists = await Promise.all(
@@ -81,6 +88,15 @@ export default function People() {
       setBlocked((prev) => prev.filter((x) => x.discord_id !== b.discord_id));
     } catch {
       setNote("Could not allow that account.");
+    }
+  };
+
+  const undo = async (p: Removed) => {
+    try {
+      const { data } = await api.POST("/v1/people/{person_id}/restore", { params: { path: { person_id: p.id } } });
+      setNote(data ? `Approve undoing ${p.display_name}'s removal in Approvals.` : "I couldn't ask to undo that.");
+    } catch {
+      setNote("I couldn't ask to undo that.");
     }
   };
 
@@ -186,6 +202,37 @@ export default function People() {
         )}
 
         <Invites refresh={pulls} />
+
+        {removed.length > 0 && (
+          <View style={{ gap: space[2] }}>
+            <Text style={ty.caption} accessibilityRole="header">BEING REMOVED</Text>
+            {removed.map((r) => (
+              <View
+                key={r.id}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: space[3],
+                  backgroundColor: color.surface.card,
+                  borderRadius: radius.card,
+                  padding: space[4],
+                }}
+              >
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={ty.bodyMedium}>{r.display_name}</Text>
+                  <Text style={ty.caption}>{`Data deleted ${new Date(r.deletes_at).toLocaleDateString("en-IE", { day: "numeric", month: "long" })}`}</Text>
+                </View>
+                <Button
+                  title="Undo"
+                  accessibilityLabel={`Undo removing ${r.display_name}`}
+                  tone="ghost"
+                  style={{ minHeight: 44, paddingHorizontal: space[3] }}
+                  onPress={() => void undo(r)}
+                />
+              </View>
+            ))}
+          </View>
+        )}
 
         {blocked.length > 0 && (
           <View style={{ gap: space[2] }}>

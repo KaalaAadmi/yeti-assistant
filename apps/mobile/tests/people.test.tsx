@@ -41,3 +41,20 @@ it("asks for approval to remove someone and stays on their page", async () => {
   expect(await screen.findByText("Approve the removal in Approvals.")).toBeTruthy();
   expect(core.calls.some((c) => c.method === "DELETE")).toBe(true);
 });
+
+it("lists who is being removed, and Undo asks for approval", async () => {
+  await SecureStore.setItemAsync("yeti.dev-user", JSON.stringify({ role: "owner", name: "Arnav" }));
+  const sam = { id: "p9", display_name: "Sam", role: "flatmate", removed_at: "2026-12-20T10:00:00Z", deletes_at: "2026-12-27T10:00:00Z" };
+  const core = fakeCore({
+    "GET /v1/approvals": () => json([]),
+    "GET /v1/discord/link-requests": () => json([]),
+    "GET /v1/people": () => json([]),
+    "GET /v1/people/removed": () => json([sam]),
+    "POST /v1/people/p9/restore": () => json({ approval_id: "a9" }),
+  });
+  global.fetch = core.impl;
+  await renderRouter("./app", { initialUrl: "/people" });
+  jest.useRealTimers();
+  await fireEvent.press(await screen.findByLabelText("Undo removing Sam"));
+  expect(await screen.findByText("Approve undoing Sam's removal in Approvals.")).toBeTruthy();
+});

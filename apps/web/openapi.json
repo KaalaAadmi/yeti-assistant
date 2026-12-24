@@ -10119,6 +10119,7 @@
     },
     "/v1/people/{person_id}/restore": {
       "post": {
+        "description": "Undo gives someone their access back, so it waits for his approval too (Q71).",
         "operationId": "restore_person_v1_people__person_id__restore_post",
         "parameters": [
           {
@@ -10153,7 +10154,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PersonOut"
+                  "$ref": "#/components/schemas/Asked"
                 }
               }
             },

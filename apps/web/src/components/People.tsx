@@ -106,8 +106,8 @@ export function People({ me }: { me: Me }) {
   }
 
   async function undo(p: Removed) {
-    const { response } = await api(me.role).POST("/v1/people/{person_id}/restore", { params: { path: { person_id: p.id } } });
-    setNote(response.ok ? `${p.display_name} is back.` : "I couldn't undo that.");
+    const { data } = await api(me.role).POST("/v1/people/{person_id}/restore", { params: { path: { person_id: p.id } } });
+    setNote(data ? `Approve undoing ${p.display_name}'s removal in Approvals.` : "I couldn't ask to undo that.");
     await load();
   }
 

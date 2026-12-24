@@ -139,6 +139,12 @@ async def remove_person(app, given: dict) -> ToolResult:
     return ToolResult(f"{name} is removed. Their data is deleted in 7 days.", False)
 
 
+async def restore_person(app, given: dict) -> ToolResult:
+    if not await app.state.access.restore_person(UUID(given["person_id"])):
+        raise Refused("It's too late to undo that: their data has already been deleted.")
+    return ToolResult(f"{given['display_name']} is back.", False)
+
+
 def make_router(app) -> APIRouter:
     router = APIRouter()
     st = app.state

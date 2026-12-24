@@ -1160,10 +1160,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return [RemovedPerson(**r) for r in await app.state.removal.waiting()]
 
     @app.post("/v1/people/{person_id}/restore", dependencies=[Depends(require_owner)])
-    async def restore_person(person_id: UUID) -> PersonOut:
-        if not await app.state.access.restore_person(person_id):
+    async def restore_person(
+        person_id: UUID, owner: Annotated[User, Depends(current_user)]
+    ) -> Asked:
+        """Undo gives someone their access back, so it waits for his approval too (Q71)."""
+        waiting = await app.state.removal.waiting()
+        found = next((p for p in waiting if p["id"] == person_id), None)
+        if found is None:
             raise HTTPException(404, "Nobody by that id is waiting to be deleted")
-        return PersonOut(**(await app.state.access.person(person_id)))
+        name = found["display_name"]
+        summary = f"Undo removing {name} (they get their access back)"
+        given = {"person_id": str(person_id), "user_id": str(owner.id), "display_name": name}
+        return await ask(app, owner, "restore_person", summary, given)
 
     # --- location sharing: your own grants only ---
     def not_a_guest(user: Annotated[User, Depends(current_user)]) -> User:

@@ -1543,7 +1543,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Restore Person */
+        /**
+         * Restore Person
+         * @description Undo gives someone their access back, so it waits for his approval too (Q71).
+         */
         post: operations["restore_person_v1_people__person_id__restore_post"];
         delete?: never;
         options?: never;
@@ -7054,7 +7057,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PersonOut"];
+                    "application/json": components["schemas"]["Asked"];
                 };
             };
             /** @description Validation Error */

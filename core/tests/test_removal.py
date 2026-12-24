@@ -3,6 +3,7 @@
 from datetime import UTC, datetime, timedelta
 
 from tests.memory import boot, remove_person
+from tests.test_permissions import decide, pending, register
 from yeti.removal import WAIT
 
 ARNAV = {"X-Dev-User": "owner"}
@@ -49,8 +50,14 @@ def test_removing_someone_deletes_nothing_and_undo_brings_them_back(make_setting
         assert [r["id"] for r in http.get("/v1/people/removed", headers=ARNAV).json()] == [
             str(marco.id)
         ]
-        back = http.post(f"/v1/people/{marco.id}/restore", headers=ARNAV)
-        assert back.status_code == 200 and back.json()["display_name"] == marco.display_name
+        passkey = register(http, ARNAV)
+        asked = http.post(f"/v1/people/{marco.id}/restore", headers=ARNAV)
+        assert asked.json()["approval_id"]
+        assert http.get("/v1/reminders", headers=MARCO).status_code == 401  # not before approval
+        (waiting,) = pending(http, ARNAV)
+        assert marco.display_name in waiting["summary"] and waiting["category"] == "people"
+        done = decide(http, ARNAV, asked.json()["approval_id"], passkey)
+        assert done.status_code == 200, done.text
         assert http.get("/v1/reminders", headers=MARCO).status_code == 200
         assert http.get("/v1/people/removed", headers=ARNAV).json() == []
         assert http.post(f"/v1/people/{marco.id}/restore", headers=ARNAV).status_code == 404
@@ -63,6 +70,19 @@ def test_only_the_owner_removes_or_restores(make_settings, monkeypatch):
         assert http.delete(f"/v1/people/{marco.id}", headers=MARCO).status_code == 403
         assert http.get("/v1/people/removed", headers=MARCO).status_code == 403
         assert http.post(f"/v1/people/{marco.id}/restore", headers=MARCO).status_code == 403
+
+
+def test_an_undo_approved_after_the_deletion_says_it_did_not_happen(make_settings, monkeypatch):
+    http, users, access = app(make_settings, monkeypatch)
+    with http:
+        marco = marco_of(users)
+        remove_person(http, marco.id)
+        passkey = register(http, ARNAV)
+        asked = http.post(f"/v1/people/{marco.id}/restore", headers=ARNAV)
+        http.portal.call(access.purge_person, marco.id)
+        done = decide(http, ARNAV, asked.json()["approval_id"], passkey)
+        assert "too late" in done.text.lower()
+        assert marco.id not in users.users
 
 
 async def test_seven_days_later_everything_of_theirs_is_deleted_once(make_settings, monkeypatch):
