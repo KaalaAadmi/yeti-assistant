@@ -223,9 +223,9 @@ Home Assistant's Assist pipeline carries the audio; YETI only sees text plus who
 **Voice in the apps.** Every app has hold-to-talk (as built in 12b session 6):
 
 - `GET /v1/voice` says whether voice is set up.
-- `POST /v1/voice/transcribe` takes the audio: at most 60 seconds and 2 MB, read in memory, never stored or logged. `yeti-stt` transcribes it. No speaker ID is needed, since the person is signed in.
+- `POST /v1/voice/transcribe` takes the audio: at most 60 seconds, enforced as 560,768 bytes because both apps record at 64 kbps mono, read in memory, never stored or logged. `yeti-stt` transcribes it. No speaker ID is needed, since the person is signed in.
 - The words then go through `POST /v1/chat` like typed text, with `surface: "voice"`. A voice turn never approves anything.
-- `POST /v1/voice/speak` (at most 600 characters) turns the reply into speech through `yeti-tts` (Kokoro). A private reply is shown, never played.
+- `POST /v1/voice/speak` (at most 600 characters) turns the reply into speech through `yeti-tts` (Kokoro), with the voice from YETI\_TTS\_VOICE (empty by default, so LiteLLM’s mapping picks it). A private reply is shown, never played.
 
 `yeti-stt` and `yeti-tts` are local only, with no cloud fallback. Unmapped, the apps say “Voice isn’t set up here”. Through the tunnel this works from anywhere. In production, core refuses to start without `YETI_WEB_URL`.
 
@@ -408,6 +408,22 @@ Every `sensitive` tool call names what it touches (whose data, the shared house,
 | Network | Tailscale access rules: the AI box can reach only LiteLLM, Postgres and Valkey on the K8 Plus; the browser and sandbox containers can't reach the home network at all. |
 | Audit | The command log records every tool call with who asked; it can't be edited from the apps. |
 | Backups | Backrest (restic) nightly: a dump of each database on the shared Postgres and of Immich's, the vault folder, Home Assistant and YETI config, to Google Drive plus a USB SSD; test restore monthly. |
+
+**Decided for milestone 13 (Q75 to Q89, 24 Dec).** These override anything above that disagrees.
+
+- **The dev login** (`YETI_DEV_LOGIN`) set in production stops core from starting. The other dev settings are ignored.
+- **The first owner:** `YETI_OWNER_EMAIL`. While YETI has no owner, the first sign-in with that email becomes the owner, but only if Authentik marks the email verified and the request comes from a Tailscale address. YETI then binds the person to their Authentik `sub`, and only the `sub` counts from then on.
+- **Adding someone:** Arnav makes the Authentik account, with 2FA. YETI’s invite (one use, 24 hours, approved on Arnav’s device) gives a join link. The person signs in there, and YETI binds that sign-in to the invite. YETI has no Authentik admin access.
+- **Removing someone:** YETI refuses their token at once, except on the export route. For 7 days their sign-in works for their export only, and gets 401 everywhere else. Arnav disables the Authentik account after the export or the 7 days.
+- **Addresses:** one name, `yeti.<domain>`. AdGuard resolves it to the box’s Tailscale address for the tailnet, and public DNS sends it to the Cloudflare Tunnel. Passkeys are tied to this name, so it is fixed before any passkey is made.
+- **The tunnel** serves the household API, plus the web app’s join page, its call and the Google Calendar callback, and nothing else of the web app.
+- **Tailscale-only routes:** people, invites (but not join), services, system, usage, budget, wardrobe, `/metrics` and `/healthz`. Only addresses in `100.64.0.0/10` and Tailscale’s IPv6 range count, not the home network, and core believes `X-Forwarded-For` only from Caddy.
+- **Rate limits,** in core with Valkey: 120 requests a minute per person, and 10 a minute per address for anything unsigned.
+- **Published ports:** core on `127.0.0.1:8000` only. Caddy and the Discord bot use the container name.
+- **Secrets:** the Vaultwarden sign-in, `YETI_SECRET_KEY`, the database passwords, the bot’s service token and the APNs `.p8` file stay in the box’s `.env` or a mounted file. Everything else comes from the YETI collection. A copy of `YETI_SECRET_KEY` is kept outside the box, in Arnav’s own password manager.
+- **Tokens:** access tokens last 10 minutes. Refresh tokens last 30 days and are replaced at each use. The web keeps its refresh token in the tab’s session storage, behind a strict Content Security Policy.
+- **No fallback for local roles:** checked by a home step that stops the local model and expects a refusal, plus an example LiteLLM file in `deploy/` with a test.
+- **The home tests** run once, on the box, in production.
 
 ## Observability and testing
 
