@@ -3,14 +3,17 @@ import { renderRouter } from "expo-router/testing-library";
 import * as SecureStore from "expo-secure-store";
 
 import { fakeCore, json } from "./fakeCore";
+import type { components } from "@yeti/api-client";
 
-const lamp = { name: "Floor Lamp", domain: "light", state: "on", area: "Living Room", brightness: 30 };
-const ROOMS = [{ id: "l", ha_area_id: "l", name: "Living Room", private_to: null, access: [], devices: [lamp] }];
+type S = components["schemas"];
+
+const lamp: S["DeviceOut"] = { name: "Floor Lamp", domain: "light", state: "on", area: "Living Room", brightness: 30 };
+const ROOMS: S["RoomOut"][] = [{ id: "l", ha_area_id: "l", name: "Living Room", private_to: null, access: [], devices: [lamp] }];
 const NONE = { "GET /v1/approvals": () => json([]), "GET /v1/discord/link-requests": () => json([]) };
 
 let sent: unknown[];
 
-async function open(url: string, answer: () => Response = () => json({ text: "ok", fake: true, waiting_approval: false })) {
+async function open(url: string, answer: () => Response = () => json({ text: "ok", fake: true, waiting_approval: false } satisfies S["HomeActionOut"])) {
   sent = [];
   await SecureStore.setItemAsync("yeti.dev-user", JSON.stringify({ role: "owner", name: "Arnav" }));
   global.fetch = fakeCore({

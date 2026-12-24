@@ -3,13 +3,16 @@ import { renderRouter } from "expo-router/testing-library";
 import * as SecureStore from "expo-secure-store";
 
 import { fakeCore, json } from "./fakeCore";
+import type { components } from "@yeti/api-client";
+
+type S = components["schemas"];
 
 jest.mock("../src/live", () => ({
   LiveProvider: ({ children }: { children: React.ReactNode }) => children,
   useLive: () => ({ requests: {}, offline: false, pulse: 0, on: () => () => {} }),
 }));
 
-const row = (name: string, state: string) => ({ name, state, host: "homelab", connected: state.startsWith("live") });
+const row = (name: string, state: string): S["ServiceRow"] => ({ name, state, host: "homelab", connected: state.startsWith("live") });
 let asked: string[];
 
 async function open(url: string, role = "owner", name = "Arnav") {
@@ -19,9 +22,9 @@ async function open(url: string, role = "owner", name = "Arnav") {
   global.fetch = fakeCore({
     "GET /v1/approvals": () => json([]),
     "GET /v1/discord/link-requests": () => json([]),
-    ...serve("/v1/services", { connectors: [row("wardrobe", "fake"), row("tfi", "live (read-only)")], found: [{ name: "Mealie", box: "K8 Plus", port: 9925 }], scan_available: true, demo: true }),
-    ...serve("/v1/system", { checks: [{ name: "Database", up: true }, { name: "Valkey", up: false }], connectors: [row("weather", "off (unreachable)")] }),
-    ...serve("/v1/usage", { month: "2026-12", turns: 12, private_turns: 3, roles: [{ role: "yeti-fast", turns: 9 }], spend_usd: null, budget_usd: null }),
+    ...serve("/v1/services", { connectors: [row("wardrobe", "fake"), row("tfi", "live (read-only)")], found: [{ name: "Mealie", box: "K8 Plus", port: 9925 }], scan_available: true, demo: true } satisfies S["Services"]),
+    ...serve("/v1/system", { checks: [{ name: "Database", up: true }, { name: "Valkey", up: false }], connectors: [row("weather", "off (unreachable)")] } satisfies S["System"]),
+    ...serve("/v1/usage", { month: "2026-12", turns: 12, private_turns: 3, roles: [{ role: "yeti-fast", turns: 9 }], spend_usd: null, budget_usd: null } satisfies S["Usage"]),
   }).impl;
   await renderRouter("./app", { initialUrl: url });
   jest.useRealTimers();

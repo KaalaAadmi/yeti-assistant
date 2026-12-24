@@ -5,13 +5,16 @@ import * as SecureStore from "expo-secure-store";
 import { Share } from "react-native";
 
 import { fakeCore, json } from "./fakeCore";
+import type { components } from "@yeti/api-client";
+
+type S = components["schemas"];
 
 jest.mock("../src/live", () => ({
   LiveProvider: ({ children }: { children: React.ReactNode }) => children,
   useLive: () => ({ requests: {}, offline: false, pulse: 0, on: () => () => {} }),
 }));
 
-const invite = { id: "i1", display_name: "Sam", role: "flatmate", grants: [], expires_at: new Date(Date.now() + 23.5 * 3600_000).toISOString() };
+const invite: S["InviteOut"] = { id: "i1", display_name: "Sam", role: "flatmate", grants: [], expires_at: new Date(Date.now() + 23.5 * 3600_000).toISOString() };
 let open_invites: object[];
 let held: Promise<void>; // a slow core: the POST answers only when this settles
 beforeEach(() => {
@@ -36,9 +39,9 @@ async function open() {
     "GET /v1/people": () => json([]),
     "GET /v1/people/discord-blocks": () => json([]),
     "GET /v1/people/invites": () => json(open_invites),
-    ...record("POST", "/v1/people/invites", () => json({ approval_id: "a1" })),
-    ...record("POST", "/v1/people/invites/i1/link", () => json({ url: "http://localhost:3000/join#tok", qr: "data:image/png;base64,AAAA" })),
-    ...record("DELETE", "/v1/people/invites/i1", () => json({ approval_id: "a2" })),
+    ...record("POST", "/v1/people/invites", () => json({ approval_id: "a1" } satisfies S["Asked"])),
+    ...record("POST", "/v1/people/invites/i1/link", () => json({ url: "http://localhost:3000/join#tok", qr: "data:image/png;base64,AAAA" } satisfies S["InviteLink"])),
+    ...record("DELETE", "/v1/people/invites/i1", () => json({ approval_id: "a2" } satisfies S["Asked"])),
   }).impl;
   await renderRouter("./app", { initialUrl: "/people" });
   jest.useRealTimers();

@@ -3,23 +3,26 @@ import { renderRouter } from "expo-router/testing-library";
 import * as SecureStore from "expo-secure-store";
 
 import { fakeCore, json, sse } from "./fakeCore";
+import type { components } from "@yeti/api-client";
+
+type S = components["schemas"];
 
 jest.mock("../src/live", () => ({
   LiveProvider: ({ children }: { children: React.ReactNode }) => children,
   useLive: () => ({ requests: {}, offline: false, pulse: 0, on: () => () => {} }),
 }));
 
-const item = (id: string, name: string, group: string, more: object = {}) => ({
+const item = (id: string, name: string, group: string, more: Partial<S["WardrobeItem"]> = {}): S["WardrobeItem"] => ({
   id, name, group, category: group, subtype: "tee", colour: "Grey", season: "all year", formality: "casual",
   status: "active", source: "album", uncertain: [], possible_same_as: null, cutout: "ok", ...more,
 });
 const ITEMS = [item("L-001", "Navy overshirt", "layers"), item("T-002", "Grey tee", "tops"), item("L-004", "Green shell", "layers", { status: "pending", possible_same_as: "L-001", uncertain: ["colour"] })];
-const one = (suggestion_id: number, items = ITEMS.slice(0, 2)) => ({ suggestion_id, rank: 1, name: "Outfit 1", why: "Easy.", items, collage: "s1-1.png", worn: false });
-const outfit = { set_id: 1, title: "Today · office", outfits: [one(11)], text: "1.", demo: true };
-const none = { ...outfit, set_id: 2, outfits: [], text: "Nothing new left to suggest." };
-const suggest = { office_days: true, before_events: true, every_morning: false };
-const check = { id: 7, name: "Green shell jacket", verdict: "skip", reason: "You have one.", text: "Skip.", demo: true };
-const past = {
+const one = (suggestion_id: number, items = ITEMS.slice(0, 2)): S["SetOutfit"] => ({ suggestion_id, rank: 1, name: "Outfit 1", why: "Easy.", items, collage: "s1-1.png", worn: false });
+const outfit: S["OutfitSet"] = { set_id: 1, title: "Today · office", outfits: [one(11)], text: "1.", demo: true };
+const none: S["OutfitSet"] = { ...outfit, set_id: 2, outfits: [], text: "Nothing new left to suggest." };
+const suggest: S["Suggest"] = { office_days: true, before_events: true, every_morning: false };
+const check: Omit<S["VerdictCard"], "kind"> = { id: 7, name: "Green shell jacket", verdict: "skip", reason: "You have one.", text: "Skip.", demo: true };
+const past: S["History"] = {
   outfit_sets: [{ set_id: 2, created_at: "2026-12-22T08:00:00Z", request: "dinner", source: "chat", previous_set_id: 1, outfits: [{ ...one(21), worn: true }] }],
   verdicts: [{ id: 7, created_at: "2026-12-22T08:00:00Z", url: "", note: "", product_name: "Green shell jacket", first_verdict: "skip", second_opinions: [{ requested_at: "x", verdict: "buy", agree: false, reason: "Warmer." }], decision: "bought" }],
 };
@@ -40,19 +43,19 @@ async function open(url: string, role = "owner", more: Record<string, () => Resp
     "GET /v1/conversations": () => json([]),
     "GET /v1/wardrobe": () => {
       reads += 1;
-      return json({ items: ITEMS, suggest, demo: true });
+      return json({ items: ITEMS, suggest, demo: true } satisfies S["WardrobeOut"]);
     },
     "GET /v1/wardrobe/history": () => json(past),
-    "POST /v1/wardrobe/sync": record(() => json({ text: "Synced. Nothing new." })),
+    "POST /v1/wardrobe/sync": record(() => json({ text: "Synced. Nothing new." } satisfies S["Synced"])),
     "POST /v1/wardrobe/outfits": record(() => json(outfit)),
     "POST /v1/wardrobe/outfits/1/another": record(() => json(none)),
     "PATCH /v1/wardrobe/items/:id": record(() => json(ITEMS[1])),
     "POST /v1/wardrobe/items/:id/resolve": record(() => json(ITEMS[1])),
     "POST /v1/wardrobe/worn": record(() => new Response(null, { status: 204 })),
-    "PATCH /v1/wardrobe/settings": record(() => json({ ...suggest, every_morning: true })),
-    "POST /v1/wardrobe/buy-checks/7/second-opinion": record(() => json({ requested_at: "x", verdict: "buy", agree: false, reason: "Warmer." })),
+    "PATCH /v1/wardrobe/settings": record(() => json({ ...suggest, every_morning: true } satisfies S["Suggest"])),
+    "POST /v1/wardrobe/buy-checks/7/second-opinion": record(() => json({ requested_at: "x", verdict: "buy", agree: false, reason: "Warmer." } satisfies S["Opinion"])),
     "POST /v1/wardrobe/buy-checks/7/decision": record(() => new Response(null, { status: 204 })),
-    "GET /v1/today": () => json({ brief: null, leave_by: null, office_week: { done: 0, target: 3, days: [] }, reminders: [], shopping_open: 0, outfit }),
+    "GET /v1/today": () => json({ brief: null, leave_by: null, office_week: { week_start: "2026-12-21", done: 0, target: 3, days: [] }, reminders: [], shopping_open: 0, outfit } satisfies S["TodayOut"]),
     "POST /v1/chat": () =>
       sse(
         `event: card\ndata: ${JSON.stringify({ kind: "outfit", ...outfit })}\n\n`,

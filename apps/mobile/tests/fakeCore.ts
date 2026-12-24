@@ -1,16 +1,19 @@
 // A fake core: answers the routes the app calls. No network. Each test sets what it needs.
+import type { components } from "@yeti/api-client";
+
+type S = components["schemas"];
 export type Route = (url: URL, body?: unknown) => Response | Promise<Response>;
 
 export const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
-export const USERS = [
+export const USERS: S["DevUser"][] = [
   { id: "1", display_name: "Arnav Bhattacharya", role: "owner" },
   { id: "2", display_name: "Marco", role: "flatmate" },
   { id: "3", display_name: "Jess", role: "guest" },
 ];
 
-export const me = (over: Record<string, unknown> = {}) => ({
+export const me = (over: Partial<S["MeOut"]> = {}): S["MeOut"] => ({
   id: "1", display_name: "Arnav Bhattacharya", role: "owner", personality: "composed", address: "sir", discord_linked: true, ...over,
 });
 

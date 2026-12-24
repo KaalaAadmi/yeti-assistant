@@ -7,6 +7,8 @@ import { type components, dublinDay } from "@yeti/api-client";
 
 import { fakeCore, json, me, USERS } from "./fakeCore";
 
+type S = components["schemas"];
+
 jest.mock("../src/live", () => ({
   LiveProvider: ({ children }: { children: React.ReactNode }) => children,
   useLive: () => ({ requests: {}, offline: false, pulse: 0, on: () => () => {} }),
@@ -54,7 +56,6 @@ const NONE = {
 };
 
 describe("Today screen", () => {
-  type S = components["schemas"];
   const LUAS: S["Leg"] = { mode: "luas", route: "Red", board: "08:30", alight: "08:44", live: true };
   const BUS: S["Leg"] = { mode: "bus", route: "39A", board: "08:50", alight: "09:02", live: false };
   const TODAY: S["TodayOut"] = {
@@ -138,7 +139,7 @@ describe("Today screen", () => {
 });
 
 describe("Home screen", () => {
-  const ROOMS_DATA = [
+  const ROOMS_DATA: S["RoomOut"][] = [
     {
       id: "living-room",
       ha_area_id: "living_room",
@@ -364,7 +365,7 @@ describe("Reminders by kind", () => {
 });
 
 describe("Notes screen", () => {
-  const NOTES_DATA = [
+  const NOTES_DATA: S["NoteOut"][] = [
     { id: "note-1", title: "Wifi Password", body: "Guest wifi is...", scope: "shared", mine: true, can_delete: true, created_at: "2026-10-10T09:00:00Z", updated_at: "2026-10-10T09:00:00Z" },
     { id: "note-2", title: "Secret gift ideas", body: "Ideas for...", scope: "personal", mine: true, can_delete: true, created_at: "2026-10-11T09:00:00Z", updated_at: "2026-10-11T09:00:00Z" },
   ];
@@ -398,7 +399,7 @@ describe("Notes screen", () => {
 });
 
 describe("Note detail: who may edit and delete (Q50)", () => {
-  const note = (over: Record<string, unknown>) => ({
+  const note = (over: Partial<S["NoteOut"]>): S["NoteOut"] => ({
     id: "n1", title: "Bins", body: "Tuesday night", scope: "shared", mine: false, can_delete: false,
     created_at: "2026-10-10T09:00:00Z", updated_at: "2026-10-10T09:00:00Z", ...over,
   });
@@ -431,7 +432,7 @@ describe("Note detail: who may edit and delete (Q50)", () => {
 });
 
 describe("Memory screen", () => {
-  const MEMORIES_DATA = [
+  const MEMORIES_DATA: S["MemoryOut"][] = [
     { id: "mem-1", text: "Prefers oat milk in coffee", data_class: "personal", source: "Morning plans", source_at: "2026-12-03" },
     { id: "mem-2", text: "Lock front door at 11 PM", data_class: "private", source: null, source_at: null },
     { id: "mem-3", text: "Resting heart rate target is under 60", data_class: "private", source: "Health chat", source_at: "2026-11-20" },
@@ -446,7 +447,7 @@ describe("Memory screen", () => {
         "GET /v1/memories": () => json(MEMORIES_DATA),
         "DELETE /v1/memories/mem-1": () => {
           forgotten = true;
-          return json({ forgotten: true });
+          return json({ forgotten: true } satisfies S["Forgotten"]);
         },
       },
       "/memory",
@@ -486,15 +487,15 @@ describe("Memory screen", () => {
 });
 
 describe("Media screen", () => {
-  const DOWNLOADS_DATA = { downloads: [{ title: "Inception", progress: 65, eta: "10m", state: "downloading" }] };
-  const REQUESTS_DATA = { requests: [{ id: 1, title: "Dune Part 2", kind: "movie", status: "pending", requested_by_name: "Marco" }], fake: false };
+  const DOWNLOADS_DATA: S["MediaDownloads"] = { downloads: [{ title: "Inception", progress: 65, eta: "10m", state: "downloading" }], fake: false };
+  const REQUESTS_DATA: S["MediaRequests"] = { requests: [{ id: 1, title: "Dune Part 2", kind: "movie", status: "pending", requested_by_name: "Marco" }], fake: false };
   const GB = 1024 ** 3;
-  const SPACE_DATA = {
-    total_bytes: 2000 * GB,
+  const SPACE_DATA: S["MediaSpace"] = {
+    fake: false, total_bytes: 2000 * GB,
     used_bytes: 1988 * GB,
     free_bytes: 12 * GB,
     people: [],
-    delete_first: [{ title: "Avatar", size_bytes: 40 * GB, is_owner: false }],
+    delete_first: [{ id: 1, kind: "movie", status: "available", title: "Avatar", size_bytes: 40 * GB, is_owner: false }],
   };
 
   test("renders downloads, requests and low space warning for owner", async () => {
@@ -516,7 +517,7 @@ describe("Media screen", () => {
 
   test("a request's chip says Ready or Downloading N%, never that it waits for approval", async () => {
     await signedInAs("owner", "Arnav Bhattacharya");
-    const req = (id: number, title: string, status: string) => ({ id, title, kind: "movie", status });
+    const req = (id: number, title: string, status: string): S["MediaRow"] => ({ id, title, kind: "movie", status });
     await start(
       {
         ...NONE,
@@ -535,7 +536,7 @@ describe("Media screen", () => {
 });
 
 describe("People and Person Detail screens", () => {
-  const PEOPLE = [
+  const PEOPLE: S["PersonOut"][] = [
     { id: "1", display_name: "Arnav", role: "owner", email: null, discord_linked: false, discord_name: null, grants: [] },
     { id: "2", display_name: "Priya", role: "partner", email: null, discord_linked: true, discord_name: "priya.s", grants: [] },
     { id: "3", display_name: "Marco", role: "flatmate", email: null, discord_linked: false, discord_name: null, grants: [] },
@@ -548,8 +549,8 @@ describe("People and Person Detail screens", () => {
     "2": [{ id: "p3", person: "Priya", platform: "android", status: "active", last_seen: "2026-12-01T10:00:00Z", yours: false }],
     "3": [],
   };
-  const SAM = { discord_id: "9", discord_name: "sam#1234", rejections: 3 };
-  const routes = (blocks: object[]) => ({
+  const SAM: S["DiscordBlock"] = { discord_id: "9", discord_name: "sam#1234", rejections: 3 };
+  const routes = (blocks: S["DiscordBlock"][]) => ({
     ...NONE,
     "GET /v1/people": () => json(PEOPLE),
     "GET /v1/people/invites": () => json([]),
@@ -609,9 +610,9 @@ describe("People and Person Detail screens", () => {
 });
 
 describe("History and Proposals screens", () => {
-  const HISTORY_DATA = [
-    { id: "cmd-1", user_id: null, user_name: "Arnav", channel: "phone", input_text: "Turn off all lights", reply_text: "Done", status: "ok", data_class: null, used_fake_data: false, created_at: "2026-10-12T10:00:00Z", tool_calls: [] },
-    { id: "cmd-2", user_id: null, user_name: "Marco", channel: "phone", input_text: "Unlock garage", reply_text: "No", status: "rejected", data_class: null, used_fake_data: false, created_at: "2026-10-12T09:00:00Z", tool_calls: [] },
+  const HISTORY_DATA: S["HistoryEntry"][] = [
+    { id: "cmd-1", user_id: null, user_name: "Arnav", channel: "phone", input_text: "Turn off all lights", reply_text: "Done", status: "ok", data_class: null, used_fake_data: false, masked: false, created_at: "2026-10-12T10:00:00Z", tool_calls: [] },
+    { id: "cmd-2", user_id: null, user_name: "Marco", channel: "phone", input_text: "Unlock garage", reply_text: "No", status: "rejected", data_class: null, used_fake_data: false, masked: false, created_at: "2026-10-12T09:00:00Z", tool_calls: [] },
   ];
 
   test("history lists command activity log with status", async () => {
@@ -630,8 +631,8 @@ describe("History and Proposals screens", () => {
 
   test("each row shows its state, and the chips narrow the list", async () => {
     await signedInAs("owner", "Arnav Bhattacharya");
-    const call = (over: object) => ({ server: "ha", tool: "lock", risk: "high", result: "ok", output_summary: null, duration_ms: 1, approval_id: null, approval_status: null, created_at: "2026-10-12T09:00:00Z", ...over });
-    const row = (id: string, input_text: string, over: object) => ({ ...HISTORY_DATA[0], id, input_text, tool_calls: [], ...over });
+    const call = (over: Partial<S["ToolCallRecord"]>): S["ToolCallRecord"] => ({ server: "ha", tool: "lock", risk: "high", result: "ok", output_summary: null, duration_ms: 1, approval_id: null, approval_status: null, created_at: "2026-10-12T09:00:00Z", ...over });
+    const row = (id: string, input_text: string, over: Partial<S["HistoryEntry"]>): S["HistoryEntry"] => ({ ...HISTORY_DATA[0], id, input_text, tool_calls: [], ...over });
     const data = [
       row("h1", "Lights off", { tool_calls: [call({})] }),
       row("h2", "Lock the front door", { tool_calls: [call({ approval_id: "a1", approval_status: "pending" })] }),
@@ -653,14 +654,14 @@ describe("History and Proposals screens", () => {
 
   test("another person's private request shows the mask, who asked, and the private colour", async () => {
     await signedInAs("owner", "Arnav Bhattacharya");
-    const row = { ...HISTORY_DATA[1], input_text: "Private request", status: "ok", data_class: "private", masked: true };
+    const row: S["HistoryEntry"] = { ...HISTORY_DATA[1], input_text: "Private request", status: "ok", data_class: "private", masked: true };
     await start({ ...NONE, "GET /v1/history": () => json([row]) }, "/history");
     const words = await screen.findByText("Private request");
     expect(StyleSheet.flatten(words.props.style).color).toBe(color.state.private);
     expect(screen.getByText("Marco")).toBeTruthy();
   });
 
-  const PROPOSALS_DATA = [
+  const PROPOSALS_DATA: S["ProposalOut"][] = [
     {
       id: "prop-1",
       kind: "routine",
@@ -697,7 +698,7 @@ describe("History and Proposals screens", () => {
 });
 
 describe("Connectors screen", () => {
-  const CONNECTORS_DATA = [
+  const CONNECTORS_DATA: S["ConnectorState"][] = [
     { name: "Home Assistant", state: "live", host: "ha.local" },
     { name: "Sherpa (Media)", state: "live (read-only)", host: "sherpa.local" },
     { name: "SearXNG (Search)", state: "fake", host: null },

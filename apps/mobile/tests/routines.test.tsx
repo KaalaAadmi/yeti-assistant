@@ -3,15 +3,18 @@ import { renderRouter } from "expo-router/testing-library";
 import * as SecureStore from "expo-secure-store";
 
 import { fakeCore, json, sse } from "./fakeCore";
+import type { components } from "@yeti/api-client";
+
+type S = components["schemas"];
 
 jest.mock("../src/live", () => ({
   LiveProvider: ({ children }: { children: React.ReactNode }) => children,
   useLive: () => ({ requests: {}, offline: false, pulse: 0, on: () => () => {} }),
 }));
 
-const lamp = { name: "Floor Lamp", domain: "light", state: "on", area: "Living Room", brightness: 30 };
-const ROOMS = [{ id: "l", ha_area_id: "l", name: "Living Room", private_to: null, access: [], devices: [lamp] }];
-const saved = {
+const lamp: S["DeviceOut"] = { name: "Floor Lamp", domain: "light", state: "on", area: "Living Room", brightness: 30 };
+const ROOMS: S["RoomOut"][] = [{ id: "l", ha_area_id: "l", name: "Living Room", private_to: null, access: [], devices: [lamp] }];
+const saved: S["HomeRoutineOut"] = {
   id: "r1",
   definition: { name: "Wind down", trigger: { type: "time", at: "22:30", offset_minutes: 0, minutes_before: 0 }, days: "every", steps: [{ device: "Floor Lamp", action: "off" }], only_if_home: false },
   summary: "“Wind down”, every day at 22:30: Floor Lamp off.",
@@ -21,7 +24,7 @@ const saved = {
 
 let sent: { path: string; body: any }[];
 
-async function open(url: string, own = true, routines: unknown[] = [saved], more: Record<string, () => Response> = {}) {
+async function open(url: string, own = true, routines: S["HomeRoutineOut"][] = [saved], more: Record<string, () => Response> = {}) {
   sent = [];
   await SecureStore.setItemAsync("yeti.dev-user", JSON.stringify({ role: "owner", name: "Arnav" }));
   await SecureStore.setItemAsync("yeti.device-id", "dev-1");
@@ -33,11 +36,11 @@ async function open(url: string, own = true, routines: unknown[] = [saved], more
     "GET /v1/approvals": () => json([]),
     "GET /v1/discord/link-requests": () => json([]),
     "GET /v1/home/rooms": () => json(ROOMS),
-    "GET /v1/home/routines": () => json({ routines, waiting: [] }),
-    "POST /v1/home/routines": record(() => json({ approval_id: "a1", own, expires_at: "2026-12-22T22:00:00Z" }, 201)),
+    "GET /v1/home/routines": () => json({ routines, waiting: [] } satisfies S["HomeRoutinesOut"]),
+    "POST /v1/home/routines": record(() => json({ approval_id: "a1", own, expires_at: "2026-12-22T22:00:00Z" } satisfies S["RoutineAsked"], 201)),
     "PATCH /v1/home/routines/:id": record(() => json(saved)),
     "DELETE /v1/home/routines/:id": record(() => new Response(null, { status: 204 })),
-    "POST /v1/home/routines/:id/run": record(() => json({ demo: true })),
+    "POST /v1/home/routines/:id/run": record(() => json({ demo: true } satisfies S["RoutineRan"])),
     "GET /v1/approvals/:id/device-challenge": () => json({ nonce: "n", message: "m" }),
     "POST /v1/approvals/:id/decision": record(() => json({ approval: { status: "approved", outcome: "ran", result: "Saved the routine “Wind down”." } })),
     ...more,
@@ -114,7 +117,7 @@ test("days picked one by one stay open, and a minus sign can be typed", async ()
   expect(offset().props.value).toBe("-30");
 });
 
-const card = { kind: "routine", approval_id: "a9", routine_id: "r9", mine: true, approver: "Arnav", summary: "Routine for Arnav: “Night”, every day at 23:00: Floor Lamp off.", expires_at: "2999-12-22T22:00:00Z", definition: { name: "Night", trigger: { type: "time", at: "23:00" }, days: "every", steps: [{ device: "Floor Lamp", action: "off" }], only_if_home: false } };
+const card: S["RoutineCard"] = { kind: "routine", approval_id: "a9", routine_id: "r9", mine: true, approver: "Arnav", summary: "Routine for Arnav: “Night”, every day at 23:00: Floor Lamp off.", expires_at: "2999-12-22T22:00:00Z", definition: { name: "Night", trigger: { type: "time", at: "23:00", offset_minutes: 0, minutes_before: 0 }, days: "every", steps: [{ device: "Floor Lamp", action: "off" }], only_if_home: false } };
 const reply = () =>
   sse(
     'event: notice\ndata: {"text": "The approval for “x” expired."}\n\n',
@@ -145,7 +148,9 @@ test("Edit on the card opens the editor filled in, with nothing to run or delete
   expect((await screen.findByLabelText("Name")).props.value).toBe("Night");
   expect(screen.queryByLabelText("Delete routine")).toBeNull();
   await fireEvent.press(screen.getByLabelText("Save"));
-  await waitFor(() => expect(sent[0]).toEqual({ path: "/v1/home/routines", body: { routine_id: "r9", definition: card.definition } }));
+  // the editor leaves out the zero offsets; core fills them in
+  const definition = { ...card.definition, trigger: { type: "time", at: "23:00" } };
+  await waitFor(() => expect(sent[0]).toEqual({ path: "/v1/home/routines", body: { routine_id: "r9", definition } }));
 });
 
 test.each(["rejected", "expired"])("a card that was %s does not say it saved", async (status) => {
@@ -162,7 +167,7 @@ test("a lapsed card's edit is asked for afresh", async () => {
   let posts = 0;
   const post = () => {
     posts++;
-    return posts === 1 ? json({ detail: "No such routine" }, 404) : json({ approval_id: "a1", own: false, expires_at: "2999-01-01T00:00:00Z" }, 201);
+    return posts === 1 ? json({ detail: "No such routine" }, 404) : json({ approval_id: "a1", own: false, expires_at: "2999-01-01T00:00:00Z" } satisfies S["RoutineAsked"], 201);
   };
   await open("/chat", true, [], { "POST /v1/chat": reply, "POST /v1/home/routines": post });
   await fireEvent.changeText(await screen.findByLabelText("Message"), "every night");

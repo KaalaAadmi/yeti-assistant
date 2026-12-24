@@ -3,6 +3,9 @@ import { renderRouter } from "expo-router/testing-library";
 import * as SecureStore from "expo-secure-store";
 
 import { fakeCore, json, sse } from "./fakeCore";
+import type { components } from "@yeti/api-client";
+
+type S = components["schemas"];
 
 jest.mock("../src/live", () => ({
   LiveProvider: ({ children }: { children: React.ReactNode }) => children,
@@ -62,7 +65,7 @@ jest.mock("expo-file-system", () => {
 const audio = jest.requireMock("expo-audio");
 const files: Set<string> = jest.requireMock("expo-file-system").__files;
 const TAKE = "file:///cache/take.m4a";
-const done = { turn_id: "t", conversation_id: "c1", data_class: "public", demo: false, status: "ok", spoken: "Done." };
+const done: S["ChatDone"] = { turn_id: "t", conversation_id: "c1", data_class: "public", demo: false, status: "ok", cut_off: false, spoken: "Done.", sources: [] };
 
 let voice = { listen: true, speak: false };
 let dataClass = "public";
