@@ -157,7 +157,8 @@ async def main() -> None:
         said = (await http.get("/v1/conversations", headers={"X-Dev-User": "owner"})).json()
         if not any(c["channel"] == "web" for c in said):
             await http.post("/v1/chat", headers={"X-Dev-User": "owner"}, json={"message": "What is on the shopping list?"}, timeout=60)
-            app.state.chat.models = Scripted()
+        app.state.chat.models = Scripted()  # from here on, any chat question searches the web
+        if not any("Luas" in (c["first_message"] or "") for c in said):
             await http.post("/v1/chat", headers={"X-Dev-User": "owner"}, json={"message": "Search the web: is the Luas running today?"}, timeout=60)
         # Timers live in Valkey and run out, so there is always a fresh one.
         await http.post("/v1/timers", headers={"X-Dev-User": "owner"}, json={"label": "Pasta timer", "minutes": 600})
