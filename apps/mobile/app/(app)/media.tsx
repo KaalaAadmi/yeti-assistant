@@ -24,7 +24,7 @@ type DownloadItem = components["schemas"]["Download"];
 type SearchResult = components["schemas"]["MediaResult"];
 type SpaceInfo = components["schemas"]["MediaSpace"];
 
-const GB = 1_000_000_000;
+const gb = (bytes: number) => `${Math.round(bytes / 1_000_000_000)} GB`;
 
 type Chip = { label: string; fg: string; bg: string };
 
@@ -282,27 +282,22 @@ export default function Media() {
           )}
         </View>
 
-        {/* Low Space Alert for Owner */}
-        {isOwner && deleteFirst.length > 0 && (
-          <View
-            style={{
-              backgroundColor: color.surface.card,
-              borderRadius: radius.card,
-              borderWidth: 1,
-              borderColor: color.state.warning,
-              padding: space[4],
-              gap: space[3],
-            }}
-          >
+        {/* Disk space, the owner's: the same figures and delete-first list as the web */}
+        {isOwner && spaceInfo && (
+          <View style={{ backgroundColor: color.surface.card, borderRadius: radius.card, borderWidth: 1, borderColor: color.border.subtle, padding: space[4], gap: space[3] }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: space[2] }}>
-              <HardDrive size={18} color={color.state.warning} strokeWidth={1.75} />
-              <Text style={ty.h3}>Low disk space</Text>
+              <HardDrive size={18} color={color.text.muted} strokeWidth={1.75} />
+              <Text style={ty.h3} accessibilityRole="header">Space</Text>
             </View>
-            <Text style={ty.small}>Suggested items to remove first if space is needed:</Text>
-            {deleteFirst.map((item, idx) => (
-              <View key={idx} style={{ flexDirection: "row", justifyContent: "space-between" }}>
+            <Text style={ty.body}>{`Used ${gb(spaceInfo.used_bytes)} of ${gb(spaceInfo.total_bytes)}, ${gb(spaceInfo.free_bytes)} free.`}</Text>
+            {spaceInfo.people.map((p) => (
+              <Text key={p.requested_by_name} style={ty.small}>{`${p.requested_by_name}: ${p.items} items, ${gb(p.bytes)}`}</Text>
+            ))}
+            {deleteFirst.length > 0 && <Text style={ty.caption}>DELETE FIRST</Text>}
+            {deleteFirst.map((item) => (
+              <View key={item.id} style={{ flexDirection: "row", justifyContent: "space-between" }}>
                 <Text style={ty.body}>{item.title}</Text>
-                {item.size_bytes ? <Text style={ty.muted}>{Math.round(item.size_bytes / GB)} GB</Text> : null}
+                <Text style={ty.muted}>{gb(item.size_bytes ?? 0)}</Text>
               </View>
             ))}
           </View>

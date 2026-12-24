@@ -514,7 +514,7 @@ describe("Media screen", () => {
     delete_first: [{ id: 1, kind: "movie", status: "available", title: "Avatar", size_bytes: 40 * GB, is_owner: false }],
   };
 
-  test("renders downloads, requests and low space warning for owner", async () => {
+  test("renders downloads, requests and the space used for the owner", async () => {
     await signedInAs("owner", "Arnav Bhattacharya");
     await start(
       {
@@ -528,7 +528,8 @@ describe("Media screen", () => {
 
     expect(await screen.findByText("Inception")).toBeTruthy();
     expect(screen.getByText("Dune Part 2")).toBeTruthy();
-    expect(screen.getByText(/Low disk space/)).toBeTruthy();
+    expect(screen.getByText("Used 2135 GB of 2147 GB, 13 GB free.")).toBeTruthy(); // the figures, not a warning
+    expect(screen.queryByText(/Low disk space/)).toBeNull();
   });
 
   test("a request's chip says Ready or Downloading N%, never that it waits for approval", async () => {
