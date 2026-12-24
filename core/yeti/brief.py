@@ -267,6 +267,7 @@ async def store_turn(st, user: User, text: str, d: BriefData) -> None:
         Outcome(reply=text, status="ok", data_class="personal", used_fake_data=d.fake,
                 read_web=bool(d.headlines) or any(e["outside"] for e in d.events)),
     )  # fmt: skip
+    await store.set_live_status(turn, "done")  # no one watched it run; Chat must not wait on it
 
 
 async def on_up(st, user: User, now: datetime) -> None:

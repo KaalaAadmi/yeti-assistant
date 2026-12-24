@@ -474,6 +474,7 @@ class HomeRoutines:
             used_fake_data=fake,
         )
         await self.st.chat_store.finish_turn(turn, done)
+        await self.st.chat_store.set_live_status(turn, "failed" if failed else "done")
 
     async def _record(self, user, name: str, text: str, failed: bool = False) -> UUID:
         turn, _ = await self._begin(user, name)

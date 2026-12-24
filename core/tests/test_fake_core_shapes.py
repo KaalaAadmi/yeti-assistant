@@ -101,7 +101,8 @@ def test_the_fakes_chat_events_are_cores_shapes(both):
 def test_the_check_refuses_a_made_up_field(both):
     _, doc = both
     schema = {"$ref": "#/components/schemas/TodayOut"}
-    body = {"brief": {"weather_sub": "High 16"}, "leave_by": None, "reminders": [],
-            "shopping_open": 0,
-            "office_week": {"week_start": "2026-10-12", "days": [], "done": 0, "target": 3}}  # fmt: skip
+    week = {"week_start": "2026-10-12", "days": [], "done": 0, "target": 3}
+    brief = {"weather_sub": "High 16"}
+    body = {"brief": brief, "leave_by": None, "reminders": [], "shopping_open": 0}
+    body["office_week"] = week
     assert any("weather_sub" in p for p in check(doc, schema, body, "today"))

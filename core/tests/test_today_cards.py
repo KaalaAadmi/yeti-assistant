@@ -75,3 +75,12 @@ def test_a_brief_stored_before_these_fields_and_a_failed_run_still_read(world): 
 
     run(lambda: store({"error": "ValueError"}, "error"))
     assert today(c)["brief"] is None
+
+
+def test_a_written_brief_is_not_left_running(world):  # noqa: F811
+    c, st, tape, owner, run = world
+    assert c.post("/v1/today/brief", headers=ARNAV).status_code == 200
+    since = st.clock() - timedelta(days=1)
+    turns = st.chat_store.turns
+    assert [t for t in turns.values() if t["channel"] == "routine"]
+    assert run(lambda: st.chat_store.running_for(owner.id, since)) == []

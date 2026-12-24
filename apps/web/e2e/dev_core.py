@@ -6,6 +6,9 @@
 
 It serves port 8000. The model gateway points at a closed port, so chat answers fail here.
 Memory uses core's in-process fake, so it is re-seeded at every start. FAKE DATA ONLY.
+Today is seeded as an office day already running late (the held state lasts 10 minutes, so take
+those screenshots soon after the start), and one chat turn reads the fake web through a scripted
+model, so its reply carries sources.
 """
 
 import asyncio
@@ -13,9 +16,11 @@ import os
 import shutil
 import sys
 import tempfile
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
+from uuid import UUID
+from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[3]
 DB = os.environ.get("SHOTS_DATABASE_URL", "postgresql+asyncpg://yeti_dev@localhost:5432/yeti_shots")
@@ -46,8 +51,43 @@ yeti.settings.load_settings.__defaults__ = (None,)  # no env file
 
 import httpx2  # noqa: E402
 import uvicorn  # noqa: E402
+from pydantic_ai.messages import ModelResponse, TextPart, ToolReturnPart  # noqa: E402
+from pydantic_ai.models.function import DeltaToolCall, FunctionModel  # noqa: E402
+from yeti.leave import leave_tick  # noqa: E402
 from yeti.main import create_app  # noqa: E402
 from yeti.memory import FakeBackend, Memory  # noqa: E402
+
+
+class Scripted:
+    """Stands in for the model gateway for one question: search the web, then answer."""
+
+    def model(self, role: str) -> FunctionModel:
+        def answered(messages) -> bool:
+            return any(isinstance(p, ToolReturnPart) for m in messages for p in m.parts)
+
+        def call(messages, info):
+            return ModelResponse(parts=[TextPart("ok")])
+
+        async def stream(messages, info):
+            if answered(messages) or "web_search" not in [t.name for t in info.function_tools]:
+                yield "The Luas Red line is running normally. See https://example.com/search?q=transit for changes."
+            else:
+                yield {0: DeltaToolCall(name="web_search", json_args='{"query": "transit"}')}
+
+        return FunctionModel(call, stream_function=stream)
+
+
+async def late_morning(app, call, arnav) -> None:
+    """Today in the office, due 09:45, still at home at 09:15: Today shows the legs and running
+    late. The tick is told it is that morning, so the shot is the same whenever it is taken."""
+    today = datetime.now(ZoneInfo("Europe/Dublin")).date()
+    await call("owner", "PATCH", "/v1/routines/morning", config={"target_arrival": "09:45"})
+    await call("owner", "PUT", f"/v1/office-days/{today}", planned="office")
+    await call("owner", "POST", "/v1/dev/zone", zone="Home", event="arrive")
+    # Valkey outlives a restart: planning the day above must not count as having answered the card.
+    await app.state.wake.held.set(f"late_ok:{arnav.id}:{today}", "", 1)
+    await leave_tick(app.state, arnav, datetime.combine(today, time(9, 15), ZoneInfo("Europe/Dublin")))
+    await call("owner", "POST", "/v1/today/brief")
 
 
 async def seed(app, http: httpx2.AsyncClient) -> None:
@@ -67,7 +107,9 @@ async def seed(app, http: httpx2.AsyncClient) -> None:
     ):
         await memory.retain(arnav, text, tag=tag, source=source, source_at="2026-12-03")
 
-    if await call("owner", "GET", "/v1/reminders"):  # the rest lives in Postgres: seed once
+    seeded = bool(await call("owner", "GET", "/v1/reminders"))
+    await late_morning(app, call, arnav)
+    if seeded:  # the rest lives in Postgres: seed once
         return
     rooms = await call("owner", "GET", "/v1/home/rooms")
     bedroom = next((r for r in rooms if "Bedroom" in r["name"]), rooms[0])
@@ -78,6 +120,9 @@ async def seed(app, http: httpx2.AsyncClient) -> None:
     for row in await call("owner", "GET", "/v1/lists"):
         for text in ("Oat milk", "Coffee beans", "Washing-up liquid"):
             await call("owner", "POST", f"/v1/lists/{row['id']}/items", text=text)
+
+    shopping = (await call("owner", "GET", "/v1/lists"))[0]
+    await app.state.reminders.create(arnav, "Do the shop", zone="shop", event="arrive", list_id=UUID(shopping["id"]))
 
     soon = datetime.now().replace(second=0, microsecond=0) + timedelta(hours=3)
     await call("owner", "POST", "/v1/reminders", text="Call the landlord", when=soon.isoformat())
@@ -109,8 +154,11 @@ async def main() -> None:
         await asyncio.sleep(0.1)
     async with httpx2.AsyncClient(base_url="http://127.0.0.1:8000", trust_env=False) as http:
         await seed(app, http)
-        if not (await http.get("/v1/history", headers={"X-Dev-User": "owner"})).json():
+        said = (await http.get("/v1/conversations", headers={"X-Dev-User": "owner"})).json()
+        if not any(c["channel"] == "web" for c in said):
             await http.post("/v1/chat", headers={"X-Dev-User": "owner"}, json={"message": "What is on the shopping list?"}, timeout=60)
+            app.state.chat.models = Scripted()
+            await http.post("/v1/chat", headers={"X-Dev-User": "owner"}, json={"message": "Search the web: is the Luas running today?"}, timeout=60)
         # Timers live in Valkey and run out, so there is always a fresh one.
         await http.post("/v1/timers", headers={"X-Dev-User": "owner"}, json={"label": "Pasta timer", "minutes": 600})
     print("dev core ready on http://127.0.0.1:8000", flush=True)

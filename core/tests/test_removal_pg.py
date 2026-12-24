@@ -179,8 +179,8 @@ async def test_an_undo_still_waiting_loses_the_name_when_the_purge_runs(house, n
     )
     await access.purge_person(gone)
     row = await pool.fetchrow(
-        "SELECT a.summary, a.action::text, a.status, c.input::text, c.output_summary FROM approvals a"
-        " JOIN tool_calls c ON c.approval_id = a.id WHERE a.id = $1",
+        "SELECT a.summary, a.action::text, a.status, c.input::text, c.output_summary"
+        " FROM approvals a JOIN tool_calls c ON c.approval_id = a.id WHERE a.id = $1",
         card,
     )
     await pool.execute("DELETE FROM tool_calls WHERE approval_id = $1", card)
