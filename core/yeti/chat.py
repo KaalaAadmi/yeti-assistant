@@ -720,7 +720,9 @@ class ChatService:
             out.status = "refused" if out.role == PRIVATE else "error"
             failed = True
         out.timings_ms["agent"] = int((time.monotonic() - started) * 1000)
-        if channel == "voice" and out.reply:
+        # an app never plays a private reply, so nothing is summarised for it
+        unheard = room == "the app" and out.data_class == "private"
+        if channel == "voice" and out.reply and not unheard:
             out.spoken = await self._spoken(out, notice, approval)
         await self.store.finish_turn(turn_id, out)
         await status.finish(

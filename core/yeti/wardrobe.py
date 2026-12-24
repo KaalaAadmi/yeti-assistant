@@ -38,6 +38,17 @@ ASK_FOR_ONE = "Send me a link, or a photo in a Discord DM."
 # Today's screen waits this long for the Engine, whose local models can take minutes.
 TODAY_WAIT = 5.0
 TRY_AGAIN = timedelta(minutes=10)  # after a suggestion that failed
+STILL_TODAY = re.compile(r"\b(today|tonight|this (morning|afternoon|evening))\b", re.I)
+
+
+def other_day(when: str | None) -> str:
+    """His own words for a time, when they name a day that isn't today."""
+    when = (when or "").strip()[:40]
+    return "" if STILL_TODAY.search(when) else when
+
+
+def capital(text: str) -> str:
+    return text[0].upper() + text[1:]
 
 
 class WardrobeItem(BaseModel):
@@ -249,7 +260,10 @@ class Wardrobe:
         events, _ = await events_of(self.st, user, day)
         for e in events:
             if found := EVENT_WORDS.search(e.title):
-                time = "" if e.all_day else f"{clk.local(e.start):%H:%M}"
+                # one that began on an earlier day has no start time today
+                time = (
+                    "" if e.all_day or clk.today(e.start) != day else f"{clk.local(e.start):%H:%M}"
+                )
                 return plan, found[1].lower(), time
         return plan, "", ""
 
@@ -274,21 +288,28 @@ class Wardrobe:
         words; without them, the kind of a matching event, or the office plan. `when` is his too
         ("tomorrow night") and replaces the date."""
         engine = await self.engine(user)
-        plan, event, time = await self._day(user, day)
+        when = when.strip()[:40]
+        other = other_day(when)
+        # another day: today's plan and diary say nothing about it
+        plan, event, time = ("", "", "") if other else await self._day(user, day)
         plan = plan if plan == "office" else ""  # a day at home or off calls for nothing
         asked = occasion.strip()[:200]
         body = {"occasion": asked or event or plan or "everyday", "source": source}
-        body |= {"when": when.strip()[:40]} if when.strip() else {"date": day.isoformat()}
-        if time and not asked and not when.strip():
+        body |= {"when": when} if when else {"date": day.isoformat()}
+        now = f"{clk.local(self.st.clock()):%Y-%m-%d %H:%M}"
+        if time and not asked and not when and f"{day.isoformat()} {time}" >= now:
             body["start"] = time
         got = await engine.outfits(body)
         parts = [p for p in (plan, f"{event} at {time}" if event and time else event) if p]
-        return await self._set(engine, got, self._title(day, parts))
+        title = capital(other) if other else self._title(day, parts)
+        return await self._set(engine, got, title)
 
     async def another(self, user, set_id: int) -> OutfitSet:
         engine = await self.engine(user)
         got = await engine.another(set_id)
-        made = await self._set(engine, got, self._title(clk.today(self.st.clock()), []))
+        other = other_day((got.get("request") or {}).get("when"))
+        title = capital(other) if other else self._title(clk.today(self.st.clock()), [])
+        made = await self._set(engine, got, title)
         for key, old in self.made.items():  # Today keeps showing the set he moved to
             if old.set_id == set_id and made.outfits:  # an empty one replaces nothing
                 made.title = old.title

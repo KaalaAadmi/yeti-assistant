@@ -178,7 +178,7 @@ def test_the_voice_is_a_setting_empty_by_default(make_settings):
 
 def test_an_app_voice_turn_writes_the_full_private_answer(make_settings, monkeypatch):
     answer = "Your sleep was short last night. " * 12
-    seen = []
+    seen = []  # one per model call: a second would be a summary nobody ever hears
 
     async def private_model(messages, info):
         seen.append(messages[0].instructions or "")
@@ -193,6 +193,7 @@ def test_an_app_voice_turn_writes_the_full_private_answer(make_settings, monkeyp
     assert "".join(d["text"] for n, d in got if n == "text") == answer
     assert "on voice, in the app." in seen[0]
     assert "Write the full answer" in seen[0]
+    assert len(seen) == 1 and done["spoken"] is None
 
 
 def test_saying_approve_approves_nothing(world):

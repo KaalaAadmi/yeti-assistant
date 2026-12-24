@@ -247,6 +247,44 @@ def test_yeti_sends_only_the_documented_body(house, typed, when, expected):
     assert set(body) <= set(documented_outfit_body())
 
 
+def test_an_outfit_for_another_time_borrows_nothing_from_today(house):
+    client, st, _ = house
+    st.chat.clock = FixedClock(NOW)
+    diary(st, "Dinner with Priya")
+    got, _ = ask(client, st, "get_outfit", {"when": "tomorrow night"})
+    (body,) = posts(st, "/outfits")
+    assert body == {"occasion": "everyday", "when": "tomorrow night", "source": "chat"}
+    (card,) = cards(got, "outfit")
+    assert card["title"] == "Tomorrow night"
+
+
+def test_tonight_is_still_today_and_keeps_its_dinner(house):
+    client, st, _ = house
+    st.chat.clock = FixedClock(NOW)
+    diary(st, "Dinner with Priya")
+    got, _ = ask(client, st, "get_outfit", {"when": "tonight"})
+    (body,) = posts(st, "/outfits")
+    assert body == {"occasion": "dinner", "when": "tonight", "source": "chat"}
+    assert cards(got, "outfit")[0]["title"] == "Today · dinner at 19:00"
+
+
+def test_another_set_for_another_day_is_not_titled_today(house):
+    client, st, _ = house
+    st.chat.clock = FixedClock(NOW)
+    ask(client, st, "get_outfit", {"when": "tomorrow night"})
+    got, _ = ask(client, st, "get_outfit", {"another": True}, "something else")
+    assert cards(got, "outfit")[0]["title"] == "Tomorrow night"
+
+
+def test_an_event_already_over_sends_no_start_time(house):
+    client, st, _ = house
+    diary(st, "Dinner with Priya")
+    st.clock = FixedClock(NOW.replace(hour=21))
+    outfit(client)
+    (body,) = posts(st, "/outfits")
+    assert body == {"occasion": "dinner", "date": str(DAY), "source": "screen"}
+
+
 def test_an_outfit_with_nothing_to_go_on_still_names_an_occasion(house):
     client, st, _ = house
     outfit(client)

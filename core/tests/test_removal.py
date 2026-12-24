@@ -81,7 +81,7 @@ def test_an_undo_approved_after_the_deletion_says_it_did_not_happen(make_setting
         asked = http.post(f"/v1/people/{marco.id}/restore", headers=ARNAV)
         http.portal.call(access.purge_person, marco.id)
         done = decide(http, ARNAV, asked.json()["approval_id"], passkey)
-        assert "too late" in done.text.lower()
+        assert "nothing to undo" in done.text.lower()
         assert marco.id not in users.users
 
 

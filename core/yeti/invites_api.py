@@ -141,7 +141,9 @@ async def remove_person(app, given: dict) -> ToolResult:
 
 async def restore_person(app, given: dict) -> ToolResult:
     if not await app.state.access.restore_person(UUID(given["person_id"])):
-        raise Refused("It's too late to undo that: their data has already been deleted.")
+        raise Refused(
+            "There's nothing to undo: they're already back, or their data has been deleted."
+        )
     return ToolResult(f"{given['display_name']} is back.", False)
 
 
