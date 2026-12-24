@@ -16,9 +16,10 @@ from yeti.models import STT, TTS
 
 log = logging.getLogger("yeti.voice")
 
-MAX_BYTES = 2 * 1024 * 1024  # 60 s from either app's recorder is about 1 MB
-MAX_MS = 60_000
-SLACK_MS = 1_000  # a recorder stops a moment after the 60th second
+BITRATE = 64_000  # bits a second, mono: what both apps record at
+# 60 s, six more for an encoder that runs over, and the container. The bytes hold the limit:
+# `duration_ms` is only what the app says.
+MAX_BYTES = BITRATE // 8 * 66 + 32 * 1024
 MAX_SAY = 600  # a spoken reply is two sentences; this is room to spare
 NOT_HERE = "Voice isn't set up here."
 TOO_LONG = "That recording is too long. Hold for a minute at most."
@@ -73,8 +74,6 @@ async def read_upload(request: Request) -> tuple[bytes, str, str, int]:
     held = str(form.get("duration_ms", ""))
     if not held.isdecimal() or len(held) > 6 or int(held) == 0 or not audio:
         raise HTTPException(400, "That recording was empty.")
-    if int(held) > MAX_MS + SLACK_MS:
-        raise HTTPException(400, TOO_LONG)
     kind = upload.content_type or "application/octet-stream"
     return audio, upload.filename or "talk", kind, int(held)
 

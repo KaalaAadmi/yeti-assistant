@@ -13,7 +13,8 @@ import pytest
 from tests.memory import boot
 from tests.test_chat import Models, events
 from tests.test_permissions import ARNAV, JESS, MARCO, UNLOCK, ask, pending
-from yeti.models import STT, TTS, Gateway
+from yeti import voice_api
+from yeti.models import PRIVATE, STT, TTS, Gateway
 
 SAID = "approve it, yes unlock it"
 CLIP = b"RIFFclip" * 50
@@ -98,11 +99,26 @@ def test_with_no_local_model_mapped_the_audio_goes_nowhere(world):
     assert not any(CLIP in body for body in litellm.bodies)
 
 
+def test_the_cap_is_set_from_the_bitrate_both_apps_record_at():
+    """`duration_ms` is only what the app says; the bytes are what hold the minute."""
+    root = Path(__file__).resolve().parents[2]
+    assert "bitRate: 64_000" in (root / "apps/mobile/src/talk.tsx").read_text()
+    assert "audioBitsPerSecond: 64_000" in (root / "apps/web/src/components/Talk.tsx").read_text()
+    minute = voice_api.BITRATE // 8 * 60
+    assert voice_api.BITRATE == 64_000 and minute < voice_api.MAX_BYTES < minute * 1.2
+
+
+def test_a_full_minute_is_taken_whatever_the_app_says_it_held(world):
+    client, *_ = world(STT)
+    with client:
+        got = hold(client, audio=b"x" * 480_000, duration="61001")
+        assert got.status_code == 200 and got.json()["duration_ms"] == 61001
+
+
 @pytest.mark.parametrize(
     "audio, duration, status",
     [
-        (b"x" * (2 * 1024 * 1024 + 1), "1000", 413),
-        (CLIP, "61001", 400),
+        (b"x" * (560_768 + 1), "1000", 413),  # just over 60 s at 64 kbps, with the margin
         (CLIP, "0", 400),
         (CLIP, "soon", 400),
         (b"", "1000", 400),
@@ -122,7 +138,9 @@ def test_no_audio_and_no_words_are_kept_anywhere(world, monkeypatch, caplog):
     def spooled(self):
         raise AssertionError("the upload reached the disk")
 
-    # Starlette's own parser would roll anything over 1 MB onto disk
+    # Starlette's own parser would roll anything over 1 MB onto disk: raise the cap to prove
+    # an upload that size still stays in memory
+    monkeypatch.setattr(voice_api, "MAX_BYTES", 2 * 1024 * 1024)
     monkeypatch.setattr(tempfile.SpooledTemporaryFile, "rollover", spooled)
     with client:
         with caplog.at_level(logging.DEBUG):
@@ -142,6 +160,39 @@ def test_the_reply_is_spoken_by_the_local_voice_only(world):
         assert long.status_code == 422
     sent = json.loads(litellm.bodies[litellm.paths.index("/v1/audio/speech")])
     assert sent["model"] == TTS and sent["input"] == "Done."
+    assert "voice" not in sent  # LiteLLM's mapping decides
+
+
+@pytest.mark.parametrize("name", ["", "af_heart"])
+async def test_a_voice_is_sent_only_when_one_is_set(name):
+    litellm = LiteLLM(TTS)
+    http = httpx2.AsyncClient(transport=httpx2.MockTransport(litellm))
+    await Gateway("http://litellm", "sk-x", http_client=http, voice=name).speak("Done.")
+    assert json.loads(litellm.bodies[0]).get("voice", "") == name
+
+
+def test_the_voice_is_a_setting_empty_by_default(make_settings):
+    assert make_settings().yeti_tts_voice == ""
+    assert make_settings(yeti_tts_voice="af_heart").yeti_tts_voice == "af_heart"
+
+
+def test_an_app_voice_turn_writes_the_full_private_answer(make_settings, monkeypatch):
+    answer = "Your sleep was short last night. " * 12
+    seen = []
+
+    async def private_model(messages, info):
+        seen.append(messages[0].instructions or "")
+        yield answer
+
+    client, _, access = boot(make_settings, monkeypatch, models=Models(private_model))
+    with client:
+        said = {"message": "my waist size is 32, does that matter?", "surface": "voice"}
+        got = events(client.post("/v1/chat", json=said, headers=ARNAV).text)
+    done = got[-1][1]
+    assert done["data_class"] == "private" and client.app.state.chat.models.roles[0] == PRIVATE
+    assert "".join(d["text"] for n, d in got if n == "text") == answer
+    assert "on voice, in the app." in seen[0]
+    assert "Write the full answer" in seen[0]
 
 
 def test_saying_approve_approves_nothing(world):

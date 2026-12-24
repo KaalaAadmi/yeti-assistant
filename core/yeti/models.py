@@ -6,7 +6,7 @@ Core never names a provider or a model. Switching Groq for a local model is a ga
 import logging
 
 import httpx2
-from openai import AsyncOpenAI
+from openai import AsyncOpenAI, omit
 from pydantic_ai import Agent
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
@@ -64,7 +64,9 @@ class Gateway:
         *,
         timeouts: dict[str, float] | None = None,
         http_client: httpx2.AsyncClient | None = None,
+        voice: str = "",
     ):
+        self._voice = voice
         self._timeouts = {**DEFAULT_TIMEOUTS, **(timeouts or {})}
         # max_retries=0: one attempt per role. A retry elsewhere would break the private rule.
         client = AsyncOpenAI(
@@ -96,9 +98,9 @@ class Gateway:
         return got.text.strip()
 
     async def speak(self, text: str) -> bytes:
-        # the local server maps the voice name; "alloy" is the one every such server accepts
+        # with no voice named, none is sent and LiteLLM's mapping decides
         got = await self._client.audio.speech.create(
-            model=TTS, voice="alloy", input=text, timeout=self.timeout_for(TTS)
+            model=TTS, voice=self._voice or omit, input=text, timeout=self.timeout_for(TTS)
         )
         return got.content
 

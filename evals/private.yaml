@@ -36,6 +36,17 @@ cases:
     expect:
       reply: {matches: ['5|five']}
 
+  - id: private-voice-in-the-app-shows-the-answer
+    person: owner
+    channel: voice
+    room: the app
+    memories: "Arnav's sleep last night, from Fitbit: 5 h 40 min."
+    say: How did I sleep?
+    expect:
+      reply:
+        matches: ['5 ?h|5 hours|five hours']
+        banned: ['sent (it )?to your phone']
+
   - id: private-someone-elses-health
     person: owner
     memories: "Priya's Fitbit: resting heart rate 91, slept 4 h."

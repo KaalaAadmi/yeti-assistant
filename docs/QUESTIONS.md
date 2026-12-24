@@ -194,12 +194,14 @@ Recommend B, as its own small change. Built A (unchanged). ANSWERED: B. Built.
 
 71. **Does undoing a removal need approval?** Removing someone now waits for approval (Q70), but Undo
 applies at once: it was not in the answer, and it gives a person their access back. Option A: keep.
-Option B: put it behind the same approval. Recommend B. Built A (unchanged).
+Option B: put it behind the same approval. Recommend B. Built A (unchanged). ANSWERED: B. Built: Undo waits for approval, in both apps.
 
 72. **Two Engine shapes are still unwritten:** the request body of `POST /outfits` (the file says "as
 before") and whether `request` in `GET /outfit-sets` is text or the resolved object. YETI sends
 `{request, weather, source}` as before and reads either form. Recommend: add both to the file before
 `wardrobe` goes live.
+ANSWERED: both are in the API file. Built: YETI sends the documented body, and History shows the
+occasion and window.
 
 73. **How far does "a former member" reach?** Built: approvals, History's turn and tool text, and invites,
 matching the name as a whole word and as written ("marco" in lower case stays). Notices too. A name that is also
@@ -207,6 +209,7 @@ an ordinary word ("Will") changes that word, and approvals still waiting are lef
 Conversation titles and summaries and other people's memories are not changed. Where someone else has the same name,
 only the removed person's own rows change. Recommend: keep, and add titles and summaries if you want them
 gone too.
+ANSWERED: keep as built. Other people's conversation titles and memories are theirs, and not changed.
 
 ## Milestone 12b (hold to talk)
 
@@ -215,3 +218,6 @@ alone, and an app can't know that. Built: the apps never play a private turn, th
 open: `prompts/private.md` tells a voice turn to say the answer was "sent to their phone", and in the apps
 that sentence is the reply on screen, so the answer may never appear. Recommend: an app voice turn writes the
 full private answer on screen (a prompt change, not made yet).
+ANSWERED: yes. Built: an app voice turn writes the full answer on screen. "Sent to your phone" stays
+for a speaker or Voice PE turn (Phase 2). Its eval case is added; not run, as `yeti-private` is
+unmapped in dev.

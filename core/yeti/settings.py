@@ -47,6 +47,7 @@ class Settings(BaseSettings):
 
     litellm_base_url: str
     litellm_api_key: str | None = None  # required in development; production reads the vault
+    yeti_tts_voice: str = ""  # the spoken reply's voice; empty lets LiteLLM's mapping decide
     # Seconds each role may take before core gives up. Thinking roles need minutes.
     model_timeout_fast: Annotated[float, Field(gt=0)] = 30
     model_timeout_private: Annotated[float, Field(gt=0)] = 30

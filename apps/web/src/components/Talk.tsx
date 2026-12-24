@@ -16,7 +16,7 @@ export async function openRecorder(): Promise<Take<Blob> | "denied" | "granted">
   const before = await navigator.permissions?.query({ name: "microphone" as PermissionName }).catch(() => null);
   let stream: MediaStream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } });
   } catch (error) {
     const name = (error as Error).name;
     if (name === "NotAllowedError" || name === "SecurityError") return "denied";

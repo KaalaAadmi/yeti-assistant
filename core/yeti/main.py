@@ -179,7 +179,9 @@ def refresh_models(app) -> None:
     s = app.state.settings
     try:
         key = litellm_api_key(s, app.state.credentials)
-        app.state.chat.models = Gateway(s.litellm_base_url, key, timeouts=s.model_timeouts)
+        app.state.chat.models = Gateway(
+            s.litellm_base_url, key, timeouts=s.model_timeouts, voice=s.yeti_tts_voice
+        )
         app.state.embedder.inner = GatewayEmbedder(s.litellm_base_url, key)
     except CredentialsUnavailable:
         app.state.chat.models = None  # chat answers "not set up yet" instead of failing
@@ -503,6 +505,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             request_id=body.request_id,
             dm=dm,
             images=tuple(u for u in photos if from_discord(u)),
+            # An app's mic, not a room speaker: the reply is shown there and never played
+            room="the app" if spoken else "unknown",
         )
         return StreamingResponse(
             events, media_type="text/event-stream", headers={"Cache-Control": "no-store"}
