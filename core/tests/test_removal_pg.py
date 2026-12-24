@@ -197,7 +197,17 @@ async def test_a_purge_clears_the_pages_under_their_turns_and_the_name_under_oth
     page = json.dumps([{"title": f"{name} at work", "url": "https://example.com/a"}])
     for turn in (theirs, others):
         await pool.execute("UPDATE turns SET sources = $2::jsonb WHERE id = $1", turn, page)
+    mixed = json.dumps([
+        {"title": "fine", "url": "https://example.com/fine"},
+        {"title": "a page", "url": f"https://example.com/{name}-Polo"},
+    ])  # fmt: skip
+    third = await said(other, "a link")
+    await pool.execute("UPDATE turns SET sources = $2::jsonb WHERE id = $1", third, mixed)
     await access.purge_person(gone)
     read = "SELECT sources::text FROM turns WHERE id = $1"
     assert await pool.fetchval(read, theirs) == "[]"
     assert name not in await pool.fetchval(read, others)
+    # an address is not rewritten into a dead one: the link that holds the name goes
+    assert json.loads(await pool.fetchval(read, third)) == [
+        {"title": "fine", "url": "https://example.com/fine"}
+    ]

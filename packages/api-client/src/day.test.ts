@@ -32,6 +32,9 @@ test("only http and https addresses become links, without the full stop after th
     { text: ")." },
   ]);
   expect(linkParts("javascript:alert(1)")).toEqual([{ text: "javascript:alert(1)" }]);
+  const urls = (text: string) => linkParts(text).flatMap((p) => p.url ?? []);
+  expect(urls("(see https://w.example/wiki/Dune_(novel)).")).toEqual(["https://w.example/wiki/Dune_(novel)"]);
+  expect(urls("[https://a.example/x](https://a.example/y)")).toEqual(["https://a.example/x", "https://a.example/y"]);
 });
 
 test("the greeting, the date and a reminder's time are Dublin's, not the device's", () => {

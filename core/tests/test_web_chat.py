@@ -533,3 +533,11 @@ def test_a_masked_turn_loses_its_sources():
 def test_a_search_result_with_an_unreadable_address_is_left_out():
     found = [("", "http://[x"), ("", "https://ok.example/a")]
     assert sources_of("", found) == [{"title": "ok.example", "url": "https://ok.example/a"}]
+
+
+def test_only_the_pages_a_reply_really_cites_are_shown():
+    found = [("home", "https://www.rte.ie/"), ("story", "https://www.rte.ie/news/1"),
+             ("search", "https://x.example/s?a=1&b=2")]  # fmt: skip
+    assert [s["title"] for s in sources_of("See https://www.rte.ie/news/1.", found)] == ["story"]
+    cited = sources_of("At https://x.example/s?a=1&amp;b=2", found)  # as a fenced page writes it
+    assert [s["title"] for s in cited] == ["search"]

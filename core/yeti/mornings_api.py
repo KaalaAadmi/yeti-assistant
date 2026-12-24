@@ -201,7 +201,7 @@ def make_router(app) -> APIRouter:
         held_legs, late = await held_card(st, user.id, day) if going else (None, None)
         legs = (held_legs["legs"] if held_legs else stored.get("legs") or []) if going else []
         # the tick's times may be fake with no brief written yet to say so
-        fake = bool(stored.get("fake") or (held_legs and held_legs["fake"]))
+        fake = held_legs["fake"] if held_legs else bool(stored.get("fake"))
         shown_brief = BriefOut(**{**stored, "fake": fake, "legs": legs, "running_late": late})
         held = await st.wake.held.get(f"leave_by:{user.id}:{day}")
         mine = [x for x in await st.reminders.for_user(user) if x.status == "scheduled"]

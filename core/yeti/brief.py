@@ -183,9 +183,11 @@ async def gather(st, user: User, now: datetime, day: date, cfg: dict) -> BriefDa
             o = await w.outlook(start, start + timedelta(days=1))
             d.weather, d.warning, d.fake = weather_line(o), warning_line(o), d.fake or o.fake
             hour = now.replace(minute=0, second=0, microsecond=0)
-            current = await w.outlook(hour, hour + timedelta(hours=1))
+            # two windows: the one ending this hour would vote for the last hour's sky
+            current = await w.outlook(hour, hour)
+            ahead = await w.outlook(hour + timedelta(minutes=1), hour + timedelta(hours=1))
             d.card = {
-                "at": hhmm(hour), "temp": round(current.low), "summary": words(current.summary),
+                "at": hhmm(hour), "temp": round(current.low), "summary": words(ahead.summary),
                 "low": round(o.low), "high": round(o.high), "rain_mm": o.rain_mm,
                 "warning": d.warning, "fake": o.fake,
             }  # fmt: skip

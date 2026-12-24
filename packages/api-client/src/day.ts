@@ -22,7 +22,7 @@ export function dublinToday(now = new Date()): string {
 /** Where a request came from, as History names it. */
 export const CHANNEL: Record<string, string> = { voice: "Voice", ios: "Phone", android: "Phone", web: "Web", desktop: "Desktop", discord: "Discord", openwebui: "Open WebUI", routine: "Schedule" };
 
-export const MEDIA_KINDS = ["movie", "series", "anime", "music", "book", "comic", "manga"] as const satisfies readonly components["schemas"]["MediaResult"]["kind"][];
+export const MEDIA_KINDS = ["movie", "series", "anime", "music", "book", "comic", "manga"] as const satisfies readonly components["schemas"]["MediaRequest"]["kind"][];
 export const MEDIA_KIND_LABEL: Record<string, string> = { movie: "Film", series: "Series", anime: "Anime", music: "Music", book: "Book", comic: "Comic", manga: "Manga" };
 
 export function legLine(leg: components["schemas"]["Leg"]): string {
@@ -51,8 +51,10 @@ export type LinkPart = { text: string; url?: string };
 export function linkParts(text: string): LinkPart[] {
   const parts: LinkPart[] = [];
   let from = 0;
-  for (const found of text.matchAll(/https?:\/\/[^\s<>"'`]+/g)) {
-    const url = found[0].replace(/[.,;:!?)\]}*]+$/, "");
+  for (const found of text.matchAll(/https?:\/\/[^\s<>"'`\]]+/g)) {
+    let url = found[0].replace(/[.,;:!?}*]+$/, "");
+    // a ")" that closes a bracket inside the address is part of it
+    while (url.endsWith(")") && url.split(")").length > url.split("(").length) url = url.slice(0, -1).replace(/[.,;:!?}*]+$/, "");
     if (found.index > from) parts.push({ text: text.slice(from, found.index) });
     parts.push({ text: url, url });
     from = found.index + url.length;

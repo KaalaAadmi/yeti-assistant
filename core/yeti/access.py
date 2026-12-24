@@ -82,7 +82,13 @@ async def _forget_name(conn, person_id: UUID) -> None:
             for column, value in old.items():
                 if column in ("action", "input", "sources") and value is not None:  # jsonb
                     data = json.loads(value)
-                    if column == "action":  # the server and tool names stay as they are
+                    if column == "sources":  # a rewritten address is a dead one: drop that link
+                        data = [
+                            {**s, "title": without_name(s["title"], name)}
+                            for s in data
+                            if without_name(s["url"], name) == s["url"]
+                        ]
+                    elif column == "action":  # the server and tool names stay as they are
                         data["input"] = without_name(data.get("input"), name)
                     else:
                         data = without_name(data, name)

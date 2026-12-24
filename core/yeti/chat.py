@@ -135,7 +135,8 @@ def sources_of(reply: str, found: list[tuple[str, str]]) -> list[dict]:
                 pages[url] = title or urlsplit(url).netloc
             except ValueError:  # search results are untrusted: an address may not even parse
                 pass
-    cited = [u for u in pages if u in reply]
+    written = urls_in(reply)  # compared whole: a home page is not cited by a story under it
+    cited = [u for u in pages if urls_in(u) & written]
     return [{"title": pages[u], "url": u} for u in (cited or list(pages))[:MAX_SOURCES]]
 
 

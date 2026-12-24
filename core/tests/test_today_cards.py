@@ -120,3 +120,11 @@ def test_go_in_said_in_chat_ends_the_card_too(world):  # noqa: F811
     run(lambda: plan_day(st.office, owner, FRI, "office", None))
     run(lambda: leave_tick(st, owner, st.clock()))
     assert today(c)["brief"]["running_late"] is None
+
+
+def test_the_weather_now_is_this_hours_not_the_last_ones(world):  # noqa: F811
+    c, st, tape, owner, run = world
+    st.clock = clk.FixedClock(local(FRI, "10:00"))  # the rain stopped at 10:00
+    assert c.post("/v1/today/brief", headers=ARNAV).status_code == 200
+    w = today(c)["brief"]["weather"]
+    assert (w["at"], w["temp"], w["summary"]) == ("10:00", 10, "Partly cloud")
