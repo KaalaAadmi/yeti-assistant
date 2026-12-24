@@ -7,7 +7,7 @@ the box (core, worker, `yeti-valkey`, Hindsight on `yeti-private`), Authentik si
 dev login, the web app is behind Caddy, the `yeti` and `hindsight` databases are backed up, and every
 home test has passed.
 
-"TRD" is `Technical design (TRD).md`; "API" is `Connectors and API.md`. Q75 to Q87 are in
+"TRD" is `Technical design (TRD).md`; "API" is `Connectors and API.md`. Q75 to Q87 and Q89 are in
 `QUESTIONS.md`. Each session below assumes the recommended answer; answer them before session 1.
 
 ## What the code has today
@@ -34,6 +34,7 @@ Each is one branch review. All of it is built and tested here against fakes.
 - **Test identity provider:** a small local issuer in `core/tests` with its own RSA key, discovery,
   JWKS, authorize and token with PKCE. The same one runs as a script for S2.
 - One new dependency for JWT checking (PyJWT).
+- A removed person's export link (TRD "People and access"; Q89) replaces the empty `export_link`.
 - **Done when:** the role and permission tests pass with real tokens from the test issuer; a wrong
   issuer, wrong audience, expired or unsigned token, and a removed person each get 401; the dev
   login still works in development.
@@ -63,7 +64,8 @@ Each is one branch review. All of it is built and tested here against fakes.
   and timers"), `yeti-web` (Next standalone, TRD "Tech stack"), `yeti-discord`, Hindsight.
 - Core and worker join `homelab` and `db`, with `host.docker.internal:host-gateway` (API
   "Addresses"; Q66 for the Wardrobe Engine). Only the port in Q83 is published. No Docker socket.
-- The vault is mounted; migrations run with dbmate at start (TRD "Dev environment and releases").
+- The vault and the APNs `.p8` file (read through `APNS_KEY_PATH`) are mounted; migrations run with
+  dbmate at start (TRD "Dev environment and releases").
 - A Caddy site block and a tunnel rule, as example files Arnav copies into HomeLab.
 - **Done when:** images build on the Mac; the project starts with `YETI_ENV=production` against a
   local Postgres, the test vault and the test issuer; a reminder fires once across a restart; a test
@@ -89,7 +91,7 @@ Each is one branch review. All of it is built and tested here against fakes.
 
 ## What only Arnav does, at home
 
-1. Answer Q75 to Q87.
+1. Answer Q75 to Q87 and Q89.
 2. Authentik: one OpenID Connect application (public client, PKCE, redirect URIs for web and phone,
    `offline_access`), and an account with 2FA for each person (Roadmap "Setup checklist").
 3. Postgres: the `hindsight` database and login (`yeti` exists).

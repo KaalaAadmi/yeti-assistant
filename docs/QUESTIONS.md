@@ -266,8 +266,9 @@ must reach core's webhooks. Recommend: core on `127.0.0.1:8000` only; Caddy and 
 container name.
 
 84. **"Everything from Vaultwarden."** Some values can't be: the Vaultwarden sign-in itself,
-`YETI_SECRET_KEY`, the database passwords and the Discord bot's service token. Recommend: those stay in
-the box's `.env` (the technical spec's Ansible Vault), everything else comes from the collection. Keep a
+`YETI_SECRET_KEY`, the database passwords, the Discord bot's service token and the APNs `.p8` file
+(`APNS_KEY_PATH`). Recommend: those stay in
+the box's `.env` or a mounted file (the technical spec's Ansible Vault), everything else comes from the collection. Keep a
 copy of `YETI_SECRET_KEY` outside the box: without it a restored database's saved tokens can't be read.
 
 85. **How is "local roles never fall back" checked?** Core only sees role names. Recommend: a home step that
@@ -282,10 +283,19 @@ replaced at each use; the web keeps its refresh token in the tab's session stora
 
 ## Closing milestone 12b (prompt 44)
 
-88. **What must be built before 12b merges?** The section 11 check in `PROGRESS.md` found P0 design
-surfaces missing: source chips on web answers (neither app; links aren't even tappable), "Go in" and "Work
-from home" on the web's running-late card, "Mark a day off" for today on the web, and the Widgets surface
-for leave-by (not built; the product spec only names a widget for the vacuum). Also, outside section 11's
-rows, only the web can set a room as "private to" someone. Recommend: one short session builds the first
-three and the room setting on the phone, with a test each; waive the leave-by widget until after Gate 0.
-Or waive any of them and 12b merges as it is.
+88. **What must be built before 12b merges?** The section 11 check in `PROGRESS.md` found:
+   a. both apps: the Today cards for weather, bus and Luas legs and running late are always empty, because
+      core never sends those fields (the fake core and the tests made them up);
+   b. phone: no in-app notice ever shows, so a reminder or timer firing with the app open is silent;
+   c. phone: Reminders shows no place (no Places group) and marks no repeating reminder;
+   d. both apps: no source chips on web answers, and links aren't tappable;
+   e. web: no "Go in" or "Work from home" when running late, and today can't be marked as a day off;
+   f. neither: no Widgets surface for leave-by (the product spec only names a widget for the vacuum).
+Also, outside section 11's rows, only the web can set a room "private to" someone. Recommend: one or two
+sessions build a to e and the room setting, each with a test against core's real shapes (the generated
+client types, not hand-written ones); waive f until after Gate 0. Then 12b merges.
+
+89. **The export link for someone being removed.** The technical spec gives them one before their data is
+deleted, and `removal.py` leaves it empty until milestone 13. YETI refuses a removed person's token, so they
+can't sign in to fetch it. Option A: a one-use link, good for the 7 days, sent to their email, that downloads
+their notes and memories without a sign-in. Option B: Arnav downloads it and hands it over. Recommend A.

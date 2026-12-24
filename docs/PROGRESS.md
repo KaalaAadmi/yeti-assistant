@@ -1274,7 +1274,11 @@ now lists who is being removed (Q71). An app voice turn writes the full private 
 recording cap is 560,768 bytes (64 kbps mono, 66 s, container), and `duration_ms` no longer refuses
 anything. `YETI_TTS_VOICE`, empty by default. Plan: `docs/45-close-m12b-plan.md`.
 
-**Part B: 12b is not merged.** Four P0 design surfaces are missing (Q88). `main` is untouched.
+**Part B: 12b is not merged.** P0 features don't work fully in both apps (Q88). `main` is untouched. The
+worst two were hidden by tests that made up their data: core's stored brief is only `{text, how, fake,
+leave_by, ask}`, so neither app can show weather, bus and Luas legs or the running-late card; and the
+phone's `InAppNotices` is never given a notice, while the system banner is off in the foreground, so a
+reminder or timer that fires with the app open shows nothing.
 "Home" is the step in `HOME-TESTS.md`; shots are in `docs/design/built/`.
 
 | P0 row | Status | Tests (web; phone; core) | Shots | Home |
@@ -1289,12 +1293,12 @@ anything. `YETI_TTS_VOICE`, empty by default. Plan: `docs/45-close-m12b-plan.md`
 | Notes | both | Notes; p0 notes tests; `test_notes` | m12b-notes, web-notes | 2.15 |
 | Lights, plugs, scenes | both | Lights, Home; light, p0 rooms; `test_light_set` | m12b-light, web-home | 2.17 |
 | Routines | both | Routines; routines; `test_home_routines` | m12b-routines, web-routines | 2.18 |
-| Morning brief | both | Today "shows the weather"; p0 "renders morning brief"; `test_day` | m12b-today, web-today | 2.1 |
-| Night-before check-in | both | Daily "answered with a button"; p0 (the question), push; `test_day` | web-today, m12b-today | 2.2 |
-| Luas and bus, leave-by, late replanning | **partly**: web has no Go in / Work from home; no Widgets | Today, p0 (legs); `test_commute`, `test_day` "running late asks once". No app test renders the late card | m12b-today, web-today | 2.1 |
+| Morning brief | **partly**: the text works; core sends no weather, so the weather card is empty in both | Today "shows the weather" (made-up field); p0 "renders morning brief"; `test_day` | m12b-today, web-today | 2.1 |
+| Night-before check-in | both (Today card; push buttons when the phone app is closed) | Daily "answered with a button"; p0 (the question), push; `test_day` | web-today, m12b-today | 2.2 |
+| Luas and bus, leave-by, late replanning | **partly**: leave-by shows; core sends no legs or running-late fields, so neither app shows them; Go in / Work from home only on the phone's push notice and Discord; no Widgets | Today, p0 (made-up fields); `test_commute`, `test_day` "running late asks once" | m12b-today, web-today | 2.1 |
 | Office days, days off | **partly**: web can't mark today off (Chat can) | Today "office week"; p0 "marking a day off"; `test_day` | m12b-today, web-today | 2.2 |
-| Shopping lists, near the shop | both (a place reminder is made in Chat) | Lists; p0 "renders lists"; `test_reminders` | m12b-lists, web-lists | 2.6, 2.7 |
-| Reminders and timers | both | Reminders, Daily; p0 "reminders and active timers"; `test_reminders` | m12b-reminders, web-reminders | 2.6 |
+| Shopping lists, near the shop | **partly**: the phone shows no place and has no Places group (made in Chat in both) | Lists; p0 "renders lists"; `test_reminders` | m12b-lists, web-lists | 2.6, 2.7 |
+| Reminders and timers | **partly**: no in-app notice on the phone; its list doesn't mark repeating ones | Reminders, Daily; p0 "reminders and active timers"; push "no banner" (not that a notice shows); `test_reminders` | m12b-reminders, web-reminders | 2.6 |
 | Media requests | both | Media; p0 "renders downloads"; `test_media_api` | m12b-media, web-media | 2.8 |
 | Low space, delete-first | both | Media "space report to Arnav only"; p0 "low space warning" | none of the list itself | 2.8 |
 | Web research | **partly**: no source chips in either app, links are plain text | `test_web`, `test_web_chat`. No app test | none | 2.11 |
@@ -1303,10 +1307,11 @@ Also web only, outside these rows: setting a room "private to" someone; editing 
 
 **Checks.** Core 1406 passed, 13 skipped (Postgres tests on); Discord 87; api-client 30; web 150; phone 150;
 typechecks clean. The new private voice eval was not run (`yeti-private` is unmapped in dev). No screenshot
-was retaken and no Maestro flow run for the new phone "Being removed" list.
+was retaken and no Maestro flow run for the new phone "Being removed" list. The rows marked "both" rest on
+their test names and the calls each app makes; field names were checked only for Today and Reminders.
 
 **Reviews.** Ponytail on Part A found the named-day title bug; nothing to cut. The code review found no
 critical issue; its findings are fixed except two: tapping Undo twice makes two approvals (the second says
 there is nothing to undo), and an Undo still waiting when the purge runs keeps the name in its summary.
 
-**Part C.** `docs/m13-plan.md`, Q75 to Q87. No code.
+**Part C.** `docs/m13-plan.md`, Q75 to Q87 and Q89. No code.
