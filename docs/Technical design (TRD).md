@@ -9,7 +9,7 @@
 + Discord, Open WebUI · chat fallbacks
 + K8 Plus · always on, runs the house
   + Home Assistant · voice: STT, voice ID, TTS
-  + YETI core · agent, policy, routines, log
+  + YETI core (highlighted) · agent, policy, routines, log
   + Vault sync · CouchDB + LiveSync bridge
   + Shared Postgres + Valkey · log, memory index, state
   + MCP tool servers · home, notes, web, browser...
@@ -220,7 +220,14 @@ Home Assistant's Assist pipeline carries the audio; YETI only sees text plus who
 
 **Testing before the Voice PE arrives.** The Home Assistant Companion app's Assist button on the iPhone uses the same pipeline (push-to-talk, no wake word), so speech, speaker handling, YETI and the voice reply can all be tested from day one. For wake-word tests without the Voice PE, Linux Voice Assistant (the Open Home Foundation's Linux satellite, which Home Assistant finds through the ESPHome integration) can run on any Linux machine with a mic and a speaker, the AI box's built-in mics included. It uses the same Home Assistant pipeline, so YETI needs no change for it, and it's removed once the Voice PE is in.
 
-**Voice in the apps.** Every app has hold-to-talk: it sends the audio to `POST /v1/voice/turn`, `yeti-stt` transcribes it (no speaker ID needed, since the person is signed in), and YETI replies with text and Kokoro audio. Through the tunnel this works from anywhere.
+**Voice in the apps.** Every app has hold-to-talk (as built in 12b session 6):
+
+- `GET /v1/voice` says whether voice is set up.
+- `POST /v1/voice/transcribe` takes the audio: at most 60 seconds and 2 MB, read in memory, never stored or logged. `yeti-stt` transcribes it. No speaker ID is needed, since the person is signed in.
+- The words then go through `POST /v1/chat` like typed text, with `surface: "voice"`. A voice turn never approves anything.
+- `POST /v1/voice/speak` (at most 600 characters) turns the reply into speech through `yeti-tts` (Kokoro). A private reply is shown, never played.
+
+`yeti-stt` and `yeti-tts` are local only, with no cloud fallback. Unmapped, the apps say “Voice isn’t set up here”. Through the tunnel this works from anywhere. In production, core refuses to start without `YETI_WEB_URL`.
 
 **Latency budget for a simple command:** wake and end-of-speech detection \~300 ms, speech to text \~200 ms, YETI with `yeti-fast` \~600 ms, first audio from Kokoro \~200 ms: about 1.3 s.
 

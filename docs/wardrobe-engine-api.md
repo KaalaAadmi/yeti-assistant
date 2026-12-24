@@ -164,3 +164,33 @@ position**. Read `outfit.collage`. Core fetches it with the token and serves it 
 
 **A second opinion's `review`:** `{agree, verdict, condition, colourway, reason, corrections[]}`.
 Its `verdict` uses the same three values. Here `colourway` is a plain string.
+
+## The outfit request and the stored request (Q72), read from `yeti-routes` `app/main.py` and `app/outfits.py`
+
+**`POST /outfits` body** (FastAPI's `OutfitRequest`; extra fields are ignored, and a missing
+`occasion` is a 422):
+
+```json
+{"occasion": "dinner", "location": "Dublin", "when": "tonight", "date": "2026-12-24",
+ "start": "19:30", "end": "23:00", "collages": 2, "source": "today"}
+```
+
+- `occasion` is the only required field.
+- `when` is free text: `today`, `tonight`, `tomorrow`, `tomorrow night`, `this morning` and so
+  on.
+- `date` (YYYY-MM-DD) overrides the day in `when`. `start` and `end` are HH:MM.
+- `location` defaults to Dublin.
+- `source` is one of `chat`, `today`, `brief`, `screen` or `discord`.
+- YETI never sends weather. The Engine fetches its own forecast.
+
+**`POST /outfits/{set_id}/another` body** (optional): `{"source": "screen", "collages": 2}`.
+The request and the weather come from the stored set.
+
+**`request` in `GET /outfit-sets`** is the resolved object, not text:
+
+```json
+{"occasion": "dinner", "location": "Dublin", "when": "tonight", "date": null,
+ "start": null, "end": null, "window": "Thu 24 Dec, 18:00-23:00", "season": "winter"}
+```
+
+`window` is a readable label made by the Engine. Show `occasion` and `window`.
