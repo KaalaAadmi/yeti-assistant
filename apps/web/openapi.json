@@ -1702,6 +1702,17 @@
             "title": "Name",
             "type": "string"
           },
+          "place": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place"
+          },
           "shared": {
             "title": "Shared",
             "type": "boolean"
@@ -2048,6 +2059,20 @@
             ],
             "title": "Requested At"
           },
+          "requested_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested By"
+          },
           "requested_by_name": {
             "anyOf": [
               {
@@ -2088,6 +2113,17 @@
               }
             ],
             "title": "Year"
+          },
+          "yeti_user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yeti User Id"
           }
         },
         "required": [

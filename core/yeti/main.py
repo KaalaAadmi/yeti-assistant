@@ -1312,9 +1312,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/v1/lists")
     async def lists(user: Annotated[User, Depends(not_a_guest)]) -> list[ListOut]:
+        places = {
+            r.list_id: r.zone
+            for r in await app.state.reminders.for_user(user)
+            if r.list_id and r.zone and r.status == "scheduled"
+        }
         return [
             ListOut(
-                id=row.id, name=row.name, shared=row.shared,
+                id=row.id, name=row.name, shared=row.shared, place=places.get(row.id),
                 items=[ItemOut(id=i.id, text=i.text, done=i.done) for i in items],
             )
             for row, items in await app.state.lists.mine(user)

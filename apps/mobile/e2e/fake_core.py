@@ -128,9 +128,13 @@ def remove(device_id: str):
     return Response(status_code=204)
 
 
-@app.put("/v1/devices/{device_id}/push-token", status_code=204)
+@app.put("/v1/devices/{device_id}/push-token")
+def set_push_token(device_id: str):
+    return {"ok": True}
+
+
 @app.delete("/v1/devices/{device_id}/push-token", status_code=204)
-def push_token(device_id: str):
+def drop_push_token(device_id: str):
     return Response(status_code=204)
 
 
@@ -226,39 +230,35 @@ def card_for(message: str) -> dict | None:
     return None
 
 
+LUAS = {"mode": "luas", "route": "Red", "board": "08:30", "alight": "08:44", "live": True}
+BUS = {"mode": "bus", "route": "39A", "board": "08:50", "alight": "09:02", "live": True}
+
+
 @app.get("/v1/today")
 def today():
     return {
         "leave_by": "08:24",
         "outfit": OUTFIT,
         "brief": {
-            "text": "Good morning. You have 2 calendar events today. Met Éireann reports partly cloudy conditions in Dublin.",
-            "leave_by": "08:24",
-            "legs": ["Walk to bus stop", "Route 39A to city centre"],
-            "weather": "14° · Partly cloudy",
-            "weather_sub": "High 16° · Low 9°",
-            "running_late": False,
-        },
+            "text": "Good morning. You have 2 calendar events today.", "how": "template", "fake": True,
+            "leave_by": "08:24", "ask": "", "legs": [LUAS, BUS], "running_late": None,
+            "weather": {"at": "07:00", "temp": 9, "summary": "Partly cloudy", "low": 7, "high": 14,
+                        "rain_mm": 0.4, "warning": "", "fake": True},
+        },  # fmt: skip
         "office_week": {
-            "week_start": "2026-10-12",
-            "done": 2,
-            "target": 3,
-            "days": [
-                {"day": "2026-10-12", "planned": "office", "actual": "office"},
-                {"day": "2026-10-13", "planned": "office", "actual": "office"},
-                {"day": "2026-10-14", "planned": "office", "actual": None},
-                {"day": "2026-10-15", "planned": "home", "actual": None},
-                {"day": "2026-10-16", "planned": "home", "actual": None},
-            ],
-        },
+            "week_start": "2026-10-12", "done": 2, "target": 3,
+            "days": [{"day": f"2026-10-{12 + n}", "planned": "office" if n < 3 else "home",
+                      "actual": "office" if n < 2 else None} for n in range(5)],
+        },  # fmt: skip
         "reminders": ["Call dentist", "Pick up dry cleaning"],
         "shopping_open": 2,
     }
 
 
 @app.put("/v1/office-days/{day}")
-def set_office_day(day: str, request: Request):
-    return {"success": True, "day": day}
+async def set_office_day(day: str, request: Request):
+    body = await request.json()
+    return {"day": day, "planned": body.get("planned"), "actual": body.get("actual")}
 
 
 @app.get("/v1/home/rooms")
@@ -285,7 +285,26 @@ def home_people():
 
 @app.post("/v1/home/actions")
 async def home_action(request: Request):
-    return {"success": True}
+    return {"text": "Done.", "fake": True, "waiting_approval": False}
+
+
+def room_ref(room_id: str, private_to: str | None, access: list[str]) -> dict:
+    return {"id": room_id, "ha_area_id": room_id, "name": "Kitchen", "private_to": private_to, "access": access}
+
+
+@app.patch("/v1/home/rooms/{room_id}")
+async def room_privacy(room_id: str, request: Request):
+    return room_ref(room_id, (await request.json()).get("private_to"), [])
+
+
+@app.put("/v1/home/rooms/{room_id}/access")
+async def add_access(room_id: str, request: Request):
+    return room_ref(room_id, ME["id"], [(await request.json()).get("user_id", "2")])
+
+
+@app.delete("/v1/home/rooms/{room_id}/access/{person_id}")
+def remove_access(room_id: str, person_id: str):
+    return room_ref(room_id, ME["id"], [])
 
 
 @app.get("/v1/lists")
@@ -295,6 +314,7 @@ def get_lists():
             "id": "groceries",
             "name": "Groceries",
             "shared": True,
+            "place": "Tesco Rialto",
             "items": [
                 {"id": "item-1", "text": "Oat milk", "done": False},
                 {"id": "item-2", "text": "Sourdough bread", "done": False},
@@ -305,26 +325,26 @@ def get_lists():
     ]
 
 
-@app.post("/v1/lists/{list_id}/items")
+@app.post("/v1/lists/{list_id}/items", status_code=201)
 async def add_list_item(list_id: str, request: Request):
-    body = await request.json()
-    return {"id": f"item-{uuid4().hex[:6]}", "text": body.get("text", ""), "done": False}
+    return {"added": True}
 
 
 @app.patch("/v1/lists/items/{item_id}")
 async def patch_list_item(item_id: str, request: Request):
     body = await request.json()
-    return {"id": item_id, "done": body.get("done", True)}
+    return {"done": body.get("done", True)}
 
 
-@app.delete("/v1/lists/items/{item_id}", status_code=204)
+@app.delete("/v1/lists/items/{item_id}")
 def delete_list_item(item_id: str):
-    return Response(status_code=204)
+    return {"deleted": True, "waiting_approval": False}
 
 
 @app.get("/v1/reminders")
 def get_reminders():
-    base = {"repeats": False, "place": None, "event": None, "for_house": False, "status": "scheduled"}
+    base = {"repeats": False, "place": None, "event": None, "for_house": False, "status": "scheduled",
+            "mine": True, "created_by_you": True, "delivered_at": None}
     return [
         {**base, "id": "rem-1", "text": "Call mechanic for service", "due_at": "2026-10-15T15:00:00Z"},
         {**base, "id": "rem-2", "text": "Water the plants", "due_at": "2026-10-16T09:00:00Z", "repeats": True, "for_house": True},
@@ -332,15 +352,20 @@ def get_reminders():
     ]
 
 
-@app.post("/v1/reminders")
+@app.post("/v1/reminders", status_code=201)
 async def add_reminder(request: Request):
     body = await request.json()
-    return {"id": f"rem-{uuid4().hex[:6]}", "text": body.get("text", ""), "status": "pending"}
+    return {**get_reminders()[0], "id": f"rem-{uuid4().hex[:6]}", "text": body.get("text", "")}
 
 
-@app.delete("/v1/reminders/{reminder_id}", status_code=204)
+@app.delete("/v1/reminders/{reminder_id}")
 def delete_reminder(reminder_id: str):
-    return Response(status_code=204)
+    return get_reminders()[0]
+
+
+@app.patch("/v1/reminders/{reminder_id}")
+def act_on_reminder(reminder_id: str):
+    return get_reminders()[0]
 
 
 @app.get("/v1/timers")
@@ -348,7 +373,7 @@ def get_timers():
     return [{"id": "tm-1", "label": "Pasta timer", "seconds": 600, "due_at": (datetime.now(UTC) + timedelta(minutes=3)).isoformat()}]
 
 
-@app.post("/v1/timers")
+@app.post("/v1/timers", status_code=201)
 async def create_timer(request: Request):
     body = await request.json()
     due = datetime.now(UTC) + timedelta(seconds=body.get("seconds", 300))
@@ -362,7 +387,7 @@ def delete_timer(timer_id: str):
 
 def note(id_: str, title: str, body: str, scope: str, day: str) -> dict:
     stamp = f"{day}T09:00:00Z"
-    return {"id": id_, "title": title, "body": body, "scope": scope, "mine": True, "created_at": stamp, "updated_at": stamp}
+    return {"id": id_, "title": title, "body": body, "scope": scope, "mine": True, "can_delete": True, "created_at": stamp, "updated_at": stamp}
 
 
 @app.get("/v1/notes")
@@ -398,9 +423,9 @@ def get_memories(request: Request):
     ]
 
 
-@app.delete("/v1/memories/{memory_id}", status_code=204)
+@app.delete("/v1/memories/{memory_id}")
 def delete_memory(memory_id: str):
-    return Response(status_code=204)
+    return {"forgotten": True}
 
 
 @app.get("/v1/media/requests")
@@ -414,13 +439,13 @@ def media_requests():
 
 @app.get("/v1/media/downloads")
 def media_downloads():
-    return {"downloads": [{"title": "Inception (2010)", "progress": 82, "eta": "6m", "state": "downloading"}]}
+    return {"downloads": [{"title": "Inception (2010)", "progress": 82, "eta": "6m", "state": "downloading"}], "fake": True}
 
 
 @app.get("/v1/media/space")
 def media_space():
     gb = 1024**3
-    return {"total_bytes": 4000 * gb, "used_bytes": 3550 * gb, "free_bytes": 450 * gb, "people": [], "delete_first": []}
+    return {"total_bytes": 4000 * gb, "used_bytes": 3550 * gb, "free_bytes": 450 * gb, "people": [], "delete_first": [], "fake": True}
 
 
 @app.get("/v1/media/search")
@@ -431,7 +456,8 @@ def media_search(query: str = ""):
 @app.post("/v1/media/requests", status_code=201)
 async def create_media_request(request: Request):
     body = await request.json()
-    return {"id": 2, "title": body.get("ref", ""), "kind": body.get("kind", "movie"), "status": "pending", "requested_by_name": "Arnav"}
+    row = {"id": 2, "title": body.get("ref", ""), "kind": body.get("kind", "movie"), "status": "requested", "requested_by_name": "Arnav"}
+    return {"request": row, "fake": True}
 
 
 @app.get("/v1/people")
@@ -534,7 +560,8 @@ def get_proposals():
 @app.post("/v1/proposals/{proposal_id}/decision")
 async def proposal_decision(proposal_id: str, request: Request):
     body = await request.json()
-    return {"id": proposal_id, "status": "approved" if body.get("decision") == "approve" else "rejected"}
+    status = "approved" if body.get("decision") == "approve" else "rejected"
+    return {**get_proposals()[0], "id": proposal_id, "status": status, "decided_at": "2026-10-12T10:00:00Z"}
 
 
 @app.get("/v1/health/connectors")
@@ -640,7 +667,9 @@ async def chat(request: Request):
         if card := card_for(body["message"].lower()):
             yield sse("card", card)
         await tell({**status, "status": "done", "outcome": "ok"})
-        done = {"turn_id": turn, "conversation_id": conversation, "data_class": "public", "demo": True, "status": "ok", "cut_off": cut}
+        cited = [{"title": "Luas service updates", "url": "https://example.com/luas"}] if "web" in body["message"].lower() else []
+        done = {"turn_id": turn, "conversation_id": conversation, "data_class": "public", "demo": True,
+                "status": "ok", "cut_off": cut, "spoken": None, "sources": cited}  # fmt: skip
         yield sse("done", done)
 
     return StreamingResponse(stream(), media_type="text/event-stream")

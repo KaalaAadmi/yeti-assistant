@@ -2777,6 +2777,8 @@ export interface components {
             items: components["schemas"]["ItemOut"][];
             /** Name */
             name: string;
+            /** Place */
+            place?: string | null;
             /** Shared */
             shared: boolean;
         };
@@ -2883,6 +2885,8 @@ export interface components {
             kind: string;
             /** Requested At */
             requested_at?: string | null;
+            /** Requested By */
+            requested_by?: number | string | null;
             /** Requested By Name */
             requested_by_name?: string | null;
             /** Size Bytes */
@@ -2893,6 +2897,8 @@ export interface components {
             title: string;
             /** Year */
             year?: number | null;
+            /** Yeti User Id */
+            yeti_user_id?: string | null;
         };
         /** MediaSearch */
         MediaSearch: {

@@ -369,6 +369,7 @@ class ListOut(BaseModel):
     name: str
     shared: bool
     items: list[ItemOut]
+    place: str | None = None  # where this person is reminded of it
 
 
 class ItemIn(BaseModel):
