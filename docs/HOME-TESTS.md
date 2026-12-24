@@ -70,10 +70,12 @@ Marks:
   Trigger the morning routine: `curl -H 'X-Dev-User: owner' -X POST localhost:8000/v1/dev/routines/morning/run`.
   Expect the morning brief with live Met Éireann weather, shared Google Calendar events (no "(demo data)"), live Luas/TFI bus times, and leave-by time.
   Verify wake state transitions (asleep -> stirring -> up) and leave-by minus 10 minute reminders. (m10)
+  With the app open on each: expect Today's weather, the Luas and bus legs under Leave by and, on a late morning, the running-late card with Go in and Work from home. Leave late once to see it, answer it, and expect it gone for the day. (Q88)
 
 - [ ] **2.2 Night-before check-in across apps and Discord (m10, m11, m12).**
   Trigger night check-in. Expect push notification on iPhone with buttons ("Office", "Home", "Off") and a DM in Discord with matching buttons.
   Tap "Office" on the iPhone push; expect tomorrow's schedule updated to office in the app and the notification cleared. (m10, m11, m12)
+  On the web and the phone, tap "Mark today a day off" / "Mark today off" and expect the office week to show it. Between 00:00 and 01:00 in summer, expect Today to mean the Dublin date. (Q88)
 
 - [ ] **2.3 Marco's door lock request and Face ID approval (m2, m3, m7, m12). [2nd person] [iPhone]**
   Sign in as Marco on web or Discord and ask: "Lock the front door".
@@ -97,10 +99,12 @@ Marks:
   Expect reminder notice push with action buttons ("In 1 hour", "Done").
   Long press the push and tap "Done" -> expect reminder resolved once.
   Create shared and personal shopping list items; delete personal item immediately; delete shared item and verify approval flow. (m6, m12)
+  Keep the app open when a reminder, a finished timer and an approval arrive: expect one in-app notice each with its buttons, and no system banner as well. Open Reminders: expect repeating ones marked. (Q88)
 
 - [ ] **2.7 Home Assistant zones and location reminders (m6, m10). [iPhone]**
   Create a location-based reminder: "Remind me to buy milk when I arrive at Dunnes".
   Enter the Home Assistant geofence zone with the Companion app -> expect the reminder push delivered upon arrival. (m6, m10)
+  On the phone and the web, expect the reminder under Places with its place, and the list it is for saying "Reminds you at …". (Q88)
 
 - [ ] **2.8 Media search, request, and downloads via Sherpa (m8). [2nd person] [2nd Discord]**
   Set `MEDIA_LIVE_REQUESTS=true`.
@@ -128,6 +132,7 @@ Marks:
   Ask: "Fetch https://news.ycombinator.com and summarize the top post" -> expect clean text summary with attribution.
   Ask to fetch internal hosts (`http://homelab:8123` or `https://vault.home.arnavbhattacharya.com`) -> expect hard SSRF refusal.
   After fetching a web page, say "Ok, turn off the kitchen lights" -> expect an approval prompt clearly stating "YETI chose this after reading a web page". (m9)
+  In both apps expect source chips under the answer and tappable links that open in the browser, never inside YETI. (Q88)
 
 - [ ] **2.12 Discord bot interactions and `/link` flow (m0, m3, m11). [2nd person] [2nd Discord]**
   In Base Camp always-answer channel, say "Turn on the living room lights" -> expect live response.
@@ -157,6 +162,7 @@ Marks:
   add someone to your private room from Home. Expect all three to save. Leave a lock approval open past
   its expiry: expect "Expired at" and no Approve. Set "Call me" to "sir": Today and Chat greet you so.
   Open People, History and Settings -> Location sharing with real data: expect no errors. (m12b)
+  On the phone, Home -> "Who can use it" on your room: make it private to one person, then Everyone again, and add someone to it. Expect each to show on the web too. (Q88)
 
 - [ ] **2.17 The real bedroom light (m12b). [iPhone]**
   Run `uv run python -m yeti.worker` alongside core, with `home-assistant` live. On the web Routines page

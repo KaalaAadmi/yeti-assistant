@@ -407,7 +407,7 @@ appears.
 | Mornings | Morning brief (P0) | Today; the brief notice on the lock screen |
 | Mornings | Wake detection, re-wake (P1) | Notices; Running late |
 | Office days | Night-before check-in (P0) | Today "Office or home tomorrow?"; notice buttons |
-| Office days | Live Luas and bus, leave-by, late replanning (P0) | Today; Running late; Widgets |
+| Office days | Live Luas and bus, leave-by, late replanning (P0) | Today; Running late. The leave-by widget is waived until after Gate 0 |
 | Office days | Office-day tracking, days off (P0) | Today office week with "Mark a day off"; web Today |
 | Daily life | Shopping lists, reminder near the shop (P0) | Lists; Reminders → Places |
 | Daily life | Reminders and timers (P0) | Reminders; in-app notices; expanded notice with Done and snooze |
