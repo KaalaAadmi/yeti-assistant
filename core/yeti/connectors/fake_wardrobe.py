@@ -8,7 +8,9 @@ import json
 import struct
 import zlib
 from datetime import UTC, datetime
+from typing import Literal
 
+from pydantic import BaseModel, ValidationError
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
@@ -73,6 +75,19 @@ def _item(item_id, name, category, subtype, colour, season, formality, **extra) 
 
 def _error(message: str, status: int) -> JSONResponse:
     return JSONResponse({"error": message}, status)
+
+
+class OutfitRequest(BaseModel):
+    """The Engine's body, from "The outfit request" in its API file. Extras are ignored."""
+
+    occasion: str
+    location: str = "Dublin"
+    when: str | None = None
+    date: str | None = None
+    start: str | None = None
+    end: str | None = None
+    collages: int | None = None
+    source: Literal["chat", "today", "brief", "screen", "discord"] = "chat"
 
 
 def _now() -> str:
@@ -216,7 +231,7 @@ class FakeWardrobe:
             for k in range(n):
                 yield [by[p][(k + i * shift) % len(by[p])] for i, p in enumerate("LTBS") if by[p]]
 
-    def _make_set(self, request_text: str, source: str, previous: int | None, shown: set):
+    def _make_set(self, asked: dict, source: str, previous: int | None, shown: set):
         fresh = []
         for combo in self._combos():
             if frozenset(combo) not in shown:
@@ -225,10 +240,9 @@ class FakeWardrobe:
             if len(fresh) == 2:
                 break
         set_id = len(self.sets) + 1
-        set_id = len(self.sets) + 1
         outfits = [self._outfit(set_id, rank, combo) for rank, combo in enumerate(fresh, 1)]
         self.sets.append(
-            {"id": set_id, "created_at": _now(), "request": request_text, "source": source,
+            {"id": set_id, "created_at": _now(), "request": asked, "source": source,
              "previous_set_id": previous, "suggestions": outfits, "chosen": {}}
         )  # fmt: skip
         names = "; ".join(
@@ -236,12 +250,11 @@ class FakeWardrobe:
             for o in outfits
         )
         text = names or "Nothing new left to suggest from what's in the wardrobe."
-        today = datetime.now(UTC).date().isoformat()
         return JSONResponse(
             {"set_id": set_id, "outfits": outfits, "text": text,
              "collages": [o["collage"] for o in outfits if o["collage"]],
-             "request": {"occasion": request_text, "location": "Dublin", "when": "today",
-                         "date": today, "start": None, "end": None},
+             "request": {k: asked[k] for k in ("occasion", "location", "when", "date",
+                                                "start", "end")},
              "weather": {"source": "forecast"}, "rejected": [], "dropped": []}
         )  # fmt: skip
 
@@ -260,8 +273,16 @@ class FakeWardrobe:
         }  # fmt: skip
 
     def _outfits(self, request, body):
+        try:
+            got = OutfitRequest(**body)
+        except ValidationError as err:
+            return JSONResponse({"detail": err.errors(include_context=False)}, 422)
+        day = got.date or datetime.now(UTC).date().isoformat()
+        hours = f"{got.start or '09:00'}-{got.end or '23:00'}"
+        asked = got.model_dump(include={"occasion", "location", "when", "date", "start", "end"})
+        asked |= {"window": f"{got.when or day}, {hours}", "season": "winter"}
         worn = {frozenset(w["item_ids"]) for w in self.wears}
-        return self._make_set(body.get("request", ""), body.get("source", "chat"), None, worn)
+        return self._make_set(asked, got.source, None, worn)
 
     def _another(self, request, body):
         by_id = {str(s["id"]): s for s in self.sets}

@@ -138,7 +138,7 @@ def test_the_fake_engines_answers_have_the_documented_shapes():
     async def run():
         transport = httpx2.ASGITransport(app=app.asgi)
         async with httpx2.AsyncClient(transport=transport, base_url="http://engine") as http:
-            made = (await http.post("/outfits", json={})).json()
+            made = (await http.post("/outfits", json={"occasion": "date"})).json()
             more = (await http.post("/outfits/1/another")).json()
             check = (await http.post("/buy-check", json=link)).json()
             second = (await http.post("/buy-check/1/second-opinion")).json()
@@ -197,6 +197,69 @@ def test_the_fake_engines_answers_have_the_documented_shapes():
     assert verdicts <= {"BUY", "SKIP", "BUY_ONLY_IF"}
     assert redo["cutout"] == "none" and later["cutout"] == "ok"
     assert bought["item"]["cutout"] == "none" and bought["item"]["source"] == "purchase"
+
+
+def documented_outfit_body() -> dict:
+    doc = Path(__file__).resolve().parents[2] / "docs" / "wardrobe-engine-api.md"
+    section = doc.read_text().split("**`POST /outfits` body**")[1]
+    return json.loads(section.split("```json")[1].split("```")[0])
+
+
+def test_the_fake_reads_an_outfit_request_as_the_engine_does():
+    """The fields come from the documented body. No `occasion` is a 422; extras are ignored."""
+    fake = connectors.fake_wardrobe
+    assert set(fake.OutfitRequest.model_fields) == set(documented_outfit_body())
+    app = fake.FakeWardrobe()
+
+    async def run():
+        transport = httpx2.ASGITransport(app=app.asgi)
+        async with httpx2.AsyncClient(transport=transport, base_url="http://engine") as http:
+            old = {"request": "dinner", "weather": "rain", "source": "chat"}
+            none = await http.post("/outfits", json=old)
+            bad = await http.post("/outfits", json={"occasion": "dinner", "source": "email"})
+            extra = await http.post("/outfits", json=documented_outfit_body() | {"weather": "x"})
+            sets = await http.get("/outfit-sets")
+        return none, bad, extra, sets.json()["sets"]
+
+    none, bad, extra, sets = asyncio.run(run())
+    assert (none.status_code, bad.status_code, extra.status_code) == (422, 422, 200)
+    assert "detail" in none.json()
+    assert set(sets[0]["request"]) == {
+        "occasion", "location", "when", "date", "start", "end", "window", "season",
+    }  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("typed", "when", "expected"),
+    [
+        ("", "", {"occasion": "dinner", "date": str(DAY), "start": "19:00"}),
+        ("gym", "", {"occasion": "gym", "date": str(DAY)}),
+        ("gym", "tomorrow night", {"occasion": "gym", "when": "tomorrow night"}),
+    ],
+)
+def test_yeti_sends_only_the_documented_body(house, typed, when, expected):
+    client, st, _ = house
+    st.chat.clock = FixedClock(NOW)
+    diary(st, "Dinner with Priya")
+    ask(client, st, "get_outfit", {"occasion": typed, "when": when})
+    (body,) = posts(st, "/outfits")
+    assert body == expected | {"source": "chat"}
+    assert set(body) <= set(documented_outfit_body())
+
+
+def test_an_outfit_with_nothing_to_go_on_still_names_an_occasion(house):
+    client, st, _ = house
+    outfit(client)
+    (body,) = posts(st, "/outfits")
+    assert body == {"occasion": "everyday", "date": str(DAY), "source": "screen"}
+
+
+def test_history_shows_the_occasion_and_the_window(house):
+    client, _, _ = house
+    outfit(client, "dinner")
+    (past,) = client.get("/v1/wardrobe/history", headers=ARNAV).json()["outfit_sets"]
+    occasion, window = past["request"].split(" · ")
+    assert occasion == "dinner" and window
 
 
 def test_each_outfit_reads_its_own_collage_never_a_position_in_the_list(house):
@@ -448,7 +511,7 @@ def test_the_engine_is_told_only_the_kind_of_a_matching_event(house):
     diary(st, "Chemo review", "Dinner with Priya")
     assert outfit(client)["title"] == "Today · dinner at 19:00"
     (body,) = posts(st, "/outfits")
-    assert body["request"] == "dinner" and "Chemo" not in str(body) and "Priya" not in str(body)
+    assert body["occasion"] == "dinner" and "Chemo" not in str(body) and "Priya" not in str(body)
 
 
 def test_the_brief_names_no_item(house):
@@ -480,10 +543,11 @@ def test_no_push_notice_or_discord_message_names_an_item(house):
 
 def test_get_outfit_is_private_and_asks_the_engine_once(house):
     client, st, access = house
+    st.chat.clock = FixedClock(NOW)
     got, model = ask(client, st, "get_outfit", {"occasion": "date in town"})
     assert model.roles == ["yeti-fast", "yeti-private"]
     (body,) = posts(st, "/outfits")
-    assert body == {"request": "date in town", "weather": body["weather"], "source": "chat"}
+    assert body == {"occasion": "date in town", "date": str(DAY), "source": "chat"}
     (card,) = cards(got, "outfit")
     assert len(card["outfits"]) == 2 and card["outfits"][0]["collage"]
     assert dict(got)["done"]["data_class"] == "private"

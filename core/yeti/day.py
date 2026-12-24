@@ -83,21 +83,6 @@ class Sources:
         return self._tfi[key]
 
 
-async def weather_line_of(st, day: date) -> str:
-    """That day's weather in words, or nothing when it can't be had."""
-    from yeti.brief import weather_line
-
-    try:
-        w = await st.sources.weather()
-        if w is None:
-            return ""
-        start = clk.at_local(day, clk.parse_time("00:00"))
-        return weather_line(await w.outlook(start, start + timedelta(days=1)))
-    except ConnectorError as err:
-        log.info("The weather was unavailable: %s", err)
-        return ""
-
-
 async def events_of(st, user, day: date) -> tuple[list, bool]:
     """The person's events for a Dublin day, and whether they are fake. Google being down or
     needing a reconnect leaves the list empty: a day routine never fails over a calendar."""

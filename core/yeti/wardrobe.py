@@ -20,7 +20,7 @@ from yeti.connectors.base import ConnectorError, Refused, ToolResult
 from yeti.connectors.news import clean
 from yeti.connectors.wardrobe import FILE
 from yeti.connectors.web import typed_links
-from yeti.day import events_of, weather_line_of
+from yeti.day import events_of
 from yeti.policy import Call
 
 log = logging.getLogger("yeti.wardrobe")
@@ -153,8 +153,9 @@ def reason_of(raw: dict) -> str:
 
 
 def asked_of(value: object) -> str:
-    """A past set's request: words, or the resolved `{occasion, ...}` object."""
-    return clean((value.get("occasion") if isinstance(value, dict) else value) or "", 200)
+    """A past set's request is the Engine's resolved object: show its occasion and window."""
+    value = value if isinstance(value, dict) else {}
+    return clean(" · ".join(str(value[k]) for k in ("occasion", "window") if value.get(k)), 200)
 
 
 def outfit_of(raw: dict, items: dict[str, WardrobeItem]) -> SetOutfit:
@@ -266,19 +267,21 @@ class Wardrobe:
         name = "Today" if day == clk.today(self.st.clock()) else f"{day:%A}"
         return name + (f" · {', then '.join(parts)}" if parts else "")
 
-    async def outfit(self, user, day: date, *, source: str, occasion: str = "") -> OutfitSet:
-        """A new set from the Engine. `occasion` is Arnav's own words; without them, the day's
-        office plan and the kind of a matching event."""
+    async def outfit(
+        self, user, day: date, *, source: str, occasion: str = "", when: str = ""
+    ) -> OutfitSet:
+        """A new set from the Engine, which fetches its own weather. `occasion` is Arnav's own
+        words; without them, the kind of a matching event, or the office plan. `when` is his too
+        ("tomorrow night") and replaces the date."""
         engine = await self.engine(user)
         plan, event, time = await self._day(user, day)
         plan = plan if plan == "office" else ""  # a day at home or off calls for nothing
-        got = await engine.outfits(
-            {
-                "request": occasion.strip()[:200] or event or plan or "today",
-                "weather": await weather_line_of(self.st, day),
-                "source": source,
-            }
-        )
+        asked = occasion.strip()[:200]
+        body = {"occasion": asked or event or plan or "everyday", "source": source}
+        body |= {"when": when.strip()[:40]} if when.strip() else {"date": day.isoformat()}
+        if time and not asked and not when.strip():
+            body["start"] = time
+        got = await engine.outfits(body)
         parts = [p for p in (plan, f"{event} at {time}" if event and time else event) if p]
         return await self._set(engine, got, self._title(day, parts))
 
@@ -441,12 +444,14 @@ def register(
     check. Second opinion, Bought and Skipped are buttons: there is no tool for them."""
     quiet = channel == "discord" and not dm
 
-    async def get(occasion: str, another: bool) -> ToolResult:
+    async def get(occasion: str, another: bool, when: str) -> ToolResult:
         if another and (last := await wardrobe.latest_set(user)):
             got = await wardrobe.another(user, int(last["id"]))
         else:
             source = "discord" if channel == "discord" else "chat"
-            got = await wardrobe.outfit(user, clk.today(now()), source=source, occasion=occasion)
+            got = await wardrobe.outfit(
+                user, clk.today(now()), source=source, occasion=occasion, when=when
+            )
         if quiet:
             return ToolResult(IN_APP, got.demo, private=True)
         show({"kind": "outfit", **got.model_dump(mode="json")})
@@ -485,14 +490,17 @@ def register(
     @agent.tool_plain(
         name="get_outfit",
         description=(
-            "An outfit from the asker's own wardrobe for today. `occasion` is what they said it "
-            "is for, in their words. `another` true when they want something else than the last."
+            "An outfit from the asker's own wardrobe. `occasion` is what they said it is for, in "
+            'their words. `when` only if they named a day or time ("tomorrow night"). '
+            "`another` true when they want something else than the last."
         ),
     )
-    async def get_outfit(occasion: str = "", another: bool = False) -> str:
+    async def get_outfit(occasion: str = "", another: bool = False, when: str = "") -> str:
         private()
-        call = Call("wardrobe", "GetOutfit", {"occasion": occasion, "another": another})
-        return await through(call, lambda: get(occasion, another))
+        call = Call(
+            "wardrobe", "GetOutfit", {"occasion": occasion, "another": another, "when": when}
+        )
+        return await through(call, lambda: get(occasion, another, when))
 
     @agent.tool_plain(
         name="log_worn",
