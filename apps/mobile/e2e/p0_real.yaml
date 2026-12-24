@@ -101,7 +101,23 @@ appId: dev.yeti.assistant.dev
 - tapOn: "People"
 - assertVisible: "Marco.*"
 - takeScreenshot: p0-phone-people
+- tapOn: "Marco, flatmate"
+- assertVisible: "CAN APPROVE"
+- takeScreenshot: p0-phone-person
+- tapOn: "Back to People"
 - tapOn: "Back to More"
+
+- scrollUntilVisible:
+    element: "Settings"
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element: "Discord account"
+- tapOn: "Discord account"
+- assertVisible: "(?i).*discord.*"
+- takeScreenshot: p0-phone-discord-link
+- back
+- tapOn: "Back.*"
+
 
 - tapOn: "Chat, tab.*"
 - tapOn: "Message Ask YETI.*"

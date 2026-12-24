@@ -3,6 +3,7 @@ import { Check, X } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, AppState, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import Animated from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { LiveEvent } from "@yeti/api-client";
 
 import { useLive } from "./live";
@@ -44,6 +45,7 @@ export function InAppNotices() {
   const { api, me } = useSession();
   const { on, changed } = useLive();
   const { height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const reduce = useReduceMotion();
   const [notices, setNotices] = useState<Notice[]>([]);
@@ -98,7 +100,8 @@ export function InAppNotices() {
 
   return (
     <ScrollView
-      style={{ position: "absolute", top: space[8], left: space[3], right: space[3], zIndex: 9999, maxHeight: height * 0.75, flexGrow: 0 }}
+      testID="notices"
+      style={{ position: "absolute", top: insets.top + space[2], left: space[3], right: space[3], zIndex: 9999, maxHeight: height * 0.75, flexGrow: 0 }}
       contentContainerStyle={{ gap: space[2] }}
     >
       {problem && (

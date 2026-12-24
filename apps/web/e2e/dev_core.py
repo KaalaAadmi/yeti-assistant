@@ -61,6 +61,9 @@ from yeti.memory import FakeBackend, Memory  # noqa: E402
 class Scripted:
     """Stands in for the model gateway for one question: search the web, then answer."""
 
+    async def mapped(self, role: str) -> bool:
+        return False  # no voice here
+
     def model(self, role: str) -> FunctionModel:
         def answered(messages) -> bool:
             return any(isinstance(p, ToolReturnPart) for m in messages for p in m.parts)
@@ -69,6 +72,8 @@ class Scripted:
             return ModelResponse(parts=[TextPart("ok")])
 
         async def stream(messages, info):
+            if answered(messages):
+                await asyncio.sleep(4)  # long enough to shoot the live status
             if answered(messages) or "web_search" not in [t.name for t in info.function_tools]:
                 yield "The Luas Red line is running normally. See https://example.com/search?q=transit for changes."
             else:

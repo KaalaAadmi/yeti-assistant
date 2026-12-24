@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { AccessibilityInfo, AppState } from "react-native";
+import { AccessibilityInfo, AppState, StyleSheet } from "react-native";
 import type { LiveEvent } from "@yeti/api-client";
 
 import { InAppNotices } from "../src/InAppNotices";
@@ -11,6 +11,8 @@ const mockChanged = jest.fn();
 let mockMe = { role: "owner", name: "Arnav" };
 const mockPush = jest.fn();
 
+let mockInsets = 0;
+jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: mockInsets, bottom: 0, left: 0, right: 0 }) }));
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock("../src/live", () => ({ useLive: () => ({ changed: mockChanged, on: (f: (e: LiveEvent) => void) => ((mockEmit = f), () => {}) }) }));
 jest.mock("../src/session", () => {
@@ -128,4 +130,11 @@ test("a fourth notice is not hidden, and each is read out", async () => {
   for (const n of [1, 2, 3, 4]) await arrive({ type: "timer.done", reminder_id: `t${n}`, text: `Timer ${n}` });
   expect(screen.getByText("Timer 4")).toBeTruthy();
   expect(said).toHaveBeenCalledWith("Timer done: Timer 4");
+});
+
+test("a notice sits below the Dynamic Island, not over the clock", async () => {
+  mockInsets = 59;
+  await arrive({ type: "timer.done", text: "Tea" } as LiveEvent);
+  const box = screen.getByTestId("notices");
+  expect(StyleSheet.flatten(box.props.style).top).toBeGreaterThanOrEqual(59);
 });
