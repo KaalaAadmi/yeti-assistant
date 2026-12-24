@@ -1265,3 +1265,48 @@ the voice rules each fail a test. Two reviewers, one per part. Their findings ar
 
 **Try it:** map a local speech model as `yeti-stt` (never a cloud one), then hold the mic in Chat. Unmapped,
 it says "Voice isn't set up here".
+
+## Prompt 44: prompt 42's loose ends, the 12b close-out check and the milestone 13 plan (branch `m12b-parity`)
+
+**Part A.** YETI sends the Engine's documented outfit request; the fake validates it (Q72). A named day
+("tomorrow night") borrows nothing from today's diary. Undoing a removal waits for approval, and the phone
+now lists who is being removed (Q71). An app voice turn writes the full private answer on screen (Q74). The
+recording cap is 560,768 bytes (64 kbps mono, 66 s, container), and `duration_ms` no longer refuses
+anything. `YETI_TTS_VOICE`, empty by default. Plan: `docs/45-close-m12b-plan.md`.
+
+**Part B: 12b is not merged.** Four P0 design surfaces are missing (Q88). `main` is untouched.
+"Home" is the step in `HOME-TESTS.md`; shots are in `docs/design/built/`.
+
+| P0 row | Status | Tests (web; phone; core) | Shots | Home |
+|---|---|---|---|---|
+| Text chat | both | Shell "sending a message streams the reply"; screens "a streamed reply split across chunks" | chat-empty, web-chat | 2.14, 3.1 |
+| Discord bot | Discord; link page in both | discord `test_handler`; `test_discord_matrix` | m12b-discord-link | 2.12 |
+| Live request status | both | Requests "one orb per request"; orb, screens "shows the orb first"; `test_live`. No phone test of the step rows | web-chat | 2.3, 3.10 |
+| Permissions, approvals | both | Screens "approving asks for a challenge"; screens "approving signs the challenge"; `test_permissions` | approvals-waiting, web-approvals | 2.3 to 2.5 |
+| People | both | Invites, Daily; invites, people; `test_removal`, `test_invites` | m12b-people, web-people | 2.20, 3.9 |
+| Command log, suggestions | both | History; p0 "history lists command activity"; `test_permissions` | m12b-history, web-history | 2.4 |
+| Vault memory with proposals | both | Screens "the owner sees the diff and approves"; p0 "proposals shows diff"; `test_vault` | m12b-proposals, web-proposals | 2.10 |
+| Notes | both | Notes; p0 notes tests; `test_notes` | m12b-notes, web-notes | 2.15 |
+| Lights, plugs, scenes | both | Lights, Home; light, p0 rooms; `test_light_set` | m12b-light, web-home | 2.17 |
+| Routines | both | Routines; routines; `test_home_routines` | m12b-routines, web-routines | 2.18 |
+| Morning brief | both | Today "shows the weather"; p0 "renders morning brief"; `test_day` | m12b-today, web-today | 2.1 |
+| Night-before check-in | both | Daily "answered with a button"; p0 (the question), push; `test_day` | web-today, m12b-today | 2.2 |
+| Luas and bus, leave-by, late replanning | **partly**: web has no Go in / Work from home; no Widgets | Today, p0 (legs); `test_commute`, `test_day` "running late asks once". No app test renders the late card | m12b-today, web-today | 2.1 |
+| Office days, days off | **partly**: web can't mark today off (Chat can) | Today "office week"; p0 "marking a day off"; `test_day` | m12b-today, web-today | 2.2 |
+| Shopping lists, near the shop | both (a place reminder is made in Chat) | Lists; p0 "renders lists"; `test_reminders` | m12b-lists, web-lists | 2.6, 2.7 |
+| Reminders and timers | both | Reminders, Daily; p0 "reminders and active timers"; `test_reminders` | m12b-reminders, web-reminders | 2.6 |
+| Media requests | both | Media; p0 "renders downloads"; `test_media_api` | m12b-media, web-media | 2.8 |
+| Low space, delete-first | both | Media "space report to Arnav only"; p0 "low space warning" | none of the list itself | 2.8 |
+| Web research | **partly**: no source chips in either app, links are plain text | `test_web`, `test_web_chat`. No app test | none | 2.11 |
+
+Also web only, outside these rows: setting a room "private to" someone; editing a memory (P1).
+
+**Checks.** Core 1406 passed, 13 skipped (Postgres tests on); Discord 87; api-client 30; web 150; phone 150;
+typechecks clean. The new private voice eval was not run (`yeti-private` is unmapped in dev). No screenshot
+was retaken and no Maestro flow run for the new phone "Being removed" list.
+
+**Reviews.** Ponytail on Part A found the named-day title bug; nothing to cut. The code review found no
+critical issue; its findings are fixed except two: tapping Undo twice makes two approvals (the second says
+there is nothing to undo), and an Undo still waiting when the purge runs keeps the name in its summary.
+
+**Part C.** `docs/m13-plan.md`, Q75 to Q87. No code.

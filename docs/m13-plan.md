@@ -26,7 +26,7 @@ Each is one branch review. All of it is built and tested here against fakes.
 ### S1. Sign-in in core
 - Verify Authentik access tokens against its JWKS: signature, `iss`, `aud`, `exp` (API "YETI core
   API"; TRD "Security model"). The person is `users.authentik_sub`. A removed person is refused.
-- Owner bootstrap (Q76). A join link binds a `sub` to the invited person (Q77).
+- Owner bootstrap (Q76; by email only if people can't change their own in Authentik). A join link binds a `sub` to the invited person (Q77).
 - `auth_time` opens the 10-minute device registration window (API, `POST /v1/devices`), replacing
   `/v1/dev/sign-in`.
 - Production refuses to start with the dev login on (Q75), without the issuer and client id, or with

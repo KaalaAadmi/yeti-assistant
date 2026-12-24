@@ -230,7 +230,9 @@ only; the other dev settings stay ignored.
 
 76. **Who is the first owner?** Production has no people, and the spec doesn't say how Arnav becomes one.
 Option A: a `YETI_OWNER_EMAIL` setting; while there is no owner, the first sign-in with that email from
-our Authentik becomes the owner. Option B: a command run on the box. Recommend A: no terminal step.
+our Authentik becomes the owner. Option B: a command run on the box. Option C: a `YETI_OWNER_SUB` setting,
+Arnav's Authentik user id. Recommend A (no id to look up), but only if people can't change their own
+email in Authentik; otherwise C.
 
 77. **How is an Authentik account tied to a person?** YETI has no Authentik admin access, so it can't make
 the invite the technical spec describes. Option A: Arnav makes the account in Authentik, the person opens
@@ -277,3 +279,13 @@ rewrite those steps in session 6.
 
 87. **Token lifetimes.** "Short-lived" has no number. Recommend: access 10 minutes; refresh 30 days,
 replaced at each use; the web keeps its refresh token in the tab's session storage.
+
+## Closing milestone 12b (prompt 44)
+
+88. **What must be built before 12b merges?** The section 11 check in `PROGRESS.md` found P0 design
+surfaces missing: source chips on web answers (neither app; links aren't even tappable), "Go in" and "Work
+from home" on the web's running-late card, "Mark a day off" for today on the web, and the Widgets surface
+for leave-by (not built; the product spec only names a widget for the vacuum). Also, outside section 11's
+rows, only the web can set a room as "private to" someone. Recommend: one short session builds the first
+three and the room setting on the phone, with a test each; waive the leave-by widget until after Gate 0.
+Or waive any of them and 12b merges as it is.
