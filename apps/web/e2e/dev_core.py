@@ -107,6 +107,10 @@ async def seed(app, http: httpx2.AsyncClient) -> None:
     ):
         await memory.retain(arnav, text, tag=tag, source=source, source_at="2026-12-03")
 
+    # The fake media service keeps requests in memory, so this is asked again at every start.
+    for row in (await call("owner", "GET", "/v1/media/search?kind=movie&q=dune"))["results"][:1]:
+        await call("owner", "POST", "/v1/media/requests", kind=row["kind"], ref=row["ref"], query="dune")
+
     seeded = bool(await call("owner", "GET", "/v1/reminders"))
     await late_morning(app, call, arnav)
     if seeded:  # the rest lives in Postgres: seed once
@@ -132,10 +136,14 @@ async def seed(app, http: httpx2.AsyncClient) -> None:
     await call("owner", "POST", "/v1/notes", title="Gift ideas", body="A film camera.\nConcert tickets.")
     await call("owner", "POST", "/v1/notes", title="Wifi and bins", body="Bins go out Tuesday.", scope="shared")
 
-    for row in (await call("owner", "GET", "/v1/media/search?kind=movie&q=dune"))["results"][:1]:
-        await call("owner", "POST", "/v1/media/requests", kind=row["kind"], ref=row["ref"], query="dune")
-
     await app.state.vault.propose("Home/Heating.md", "Heating comes on at 07:00.\n", "You said the heating now starts at seven.")
+
+    # A routine on the owner's own room, saved as a passkey approval would save it.
+    lamp = next(d["name"] for r in await call("owner", "GET", "/v1/home/rooms") if r["id"] == bedroom["id"] for d in r["devices"] if d["domain"] == "light")
+    definition = {"name": "Wind down", "trigger": {"type": "time", "at": "22:30"}, "steps": [{"device": lamp, "action": "off"}]}
+    asked = await call("owner", "POST", "/v1/home/routines", definition=definition)
+    card = await app.state.approvals.store.get_approval(UUID(asked["approval_id"]))
+    await app.state.home_routines.save_approved(card.action["input"])
 
     # Two approvals from a flatmate: one waiting, one past its time.
     lock = next(d["name"] for r in await call("flatmate", "GET", "/v1/home/rooms") for d in r["devices"] if d["domain"] == "lock")
@@ -161,7 +169,8 @@ async def main() -> None:
         if not any("Luas" in (c["first_message"] or "") for c in said):
             await http.post("/v1/chat", headers={"X-Dev-User": "owner"}, json={"message": "Search the web: is the Luas running today?"}, timeout=60)
         # Timers live in Valkey and run out, so there is always a fresh one.
-        await http.post("/v1/timers", headers={"X-Dev-User": "owner"}, json={"label": "Pasta timer", "minutes": 600})
+        if not (await http.get("/v1/timers", headers={"X-Dev-User": "owner"})).json():
+            await http.post("/v1/timers", headers={"X-Dev-User": "owner"}, json={"label": "Pasta timer", "minutes": 600})
     print("dev core ready on http://127.0.0.1:8000", flush=True)
     await serving
 

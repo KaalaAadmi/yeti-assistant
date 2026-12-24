@@ -1,0 +1,113 @@
+# Every P0 row on the phone against the real dev core (apps/web/e2e/dev_core.py, seeded), not the fake.
+# It also writes a list item, a reminder and a note, so each create path is run for real. Start core
+# fresh: the running-late state lasts 10 minutes. Chat goes last, as its keyboard covers the tabs.
+appId: dev.yeti.assistant.dev
+---
+- runFlow: _open.yaml
+- evalScript: ${output.run = String(Date.now()).slice(-5)}
+
+- tapOn: "Today, tab.*"
+- assertVisible: "You’re running late"
+- assertVisible: "Next bus that works.*"
+- takeScreenshot: p0-phone-today
+- scrollUntilVisible:
+    element: "MORNING BRIEF"
+- takeScreenshot: p0-phone-today-weather
+
+- tapOn: "Approvals, tab.*"
+- takeScreenshot: p0-phone-approvals
+
+- tapOn: "Home, tab.*"
+- tapOn: "Who can use.*"
+- assertVisible: "Everyone"
+- takeScreenshot: p0-phone-home
+- tapOn: "Routines"
+- assertVisible: ".*Wind down.*"
+- takeScreenshot: p0-phone-routines
+- tapOn: "Back to Home"
+- tapOn: "Adjust Bedroom Lamp"
+- assertVisible: "(?i).*brightness.*"
+- takeScreenshot: p0-phone-light
+- tapOn: "Back to Home"
+
+- tapOn: "More, tab.*"
+- tapOn: "Lists"
+- assertVisible: "Reminds you at shop"
+- tapOn: "Add an item.*"
+- inputText: "Eggs ${output.run}"
+- pressKey: Enter
+- assertVisible: "Eggs ${output.run}"
+- takeScreenshot: p0-phone-lists
+- tapOn: "Back to More"
+
+- tapOn: "Reminders"
+- assertVisible: "PLACES"
+- assertVisible: "Arrive · shop"
+- tapOn: "New reminder"
+- inputText: "Ring ${output.run}"
+- tapOn: "Time"
+- inputText: "23:45"
+- tapOn: "Add"
+- assertVisible: "23:45"
+- assertVisible: "Ring ${output.run}"
+- takeScreenshot: p0-phone-reminders
+- tapOn: "Back to More"
+
+- tapOn: "Notes"
+- tapOn: "New note"
+- tapOn: "Note title.*"
+- inputText: "Note ${output.run}"
+- tapOn: "Note content.*"
+- inputText: "Made on the phone"
+- tapOn: "Save.*"
+- assertVisible: "Note ${output.run}"
+- takeScreenshot: p0-phone-notes
+- tapOn: "Back to More"
+
+- tapOn: "Memory"
+- assertVisible: ".*oat milk.*"
+- takeScreenshot: p0-phone-memory
+- tapOn: "Back to More"
+
+- tapOn: "Media"
+- assertVisible: "Dune.*"
+- takeScreenshot: p0-phone-media
+- tapOn: "Back to More"
+
+- scrollUntilVisible:
+    element: "History"
+- tapOn: "History"
+- assertVisible: ".*Luas.*"
+- takeScreenshot: p0-phone-history
+- tapOn: "Back to More"
+
+- scrollUntilVisible:
+    element: "Proposals"
+- tapOn: "Proposals"
+- assertVisible: ".*Heating.*"
+- takeScreenshot: p0-phone-proposals
+- tapOn: "Back to More"
+
+- scrollUntilVisible:
+    element: "Connectors"
+- tapOn: "Connectors"
+- assertVisible: "home-assistant"
+- takeScreenshot: p0-phone-connectors
+- tapOn: "Back to More"
+
+- scrollUntilVisible:
+    element: "People"
+    direction: UP
+- tapOn: "People"
+- assertVisible: "Marco.*"
+- takeScreenshot: p0-phone-people
+- tapOn: "Back to More"
+
+- tapOn: "Chat, tab.*"
+- tapOn: "Message Ask YETI.*"
+- inputText: "Search the web for Dublin transit"
+- tapOn: "Send"
+- extendedWaitUntil:
+    visible: "Search Results for.*"
+    timeout: 60000
+- takeScreenshot: p0-phone-chat
