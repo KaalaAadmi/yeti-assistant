@@ -1256,6 +1256,10 @@ memory, never stored or logged) and `POST /v1/voice/speak` (600 characters). The
 model. New: `expo-audio` and `expo-file-system` (phone recording and playback), `python-multipart` (the
 upload). The iPhone needs `npx expo prebuild -p ios`, then `npx expo run:ios`.
 
+**Checks.** Core 1390 passed, 13 skipped (Postgres tests on); Discord 87; api-client 30; web 149; phone
+148; the Maestro flow `e2e/voice.yaml` passes on the Simulator against the fake core. Seven mutations of
+the voice rules each fail a test. Two reviewers, one per part; their findings are fixed.
+
 **Left:** home test 2.22 (and 2.19 to 2.21); Q71 to Q74; the phone client has not run on a real device.
 
 **Try it:** map a local speech model as `yeti-stt` (never a cloud one), then hold the mic in Chat. Unmapped,
