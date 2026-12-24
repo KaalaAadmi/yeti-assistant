@@ -210,7 +210,8 @@ gone too.
 
 ## Milestone 12b (hold to talk)
 
-74. **Should a private reply be read aloud in the apps?** The voice prompt says private details are spoken
-only when the person is alone, and a phone can't know that. Today the apps play whatever core marks as
-sayable, on the person's own device, and a tap stops it. Option A: keep. Option B: a private turn is never
-played, only shown. Recommend B. Built A; nothing is spoken until `yeti-tts` is mapped, so decide before then.
+74. **Private replies and voice.** The voice prompt says private details are spoken only when the person is
+alone, and an app can't know that. Built: the apps never play a private turn, they only show it. Still
+open: `prompts/private.md` tells a voice turn to say the answer was "sent to their phone", and in the apps
+that sentence is the reply on screen, so the answer may never appear. Recommend: an app voice turn writes the
+full private answer on screen (a prompt change, not made yet).

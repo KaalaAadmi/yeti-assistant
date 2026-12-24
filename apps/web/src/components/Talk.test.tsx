@@ -10,6 +10,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const done = { turn_id: "t", conversation_id: "c1", data_class: "public", demo: false, status: "ok", spoken: "Done." };
 
 let voice = { listen: true, speak: false };
+let dataClass = "public";
 let heard = () => json({ text: "lights off", duration_ms: 900 });
 let asked: { path: string; body?: unknown }[];
 let tracks: { stop: ReturnType<typeof vi.fn> };
@@ -40,6 +41,7 @@ class Recorder {
 
 beforeEach(() => {
   voice = { listen: true, speak: false };
+  dataClass = "public";
   heard = () => json({ text: "lights off", duration_ms: 900 });
   asked = [];
   localStorage.clear();
@@ -67,7 +69,7 @@ beforeEach(() => {
     }
     if (path === "/v1/chat") {
       asked.push({ path, body: JSON.parse(String(init?.body ?? (await (input as Request).text()))) });
-      return new Response(`event: text\ndata: {"text": "All off."}\n\nevent: done\ndata: ${JSON.stringify(done)}\n\n`);
+      return new Response(`event: text\ndata: {"text": "All off."}\n\nevent: done\ndata: ${JSON.stringify({ ...done, data_class: dataClass })}\n\n`);
     }
     return json({}, 404);
   });
@@ -221,4 +223,13 @@ test("a reply silenced while its sound was arriving never plays", async () => {
   fireEvent.click(screen.getByRole("button", { name: "New conversation" }));
   await act(async () => arrive(new Blob(["mp3"])));
   expect(played).not.toHaveBeenCalled();
+});
+
+test("a private reply is shown, never read aloud: the app can't know who is listening", async () => {
+  voice = { listen: true, speak: true };
+  dataClass = "private";
+  await press(await chat(), 900);
+  expect(await screen.findByText(/All off\./)).toBeInTheDocument();
+  await act(async () => {});
+  expect(paths()).not.toContain("/v1/voice/speak");
 });

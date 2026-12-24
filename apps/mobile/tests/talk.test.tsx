@@ -65,11 +65,13 @@ const TAKE = "file:///cache/take.m4a";
 const done = { turn_id: "t", conversation_id: "c1", data_class: "public", demo: false, status: "ok", spoken: "Done." };
 
 let voice = { listen: true, speak: false };
+let dataClass = "public";
 let heard = () => json({ text: "lights off", duration_ms: 900 });
 
 beforeEach(() => {
   jest.clearAllMocks();
   voice = { listen: true, speak: false };
+  dataClass = "public";
   heard = () => json({ text: "lights off", duration_ms: 900 });
   audio.__mic.granted = true;
   files.clear();
@@ -84,7 +86,7 @@ async function open() {
     "GET /v1/voice": () => json(voice),
     "POST /v1/voice/transcribe": () => heard(),
     "POST /v1/voice/speak": () => new Response("mp3"),
-    "POST /v1/chat": () => sse(`event: text\ndata: {"text": "All off."}\n\n`, `event: done\ndata: ${JSON.stringify(done)}\n\n`),
+    "POST /v1/chat": () => sse(`event: text\ndata: {"text": "All off."}\n\n`, `event: done\ndata: ${JSON.stringify({ ...done, data_class: dataClass })}\n\n`),
   });
   global.fetch = core.impl;
   await renderRouter("./app", { initialUrl: "/chat" });
@@ -196,4 +198,14 @@ it("deletes what a killed app left in the cache", async () => {
   files.add("file:///cache/yeti-reply.mp3");
   await open();
   expect(files.size).toBe(0);
+});
+
+it("a private reply is shown, never read aloud", async () => {
+  voice = { listen: true, speak: true };
+  dataClass = "private";
+  const { core, mic } = await open();
+  await press(mic);
+  expect(await screen.findByText(/All off\./)).toBeTruthy();
+  await wait(50);
+  expect(paths(core)).not.toContain("/v1/voice/speak");
 });

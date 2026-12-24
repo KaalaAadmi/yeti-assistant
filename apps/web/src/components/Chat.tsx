@@ -83,7 +83,8 @@ export function Chat({ me, onEdit = () => {} }: { me: Me; onEdit?: (d: Draft) =>
       else if (event.type === "error") update({ text: event.message, failed: true });
       else {
         update({ demo: event.done.demo, cutOff: event.done.cut_off === true });
-        if (event.done.spoken) void voice.say(event.done.spoken, mine);
+        // a private reply is never played: only you know who else can hear (Q74)
+        if (event.done.spoken && event.done.data_class !== "private") void voice.say(event.done.spoken, mine);
         if (!current) setCurrent(event.done.conversation_id);
       }
     }

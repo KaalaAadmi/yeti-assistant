@@ -231,12 +231,13 @@ Marks:
   (read the config: nothing names `yeti-stt` or `yeti-tts` under `fallbacks`, and both point at a local
   address). Rebuild the dev client first: recording is a new native module.
   1. Before mapping it: hold the mic. Expect "Voice isn't set up here", and no iOS microphone question.
-  2. After mapping: hold the mic. The first time, iOS asks, with "YETI listens only while you hold the mic
+  2. After mapping, close and reopen the app, then hold the mic. The first time, iOS asks, with "YETI listens only while you hold the mic
      button"; allow, then hold again, speak, let go. Expect your words as your own message with a small mic,
      then the reply.
   3. Hold, drag away, let go: expect nothing sent. Settings, Voice, tap to talk: one tap starts, one stops.
      With VoiceOver on it behaves the same without the setting.
-  4. Away from home (mobile data, Tailscale on): talk again.
+  4. Away from home (mobile data, Tailscale on): talk again. Then hold for a full minute: expect it to
+     stop and send by itself, with no "too long" error.
   5. LiteLLM's log for those requests shows `yeti-stt` and no other model for the audio. Stop the speech
      model and talk: expect "I couldn't hear that just now", and no request to any cloud model.
   6. A guest talks and gets an answer (the web app, or their phone).

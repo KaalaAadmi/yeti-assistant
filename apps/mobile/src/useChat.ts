@@ -75,7 +75,8 @@ export function useChat(
           else {
             conversation.current = event.done.conversation_id;
             update(() => ({ demo: event.done.demo, cutOff: event.done.cut_off === true }));
-            aloud = event.done.spoken ?? undefined;
+            // a private reply is never played: only you know who else can hear (Q74)
+            aloud = event.done.data_class === "private" ? undefined : (event.done.spoken ?? undefined);
           }
         }
       } catch {
