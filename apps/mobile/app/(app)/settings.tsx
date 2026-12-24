@@ -5,6 +5,7 @@ import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 
 import { thisDeviceId } from "../../src/approvals";
 import { notificationsAllowed } from "../../src/push";
+import { refused } from "../../src/refused";
 import { useSession } from "../../src/session";
 import { color, family, radius, space, ty } from "../../src/theme";
 import { Calendars, LocationSharing, Mornings, TapToTalk } from "../../src/personalSettings";
@@ -78,13 +79,17 @@ export default function Settings() {
   async function setChannel(kind: string, channel: "phone" | "discord" | "both") {
     const updated = noticeSettings.map((s) => (s.kind === kind ? { ...s, channel } : s));
     setNoticeSettings(updated);
-    await api.PATCH("/v1/notices/settings", { body: { settings: [{ kind, channel }] } });
+    const problem = await refused(api.PATCH("/v1/notices/settings", { body: { settings: [{ kind, channel }] } }), "That didn't save. Please try again.");
+    if (problem) {
+      setNote(problem);
+      void load(); // put the switch back to what core holds
+    }
   }
 
   async function sendTestNotice() {
     const res = await api.POST("/v1/notices/test", { params: { query: { kind: "reminder" } } });
     if (res.response.ok) {
-      setNote("Test notice sent.");
+      setNote("Test notice sent. It shows when the app is closed.");
     } else {
       setNote("Failed to send test notice.");
     }

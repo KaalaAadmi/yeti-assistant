@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
 import * as SecureStore from "expo-secure-store";
 
-import { fakeCore, json } from "./fakeCore";
+import { fakeCore, json, refusal } from "./fakeCore";
 import type { components } from "@yeti/api-client";
 
 type S = components["schemas"];
@@ -60,7 +60,7 @@ test("a swatch, a preset, the switch and both sliders each send one action", asy
 });
 
 test("a refusal is shown in core's words", async () => {
-  await open("/light?name=Floor%20Lamp", () => json({ detail: "You don't have access to that." }, 400));
+  await open("/light?name=Floor%20Lamp", () => refusal("You don't have access to that.", 400));
   await fireEvent.press(await screen.findByLabelText("Pink"));
   expect(await screen.findByText("You don't have access to that.")).toBeTruthy();
 });

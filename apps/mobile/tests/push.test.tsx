@@ -182,7 +182,7 @@ test("Settings → Notices names each kind, and Send a test notice sends one", a
   await fireEvent.press(screen.getByLabelText("Reminders: Discord"));
   await waitFor(() => expect(core.calls.find((c) => c.method === "PATCH" && c.path === "/v1/notices/settings")?.body).toEqual({ settings: [{ kind: "reminder", channel: "discord" }] }));
   await fireEvent.press(screen.getByText("Send test notice"));
-  expect(await screen.findByText("Test notice sent.")).toBeTruthy();
+  expect(await screen.findByText("Test notice sent. It shows when the app is closed.")).toBeTruthy();
 });
 
 test("Settings offers to turn notices on when iOS has not allowed them", async () => {

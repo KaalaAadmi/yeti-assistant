@@ -72,7 +72,10 @@ export default function Home() {
       const res = await api.POST("/v1/home/actions", {
         body: { action, name },
       });
-      if (res.data && res.data.waiting_approval) {
+      if (!res.response.ok) {
+        const detail = (res.error as { detail?: unknown } | undefined)?.detail;
+        setNote(typeof detail === "string" ? detail : "That didn't work.");
+      } else if (res.data?.waiting_approval) {
         setNote("Action sent. Waiting for owner's approval.");
       } else {
         void load();

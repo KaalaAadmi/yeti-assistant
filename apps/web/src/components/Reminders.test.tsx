@@ -1,3 +1,4 @@
+import type { Body } from "@yeti/api-client";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach } from "vitest";
@@ -19,7 +20,7 @@ const ROWS: S["ReminderOut"][] = [
 const TIMERS: S["TimerOut"][] = [{ id: "t1", label: "Pasta", seconds: 600, due_at: new Date(Date.now() + 402_000).toISOString() }];
 
 let calls: { url: string; method: string; body: unknown }[];
-let timers: unknown[];
+let timers: S["TimerOut"][];
 
 beforeEach(() => {
   calls = [];
@@ -29,7 +30,7 @@ beforeEach(() => {
     const text = await r.clone().text();
     const url = new URL(r.url).pathname;
     calls.push({ url, method: r.method, body: text ? JSON.parse(text) : undefined });
-    const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "Content-Type": "application/json" } });
+    const json = (b: Body, status = 200) => new Response(JSON.stringify(b), { status, headers: { "Content-Type": "application/json" } });
     if (url === "/v1/timers" && r.method === "GET") return json(timers);
     if (url === "/v1/reminders" && r.method === "GET") return json(ROWS);
     if (r.method === "POST") return json(ROWS[0], 201);

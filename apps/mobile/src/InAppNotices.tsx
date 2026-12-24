@@ -1,7 +1,7 @@
 import { useRouter } from "expo-router";
 import { Check, X } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
-import { AppState, Pressable, Text, View } from "react-native";
+import { AccessibilityInfo, AppState, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import Animated from "react-native-reanimated";
 import type { LiveEvent } from "@yeti/api-client";
 
@@ -20,7 +20,7 @@ type Notice = { key: string; title: string; subtitle: string; orb: OrbState } & 
   | { kind: "done" }
 );
 
-function noticeOf(e: LiveEvent, key: string): Notice | null {
+function noticeOf(e: LiveEvent | { type: "answered" }, key: string): Notice | null {
   switch (e.type) {
     case "reminder.due":
       return { key, kind: "due", reminder_id: e.reminder_id, title: e.text, subtitle: "Reminder", orb: "waiting" };
@@ -41,22 +41,31 @@ function noticeOf(e: LiveEvent, key: string): Notice | null {
 
 /** What arrives while the app is open, with its buttons, as the web's toasts. The system shows no banner then. */
 export function InAppNotices() {
-  const { api } = useSession();
-  const { on } = useLive();
+  const { api, me } = useSession();
+  const { on, changed } = useLive();
+  const { height } = useWindowDimensions();
   const router = useRouter();
   const reduce = useReduceMotion();
   const [notices, setNotices] = useState<Notice[]>([]);
   const [problem, setProblem] = useState(false);
   const count = useRef(0);
 
+  const who = me ? `${me.role} ${me.name}` : "";
+  useEffect(() => {
+    setNotices([]); // one person's notices are never shown to the next
+    setProblem(false);
+  }, [who]);
+
   useEffect(
     () =>
       on((e) => {
         if (e.type === "approval.decided") return setNotices((all) => all.filter((n) => !(n.kind === "approval" && n.approval_id === e.approval_id)));
         // Away from the app, the system's own notification says it: showing it here too would say it twice.
-        if (AppState.currentState !== "active") return;
+        if (AppState.currentState === "background") return;
         const notice = noticeOf(e, `n${++count.current}`);
-        if (notice) setNotices((all) => [...all, notice]);
+        if (!notice) return;
+        setNotices((all) => [...all, notice]);
+        AccessibilityInfo.announceForAccessibility(`${notice.subtitle}: ${notice.title}`);
       }),
     [on],
   );
@@ -67,12 +76,17 @@ export function InAppNotices() {
   };
 
   const answer = async (key: string, send: () => Promise<{ response: { ok: boolean } }>) => {
+    const fail = () => {
+      setProblem(true);
+      AccessibilityInfo.announceForAccessibility("That didn’t work. Please try again.");
+    };
     try {
-      if (!(await send()).response.ok) return setProblem(true);
+      if (!(await send()).response.ok) return fail();
     } catch {
-      return setProblem(true);
+      return fail();
     }
     dismiss(key);
+    changed();
   };
   const act = (key: string, reminder_id: string, action: "done" | "snooze" | "accept" | "decline") =>
     void answer(key, () => api.PATCH("/v1/reminders/{reminder_id}", { params: { path: { reminder_id } }, body: { action } }));
@@ -83,13 +97,16 @@ export function InAppNotices() {
   if (notices.length === 0) return null;
 
   return (
-    <View pointerEvents="box-none" style={{ position: "absolute", top: space[8], left: space[3], right: space[3], zIndex: 9999, gap: space[2] }}>
+    <ScrollView
+      style={{ position: "absolute", top: space[8], left: space[3], right: space[3], zIndex: 9999, maxHeight: height * 0.75, flexGrow: 0 }}
+      contentContainerStyle={{ gap: space[2] }}
+    >
       {problem && (
         <Text accessibilityRole="alert" style={[ty.small, { backgroundColor: color.state.dangerSubtle, padding: space[3], borderRadius: radius.card }]}>
           That didn’t work. Please try again.
         </Text>
       )}
-      {notices.slice(0, 3).map((n) => (
+      {notices.map((n) => (
         <Animated.View
           key={n.key}
           entering={rise(reduce)}
@@ -135,6 +152,6 @@ export function InAppNotices() {
           )}
         </Animated.View>
       ))}
-    </View>
+    </ScrollView>
   );
 }

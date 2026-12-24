@@ -18,6 +18,7 @@ from tests.test_chat import (
     run,
     text_of,
 )
+from yeti.chat import sources_of
 from yeti.connectors import factory
 from yeti.connectors.email import Email, FakeTransport, Person
 from yeti.connectors.fake_web import FakeWeb
@@ -527,3 +528,8 @@ def test_a_masked_turn_loses_its_sources():
     turn = {"data_class": "private", "input_text": "a", "reply_text": "b",
             "sources": [{"title": "t", "url": "https://example.com"}]}  # fmt: skip
     assert mask_private(turn, own=False)["sources"] == []
+
+
+def test_a_search_result_with_an_unreadable_address_is_left_out():
+    found = [("", "http://[x"), ("", "https://ok.example/a")]
+    assert sources_of("", found) == [{"title": "ok.example", "url": "https://ok.example/a"}]

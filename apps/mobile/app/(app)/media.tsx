@@ -12,6 +12,7 @@ import {
 import type { components } from "@yeti/api-client";
 import { Check, ChevronLeft, Download, Film, HardDrive, Plus, Search } from "lucide-react-native";
 
+import { refused } from "../../src/refused";
 import { useSession } from "../../src/session";
 import { color, radius, space, ty } from "../../src/theme";
 import { Button, IconButton, Screen } from "../../src/ui";
@@ -103,15 +104,12 @@ export default function Media() {
   };
 
   const requestMedia = async (item: SearchResult) => {
-    try {
-      await api.POST("/v1/media/requests", { body: { kind: item.kind as Kind, ref: item.ref } });
-      setSearchResults([]);
-      setSearchQuery("");
-      setNote(`Requested ${item.title}.`);
-      void load();
-    } catch {
-      setNote("Could not request media.");
-    }
+    const problem = await refused(api.POST("/v1/media/requests", { body: { kind: item.kind as Kind, ref: item.ref } }), "Could not request media.");
+    setNote(problem ?? `Requested ${item.title}.`);
+    if (problem) return;
+    setSearchResults([]);
+    setSearchQuery("");
+    void load();
   };
 
   const deleteFirst = (spaceInfo?.delete_first ?? []).filter((r) => !r.is_owner).slice(0, 5);

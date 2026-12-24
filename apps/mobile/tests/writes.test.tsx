@@ -1,0 +1,140 @@
+// What the phone does when core refuses a write, and the Reminders screen's own gaps.
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { renderRouter } from "expo-router/testing-library";
+import * as SecureStore from "expo-secure-store";
+import { type components, dublinDay, type LiveEvent } from "@yeti/api-client";
+
+import { fakeCore, json, refusal } from "./fakeCore";
+
+type S = components["schemas"];
+
+let mockEmit: (e: LiveEvent) => void = () => {};
+jest.mock("../src/live", () => ({
+  LiveProvider: ({ children }: { children: React.ReactNode }) => children,
+  useLive: () => ({ requests: {}, offline: false, pulse: 0, on: (f: (e: LiveEvent) => void) => ((mockEmit = f), () => {}) }),
+}));
+jest.mock("react-native-gesture-handler/ReanimatedSwipeable", () => {
+  const React = require("react");
+  const { View } = require("react-native");
+  return {
+    __esModule: true,
+    default: React.forwardRef((p: { children: React.ReactNode; onSwipeableOpen: unknown }, ref: React.Ref<unknown>) => {
+      React.useImperativeHandle(ref, () => ({ close: () => undefined }));
+      return <View testID="swipe-row" onSwipeableOpen={p.onSwipeableOpen}>{p.children}</View>;
+    }),
+  };
+});
+
+const original = global.fetch;
+afterEach(() => {
+  global.fetch = original;
+});
+beforeEach(() => (SecureStore as unknown as { __store: Map<string, string> }).__store.clear());
+
+async function start(routes: Parameters<typeof fakeCore>[0], url: string) {
+  await SecureStore.setItemAsync("yeti.dev-user", JSON.stringify({ role: "owner", name: "Arnav Bhattacharya" }));
+  const core = fakeCore({ "GET /v1/approvals": () => json([]), "GET /v1/discord/link-requests": () => json([]), ...routes });
+  global.fetch = core.impl;
+  await renderRouter("./app", { initialUrl: url });
+  jest.useRealTimers();
+  return core;
+}
+const writes = (core: ReturnType<typeof fakeCore>) => core.calls.filter((c) => c.method !== "GET").map((c) => [c.method, c.path, c.body]);
+
+const reminder = (over: Partial<S["ReminderOut"]> = {}): S["ReminderOut"] => ({
+  id: "r1", text: "Bins out", status: "scheduled", due_at: "2026-10-14T17:00:00Z", repeats: false, place: null, event: null,
+  delivered_at: null, mine: true, created_by_you: true, for_house: false, ...over,
+});
+const reminders = (rows: S["ReminderOut"][]) => ({ "GET /v1/reminders": () => json(rows), "GET /v1/timers": () => json([]) });
+
+describe("Reminders", () => {
+  const fill = async (day: string, time: string) => {
+    await fireEvent.press(await screen.findByRole("button", { name: "New reminder" }));
+    await fireEvent.changeText(screen.getByLabelText("Reminder text"), "Call mum");
+    await fireEvent.changeText(screen.getByLabelText("Day"), day);
+    await fireEvent.changeText(screen.getByLabelText("Time"), time);
+    await fireEvent.press(screen.getByRole("button", { name: "Add" }));
+  };
+
+  test("a new one is sent with its Dublin day and time", async () => {
+    const core = await start({ ...reminders([]), "POST /v1/reminders": () => json(reminder(), 201) }, "/reminders");
+    await fireEvent.press(await screen.findByRole("button", { name: "New reminder" }));
+    expect(screen.getByLabelText("Day").props.value).toBe(dublinDay());
+    await fireEvent.press(screen.getByRole("button", { name: "New reminder" }));
+    await fill("2026-10-15", "18:00");
+    await waitFor(() => expect(writes(core)).toEqual([["POST", "/v1/reminders", { text: "Call mum", when: "2026-10-15T18:00" }]]));
+  });
+
+  test("a refused one says why and keeps what was typed", async () => {
+    await start({ ...reminders([]), "POST /v1/reminders": () => refusal("That time has passed.", 400) }, "/reminders");
+    await fill("2026-10-15", "08:00");
+    expect(await screen.findByText("That time has passed.")).toBeTruthy();
+    expect(screen.getByLabelText("Reminder text").props.value).toBe("Call mum");
+  });
+
+  test("one that went off can be snoozed, and shows when it went off", async () => {
+    const went = reminder({ status: "delivered", delivered_at: "2026-10-14T17:05:00Z" });
+    const core = await start({ ...reminders([went]), "PATCH /v1/reminders/:id": () => json(went) }, "/reminders");
+    await fireEvent.press(await screen.findByRole("button", { name: "Snooze Bins out" }));
+    await waitFor(() => expect(writes(core)).toEqual([["PATCH", "/v1/reminders/r1", { action: "snooze" }]]));
+    expect(screen.getByText(/Went off /)).toBeTruthy();
+  });
+
+  test("the list reloads when a reminder goes off", async () => {
+    const rows: S["ReminderOut"][] = [];
+    await start(reminders(rows), "/reminders");
+    await screen.findByText("Nothing is waiting.");
+    rows.push(reminder({ status: "delivered" }));
+    await act(async () => mockEmit({ type: "reminder.due", reminder_id: "r1", text: "Bins out" }));
+    expect(await screen.findByText("Bins out")).toBeTruthy();
+  });
+
+  test.each([
+    ["Bins out", "checkbox", "PATCH /v1/reminders/:id"],
+    ["Cancel Bins out", "button", "DELETE /v1/reminders/:id"],
+  ] as const)("a refused %s says so", async (name, role, route) => {
+    await start({ ...reminders([reminder()]), [route]: () => refusal("That is not yours.", 403) }, "/reminders");
+    await fireEvent.press(await screen.findByRole(role, { name }));
+    expect(await screen.findByText("That is not yours.")).toBeTruthy();
+  });
+});
+
+const LIST: S["ListOut"] = { id: "l1", name: "Shopping", shared: true, place: null, items: [{ id: "i1", text: "Milk", done: false }] };
+
+describe("Lists and Media", () => {
+  test("removing from a shared list says it is waiting for approval", async () => {
+    await start({ "GET /v1/lists": () => json([LIST]), "DELETE /v1/lists/items/:id": () => json({ deleted: false, waiting_approval: true }) }, "/lists");
+    await screen.findByText("Milk");
+    await act(async () => screen.getByTestId("swipe-row").props.onSwipeableOpen("left"));
+    expect(await screen.findByText("Asked for approval to remove that item from the shared list.")).toBeTruthy();
+  });
+
+  test("a refused item says why and keeps what was typed", async () => {
+    await start({ "GET /v1/lists": () => json([LIST]), "POST /v1/lists/:id/items": () => refusal("That list is full.", 400) }, "/lists");
+    const box = await screen.findByLabelText("Add an item");
+    await fireEvent.changeText(box, "Eggs");
+    await fireEvent(box, "submitEditing");
+    expect(await screen.findByText("That list is full.")).toBeTruthy();
+    expect(screen.getByLabelText("Add an item").props.value).toBe("Eggs");
+  });
+
+  test("a refused media request is not reported as requested", async () => {
+    const found: S["MediaSearch"] = { results: [{ ref: "m1", kind: "movie", title: "Heat", display: "Heat (1995)", subtitle: "", overview: "", image: null, in_library: false, year: 1995 }] };
+    await start(
+      {
+        "GET /v1/media/requests": () => json({ fake: true, requests: [] }),
+        "GET /v1/media/downloads": () => json({ fake: true, downloads: [] }),
+        "GET /v1/media/space": () => refusal("Owner only.", 403),
+        "GET /v1/media/search": () => json(found),
+        "POST /v1/media/requests": () => refusal("Requests are switched off here.", 403),
+      },
+      "/media",
+    );
+    const box = await screen.findByLabelText("Search films and shows");
+    await fireEvent.changeText(box, "Heat");
+    await fireEvent(box, "submitEditing");
+    await fireEvent.press(await screen.findByRole("button", { name: "Request" }));
+    expect(await screen.findByText("Requests are switched off here.")).toBeTruthy();
+    expect(screen.queryByText("Requested Heat.")).toBeNull();
+  });
+});

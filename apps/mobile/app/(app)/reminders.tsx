@@ -9,9 +9,11 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { type components, reminderWhen } from "@yeti/api-client";
+import { type components, dublinDay, reminderWhen } from "@yeti/api-client";
 import { Bell, Check, ChevronLeft, Clock, Plus, Trash2, X } from "lucide-react-native";
 
+import { useLive } from "../../src/live";
+import { refused } from "../../src/refused";
 import { useSession } from "../../src/session";
 import { color, family, radius, space, ty } from "../../src/theme";
 import { Button, IconButton, Screen } from "../../src/ui";
@@ -28,6 +30,9 @@ export default function Reminders() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [newText, setNewText] = useState("");
+  const [day, setDay] = useState("");
+  const [time, setTime] = useState("");
+  const { on } = useLive();
   const [creating, setCreating] = useState(false);
   const [note, setNote] = useState<string | null>(null);
 
@@ -50,60 +55,38 @@ export default function Reminders() {
   useEffect(() => {
     void load();
   }, [load]);
+  useEffect(() => on((e) => (e.type.startsWith("reminder.") || e.type === "timer.done" || e.type === "answered") && void load()), [on, load]);
 
   const onRefresh = () => {
     setRefreshing(true);
     void load();
   };
 
+  // shows why core refused, then what is really there
+  const write = async (sent: Parameters<typeof refused>[0], fallback: string) => {
+    const problem = await refused(sent, fallback);
+    setNote(problem);
+    void load();
+    return !problem;
+  };
+
+  // The day and time are Dublin's wall clock, sent as they are: core reads a bare time as Dublin's.
   const addReminder = async () => {
     if (!newText.trim()) return;
-    const text = newText.trim();
-    setNewText("");
-    setCreating(false);
-    try {
-      await api.POST("/v1/reminders", {
-        body: { text },
-      });
-      void load();
-    } catch {
-      setNote("Could not add reminder.");
+    const when = `${day.trim()}T${time.trim().padStart(5, "0")}`;
+    if (await write(api.POST("/v1/reminders", { body: { text: newText.trim(), when } }), "I couldn't set that. Check the day and time.")) {
+      setNewText("");
+      setTime("");
+      setCreating(false);
     }
   };
 
-  const markDone = async (id: string) => {
-    try {
-      await api.PATCH("/v1/reminders/{reminder_id}", {
-        params: { path: { reminder_id: id } },
-        body: { action: "done" },
-      });
-      void load();
-    } catch {
-      setNote("Could not mark reminder done.");
-    }
-  };
-
-  const cancelReminder = async (id: string) => {
-    try {
-      await api.DELETE("/v1/reminders/{reminder_id}", {
-        params: { path: { reminder_id: id } },
-      });
-      void load();
-    } catch {
-      setNote("Could not cancel reminder.");
-    }
-  };
-
-  const cancelTimer = async (id: string) => {
-    try {
-      await api.DELETE("/v1/timers/{timer_id}", {
-        params: { path: { timer_id: id } },
-      });
-      void load();
-    } catch {
-      setNote("Could not cancel timer.");
-    }
-  };
+  const act = (id: string, action: "done" | "snooze") =>
+    void write(api.PATCH("/v1/reminders/{reminder_id}", { params: { path: { reminder_id: id } }, body: { action } }), "Could not change that reminder.");
+  const cancelReminder = (id: string) =>
+    void write(api.DELETE("/v1/reminders/{reminder_id}", { params: { path: { reminder_id: id } } }), "Could not cancel reminder.");
+  const cancelTimer = (id: string) =>
+    void write(api.DELETE("/v1/timers/{timer_id}", { params: { path: { timer_id: id } } }), "Could not cancel timer.");
 
   const formatSeconds = (sec: number) => {
     sec = Math.max(0, sec);
@@ -139,7 +122,7 @@ export default function Reminders() {
                     accessibilityRole="checkbox"
                     accessibilityLabel={r.text}
                     accessibilityState={{ checked: isDone }}
-                    onPress={() => void markDone(r.id)}
+                    onPress={() => act(r.id, "done")}
                     style={{
                       width: 24,
                       height: 24,
@@ -166,15 +149,20 @@ export default function Reminders() {
                       {r.text}
                     </Text>
                     <Text style={ty.caption}>
-                      {[reminderWhen(r), r.repeats && "Repeats", r.for_house && "Shared", r.status === "snoozed" && "Snoozed", r.status === "pending_accept" && "Waiting to be accepted"].filter(Boolean).join(" · ")}
+                      {[r.status === "delivered" && r.delivered_at ? `Went off ${reminderWhen({ ...r, place: null, repeats: false, due_at: r.delivered_at })}` : reminderWhen(r), r.repeats && "Repeats", r.for_house && "Shared", r.status === "snoozed" && "Snoozed", r.status === "pending_accept" && "Waiting to be accepted"].filter(Boolean).join(" · ")}
                     </Text>
                   </View>
+                  {r.status === "delivered" && r.mine && (
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Snooze ${r.text}`} hitSlop={12} onPress={() => act(r.id, "snooze")}>
+                      <Text style={[ty.small, { color: color.accent.text }]}>Snooze</Text>
+                    </Pressable>
+                  )}
                   <IconButton
                     icon={Trash2}
                     label={`Cancel ${r.text}`}
                     size={18}
                     tint={color.text.muted}
-                    onPress={() => void cancelReminder(r.id)}
+                    onPress={() => cancelReminder(r.id)}
                   />
                 </View>
               );
@@ -185,7 +173,7 @@ export default function Reminders() {
       <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space[2], paddingTop: space[2] }}>
         <IconButton icon={ChevronLeft} label="Back to More" onPress={() => router.back()} />
         <Text style={[ty.h3, { flex: 1, textAlign: "center" }]} accessibilityRole="header">Reminders</Text>
-        <IconButton icon={Plus} label="New reminder" tint={color.accent.text} onPress={() => setCreating(!creating)} />
+        <IconButton icon={Plus} label="New reminder" tint={color.accent.text} onPress={() => { if (!creating) setDay(dublinDay()); setCreating(!creating); }} />
       </View>
 
       <ScrollView
@@ -209,6 +197,20 @@ export default function Reminders() {
               style={[ty.body, { minHeight: 44, borderBottomWidth: 1, borderBottomColor: color.border.strong, color: color.text.primary }]}
               autoFocus
             />
+            <View style={{ flexDirection: "row", gap: space[3] }}>
+              {([["Day", day, setDay, "2026-03-30"], ["Time", time, setTime, "18:00"]] as const).map(([label, value, set, hint]) => (
+                <TextInput
+                  key={label}
+                  accessibilityLabel={label}
+                  placeholder={hint}
+                  placeholderTextColor={color.text.muted}
+                  value={value}
+                  onChangeText={set}
+                  keyboardType="numbers-and-punctuation"
+                  style={[ty.body, { flex: 1, minHeight: 44, borderBottomWidth: 1, borderBottomColor: color.border.strong, color: color.text.primary }]}
+                />
+              ))}
+            </View>
             <View style={{ flexDirection: "row", gap: space[2], justifyContent: "flex-end", marginTop: space[2] }}>
               <Button title="Cancel" tone="ghost" onPress={() => setCreating(false)} />
               <Button title="Add" onPress={() => void addReminder()} />
@@ -239,7 +241,7 @@ export default function Reminders() {
                       <Clock size={18} color={color.accent.text} strokeWidth={1.75} />
                       <Text style={ty.bodyMedium}>Timer · {t.label}</Text>
                     </View>
-                    <Pressable accessibilityRole="button" accessibilityLabel={`Cancel timer ${t.label}`} onPress={() => void cancelTimer(t.id)}>
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Cancel timer ${t.label}`} onPress={() => cancelTimer(t.id)}>
                       <Text style={[ty.small, { color: color.accent.text }]}>Cancel</Text>
                     </Pressable>
                   </View>

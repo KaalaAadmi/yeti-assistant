@@ -11,6 +11,7 @@ import {
 import type { components } from "@yeti/api-client";
 import { ChevronLeft } from "lucide-react-native";
 
+import { refused } from "../../src/refused";
 import { useSession } from "../../src/session";
 import { color, overlay, radius, space, ty } from "../../src/theme";
 import { Button, IconButton, Screen, Section } from "../../src/ui";
@@ -87,25 +88,17 @@ export default function PersonDetail() {
   };
 
   const removePhone = async (phone: Phone) => {
-    try {
-      await api.DELETE("/v1/devices/{device_id}", { params: { path: { device_id: phone.id } } });
-      setPhones((prev) => prev.filter((p) => p.id !== phone.id));
-    } catch {
-      setNote("Could not remove that phone.");
-    }
+    const problem = await refused(api.DELETE("/v1/devices/{device_id}", { params: { path: { device_id: phone.id } } }), "Could not remove that phone.");
+    if (problem) return setNote(problem);
+    setPhones((prev) => prev.filter((p) => p.id !== phone.id));
   };
 
   const removeDiscord = async () => {
     if (!id || !isOwner) return;
-    try {
-      await api.DELETE("/v1/people/{person_id}/discord", {
-        params: { path: { person_id: id } },
-      });
-      setPerson((prev) => (prev ? { ...prev, discord_linked: false } : null));
-      setNote("Discord link removed.");
-    } catch {
-      setNote("Could not remove Discord link.");
-    }
+    const problem = await refused(api.DELETE("/v1/people/{person_id}/discord", { params: { path: { person_id: id } } }), "Could not remove Discord link.");
+    if (problem) return setNote(problem);
+    setPerson((prev) => (prev ? { ...prev, discord_linked: false } : null));
+    setNote("Discord link removed.");
   };
 
   return (

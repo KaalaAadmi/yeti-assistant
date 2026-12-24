@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { dublinDay, linkParts, legLine, weatherLines } from "./day";
+import { dublinDay, dublinHour, dublinToday, linkParts, legLine, reminderWhen, weatherLines } from "./day";
 
 describe("dublinDay", () => {
   test("00:30 Irish summer time is already the new day, though UTC is not", () => {
@@ -31,4 +31,12 @@ test("only http and https addresses become links, without the full stop after th
     { text: ")." },
   ]);
   expect(linkParts("javascript:alert(1)")).toEqual([{ text: "javascript:alert(1)" }]);
+});
+
+test("the greeting, the date and a reminder's time are Dublin's, not the device's", () => {
+  const now = new Date("2026-12-24T22:30:00Z");
+  expect(dublinHour(now)).toBe(22);
+  expect(dublinToday(now)).toMatch(/Thursday.? 24 December/);
+  const r = { id: "r", text: "x", status: "scheduled", due_at: "2026-06-30T23:30:00Z", repeats: true, place: null, event: null, delivered_at: null, mine: true, created_by_you: true, for_house: false };
+  expect(reminderWhen(r)).toBe("Wed 00:30");
 });

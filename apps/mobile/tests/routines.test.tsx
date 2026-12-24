@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
 import * as SecureStore from "expo-secure-store";
 
-import { fakeCore, json, sse } from "./fakeCore";
+import { fakeCore, json, sse, refusal } from "./fakeCore";
 import type { components } from "@yeti/api-client";
 
 type S = components["schemas"];
@@ -24,6 +24,11 @@ const saved: S["HomeRoutineOut"] = {
 
 let sent: { path: string; body: any }[];
 
+const decided = (over: Partial<S["ApprovalOut"]>): S["ApprovalOut"] => ({
+  id: "a1", summary: "Save a routine", category: "other", area: null, status: "pending", expires_at: "2026-12-22T22:00:00Z",
+  requested_by: "1", approver_id: "1", action: null, decided_device: null, outcome: null, result: null, ...over,
+});
+
 async function open(url: string, own = true, routines: S["HomeRoutineOut"][] = [saved], more: Record<string, () => Response> = {}) {
   sent = [];
   await SecureStore.setItemAsync("yeti.dev-user", JSON.stringify({ role: "owner", name: "Arnav" }));
@@ -41,8 +46,8 @@ async function open(url: string, own = true, routines: S["HomeRoutineOut"][] = [
     "PATCH /v1/home/routines/:id": record(() => json(saved)),
     "DELETE /v1/home/routines/:id": record(() => new Response(null, { status: 204 })),
     "POST /v1/home/routines/:id/run": record(() => json({ demo: true } satisfies S["RoutineRan"])),
-    "GET /v1/approvals/:id/device-challenge": () => json({ nonce: "n", message: "m" }),
-    "POST /v1/approvals/:id/decision": record(() => json({ approval: { status: "approved", outcome: "ran", result: "Saved the routine “Wind down”." } })),
+    "GET /v1/approvals/:id/device-challenge": () => json({ device_id: "d1", nonce: "n", message: "m", expires_in: 60 }),
+    "POST /v1/approvals/:id/decision": record(() => json({ ran: true, approval: decided({ status: "approved", outcome: "ran", result: "Saved the routine “Wind down”." }) })),
     ...more,
   }).impl;
   await renderRouter("./app", { initialUrl: url });
@@ -154,7 +159,7 @@ test("Edit on the card opens the editor filled in, with nothing to run or delete
 });
 
 test.each(["rejected", "expired"])("a card that was %s does not say it saved", async (status) => {
-  await open("/chat", true, [], { "POST /v1/chat": reply, "POST /v1/approvals/:id/decision": () => json({ ran: false, approval: { status, outcome: null, result: null } }) });
+  await open("/chat", true, [], { "POST /v1/chat": reply, "POST /v1/approvals/:id/decision": () => json({ ran: false, approval: decided({ status }) }) });
   await fireEvent.changeText(await screen.findByLabelText("Message"), "every night");
   await fireEvent.press(screen.getByLabelText("Send"));
   await fireEvent.press(await screen.findByLabelText("Save"));
@@ -167,7 +172,7 @@ test("a lapsed card's edit is asked for afresh", async () => {
   let posts = 0;
   const post = () => {
     posts++;
-    return posts === 1 ? json({ detail: "No such routine" }, 404) : json({ approval_id: "a1", own: false, expires_at: "2999-01-01T00:00:00Z" } satisfies S["RoutineAsked"], 201);
+    return posts === 1 ? refusal("No such routine", 404) : json({ approval_id: "a1", own: false, expires_at: "2999-01-01T00:00:00Z" } satisfies S["RoutineAsked"], 201);
   };
   await open("/chat", true, [], { "POST /v1/chat": reply, "POST /v1/home/routines": post });
   await fireEvent.changeText(await screen.findByLabelText("Message"), "every night");

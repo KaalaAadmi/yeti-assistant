@@ -14,7 +14,7 @@ from pydantic import BaseModel
 
 from yeti import clock as clk
 from yeti.auth import Caller, User, _service_token_ok, current_user, discord_caller
-from yeti.leave import answered_late, held_card
+from yeti.leave import held_card
 from yeti.office_days import Bad
 from yeti.routines import DEFAULTS, Invalid
 from yeti.schemas import Acked, Failed
@@ -164,8 +164,6 @@ def make_router(app) -> APIRouter:
             row = None
             if planned is not None:
                 row = await st.office.plan(user.id, when, planned)
-                if when == clk.today(st.clock()):
-                    await answered_late(st, user.id, when)
             if actual is not None:
                 row = await st.office.record(user.id, when, actual)
         except Bad as err:
@@ -200,9 +198,11 @@ def make_router(app) -> APIRouter:
             await st.office.planned(user.id, day) == "office"
             and ((await st.office.store.get(user.id, day)) or {}).get("actual") != "office"
         )
-        legs, late = await held_card(st, user.id, day) if going else (None, None)
-        legs = (legs if legs is not None else stored.get("legs") or []) if going else []
-        shown_brief = BriefOut(**{**stored, "legs": legs, "running_late": late})
+        held_legs, late = await held_card(st, user.id, day) if going else (None, None)
+        legs = (held_legs["legs"] if held_legs else stored.get("legs") or []) if going else []
+        # the tick's times may be fake with no brief written yet to say so
+        fake = bool(stored.get("fake") or (held_legs and held_legs["fake"]))
+        shown_brief = BriefOut(**{**stored, "fake": fake, "legs": legs, "running_late": late})
         held = await st.wake.held.get(f"leave_by:{user.id}:{day}")
         mine = [x for x in await st.reminders.for_user(user) if x.status == "scheduled"]
         shopping = await st.lists._find(user, None)  # noqa: SLF001

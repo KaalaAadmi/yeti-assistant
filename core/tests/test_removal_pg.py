@@ -187,3 +187,17 @@ async def test_an_undo_still_waiting_loses_the_name_when_the_purge_runs(house, n
     assert not any(name in value for value in row.values()), row
     assert row["status"] == "pending"  # running it says there is nothing to undo
     assert json.loads(row["action"])["input"]["person_id"] == str(gone)
+
+
+async def test_a_purge_clears_the_pages_under_their_turns_and_the_name_under_others(house):
+    pool, access, person, said, _ = house
+    name = f"Ari{uuid4().hex[:6]}"
+    gone, other = await person(name), await person("Someone else")
+    theirs, others = await said(gone, f"search {name}"), await said(other, f"about {name}")
+    page = json.dumps([{"title": f"{name} at work", "url": "https://example.com/a"}])
+    for turn in (theirs, others):
+        await pool.execute("UPDATE turns SET sources = $2::jsonb WHERE id = $1", turn, page)
+    await access.purge_person(gone)
+    read = "SELECT sources::text FROM turns WHERE id = $1"
+    assert await pool.fetchval(read, theirs) == "[]"
+    assert name not in await pool.fetchval(read, others)

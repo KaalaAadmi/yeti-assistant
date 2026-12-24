@@ -80,7 +80,7 @@ async def _forget_name(conn, person_id: UUID) -> None:
             old = {c: row[c] for c in columns}
             new = {}
             for column, value in old.items():
-                if column in ("action", "input") and value is not None:  # jsonb
+                if column in ("action", "input", "sources") and value is not None:  # jsonb
                     data = json.loads(value)
                     if column == "action":  # the server and tool names stay as they are
                         data["input"] = without_name(data.get("input"), name)
@@ -92,7 +92,7 @@ async def _forget_name(conn, person_id: UUID) -> None:
                     new[column] = changed
             if new:
                 sets = ", ".join(
-                    f"{c} = ${n}" + ("::jsonb" if c in ("action", "input") else "")
+                    f"{c} = ${n}" + ("::jsonb" if c in ("action", "input", "sources") else "")
                     for n, c in enumerate(new, 2)
                 )
                 await conn.execute(
@@ -107,7 +107,8 @@ async def _forget_name(conn, person_id: UUID) -> None:
         only_if="status <> 'pending'",
     )
     await rewrite("notices", ("summary",), "user_id = $1")
-    await rewrite("turns", ("input_text", "reply_text"), "user_id = $1")
+    await conn.execute("UPDATE turns SET sources = '[]' WHERE user_id = $1", person_id)
+    await rewrite("turns", ("input_text", "reply_text", "sources"), "user_id = $1")
     await rewrite(
         "tool_calls",
         ("input", "output_summary"),

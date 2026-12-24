@@ -14,6 +14,7 @@ import { Check, ChevronLeft, Plus, Trash2 } from "lucide-react-native";
 import Swipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import type { components } from "@yeti/api-client";
 
+import { refused } from "../../src/refused";
 import { useSession } from "../../src/session";
 import { color, motion, radius, space, ty } from "../../src/theme";
 import { IconButton, Screen } from "../../src/ui";
@@ -84,40 +85,29 @@ export default function Lists() {
   const addItem = async () => {
     if (!newItemText.trim() || !currentList) return;
     const text = newItemText.trim();
-    setNewItemText("");
-    try {
-      await api.POST("/v1/lists/{list_id}/items", {
-        params: { path: { list_id: currentList.id } },
-        body: { text },
-      });
-      void load();
-    } catch {
-      setNote("Could not add item.");
-    }
+    const problem = await refused(api.POST("/v1/lists/{list_id}/items", { params: { path: { list_id: currentList.id } }, body: { text } }), "Could not add item.");
+    setNote(problem);
+    if (!problem) setNewItemText("");
+    void load();
   };
 
   const toggleItem = async (item: ListItem) => {
-    try {
-      await api.PATCH("/v1/lists/items/{item_id}", {
-        params: { path: { item_id: item.id } },
-        body: { done: !item.done },
-      });
-      LayoutAnimation.configureNext({ duration: motion.standardMs, update: { type: "easeInEaseOut" } });
-      void load();
-    } catch {
-      setNote("Could not update item.");
-    }
+    const problem = await refused(api.PATCH("/v1/lists/items/{item_id}", { params: { path: { item_id: item.id } }, body: { done: !item.done } }), "Could not update item.");
+    setNote(problem);
+    LayoutAnimation.configureNext({ duration: motion.standardMs, update: { type: "easeInEaseOut" } });
+    void load();
   };
 
   const deleteItem = async (itemId: string) => {
     try {
-      await api.DELETE("/v1/lists/items/{item_id}", {
-        params: { path: { item_id: itemId } },
-      });
-      void load();
+      const { data, error } = await api.DELETE("/v1/lists/items/{item_id}", { params: { path: { item_id: itemId } } });
+      const detail = (error as { detail?: unknown } | undefined)?.detail;
+      if (!data) setNote(typeof detail === "string" ? detail : "Could not delete item.");
+      else setNote(data.waiting_approval ? "Asked for approval to remove that item from the shared list." : null);
     } catch {
       setNote("Could not delete item.");
     }
+    void load();
   };
 
   return (

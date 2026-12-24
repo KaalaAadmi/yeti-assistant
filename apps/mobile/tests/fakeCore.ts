@@ -4,8 +4,11 @@ import type { components } from "@yeti/api-client";
 type S = components["schemas"];
 export type Route = (url: URL, body?: unknown) => Response | Promise<Response>;
 
-export const json = (body: unknown, status = 200) =>
+const reply = (body: unknown, status: number) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+/** Only core's own shapes: a made-up field fails `tsc`. */
+export const json = (body: S[keyof S] | S[keyof S][] | string[], status = 200) => reply(body, status);
+export const refusal = (detail: string, status: number) => reply({ detail }, status);
 
 export const USERS: S["DevUser"][] = [
   { id: "1", display_name: "Arnav Bhattacharya", role: "owner" },
@@ -39,7 +42,7 @@ export function fakeCore(routes: Record<string, Route>) {
       });
       if (match) route = routes[match];
     }
-    if (!route) return json({ detail: "not found" }, 404);
+    if (!route) return refusal("not found", 404);
     return route(url, calls[calls.length - 1].body);
   });
   return { impl: impl as unknown as typeof fetch, calls, fn: impl };

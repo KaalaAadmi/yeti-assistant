@@ -1,3 +1,4 @@
+import type { Body } from "@yeti/api-client";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach } from "vitest";
@@ -17,7 +18,7 @@ const done: S["ChatDone"] = { turn_id: "t", conversation_id: "c1", data_class: "
 let events: [string, object][];
 let decided: object;
 let sent: { path: string; body: unknown }[];
-const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
+const json = (body: Body) => new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
 
 beforeEach(() => {
   sent = [];

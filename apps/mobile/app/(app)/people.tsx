@@ -12,6 +12,7 @@ import type { components } from "@yeti/api-client";
 import { ChevronLeft, ChevronRight } from "lucide-react-native";
 
 import { Invites } from "../../src/Invites";
+import { refused } from "../../src/refused";
 import { useSession } from "../../src/session";
 import { color, radius, space, ty } from "../../src/theme";
 import { Button, IconButton, Screen } from "../../src/ui";
@@ -81,14 +82,9 @@ export default function People() {
   }, [isOwner, load]);
 
   const allow = async (b: Block) => {
-    try {
-      await api.DELETE("/v1/people/discord-blocks/{discord_id}", {
-        params: { path: { discord_id: b.discord_id } },
-      });
-      setBlocked((prev) => prev.filter((x) => x.discord_id !== b.discord_id));
-    } catch {
-      setNote("Could not allow that account.");
-    }
+    const problem = await refused(api.DELETE("/v1/people/discord-blocks/{discord_id}", { params: { path: { discord_id: b.discord_id } } }), "Could not allow that account.");
+    if (problem) return setNote(problem);
+    setBlocked((prev) => prev.filter((x) => x.discord_id !== b.discord_id));
   };
 
   const undo = async (p: Removed) => {

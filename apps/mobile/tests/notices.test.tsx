@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { AppState } from "react-native";
+import { AccessibilityInfo, AppState } from "react-native";
 import type { LiveEvent } from "@yeti/api-client";
 
 import { InAppNotices } from "../src/InAppNotices";
@@ -7,25 +7,31 @@ import { InAppNotices } from "../src/InAppNotices";
 const mockCalls: { method: string; url: string; body: unknown }[] = [];
 let mockOk = true;
 let mockEmit: (e: LiveEvent) => void;
+const mockChanged = jest.fn();
+let mockMe = { role: "owner", name: "Arnav" };
 const mockPush = jest.fn();
 
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
-jest.mock("../src/live", () => ({ useLive: () => ({ on: (f: (e: LiveEvent) => void) => ((mockEmit = f), () => {}) }) }));
+jest.mock("../src/live", () => ({ useLive: () => ({ changed: mockChanged, on: (f: (e: LiveEvent) => void) => ((mockEmit = f), () => {}) }) }));
 jest.mock("../src/session", () => {
   const call = (method: string) => async (url: string, init: { params: { path: Record<string, string> }; body?: unknown }) => {
     mockCalls.push({ method, url: url.replace(/\{(\w+)\}/g, (_, k) => init.params.path[k]), body: init.body });
     return { response: { ok: mockOk } };
   };
   const session = { api: { PATCH: call("PATCH"), PUT: call("PUT") } };
-  return { useSession: () => session };
+  return { useSession: () => ({ ...session, me: mockMe }) };
 });
+
+let view: Awaited<ReturnType<typeof render>>;
 
 beforeEach(async () => {
   mockCalls.length = 0;
   mockOk = true;
   mockPush.mockClear();
   Object.defineProperty(AppState, "currentState", { value: "active", configurable: true });
-  await render(<InAppNotices />);
+  mockMe = { role: "owner", name: "Arnav" };
+  mockChanged.mockClear();
+  view = await render(<InAppNotices />);
 });
 
 const arrive = (e: LiveEvent) => act(async () => mockEmit(e));
@@ -96,4 +102,30 @@ test("nothing is shown twice: an event while the app is away is the system's to 
   Object.defineProperty(AppState, "currentState", { value: "background", configurable: true });
   await arrive({ type: "reminder.due", reminder_id: "r1", text: "Put the bins out" });
   expect(screen.queryByText("Put the bins out")).toBeNull();
+});
+
+test("an answered notice tells the screens to read again", async () => {
+  await arrive({ type: "reminder.due", reminder_id: "r1", text: "Put the bins out" });
+  await press("Done");
+  expect(mockChanged).toHaveBeenCalled();
+});
+
+test("one person's notices are gone when another signs in", async () => {
+  await arrive({ type: "reminder.due", reminder_id: "r1", text: "Put the bins out" });
+  mockMe = { role: "flatmate", name: "Marco" };
+  await view.rerender(<InAppNotices />);
+  expect(screen.queryByText("Put the bins out")).toBeNull();
+});
+
+test("Control Centre over the app is still the app: the system shows no banner then", async () => {
+  Object.defineProperty(AppState, "currentState", { value: "inactive", configurable: true });
+  await arrive({ type: "reminder.due", reminder_id: "r1", text: "Put the bins out" });
+  expect(screen.getByText("Put the bins out")).toBeTruthy();
+});
+
+test("a fourth notice is not hidden, and each is read out", async () => {
+  const said = jest.spyOn(AccessibilityInfo, "announceForAccessibility");
+  for (const n of [1, 2, 3, 4]) await arrive({ type: "timer.done", reminder_id: `t${n}`, text: `Timer ${n}` });
+  expect(screen.getByText("Timer 4")).toBeTruthy();
+  expect(said).toHaveBeenCalledWith("Timer done: Timer 4");
 });

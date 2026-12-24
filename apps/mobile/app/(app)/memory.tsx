@@ -12,6 +12,7 @@ import {
 import { ChevronLeft, Trash2 } from "lucide-react-native";
 import type { components } from "@yeti/api-client";
 
+import { refused } from "../../src/refused";
 import { useSession } from "../../src/session";
 import { color, overlay, radius, space, ty } from "../../src/theme";
 import { Button, IconButton, Screen } from "../../src/ui";
@@ -71,14 +72,8 @@ export default function Memory() {
     if (!forgetTarget) return;
     const target = forgetTarget;
     setForgetTarget(null);
-    try {
-      await api.DELETE("/v1/memories/{memory_id}", {
-        params: { path: { memory_id: target.id } },
-      });
-      void load();
-    } catch {
-      setNote("Could not forget memory.");
-    }
+    setNote(await refused(api.DELETE("/v1/memories/{memory_id}", { params: { path: { memory_id: target.id } } }), "Could not forget memory."));
+    void load();
   };
 
   const count = (k: Filter) => (k === "all" ? facts.length : facts.filter((f) => f.data_class === k).length);

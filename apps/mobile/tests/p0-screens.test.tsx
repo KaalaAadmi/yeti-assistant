@@ -5,7 +5,7 @@ import { renderRouter } from "expo-router/testing-library";
 import * as SecureStore from "expo-secure-store";
 import { type components, dublinDay } from "@yeti/api-client";
 
-import { fakeCore, json, me, USERS } from "./fakeCore";
+import { fakeCore, json, me, refusal, USERS } from "./fakeCore";
 
 type S = components["schemas"];
 
@@ -98,6 +98,22 @@ describe("Today screen", () => {
   };
   const saved = () => core.calls.filter((c) => c.method === "PUT").map((c) => [c.path, c.body]);
 
+  test("the header is Dublin's date and hour, whatever zone the phone is set to", async () => {
+    jest.useFakeTimers({ now: new Date("2026-12-24T22:30:00Z"), advanceTimers: true }); // already the 25th east of here
+    await show(TODAY);
+    expect(screen.getByText("Good evening")).toBeTruthy();
+    expect(screen.getByText(/Thursday.? 24 December/)).toBeTruthy();
+    jest.useRealTimers();
+  });
+
+  test("a choice for tomorrow that did not save is not shown as chosen", async () => {
+    await signedInAs("owner", "Arnav Bhattacharya");
+    await start({ ...NONE, "GET /v1/today": () => json(TODAY), "PUT /v1/office-days/:day": () => refusal("no", 422) }, "/today");
+    await fireEvent.press(await screen.findByRole("button", { name: "Tomorrow: Home" }));
+    expect(await screen.findByText("Could not save tomorrow's plan.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tomorrow: Home" }).props.accessibilityState.selected).toBe(false);
+  });
+
   test("shows the brief, the weather now and for the day, each leg and the office days", async () => {
     await show(TODAY);
     expect(screen.getByText("9° · Light rain at 07:00")).toBeTruthy();
@@ -171,7 +187,7 @@ describe("Home screen", () => {
         "GET /v1/home/rooms": () => json(ROOMS_DATA),
         "POST /v1/home/actions": () => {
           toggled = true;
-          return json({ success: true });
+          return json({ text: "Done", fake: true, waiting_approval: false, approval_id: null });
         },
       },
       "/home",
@@ -253,10 +269,10 @@ describe("Lists screen", () => {
       {
         ...NONE,
         "GET /v1/lists": () => json(LISTS_DATA),
-        "PATCH /v1/lists/items/:item_id": () => json({ id: "item-1", done: true }),
+        "PATCH /v1/lists/items/:item_id": () => json({ done: true }),
         "POST /v1/lists/:list_id/items": () => {
           addedItem = true;
-          return json({ id: "item-3", text: "Bread", done: false });
+          return json({ added: true }, 201);
         },
       },
       "/lists",
@@ -323,7 +339,7 @@ describe("Reminders screen", () => {
         "GET /v1/timers": () => json(TIMERS_DATA.map((t, i) => ({ ...t, due_at: new Date(Date.now() + [180_000, 60_000][i]).toISOString() }))),
         "DELETE /v1/timers/:timer_id": () => {
           cancelled = true;
-          return json({ success: true });
+          return new Response(null, { status: 204 });
         },
       },
       "/reminders",
@@ -522,7 +538,7 @@ describe("Media screen", () => {
       {
         ...NONE,
         "GET /v1/media/requests": () =>
-          json({ requests: [req(1, "Arrival", "available"), req(2, "Inception", "approved"), req(3, "Dune Part 2", "pending")] }),
+          json({ fake: true, requests: [req(1, "Arrival", "available"), req(2, "Inception", "approved"), req(3, "Dune Part 2", "pending")] }),
         "GET /v1/media/downloads": () => json(DOWNLOADS_DATA),
         "GET /v1/media/space": () => json(SPACE_DATA),
       },
@@ -683,7 +699,7 @@ describe("History and Proposals screens", () => {
         "GET /v1/proposals": () => json(PROPOSALS_DATA),
         "POST /v1/proposals/prop-1/decision": () => {
           approved = true;
-          return json({ success: true });
+          return json({ ...PROPOSALS_DATA[0], status: "approved" });
         },
       },
       "/proposals",

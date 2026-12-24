@@ -1,3 +1,4 @@
+import type { Body } from "@yeti/api-client";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach } from "vitest";
@@ -37,7 +38,7 @@ const CALENDARS: S["CalendarOut"][] = [
 ];
 
 async function respond(request: Request): Promise<Response> {
-  const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
+  const json = (body: Body) => new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
   const { pathname } = new URL(request.url);
   const m = request.method;
   if (pathname === "/v1/dev/users") return json(USERS);

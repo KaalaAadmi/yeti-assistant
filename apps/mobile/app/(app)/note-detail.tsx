@@ -10,6 +10,7 @@ import {
 import { ChevronLeft, Trash2 } from "lucide-react-native";
 import type { components } from "@yeti/api-client";
 
+import { refused } from "../../src/refused";
 import { useSession } from "../../src/session";
 import { color, radius, space, ty } from "../../src/theme";
 import { Button, IconButton, Screen } from "../../src/ui";
@@ -58,16 +59,11 @@ export default function NoteDetail() {
     if (!body.trim()) return;
     setSaving(true);
     try {
-      if (id) {
-        await api.PATCH("/v1/notes/{note_id}", {
-          params: { path: { note_id: id } },
-          body: { title: title.trim() || null, body: body.trim(), scope, deleted: false },
-        });
-      } else {
-        await api.POST("/v1/notes", {
-          body: { title: title.trim() || null, body: body.trim(), scope },
-        });
-      }
+      const sent = id
+        ? api.PATCH("/v1/notes/{note_id}", { params: { path: { note_id: id } }, body: { title: title.trim() || null, body: body.trim(), scope, deleted: false } })
+        : api.POST("/v1/notes", { body: { title: title.trim() || null, body: body.trim(), scope } });
+      const problem = await refused(sent, "Could not save note.");
+      if (problem) return setNoteMsg(problem);
       router.back();
     } catch {
       setNoteMsg("Could not save note.");
@@ -79,10 +75,8 @@ export default function NoteDetail() {
   const deleteNote = async () => {
     if (!id) return;
     try {
-      await api.PATCH("/v1/notes/{note_id}", {
-        params: { path: { note_id: id } },
-        body: { deleted: true },
-      });
+      const problem = await refused(api.PATCH("/v1/notes/{note_id}", { params: { path: { note_id: id } }, body: { deleted: true } }), "Could not delete note.");
+      if (problem) return setNoteMsg(problem);
       router.back();
     } catch {
       setNoteMsg("Could not delete note.");

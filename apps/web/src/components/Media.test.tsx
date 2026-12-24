@@ -1,3 +1,4 @@
+import type { Body } from "@yeti/api-client";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -26,7 +27,7 @@ let calls: Call[];
 let results: S["MediaResult"][];
 
 function respond(request: Request) {
-  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  const json = (body: Body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
   const { pathname } = new URL(request.url);
   if (pathname === "/v1/media/search") return json({ results } satisfies S["MediaSearch"]);
   if (pathname === "/v1/media/requests" && request.method === "POST") return json({ request: { id: 9, kind: "movie", title: "Dune", status: "requested" }, fake: true } satisfies S["MediaRequested"], 201);

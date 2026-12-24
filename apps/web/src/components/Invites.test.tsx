@@ -1,3 +1,4 @@
+import type { Body } from "@yeti/api-client";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach } from "vitest";
@@ -11,7 +12,7 @@ type S = components["schemas"];
 
 let sent: { method: string; path: string; body: any }[];
 let joins: number;
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+const json = (body: Body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 const invite: S["InviteOut"] = { id: "i1", display_name: "Sam", role: "flatmate", grants: ["shared_lists"], expires_at: new Date(Date.now() + 23.5 * 3600_000).toISOString() };
 
 beforeEach(() => {

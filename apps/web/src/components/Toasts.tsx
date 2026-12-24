@@ -49,6 +49,7 @@ export function Toasts({ me }: { me: Me }) {
     const { response } = await api(me.role).PUT("/v1/office-days/{day}", { params: { path: { day: t.day ?? "" } }, body: t.says === "evening_check" ? { actual: value } : { planned: value } });
     if (!response.ok) return setProblem("That didn't save. Please try again.");
     setProblem(null);
+    window.dispatchEvent(new Event(CHANGED));
     setToasts((all) => all.filter((x) => x.key !== t.key));
   }
   const dismiss = (t: Toast) => setToasts((all) => all.filter((x) => x.key !== t.key));

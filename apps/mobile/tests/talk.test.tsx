@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
 import * as SecureStore from "expo-secure-store";
 
-import { fakeCore, json, sse } from "./fakeCore";
+import { fakeCore, json, sse, refusal } from "./fakeCore";
 import type { components } from "@yeti/api-client";
 
 type S = components["schemas"];
@@ -128,7 +128,7 @@ it("dragging away cancels, and the recording is deleted unsent", async () => {
 });
 
 it("deletes the recording when core can't hear it, and says why", async () => {
-  heard = () => json({ detail: "I couldn't hear that just now. Please try again." }, 502);
+  heard = () => refusal("I couldn't hear that just now. Please try again.", 502);
   const { core, mic } = await open();
   await press(mic);
   expect(await screen.findByText(/couldn't hear that/)).toBeTruthy();

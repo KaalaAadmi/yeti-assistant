@@ -3,7 +3,7 @@ import { renderRouter } from "expo-router/testing-library";
 import * as SecureStore from "expo-secure-store";
 import type { components } from "@yeti/api-client";
 
-import { fakeCore, json } from "./fakeCore";
+import { fakeCore, json, refusal } from "./fakeCore";
 
 jest.mock("../src/live", () => ({
   LiveProvider: ({ children }: { children: React.ReactNode }) => children,
@@ -23,7 +23,7 @@ async function open(role: string, room: S["RoomOut"], myId: string, refuse = fal
   await SecureStore.setItemAsync("yeti.dev-user", JSON.stringify({ role, name: "X" }));
   const me: S["MeOut"] = { id: myId, display_name: "X", role, personality: "composed", address: null, discord_linked: false };
   const ref: S["RoomRef"] = { id: room.id, ha_area_id: room.ha_area_id, name: room.name, private_to: room.private_to, access: [] };
-  const change = () => (refuse ? json({ detail: "no" }, 403) : json(ref));
+  const change = () => (refuse ? refusal("no", 403) : json(ref));
   core = fakeCore({
     "GET /v1/approvals": () => json([]),
     "GET /v1/discord/link-requests": () => json([]),

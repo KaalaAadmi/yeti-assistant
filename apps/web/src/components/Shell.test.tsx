@@ -1,3 +1,4 @@
+import type { Body } from "@yeti/api-client";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach } from "vitest";
@@ -21,7 +22,7 @@ type Call = { url: string; method: string; headers: Record<string, string>; body
 let calls: Call[];
 
 function respond(url: string, method: string): Response {
-  const json = (body: unknown, status = 200) =>
+  const json = (body: Body, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
   if (url.endsWith("/v1/dev/users")) return json(USERS);
   if (url.endsWith("/v1/dev/sign-in") && method === "POST") return new Response(null, { status: 204 });

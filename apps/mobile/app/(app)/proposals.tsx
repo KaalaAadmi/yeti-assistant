@@ -10,6 +10,7 @@ import {
 import { Check, ChevronLeft, Sparkles, X } from "lucide-react-native";
 import type { components } from "@yeti/api-client";
 
+import { refused } from "../../src/refused";
 import { useSession } from "../../src/session";
 import { color, radius, space, ty } from "../../src/theme";
 import { Button, IconButton, Screen } from "../../src/ui";
@@ -54,30 +55,9 @@ export default function Proposals() {
   };
 
   const decide = async (id: string, decision: "approve" | "reject") => {
-    try {
-      await api.POST("/v1/proposals/{proposal_id}/decision", {
-        params: { path: { proposal_id: id } },
-        body: { decision },
-      });
-      void load();
-    } catch {
-      setNote("Could not record decision.");
-    }
+    setNote(await refused(api.POST("/v1/proposals/{proposal_id}/decision", { params: { path: { proposal_id: id } }, body: { decision } }), "Could not record decision."));
+    void load();
   };
-
-  if (!isOwner) {
-    return (
-      <Screen>
-        <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space[2], paddingTop: space[2] }}>
-          <IconButton icon={ChevronLeft} label="Back to More" onPress={() => router.back()} />
-          <Text style={[ty.h3, { flex: 1, textAlign: "center", marginRight: 44 }]} accessibilityRole="header">Proposals</Text>
-        </View>
-        <View style={{ padding: space[5], gap: space[3], alignItems: "center" }}>
-          <Text style={ty.body}>Only the house owner can review proposals.</Text>
-        </View>
-      </Screen>
-    );
-  }
 
   const openProposals = proposals.filter((p) => p.status === "open");
 

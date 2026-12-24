@@ -7,7 +7,7 @@ import {
   Text,
   View,
 } from "react-native";
-import { type components, dublinDay, legLine, weatherLines } from "@yeti/api-client";
+import { type components, dublinDay, dublinHour, dublinToday, legLine, weatherLines } from "@yeti/api-client";
 import {
   Bell,
   Bus,
@@ -51,7 +51,7 @@ export default function Today() {
     void load();
   }, [load]);
   // A leave-by or running-late notice means the cards have changed.
-  useEffect(() => on((e) => void (e.type === "routine.notice" && load())), [on, load]);
+  useEffect(() => on((e) => void ((e.type === "routine.notice" || e.type === "answered") && load())), [on, load]);
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -62,9 +62,8 @@ export default function Today() {
     setLoading(true);
     try {
       const res = await api.POST("/v1/today/brief");
-      if (res.data) {
-        setData(res.data);
-      }
+      if (res.data) setData(res.data);
+      else setNote("Could not make brief.");
     } catch {
       setNote("Could not make brief.");
     } finally {
@@ -77,19 +76,18 @@ export default function Today() {
       const { response } = await api.PUT("/v1/office-days/{day}", { params: { path: { day: dublinDay(add) } }, body });
       if (!response.ok) return setNote(fail);
       await load();
+      return true;
     } catch {
       setNote(fail);
     }
   };
-  const setTomorrow = (choice: "office" | "home" | "off") => {
-    setTomorrowChoice(choice);
-    void put(1, { planned: choice }, "Could not save tomorrow's plan.");
+  const setTomorrow = async (choice: "office" | "home" | "off") => {
+    if (await put(1, { planned: choice }, "Could not save tomorrow's plan.")) setTomorrowChoice(choice);
   };
 
-  const now = new Date();
-  const hours = now.getHours();
+  const hours = dublinHour();
   const greeting = hours < 12 ? "Good morning" : hours < 18 ? "Good afternoon" : "Good evening";
-  const dateFormatted = now.toLocaleDateString("en-IE", { weekday: "long", day: "numeric", month: "long" });
+  const dateFormatted = dublinToday();
 
   const today = dublinDay();
   const isOfficeDay = data?.office_week.days.some((d) => d.day === today && (d.actual === "office" || d.planned === "office"));

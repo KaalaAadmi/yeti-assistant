@@ -1,3 +1,4 @@
+import type { Body } from "@yeti/api-client";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach } from "vitest";
@@ -11,7 +12,7 @@ type S = components["schemas"];
 vi.mock("./Requests", () => ({ Requests: () => null }));
 vi.mock("@/api/events", () => ({ watchEvents: () => () => {} }));
 
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+const json = (body: Body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 const row = (name: string, state: string): S["ServiceRow"] => ({ name, state, host: "homelab", connected: state.startsWith("live") });
 let data: Record<string, unknown>;
 
@@ -25,7 +26,7 @@ beforeEach(() => {
   };
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
     const path = new URL(input instanceof Request ? input.url : String(input)).pathname;
-    return path in data ? json(data[path]) : json([]);
+    return path in data ? json(data[path] as Body) : json([]);
   }));
 });
 afterEach(() => {

@@ -8,9 +8,10 @@ import { API_URL } from "./config";
 import { tick } from "./haptics";
 import { useSession } from "./session";
 
-type Listener = (event: LiveEvent) => void;
-type Live = { requests: Requests; offline: boolean; pulse: number; on: (listener: Listener) => () => void };
-const LiveContext = createContext<Live>({ requests: {}, offline: false, pulse: 0, on: () => () => {} });
+/** "answered": something was chosen on a notice. Core sends no event for that. */
+type Listener = (event: LiveEvent | { type: "answered" }) => void;
+type Live = { requests: Requests; offline: boolean; pulse: number; on: (listener: Listener) => () => void; changed: () => void };
+const LiveContext = createContext<Live>({ requests: {}, offline: false, pulse: 0, on: () => () => {}, changed: () => {} });
 const LINGER_MS = 2000; // a finished request stays a moment, as on the web
 
 const CHANGES_APPROVALS = (e: LiveEvent) => e.type === "ready" || e.type === "link.requested" || e.type.startsWith("approval.");
@@ -28,6 +29,8 @@ export function LiveProvider({ children, lingerMs = LINGER_MS }: { children: Rea
     listeners.current.add(listener);
     return () => void listeners.current.delete(listener);
   }, []);
+
+  const changed = useCallback(() => listeners.current.forEach((listener) => listener({ type: "answered" })), []);
 
   useEffect(() => {
     const sub = AppState.addEventListener("change", (s) => s === "active" && setEpoch((n) => n + 1));
@@ -67,7 +70,7 @@ export function LiveProvider({ children, lingerMs = LINGER_MS }: { children: Rea
     };
   }, [role, epoch, lingerMs]);
 
-  return <LiveContext.Provider value={{ requests, offline, pulse, on }}>{children}</LiveContext.Provider>;
+  return <LiveContext.Provider value={{ requests, offline, pulse, on, changed }}>{children}</LiveContext.Provider>;
 }
 
 export const useLive = () => useContext(LiveContext);

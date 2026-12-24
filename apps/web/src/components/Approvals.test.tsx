@@ -1,3 +1,4 @@
+import type { Body } from "@yeti/api-client";
 import userEvent from "@testing-library/user-event";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach } from "vitest";
@@ -39,7 +40,7 @@ beforeEach(() => {
   vi.stubGlobal("WebSocket", FakeSocket);
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const { pathname } = new URL((input instanceof Request ? input : new Request(input, init)).url);
-    const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
+    const json = (body: Body) => new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
     if (pathname === "/v1/events/ticket") return json({ ticket: "tk" });
     if (pathname === "/v1/approvals") return listCalls++, json(waiting);
     if (pathname === "/v1/passkeys") return json({ count: 1 } satisfies S["PasskeyCount"]);
@@ -95,7 +96,7 @@ test("a link request arrives live on link.requested", async () => {
   await open();
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const { pathname } = new URL((input instanceof Request ? input : new Request(input, init)).url);
-    const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
+    const json = (body: Body) => new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
     if (pathname === "/v1/discord/link-requests") return json([{ id: "r1", discord_name: "marco#1", expires_at: "2030-01-01T00:00:00Z" }] satisfies S["LinkRequestOut"][]);
     if (pathname === "/v1/approvals") return json([]);
     if (pathname === "/v1/passkeys") return json({ count: 1 } satisfies S["PasskeyCount"]);

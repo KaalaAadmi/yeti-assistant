@@ -1,3 +1,4 @@
+import type { Body } from "@yeti/api-client";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach } from "vitest";
 
@@ -9,7 +10,7 @@ type S = components["schemas"];
 
 vi.mock("./Requests", () => ({ Requests: () => null }));
 
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+const json = (body: Body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 const done: S["ChatDone"] = { turn_id: "t", conversation_id: "c1", data_class: "public", demo: false, status: "ok", cut_off: false, spoken: "Done.", sources: [] };
 
 let voice = { listen: true, speak: false };

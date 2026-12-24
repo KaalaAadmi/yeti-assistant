@@ -1,3 +1,4 @@
+import type { Body } from "@yeti/api-client";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach } from "vitest";
@@ -11,13 +12,13 @@ const LISTS: S["ListOut"][] = [
   { id: "l1", name: "Shopping", shared: true, place: "Tesco Rialto", items: [{ id: "i1", text: "Coffee beans", done: true }, { id: "i2", text: "Oat milk", done: false }] },
   { id: "l2", name: "Weekend jobs", shared: false, items: [] },
 ];
-let deleteBody: unknown;
+let deleteBody: S["Deleted"];
 
 beforeEach(() => {
-  deleteBody = { ok: true };
+  deleteBody = { deleted: true, waiting_approval: false };
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const r = input instanceof Request ? input : new Request(input, init);
-    const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { "Content-Type": "application/json" } });
+    const json = (b: Body) => new Response(JSON.stringify(b), { status: 200, headers: { "Content-Type": "application/json" } });
     return r.method === "DELETE" ? json(deleteBody) : json(LISTS);
   });
 });
@@ -39,7 +40,7 @@ test("each list is a card that says who can see it, with ticked items below the 
 });
 
 test("deleting from a shared list says it asked for approval", async () => {
-  deleteBody = { waiting_approval: true };
+  deleteBody = { deleted: false, waiting_approval: true };
   render(<Lists me={me} />);
   await userEvent.click(await screen.findByRole("button", { name: "Delete Oat milk" }));
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Asked for approval"));

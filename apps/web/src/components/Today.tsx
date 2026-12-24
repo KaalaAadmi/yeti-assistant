@@ -5,10 +5,12 @@ import { useCallback, useEffect, useState } from "react";
 
 import { api } from "@/api/client";
 import { watchEvents } from "@/api/events";
-import { dublinDay, legLine, weatherLines, type components } from "@yeti/api-client";
+import { dublinDay, dublinHour, dublinToday, legLine, weatherLines, type components } from "@yeti/api-client";
 import type { Me } from "@/session";
 import { useCallMe } from "@/useCallMe";
 import { Outfit } from "./Outfit";
+
+import { CHANGED } from "./Reminders";
 
 type Today = components["schemas"]["TodayOut"];
 const fail = "Something went wrong on the server. Please try again.";
@@ -28,6 +30,10 @@ export function TodayScreen({ me }: { me: Me }) {
   }, [me.role]);
   useEffect(() => void load(), [load]);
   useEffect(() => watchEvents(me.role, (e) => e.type === "routine.notice" && void load()), [me.role, load]);
+  useEffect(() => {
+    window.addEventListener(CHANGED, load); // a toast answered: no socket event for that
+    return () => window.removeEventListener(CHANGED, load);
+  }, [load]);
 
   async function brief() {
     const { data } = await api(me.role).POST("/v1/today/brief");
@@ -47,7 +53,6 @@ export function TodayScreen({ me }: { me: Me }) {
     if (await put(0, body)) await load();
   }
 
-  const now = new Date();
   if (!today) return <section><h1>Today</h1>{note && <p role="alert">{note}</p>}</section>;
   const week = today.office_week;
   const b = today.brief;
@@ -58,8 +63,8 @@ export function TodayScreen({ me }: { me: Me }) {
     <section>
       <div className="page-head">
         <div>
-          <h1>{hello(now.getHours())}, {callMe}</h1>
-          <p className="muted">{now.toLocaleDateString("en-IE", { weekday: "long", day: "numeric", month: "long" })}</p>
+          <h1>{hello(dublinHour())}, {callMe}</h1>
+          <p className="muted">{dublinToday()}</p>
         </div>
       </div>
       {note && <p role="alert">{note}</p>}

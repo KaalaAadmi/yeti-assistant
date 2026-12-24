@@ -1,3 +1,4 @@
+import type { Body } from "@yeti/api-client";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach } from "vitest";
@@ -31,7 +32,7 @@ const past: S["History"] = {
 
 let sent: { method: string; path: string; body: any }[];
 let reads = 0; // GETs of the screen
-const json = (body: unknown, status = 200) => new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+const json = (body: Body, status = 200) => new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 beforeEach(() => {
   sent = [];

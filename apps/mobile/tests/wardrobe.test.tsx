@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
 import * as SecureStore from "expo-secure-store";
 
-import { fakeCore, json, sse } from "./fakeCore";
+import { fakeCore, json, sse, refusal } from "./fakeCore";
 import type { components } from "@yeti/api-client";
 
 type S = components["schemas"];
@@ -184,7 +184,7 @@ test("More hides Wardrobe from a flatmate", async () => {
 
 test("a check too old for a second opinion says what to do", async () => {
   await open("/chat", "owner", {
-    "POST /v1/wardrobe/buy-checks/7/second-opinion": () => json({ detail: "Run the buy check again." }, 400),
+    "POST /v1/wardrobe/buy-checks/7/second-opinion": () => refusal("Run the buy check again.", 400),
   });
   await fireEvent.changeText(await screen.findByLabelText("Message"), "should I buy this?");
   await fireEvent.press(screen.getByLabelText("Send"));

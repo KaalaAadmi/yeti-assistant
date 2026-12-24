@@ -34,8 +34,9 @@ def legs_of(plan) -> list[dict]:
     return [leg_of(m, r) for m, r in (("luas", plan.luas), ("bus", plan.bus)) if r]
 
 
-async def held_card(st, user_id: UUID, day: date) -> tuple[list[dict] | None, dict | None]:
-    """The tick's latest legs and running-late state, for Today. A late state the person has
+async def held_card(st, user_id: UUID, day: date) -> tuple[dict | None, dict | None]:
+    """The tick's latest legs ({legs, fake}) and running-late state, for Today. A late state the
+    person has
     answered is left out."""
     legs = await st.wake.held.get(f"legs:{user_id}:{day}")
     late = await st.wake.held.get(f"late:{user_id}:{day}")
@@ -106,11 +107,13 @@ async def leave_tick(st, user: User, now: datetime) -> dict:
     target = clk.at_local(day, clk.parse_time(cfg["target_arrival"]))
     plan, luas, bus, fake = await plan_for(st, cfg, day, now)
     await st.wake.held.set(f"leave_by:{user.id}:{day}", plan.leave_by.isoformat(), HELD_SECONDS)
-    await st.wake.held.set(f"legs:{user.id}:{day}", json.dumps(legs_of(plan)), HELD_SECONDS)
+    await st.wake.held.set(
+        f"legs:{user.id}:{day}", json.dumps({"legs": legs_of(plan), "fake": fake}), HELD_SECONDS
+    )
     out = {"leave_by": plan.leave_by.isoformat(), "sent": []}
     late_key = f"late:{user.id}:{day}"
-    await st.wake.held.set(late_key, "", LATE_SECONDS)
     if not (plan.leave_by - WINDOW <= now <= target and await at_home(st, user, now)):
+        await st.wake.held.set(late_key, "", LATE_SECONDS)
         return out
     tail = (f" {plan.label}" if plan.label else "") + (f" {DEMO}" if fake else "")
 
@@ -141,6 +144,7 @@ async def leave_tick(st, user: User, now: datetime) -> dict:
     ready = ready_at(state, now, cfg["get_ready_minutes"])
     got = arrive_if_leaving(ready, bus, luas, cfg["commute"])
     arrive = got.arrive if got else ready + timedelta(minutes=cfg["commute"]["typical_minutes"])
+    state_of_late = None
     if arrive and arrive > target:
         events = [e for e in (await events_of(st, user, day))[0] if not e.all_day]
         ask = (
@@ -152,6 +156,9 @@ async def leave_tick(st, user: User, now: datetime) -> dict:
             "text": ask, "arrive": hhmm(arrive), "choices": BUTTONS_LATE,
             "next": leg_of("bus", got.bus) if got and got.bus else None,
         }  # fmt: skip
-        await st.wake.held.set(late_key, json.dumps(state_of_late), LATE_SECONDS)
+    # one write, after it is known: a read or a tap in between still finds the card
+    held = json.dumps(state_of_late) if state_of_late else ""
+    await st.wake.held.set(late_key, held, LATE_SECONDS)
+    if state_of_late:
         await send("running_late", ask, BUTTONS_LATE, dm_ttl=STALE)
     return out

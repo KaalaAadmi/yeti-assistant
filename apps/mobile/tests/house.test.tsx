@@ -18,7 +18,7 @@ let asked: string[];
 async function open(url: string, role = "owner", name = "Arnav") {
   asked = [];
   await SecureStore.setItemAsync("yeti.dev-user", JSON.stringify({ role, name }));
-  const serve = (path: string, body: unknown) => ({ [`GET ${path}`]: () => (asked.push(path), json(body)) });
+  const serve = (path: string, body: Parameters<typeof json>[0]) => ({ [`GET ${path}`]: () => (asked.push(path), json(body)) });
   global.fetch = fakeCore({
     "GET /v1/approvals": () => json([]),
     "GET /v1/discord/link-requests": () => json([]),

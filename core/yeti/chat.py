@@ -128,11 +128,13 @@ MAX_SOURCES = 5
 
 def sources_of(reply: str, found: list[tuple[str, str]]) -> list[dict]:
     """The pages to show under an answer: the ones it cites, else the ones it read. http(s) only."""
-    pages = {
-        url: title or urlsplit(url).netloc
-        for title, url in found
-        if url.startswith(("http://", "https://"))
-    }
+    pages = {}
+    for title, url in found:
+        if url.startswith(("http://", "https://")):
+            try:
+                pages[url] = title or urlsplit(url).netloc
+            except ValueError:  # search results are untrusted: an address may not even parse
+                pass
     cited = [u for u in pages if u in reply]
     return [{"title": pages[u], "url": u} for u in (cited or list(pages))[:MAX_SOURCES]]
 

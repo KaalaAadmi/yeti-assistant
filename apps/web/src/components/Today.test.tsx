@@ -1,3 +1,4 @@
+import type { Body } from "@yeti/api-client";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach } from "vitest";
@@ -51,7 +52,7 @@ beforeEach(() => {
     const request = input instanceof Request ? input : new Request(input, init);
     const text = await request.clone().text();
     calls.push({ url: new URL(request.url).pathname, method: request.method, body: text ? JSON.parse(text) : undefined });
-    const json = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { "Content-Type": "application/json" } });
+    const json = (b: Body) => new Response(JSON.stringify(b), { status: 200, headers: { "Content-Type": "application/json" } });
     return /\/v1\/today(\/brief)?$/.test(request.url) ? json(today) : json({ day: "x", planned: "home", actual: null });
   });
 });

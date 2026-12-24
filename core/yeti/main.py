@@ -326,7 +326,7 @@ async def build_daily(app: FastAPI, pool, live: Live) -> None:
         routines=st.home_routines,
     )
     st.routines = Routines(PgRoutines(pool))
-    st.office = OfficeDays(PgOffice(pool))
+    st.office = OfficeDays(PgOffice(pool), partial(answered_late, st))
     st.runner = Runner(st.routines, PgRuns(pool), st.users)
     st.wake = WakeService(live.bus, PgTransitions(pool))
     st.mornings = Mornings(st.routines, st.office, st.wake, st.clock)
@@ -1051,15 +1051,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 from datetime import timedelta
 
                 now = app.state.clock()
-                tomorrow = now.date() + timedelta(days=1)
+                tomorrow = clk.today(now) + timedelta(days=1)
                 if norm_action in ("office", "home", "off"):
                     await app.state.office.plan(user.id, tomorrow, norm_action)
             elif notice["kind"] == "running_late":
                 now = app.state.clock()
-                today = now.date()
+                today = clk.today(now)
                 if norm_action == "go_in":
                     await app.state.office.plan(user.id, today, "office")
-                    await answered_late(app.state, user.id, today)
                 elif norm_action in ("work_from_home", "home"):
                     await app.state.office.plan(user.id, today, "home")
 

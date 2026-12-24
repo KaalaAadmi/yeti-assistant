@@ -12,7 +12,7 @@ type Reminder = components["schemas"]["ReminderOut"];
 type Timer = components["schemas"]["TimerOut"];
 const fail = "Something went wrong on the server. Please try again.";
 export const CHANGED = "reminders-changed";
-const time = (iso: string) => new Date(iso).toLocaleTimeString("en-IE", { hour: "2-digit", minute: "2-digit", hour12: false });
+const time = (iso: string) => new Date(iso).toLocaleTimeString("en-IE", { timeZone: "Europe/Dublin", hour: "2-digit", minute: "2-digit", hour12: false });
 const clock = (ms: number) => {
   const s = Math.max(0, Math.round(ms / 1000));
   return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;

@@ -1,3 +1,4 @@
+import type { Body } from "@yeti/api-client";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach } from "vitest";
@@ -21,9 +22,9 @@ const definition: S["RoutineDef"] = {
 const saved = { id: "r1", definition, summary: "“Wind down”, every day at 22:30: Bedroom Lamp to 30%.", scope: "own", enabled: true };
 
 let sent: { method: string; path: string; body: unknown }[];
-let routines: unknown[];
+let routines: S["HomeRoutineOut"][];
 let own: boolean;
-const json = (body: unknown, status = 200) => new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+const json = (body: Body, status = 200) => new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 beforeEach(() => {
   sent = [];
@@ -38,7 +39,7 @@ beforeEach(() => {
     if (path === "/v1/home/routines" && request.method === "GET") return json({ routines, waiting: [] });
     if (path === "/v1/home/routines") return json({ approval_id: "a1", own, expires_at: "2026-12-22T22:00:00Z" }, 201);
     if (path.endsWith("/challenge")) return json({ challenge: "x" });
-    if (path.endsWith("/decision")) return json({ approval: { status: "approved", outcome: "ran", result: "Saved the routine “Wind down”." } });
+    if (path.endsWith("/decision")) return json({ ran: true, approval: { id: "a1", summary: "Save a routine", category: "other", area: null, status: "approved", expires_at: "2026-12-22T22:00:00Z", requested_by: "u1", approver_id: "u1", outcome: "ran", result: "Saved the routine “Wind down”." } } satisfies S["DecisionOut"]);
     if (request.method === "DELETE") return json(null, 204);
     return json(path.endsWith("/run") ? { demo: true } : saved);
   });

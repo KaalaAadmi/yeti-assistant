@@ -1,3 +1,4 @@
+import type { Body } from "@yeti/api-client";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -74,7 +75,7 @@ type Call = { url: string; method: string; body: unknown };
 let calls: Call[];
 
 async function respond(request: Request): Promise<Response> {
-  const json = (body: unknown, status = 200) =>
+  const json = (body: Body, status = 200) =>
     new Response(JSON.stringify(body), {
       status,
       headers: { "Content-Type": "application/json" },
@@ -86,7 +87,7 @@ async function respond(request: Request): Promise<Response> {
   if (pathname === "/v1/home/rooms" && m === "GET") {
     return json(role === "owner" ? OWNER_ROOMS : role === "guest" ? [] : FLATMATE_ROOMS);
   }
-  if (pathname === "/v1/me") return json({ id: ids[role] ?? "u-guest" });
+  if (pathname === "/v1/me") return json({ id: ids[role] ?? "u-guest", display_name: role, role: role || "guest", personality: "composed", address: "", discord_linked: false } satisfies S["MeOut"]);
   if (pathname === "/v1/home/people" && m === "GET") return json(PEOPLE);
   if (pathname === "/v1/home/actions" && m === "POST") {
     const { action } = (await request.clone().json()) as { action: string };

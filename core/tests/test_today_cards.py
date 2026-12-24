@@ -6,6 +6,7 @@ from datetime import timedelta
 from tests.test_day import ARNAV, FRI, local, world  # noqa: F401 (the fixture)
 from yeti import clock as clk
 from yeti.leave import leave_tick
+from yeti.office_tools import plan_day
 
 
 def today(c):
@@ -84,3 +85,38 @@ def test_a_written_brief_is_not_left_running(world):  # noqa: F811
     turns = st.chat_store.turns
     assert [t for t in turns.values() if t["channel"] == "routine"]
     assert run(lambda: st.chat_store.running_for(owner.id, since)) == []
+
+
+def test_fake_times_stay_marked_before_any_brief_is_written(world):  # noqa: F811
+    c, st, tape, owner, run = world
+    go_to_office(st, owner, run)
+    late(st, owner, run)
+    brief = today(c)["brief"]
+    assert brief["text"] is None and brief["legs"]
+    assert brief["fake"] is True
+
+
+def test_a_read_in_the_middle_of_a_tick_still_has_the_late_card(world):  # noqa: F811
+    c, st, tape, owner, run = world
+    go_to_office(st, owner, run)
+    late(st, owner, run)
+    key = f"late:{owner.id}:{FRI}"
+    writes, real = [], st.wake.held.set
+
+    async def watch(k, v, ttl):
+        if k == key:
+            writes.append(v)
+        return await real(k, v, ttl)
+
+    st.wake.held.set = watch
+    run(lambda: leave_tick(st, owner, st.clock()))
+    assert len(writes) == 1 and writes[0]  # one write, never blanked first
+
+
+def test_go_in_said_in_chat_ends_the_card_too(world):  # noqa: F811
+    c, st, tape, owner, run = world
+    go_to_office(st, owner, run)
+    late(st, owner, run)
+    run(lambda: plan_day(st.office, owner, FRI, "office", None))
+    run(lambda: leave_tick(st, owner, st.clock()))
+    assert today(c)["brief"]["running_late"] is None

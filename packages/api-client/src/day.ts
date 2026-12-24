@@ -8,6 +8,17 @@ export function dublinDay(add = 0, now = new Date()): string {
   return new Date(Date.UTC(of("year"), of("month") - 1, of("day") + add)).toISOString().slice(0, 10);
 }
 
+const HOUSE = { timeZone: "Europe/Dublin" } as const;
+
+/** The hour on the house's clock, for "Good morning". */
+export function dublinHour(now = new Date()): number {
+  return Number(now.toLocaleTimeString("en-IE", { ...HOUSE, hour: "2-digit", hourCycle: "h23" }).slice(0, 2));
+}
+
+export function dublinToday(now = new Date()): string {
+  return now.toLocaleDateString("en-IE", { ...HOUSE, weekday: "long", day: "numeric", month: "long" });
+}
+
 export function legLine(leg: components["schemas"]["Leg"]): string {
   return `${leg.mode === "bus" ? "Bus" : "Luas"} ${leg.route} · ${leg.board} → ${leg.alight}${leg.live ? "" : " (timetable)"}`;
 }
@@ -17,8 +28,8 @@ export function reminderWhen(r: components["schemas"]["ReminderOut"]): string {
   if (r.place) return `${(r.event ?? "").replace(/^./, (c) => c.toUpperCase())} · ${r.place}`;
   if (!r.due_at) return "";
   const due = new Date(r.due_at);
-  const time = due.toLocaleTimeString("en-IE", { hour: "2-digit", minute: "2-digit" });
-  return r.repeats ? `${due.toLocaleDateString("en-IE", { weekday: "short" })} ${time}` : time;
+  const time = due.toLocaleTimeString("en-IE", { ...HOUSE, hour: "2-digit", minute: "2-digit" });
+  return r.repeats ? `${due.toLocaleDateString("en-IE", { ...HOUSE, weekday: "short" })} ${time}` : time;
 }
 
 export function weatherLines(w: components["schemas"]["WeatherCard"]) {
@@ -41,3 +52,7 @@ export function linkParts(text: string): LinkPart[] {
   if (from < text.length) parts.push({ text: text.slice(from) });
   return parts;
 }
+
+type Schemas = components["schemas"];
+/** What a test's fake core may answer with: core's own shapes, so a made-up field fails `tsc`. */
+export type Body = Schemas[keyof Schemas] | Schemas[keyof Schemas][] | string[] | { detail: string } | null; // null: a 204
