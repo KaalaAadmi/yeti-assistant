@@ -66,3 +66,28 @@ test("your own note can be edited, title and all", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Save note" }));
   expect(sent).toEqual([["PATCH", "/v1/notes/a", { title: "Presents", body: "Linocut workshop\nWatch strap", scope: "personal", deleted: false }]]);
 });
+
+test("an emptied title is sent as empty, opening another note keeps a new draft, and a deleted note leaves no editor", async () => {
+  const sent: unknown[] = [];
+  vi.stubGlobal("fetch", async (input: Request) => {
+    if (input.method !== "GET") sent.push(await input.clone().json());
+    return new Response(JSON.stringify(input.method === "GET" ? NOTES : NOTES[0]), { headers: { "Content-Type": "application/json" } });
+  });
+  render(<Notes me={me} />);
+  await screen.findByText("Gift ideas");
+  await userEvent.type(screen.getByLabelText("New note"), "half written");
+  await userEvent.click(screen.getByRole("button", { name: /^Gift ideas/ }));
+  await userEvent.click(screen.getByRole("button", { name: /New$/ }));
+  expect(screen.getByLabelText("New note")).toHaveValue("half written");
+
+  await userEvent.click(screen.getByRole("button", { name: /^Gift ideas/ }));
+  await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+  await userEvent.clear(screen.getByLabelText("Title"));
+  await userEvent.click(screen.getByRole("button", { name: "Save note" }));
+  expect(sent.at(-1)).toMatchObject({ title: "" });
+
+  await userEvent.click(screen.getByRole("button", { name: /^Gift ideas/ }));
+  await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+  await userEvent.click(screen.getByRole("button", { name: "Delete note Gift ideas" }));
+  expect(screen.queryByRole("button", { name: "Save note" })).not.toBeInTheDocument();
+});

@@ -65,6 +65,13 @@ async def test_only_the_author_edits_and_a_deleted_note_disappears():
     assert await notes.visible_to(FLATMATE) == [] and await notes.search(FLATMATE, "bins") == []
 
 
+async def test_an_emptied_title_is_removed_and_an_unsent_one_is_kept():
+    notes = service()
+    n = await notes.add(PARTNER, "horse staple", title="Wifi code")
+    assert (await notes.edit(PARTNER, n["id"], body="battery"))["title"] == "Wifi code"
+    assert (await notes.edit(PARTNER, n["id"], title=""))["title"] is None
+
+
 class LeakyStore(MemoryNotes):
     """A store that hides nothing, as a Postgres without row-level security would. It leaves the
     wall in `Notes` as the only one standing."""

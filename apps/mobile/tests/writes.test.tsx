@@ -227,3 +227,63 @@ describe("What the web can send and the phone can too", () => {
     expect(await screen.findByText("Approve the change for Marco in Approvals.")).toBeTruthy();
   });
 });
+
+describe("What the Ponytail review found", () => {
+  const media = {
+    "GET /v1/media/requests": () => json({ fake: false, requests: [] }),
+    "GET /v1/media/downloads": () => json({ fake: false, downloads: [] }),
+    "GET /v1/media/space": () => refusal("no", 403),
+  };
+  const film: S["MediaResult"] = { ref: "f1", kind: "movie", title: "Dune", display: "Dune (2021)", subtitle: "", overview: "", image: null, in_library: false, year: 2021 };
+  const search = async (words: string) => {
+    const box = await screen.findByLabelText("Search films and shows");
+    await fireEvent.changeText(box, words);
+    await fireEvent(box, "submitEditing");
+  };
+
+  test("Media: results say which is which, a refused search says why, and the searched words are sent", async () => {
+    let down = false;
+    const core = await start(
+      {
+        ...media,
+        "GET /v1/media/search": () => (down ? refusal("Sherpa is down.", 502) : json({ results: [film] } satisfies S["MediaSearch"])),
+        "POST /v1/media/requests": () => json({ fake: false, request: { id: 1, kind: "movie", status: "requested", title: "Dune" } } satisfies S["MediaRequested"], 201),
+      },
+      "/media",
+    );
+    await search("dune");
+    expect(await screen.findByText("Dune (2021)")).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Search films and shows"), "something else");
+    await fireEvent.press(screen.getByRole("button", { name: "Request" }));
+    await waitFor(() => expect(writes(core)).toEqual([["POST", "/v1/media/requests", { kind: "movie", ref: "f1", query: "dune" }]]));
+
+    await search("dune");
+    await screen.findByText("Dune (2021)");
+    down = true;
+    await search("dune");
+    expect(await screen.findByText("Sherpa is down.")).toBeTruthy();
+    expect(screen.queryByText("Dune (2021)")).toBeNull();
+  });
+});
+
+test("Reminders: a second tap while the first is on its way makes no second reminder", async () => {
+  let answer = (_: Response) => {};
+  const core = await start(
+    { "GET /v1/reminders": () => json([]), "GET /v1/timers": () => json([]), "POST /v1/reminders": () => new Promise<Response>((done) => (answer = done)) },
+    "/reminders",
+  );
+  await fireEvent.press(await screen.findByRole("button", { name: "New reminder" }));
+  await fireEvent.changeText(screen.getByLabelText("Reminder text"), "Call mum");
+  await fireEvent.changeText(screen.getByLabelText("Time"), "18:00");
+  await fireEvent.press(screen.getByRole("button", { name: "Add" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Add" }));
+  expect(writes(core)).toHaveLength(1);
+  await act(async () => answer(refusal("no", 400)));
+});
+
+test("Today reads again when the live connection comes back", async () => {
+  const core = await start({ "GET /v1/today": () => json({ brief: null, leave_by: "", office_week: { week_start: "2026-12-21", done: 0, target: 3, days: [] }, reminders: [], shopping_open: 0 }) }, "/today");
+  await waitFor(() => expect(core.calls.filter((c) => c.path === "/v1/today")).toHaveLength(1));
+  await act(async () => mockEmit({ type: "ready" }));
+  await waitFor(() => expect(core.calls.filter((c) => c.path === "/v1/today")).toHaveLength(2));
+});

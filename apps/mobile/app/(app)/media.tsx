@@ -13,7 +13,7 @@ import type { components } from "@yeti/api-client";
 import { MEDIA_KIND_LABEL, MEDIA_KINDS } from "@yeti/api-client";
 import { Check, ChevronLeft, Download, Film, HardDrive, Plus, Search } from "lucide-react-native";
 
-import { refused } from "../../src/refused";
+import { detailOf, refused } from "../../src/refused";
 import { useSession } from "../../src/session";
 import { color, radius, space, ty } from "../../src/theme";
 import { Button, IconButton, Screen } from "../../src/ui";
@@ -50,6 +50,7 @@ export default function Media() {
   const [asking, setAsking] = useState<string | null>(null); // a book waiting for its format
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
   const [searching, setSearching] = useState(false);
+  const [searched, setSearched] = useState(""); // the words behind the results, not what is in the box now
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -98,9 +99,9 @@ export default function Media() {
       const res = await api.GET("/v1/media/search", {
         params: { query: { kind, q: searchQuery.trim() } },
       });
-      if (res.data) {
-        setSearchResults((res.data.results ?? []));
-      }
+      setSearchResults(res.data?.results ?? []);
+      setSearched(searchQuery.trim());
+      setNote(res.data ? null : detailOf(res.error, "Search failed."));
     } catch {
       setNote("Search failed.");
     } finally {
@@ -109,7 +110,7 @@ export default function Media() {
   };
 
   const requestMedia = async (item: SearchResult, format?: "ebook" | "audiobook") => {
-    const body = { kind: item.kind as Kind, ref: item.ref, query: searchQuery.trim(), ...(format ? { format } : {}) };
+    const body = { kind: item.kind as Kind, ref: item.ref, query: searched, ...(format ? { format } : {}) };
     const problem = await refused(api.POST("/v1/media/requests", { body }), "Could not request media.");
     setNote(problem ?? `Requested ${item.title}.`);
     if (problem) return;
@@ -200,7 +201,7 @@ export default function Media() {
                 }}
               >
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={ty.bodyMedium}>{sr.title}</Text>
+                  <Text style={ty.bodyMedium}>{sr.display || sr.title}</Text>
                   <Text style={ty.caption}>{MEDIA_KIND_LABEL[sr.kind] ?? sr.kind}</Text>
                 </View>
                 {sr.in_library ? (

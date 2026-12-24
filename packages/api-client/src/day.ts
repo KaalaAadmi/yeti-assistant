@@ -30,12 +30,14 @@ export function legLine(leg: components["schemas"]["Leg"]): string {
 }
 
 /** When a reminder goes off: a place, a time, or for a repeating one the next day and time. */
-export function reminderWhen(r: components["schemas"]["ReminderOut"]): string {
+export function reminderWhen(r: components["schemas"]["ReminderOut"], now = new Date()): string {
   if (r.place) return `${(r.event ?? "").replace(/^./, (c) => c.toUpperCase())} · ${r.place}`;
   if (!r.due_at) return "";
   const due = new Date(r.due_at);
   const time = due.toLocaleTimeString("en-IE", { ...HOUSE, hour: "2-digit", minute: "2-digit" });
-  return r.repeats ? `${due.toLocaleDateString("en-IE", { ...HOUSE, weekday: "short" })} ${time}` : time;
+  if (!r.repeats && dublinDay(0, due) === dublinDay(0, now)) return time;
+  const day = due.toLocaleDateString("en-IE", { ...HOUSE, weekday: "short", ...(r.repeats ? {} : { day: "numeric", month: "short" }) });
+  return `${day.replace(",", "")} ${time}`;
 }
 
 export function weatherLines(w: components["schemas"]["WeatherCard"]) {

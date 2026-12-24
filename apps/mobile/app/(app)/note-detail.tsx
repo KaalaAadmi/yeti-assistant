@@ -70,7 +70,7 @@ export default function NoteDetail() {
     setSaving(true);
     try {
       const sent = id
-        ? api.PATCH("/v1/notes/{note_id}", { params: { path: { note_id: id } }, body: { title: title.trim() || null, body: body.trim(), scope, deleted: false } })
+        ? api.PATCH("/v1/notes/{note_id}", { params: { path: { note_id: id } }, body: { title: title.trim(), body: body.trim(), scope, deleted: false } })
         : api.POST("/v1/notes", { body: { title: title.trim() || null, body: body.trim(), scope } });
       const problem = await refused(sent, "Could not save note.");
       if (problem) return setNoteMsg(problem);

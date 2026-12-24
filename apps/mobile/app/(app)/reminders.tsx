@@ -1,5 +1,5 @@
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -10,7 +10,7 @@ import {
   View,
 } from "react-native";
 import { type components, dublinDay, reminderWhen } from "@yeti/api-client";
-import { Bell, Check, ChevronLeft, Clock, Plus, Trash2, X } from "lucide-react-native";
+import { Bell, ChevronLeft, Clock, Plus, Trash2, X } from "lucide-react-native";
 
 import { useLive } from "../../src/live";
 import { refused } from "../../src/refused";
@@ -34,6 +34,7 @@ export default function Reminders() {
   const [time, setTime] = useState("");
   const { on } = useLive();
   const [creating, setCreating] = useState(false);
+  const sending = useRef(false); // a second tap must not make a second reminder
   const [note, setNote] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -70,9 +71,12 @@ export default function Reminders() {
 
   // The day and time are Dublin's wall clock, sent as they are: core reads a bare time as Dublin's.
   const addReminder = async () => {
-    if (!newText.trim()) return;
+    if (!newText.trim() || sending.current) return;
+    sending.current = true;
     const when = `${day.trim()}T${time.trim().padStart(5, "0")}`;
-    if (await write(api.POST("/v1/reminders", { body: { text: newText.trim(), when } }), "I couldn't set that. Check the day and time.")) {
+    const made = await write(api.POST("/v1/reminders", { body: { text: newText.trim(), when } }), "I couldn't set that. Check the day and time.");
+    sending.current = false;
+    if (made) {
       setNewText("");
       setTime("");
       setCreating(false);
@@ -102,7 +106,6 @@ export default function Reminders() {
     ["WENT OFF", shown.filter((r) => r.status === "delivered")],
   ];
   const row = (r: Reminder) => {
-              const isDone = r.status === "done";
               return (
                 <View
                   key={r.id}
@@ -119,31 +122,18 @@ export default function Reminders() {
                   <Pressable
                     accessibilityRole="checkbox"
                     accessibilityLabel={r.text}
-                    accessibilityState={{ checked: isDone }}
+                    accessibilityState={{ checked: false }}
                     onPress={() => act(r.id, "done")}
                     style={{
                       width: 24,
                       height: 24,
                       borderRadius: radius.sm,
                       borderWidth: 1.5,
-                      borderColor: isDone ? color.accent.primary : color.border.strong,
-                      backgroundColor: isDone ? color.accent.primary : "transparent",
-                      alignItems: "center",
-                      justifyContent: "center",
+                      borderColor: color.border.strong,
                     }}
-                  >
-                    {isDone && <Check size={16} color={color.text.onAccent} strokeWidth={2.5} />}
-                  </Pressable>
+                  />
                   <View style={{ flex: 1 }}>
-                    <Text
-                      style={[
-                        ty.body,
-                        {
-                          color: isDone ? color.text.muted : color.text.primary,
-                          textDecorationLine: isDone ? "line-through" : "none",
-                        },
-                      ]}
-                    >
+                    <Text style={[ty.body, { color: color.text.primary }]}>
                       {r.text}
                     </Text>
                     <Text style={ty.caption}>

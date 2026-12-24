@@ -36,10 +36,10 @@ export function Notes({ me }: { me: Me }) {
     setScope(note?.scope ?? "personal");
   };
   async function save() {
-    const given = { title: title.trim() || null, body, scope };
+    const given = { title: title.trim(), body, scope };
     const { response } = editing
       ? await api(me.role).PATCH("/v1/notes/{note_id}", { params: { path: { note_id: editing } }, body: { ...given, deleted: false } })
-      : await api(me.role).POST("/v1/notes", { body: { ...given, title: given.title ?? undefined } });
+      : await api(me.role).POST("/v1/notes", { body: { ...given, title: given.title || undefined } });
     setNote(response.ok ? "Saved." : response.status === 403 ? "You need Arnav's permission to write shared notes." : fail);
     if (response.ok) write(null);
     void load();
@@ -47,6 +47,7 @@ export function Notes({ me }: { me: Me }) {
   async function remove(id: string) {
     const { response } = await api(me.role).PATCH("/v1/notes/{note_id}", { params: { path: { note_id: id } }, body: { deleted: true } });
     setNote(response.ok ? "Deleted." : fail);
+    if (response.ok && id === editing) write(null);
     void load();
   }
 
@@ -59,7 +60,7 @@ export function Notes({ me }: { me: Me }) {
         <h3 className="caption">{title}</h3>
         {scoped.map((n) => (
           <div key={n.id} className={`note-row${n.id === picked ? " on" : ""}`}>
-            <button className="pick" onClick={() => { setPicked(n.id); write(null); }} aria-current={n.id === picked}>
+            <button className="pick" onClick={() => { setPicked(n.id); if (editing) write(null); }} aria-current={n.id === picked}>
               <strong>{n.title ?? n.body}</strong>
               <span className="muted">{n.scope === "personal" ? "Just you" : "Shared"} · Updated {updated(n)}</span>
             </button>
@@ -73,7 +74,7 @@ export function Notes({ me }: { me: Me }) {
       <div className="notes-list">
         <div className="page-head">
           <h1>Notes</h1>
-          <button onClick={() => { setPicked(null); write(null); }}><Plus size={16} /> New</button>
+          <button onClick={() => { setPicked(null); if (editing) write(null); }}><Plus size={16} /> New</button>
         </div>
         <label className="search"><Search size={16} /><input aria-label="Search notes" placeholder="Search notes" value={find} onChange={(e) => setFind(e.target.value)} /></label>
         {notes.length === 0 && <p className="muted">No notes yet.</p>}

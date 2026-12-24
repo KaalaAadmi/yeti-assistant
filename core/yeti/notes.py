@@ -82,7 +82,7 @@ class Notes:
             raise ValueError("Scope is personal or shared.")
         note = dict(
             note,
-            title=note["title"] if title is None else title,
+            title=note["title"] if title is None else title or None,  # "" removes it
             body=note["body"] if body is None else body,
             scope=scope or note["scope"],
             updated_at=datetime.now(UTC),

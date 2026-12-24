@@ -50,7 +50,7 @@ export default function Today() {
 
   useFocusEffect(useCallback(() => void load(), [load])); // a hidden tab stays mounted: read again
   // A leave-by or running-late notice means the cards have changed.
-  useEffect(() => on((e) => void ((e.type === "routine.notice" || e.type === "answered") && load())), [on, load]);
+  useEffect(() => on((e) => void ((e.type === "routine.notice" || e.type === "answered" || e.type === "ready") && load())), [on, load]);
 
   const onRefresh = () => {
     setRefreshing(true);
