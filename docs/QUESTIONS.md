@@ -240,8 +240,8 @@ YETI's join link, signs in, and YETI binds that sign-in to the invite (one use, 
 by email. Recommend A.
 
 78. **Removing someone.** The technical spec disables their Authentik account; `AGENTS.md` forbids admin
-access. Recommend: YETI refuses their token at once by itself, and tells Arnav to disable the account in
-Authentik.
+access. Recommend: YETI refuses their token at once by itself (except for the export, Q89), and tells Arnav
+to disable the account in Authentik after the export or the 7 days.
 
 79. **Flatmates can't open the web app.** It is behind Caddy and reached over Tailscale, but the join link
 and the Google Calendar callback are web addresses. Option A: the tunnel also serves the join page, its
@@ -286,16 +286,21 @@ replaced at each use; the web keeps its refresh token in the tab's session stora
 88. **What must be built before 12b merges?** The section 11 check in `PROGRESS.md` found:
    a. both apps: the Today cards for weather, bus and Luas legs and running late are always empty, because
       core never sends those fields (the fake core and the tests made them up);
-   b. phone: no in-app notice ever shows, so a reminder or timer firing with the app open is silent;
+   b. phone: no in-app notice ever shows, so a reminder, timer or running-late notice arriving with the app
+      open is silent;
    c. phone: Reminders shows no place (no Places group) and marks no repeating reminder;
    d. both apps: no source chips on web answers, and links aren't tappable;
-   e. web: no "Go in" or "Work from home" when running late, and today can't be marked as a day off;
+   e. web: today can't be marked as a day off;
    f. neither: no Widgets surface for leave-by (the product spec only names a widget for the vacuum).
 Also, outside section 11's rows, only the web can set a room "private to" someone. Recommend: one or two
-sessions build a to e and the room setting, each with a test against core's real shapes (the generated
-client types, not hand-written ones); waive f until after Gate 0. Then 12b merges.
+sessions build a to e and the room setting; first give `brief`, `office_week` and the media responses real
+response models in core and regenerate the client, so the apps and their tests can't invent fields; waive f
+until after Gate 0. Then 12b merges.
 
 89. **The export link for someone being removed.** The technical spec gives them one before their data is
 deleted, and `removal.py` leaves it empty until milestone 13. YETI refuses a removed person's token, so they
-can't sign in to fetch it. Option A: a one-use link, good for the 7 days, sent to their email, that downloads
-their notes and memories without a sign-in. Option B: Arnav downloads it and hands it over. Recommend A.
+can't sign in to fetch it. Option A: a one-use emailed link that downloads their notes and memories with no
+sign-in (but private data is never emailed, and anyone holding the link could read them). Option B: Arnav
+downloads it and hands it over (but personal notes are only their owner's, by any route). Option C: for the
+7 days their sign-in works for the export route only, and gets 401 everywhere else; the Authentik account is
+disabled after the export or the 7 days, not at once as the technical spec lists it. Recommend C.

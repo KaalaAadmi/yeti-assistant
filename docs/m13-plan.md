@@ -25,7 +25,8 @@ Each is one branch review. All of it is built and tested here against fakes.
 
 ### S1. Sign-in in core
 - Verify Authentik access tokens against its JWKS: signature, `iss`, `aud`, `exp` (API "YETI core
-  API"; TRD "Security model"). The person is `users.authentik_sub`. A removed person is refused.
+  API"; TRD "Security model"). The person is `users.authentik_sub`. A removed person is refused everything
+  but their export (Q89).
 - Owner bootstrap (Q76; by email only if people can't change their own in Authentik). A join link binds a `sub` to the invited person (Q77).
 - `auth_time` opens the 10-minute device registration window (API, `POST /v1/devices`), replacing
   `/v1/dev/sign-in`.
@@ -36,8 +37,8 @@ Each is one branch review. All of it is built and tested here against fakes.
 - One new dependency for JWT checking (PyJWT).
 - A removed person's export link (TRD "People and access"; Q89) replaces the empty `export_link`.
 - **Done when:** the role and permission tests pass with real tokens from the test issuer; a wrong
-  issuer, wrong audience, expired or unsigned token, and a removed person each get 401; the dev
-  login still works in development.
+  issuer, wrong audience, expired or unsigned token gets 401; a removed person gets 401 everywhere except
+  their export; the dev login still works in development.
 
 ### S2. Sign-in on the web and the phone
 - Authorization code with PKCE; short-lived tokens refreshed in the background (TRD "Security
