@@ -23,7 +23,7 @@ Marks:
   Expect a table of item names with masked secrets and hostnames; no raw secrets printed. (m1, m2, m7, m8)
 
 - [ ] **1.3 Model gateway on the AI box (m0, m4).**
-  Point `LITELLM_API_BASE` at the K8 Plus LiteLLM gateway (`http://homelab:4000`) with `LITELLM_API_KEY=yeti-dev`. Ensure local models answer for `yeti-fast`, `yeti-deep`, `yeti-private`, `yeti-coder`, `yeti-writer`, `yeti-vision`, and `yeti-embed` (Ollama `qwen3-embedding:0.6b`).
+  Point `LITELLM_BASE_URL` at the K8 Plus LiteLLM gateway (`http://homelab:4000`) with `LITELLM_API_KEY=yeti-dev`. Ensure local models answer for `yeti-fast`, `yeti-deep`, `yeti-private`, `yeti-coder`, `yeti-writer`, `yeti-vision`, and `yeti-embed` (Ollama `qwen3-embedding:0.6b`).
   Verify in gateway logs that core sends no `max_tokens`, no `reasoning_effort`, and no `chat_template_kwargs`. (m0, m4, m11, m12)
 
 - [ ] **1.4 Hindsight memory service (m5).**
@@ -246,6 +246,10 @@ Marks:
   8. If you map `yeti-tts` to a local voice: the reply is spoken, a tap on the square stops it, and it plays
      from the speaker, not the earpiece. Unmapped, the reply is text only.
   9. Web app: the same hold in your browser, and refuse the microphone once: expect a plain sentence. (m12b)
+  Then hold the mic for a full 60 seconds on the iPhone and again in the browser: neither may say the
+  recording is too long. Ask something private by voice ("how did I sleep?"): the full answer is on screen
+  and nothing is read aloud. With `YETI_TTS_VOICE` empty, a spoken reply still plays (LiteLLM's mapping
+  picks the voice); if it fails, set the voice name your speech model uses. (prompt 44)
 
 ---
 
@@ -295,7 +299,7 @@ Marks:
 - [ ] **3.9 Removing a person and 7-day memory grace period (m5, m6).**
   In People screen, remove a test person.
   Expect nothing to change until you approve it in Approvals; then the person is disabled immediately.
-  Verify in database that memory bank and personal notes are scheduled for deletion after 7 days, and that Undo can restore them before the grace period expires. After the 7 days, their name in Approvals and History reads "a former
+  Verify in database that memory bank and personal notes are scheduled for deletion after 7 days, and that Undo, on the People screen of the phone or the web, asks for your approval and then restores them before the grace period expires. After the 7 days, their name in Approvals and History reads "a former
   member". (m5, m6)
 
 - [ ] **3.10 UI performance, Reduce Motion, and orb rendering (m12). [iPhone]**

@@ -221,3 +221,59 @@ full private answer on screen (a prompt change, not made yet).
 ANSWERED: yes. Built: an app voice turn writes the full answer on screen. "Sent to your phone" stays
 for a speaker or Voice PE turn (Phase 2). Its eval case is added; not run, as `yeti-private` is
 unmapped in dev.
+
+## Milestone 13 (plan in `docs/m13-plan.md`)
+
+75. **Dev login set in production: refuse or ignore?** The connectors file says it is ignored, and core
+does that. Prompt 44 says core refuses to start with it on. Recommend: refuse, for `YETI_DEV_LOGIN`
+only; the other dev settings stay ignored.
+
+76. **Who is the first owner?** Production has no people, and the spec doesn't say how Arnav becomes one.
+Option A: a `YETI_OWNER_EMAIL` setting; while there is no owner, the first sign-in with that email from
+our Authentik becomes the owner. Option B: a command run on the box. Recommend A: no terminal step.
+
+77. **How is an Authentik account tied to a person?** YETI has no Authentik admin access, so it can't make
+the invite the technical spec describes. Option A: Arnav makes the account in Authentik, the person opens
+YETI's join link, signs in, and YETI binds that sign-in to the invite (one use, 24 hours). Option B: match
+by email. Recommend A.
+
+78. **Removing someone.** The technical spec disables their Authentik account; `AGENTS.md` forbids admin
+access. Recommend: YETI refuses their token at once by itself, and tells Arnav to disable the account in
+Authentik.
+
+79. **Flatmates can't open the web app.** It is behind Caddy and reached over Tailscale, but the join link
+and the Google Calendar callback are web addresses. Option A: the tunnel also serves the join page, its
+call and the Google callback, and nothing else of the web app. Option B: joining happens only in the phone
+app. Recommend A, and say so in the technical spec, which says the tunnel serves only the household API.
+
+80. **One address or two?** Owner routes need Arnav's Tailscale address; everyone else comes by the tunnel.
+Option A: one name, `yeti.<domain>`, which AdGuard resolves to the box's Tailscale address for Arnav's
+devices and public DNS sends to the tunnel. Option B: a server address setting in the app. Recommend A, if
+the tailnet uses AdGuard for DNS. Passkeys are tied to the name, so this must be settled before any are made.
+
+81. **Which routes are "Tailscale only", and what counts?** Recommend: people, invites (not join), services,
+system, usage, budget, wardrobe, `/metrics` and `/healthz`; only `100.64.0.0/10` and Tailscale's IPv6
+range, not the home network; and core believes `X-Forwarded-For` only from Caddy's address.
+
+82. **Where is the tunnel rate-limited, and how much?** The spec gives no number. Recommend: in core with
+Valkey (no Caddy plugin, testable here): 120 requests a minute per person, 10 a minute per address for
+anything unsigned, chat included in the person's limit.
+
+83. **Which ports are published?** The spec lists none for YETI. Home Assistant is on the host network and
+must reach core's webhooks. Recommend: core on `127.0.0.1:8000` only; Caddy and the Discord bot use the
+container name.
+
+84. **"Everything from Vaultwarden."** Some values can't be: the Vaultwarden sign-in itself,
+`YETI_SECRET_KEY`, the database passwords and the Discord bot's service token. Recommend: those stay in
+the box's `.env` (the technical spec's Ansible Vault), everything else comes from the collection. Keep a
+copy of `YETI_SECRET_KEY` outside the box: without it a restored database's saved tokens can't be read.
+
+85. **How is "local roles never fall back" checked?** Core only sees role names. Recommend: a home step that
+stops the local model and expects a refusal, and an example LiteLLM file in `deploy/` with a test.
+
+86. **Where do the home tests run?** Several steps use the dev setup (`X-Dev-User`, `/v1/dev` routes, the
+four fake users), which production doesn't have. Recommend: run them once, on the box in production, and
+rewrite those steps in session 6.
+
+87. **Token lifetimes.** "Short-lived" has no number. Recommend: access 10 minutes; refresh 30 days,
+replaced at each use; the web keeps its refresh token in the tab's session storage.
