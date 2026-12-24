@@ -128,6 +128,7 @@ export default function Today() {
                 </View>
                 {late.next && <Text style={ty.bodyMedium}>Next bus that works: {legLine(late.next)}</Text>}
                 <Text style={ty.bodyMedium}>You’d arrive {late.arrive}</Text>
+                {brief?.fake && <Text style={ty.caption}>(demo data)</Text>}
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
                   {late.choices.map((c) => (
                     <Button key={c.value} title={c.label} tone="secondary" onPress={() => void put(0, { planned: c.value }, "Could not save today's plan.")} />
@@ -153,7 +154,7 @@ export default function Today() {
                 {legs.map((l) => (
                   <Text key={l.mode} style={[ty.code, { color: color.text.secondary }]}>{legLine(l)}</Text>
                 ))}
-                {legs.length > 0 && brief?.fake && <Text style={ty.caption}>(demo data)</Text>}
+                {brief?.fake && <Text style={ty.caption}>(demo data)</Text>}
               </View>
             ) : null}
 

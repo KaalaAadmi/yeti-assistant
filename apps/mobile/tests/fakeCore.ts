@@ -1,3 +1,4 @@
+import type { Body } from "@yeti/api-client";
 // A fake core: answers the routes the app calls. No network. Each test sets what it needs.
 import type { components } from "@yeti/api-client";
 
@@ -7,7 +8,7 @@ export type Route = (url: URL, body?: unknown) => Response | Promise<Response>;
 const reply = (body: unknown, status: number) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 /** Only core's own shapes: a made-up field fails `tsc`. */
-export const json = (body: S[keyof S] | S[keyof S][] | string[], status = 200) => reply(body, status);
+export const json = (body: NonNullable<Body>, status = 200) => reply(body, status);
 export const refusal = (detail: string, status: number) => reply({ detail }, status);
 
 export const USERS: S["DevUser"][] = [

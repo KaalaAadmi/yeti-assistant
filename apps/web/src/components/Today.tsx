@@ -72,6 +72,7 @@ export function TodayScreen({ me }: { me: Me }) {
         <div className="card pending" role="region" aria-label="Running late">
           <p className="caption"><Route size={16} /> You&apos;re running late</p>
           <p>{late.text}</p>
+          {b?.fake && <p className="muted">(demo data)</p>}
           {late.next && <p className="mono">Next bus that works: {legLine(late.next)}</p>}
           <p>You&apos;d arrive {late.arrive}</p>
           <div className="tabs">

@@ -1,3 +1,4 @@
+import type { Body } from "./day";
 import { describe, expect, test } from "vitest";
 
 import { dublinDay, dublinHour, dublinToday, linkParts, legLine, reminderWhen, weatherLines } from "./day";
@@ -40,3 +41,7 @@ test("the greeting, the date and a reminder's time are Dublin's, not the device'
   const r = { id: "r", text: "x", status: "scheduled", due_at: "2026-06-30T23:30:00Z", repeats: true, place: null, event: null, delivered_at: null, mine: true, created_by_you: true, for_house: false };
   expect(reminderWhen(r)).toBe("Wed 00:30");
 });
+
+// checked by tsc: a fixture cannot borrow another model's field
+// @ts-expect-error id is not a field of Ticked, and no model is just {id, done}
+export const borrowed: Body = { id: "x", done: true };

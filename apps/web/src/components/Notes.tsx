@@ -13,6 +13,8 @@ type Note = components["schemas"]["NoteOut"];
 export function Notes({ me }: { me: Me }) {
   const [notes, setNotes] = useState<Note[]>([]);
   const [body, setBody] = useState("");
+  const [title, setTitle] = useState("");
+  const [editing, setEditing] = useState<string | null>(null);
   const [scope, setScope] = useState<"personal" | "shared">("personal");
   const [note, setNote] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
@@ -26,10 +28,20 @@ export function Notes({ me }: { me: Me }) {
   }, [me.role]);
   useEffect(() => void load(), [load]);
 
-  async function add() {
-    const { response } = await api(me.role).POST("/v1/notes", { body: { body, scope } });
+  const write = (id: string | null) => {
+    const note = notes.find((n) => n.id === id);
+    setEditing(id);
+    setTitle(note?.title ?? "");
+    setBody(note?.body ?? "");
+    setScope(note?.scope ?? "personal");
+  };
+  async function save() {
+    const given = { title: title.trim() || null, body, scope };
+    const { response } = editing
+      ? await api(me.role).PATCH("/v1/notes/{note_id}", { params: { path: { note_id: editing } }, body: { ...given, deleted: false } })
+      : await api(me.role).POST("/v1/notes", { body: { ...given, title: given.title ?? undefined } });
     setNote(response.ok ? "Saved." : response.status === 403 ? "You need Arnav's permission to write shared notes." : fail);
-    if (response.ok) setBody("");
+    if (response.ok) write(null);
     void load();
   }
   async function remove(id: string) {
@@ -47,7 +59,7 @@ export function Notes({ me }: { me: Me }) {
         <h3 className="caption">{title}</h3>
         {scoped.map((n) => (
           <div key={n.id} className={`note-row${n.id === picked ? " on" : ""}`}>
-            <button className="pick" onClick={() => setPicked(n.id)} aria-current={n.id === picked}>
+            <button className="pick" onClick={() => { setPicked(n.id); write(null); }} aria-current={n.id === picked}>
               <strong>{n.title ?? n.body}</strong>
               <span className="muted">{n.scope === "personal" ? "Just you" : "Shared"} · Updated {updated(n)}</span>
             </button>
@@ -61,7 +73,7 @@ export function Notes({ me }: { me: Me }) {
       <div className="notes-list">
         <div className="page-head">
           <h1>Notes</h1>
-          <button onClick={() => setPicked(null)}><Plus size={16} /> New</button>
+          <button onClick={() => { setPicked(null); write(null); }}><Plus size={16} /> New</button>
         </div>
         <label className="search"><Search size={16} /><input aria-label="Search notes" placeholder="Search notes" value={find} onChange={(e) => setFind(e.target.value)} /></label>
         {notes.length === 0 && <p className="muted">No notes yet.</p>}
@@ -70,11 +82,12 @@ export function Notes({ me }: { me: Me }) {
       </div>
       <div className="notes-detail">
         {note && <p role="status" className="notice">{note}</p>}
-        {open ? (
+        {open && editing !== open.id ? (
           <>
             <div className="acts">
               <span className="chip">{open.scope === "personal" ? <><Lock size={14} /> Personal</> : "Shared with the house"}</span>
               <span className="chip"><Check size={14} /> Updated {updated(open)}</span>
+              {open.mine && <button onClick={() => write(open.id)}>Edit</button>}
             </div>
             <h2 className="note-title">{open.title ?? open.body.split("\n")[0]}</h2>
             <p className="note-body">{open.title ? open.body : open.body.split("\n").slice(1).join("\n")}</p>
@@ -88,9 +101,10 @@ export function Notes({ me }: { me: Me }) {
                 <option value="shared">The house</option>
               </select>
             </label>
+            <input aria-label="Title" placeholder="Title (optional)" maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
             <textarea aria-label="New note" placeholder="Write a note" value={body} onChange={(e) => setBody(e.target.value)} />
             <p className="muted">Personal notes are only for you. Shared notes are for the whole house.</p>
-            <div className="acts"><button className="primary" onClick={() => void add()} disabled={!body.trim()}>Add note</button></div>
+            <div className="acts"><button className="primary" onClick={() => void save()} disabled={!body.trim()}>{editing ? "Save note" : "Add note"}</button></div>
           </div>
         )}
       </div>

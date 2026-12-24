@@ -22,6 +22,9 @@ export function dublinToday(now = new Date()): string {
 /** Where a request came from, as History names it. */
 export const CHANNEL: Record<string, string> = { voice: "Voice", ios: "Phone", android: "Phone", web: "Web", desktop: "Desktop", discord: "Discord", openwebui: "Open WebUI", routine: "Schedule" };
 
+export const MEDIA_KINDS = ["movie", "series", "anime", "music", "book", "comic", "manga"] as const satisfies readonly components["schemas"]["MediaResult"]["kind"][];
+export const MEDIA_KIND_LABEL: Record<string, string> = { movie: "Film", series: "Series", anime: "Anime", music: "Music", book: "Book", comic: "Comic", manga: "Manga" };
+
 export function legLine(leg: components["schemas"]["Leg"]): string {
   return `${leg.mode === "bus" ? "Bus" : "Luas"} ${leg.route} · ${leg.board} → ${leg.alight}${leg.live ? "" : " (timetable)"}`;
 }
@@ -58,4 +61,9 @@ export function linkParts(text: string): LinkPart[] {
 
 type Schemas = components["schemas"];
 /** What a test's fake core may answer with: core's own shapes, so a made-up field fails `tsc`. */
-export type Body = Schemas[keyof Schemas] | Schemas[keyof Schemas][] | string[] | { detail: string } | null; // null: a 204
+// A plain union lets a fixture borrow a field from any other model; this forbids the foreign ones.
+// keys a model names; an open `{[key: string]: unknown}` one names none
+type Named<T> = T extends unknown ? keyof { [K in keyof T as string extends K ? never : number extends K ? never : K]: 0 } : never;
+type Exact<T, All extends PropertyKey = Named<T>> = T extends unknown ? T & Partial<Record<Exclude<All, keyof T>, never>> : never;
+type Model = Exact<Schemas[keyof Schemas] | { detail: string }>;
+export type Body = Model | Model[] | string[] | null; // null: a 204

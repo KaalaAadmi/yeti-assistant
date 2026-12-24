@@ -98,6 +98,12 @@ describe("Today screen", () => {
   };
   const saved = () => core.calls.filter((c) => c.method === "PUT").map((c) => [c.path, c.body]);
 
+  test("a running-late card from fake times says so, with or without legs", async () => {
+    const brief = { ...LATE.brief!, fake: true, legs: [] };
+    await show({ ...LATE, brief });
+    expect(screen.getAllByText("(demo data)")).toHaveLength(2); // the card and the leave-by
+  });
+
   test("the header is Dublin's date and hour, whatever zone the phone is set to", async () => {
     jest.useFakeTimers({ now: new Date("2026-12-24T22:30:00Z"), advanceTimers: true }); // already the 25th east of here
     await show(TODAY);
@@ -297,7 +303,7 @@ describe("Lists screen", () => {
       {
         ...NONE,
         "GET /v1/lists": () =>
-          json([{ id: "g", name: "Groceries", items: [{ id: "done-1", text: "Apples", done: true }, { id: "open-1", text: "Oat milk", done: false }] }]),
+          json([{ id: "g", name: "Groceries", shared: true, items: [{ id: "done-1", text: "Apples", done: true }, { id: "open-1", text: "Oat milk", done: false }] }]),
         "PATCH /v1/lists/items/:item_id": (url: URL) => {
           calls.push(`PATCH ${url.pathname.split("/").pop()}`);
           return json({});

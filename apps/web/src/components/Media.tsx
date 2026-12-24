@@ -4,11 +4,10 @@ import { Plus, Search } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api } from "@/api/client";
+import { MEDIA_KIND_LABEL, MEDIA_KINDS } from "@yeti/api-client";
 import type { Me } from "@/session";
 import type { components } from "@yeti/api-client";
 
-const KINDS = ["movie", "series", "anime", "music", "book", "comic", "manga"] as const;
-const KIND_LABEL: Record<string, string> = { movie: "Film", series: "Series", anime: "Anime", music: "Music", book: "Book", comic: "Comic", manga: "Manga" };
 
 type Result = components["schemas"]["MediaResult"];
 type Row = components["schemas"]["MediaRow"];
@@ -34,7 +33,7 @@ const gb = (n: number) => `${Math.round(n / 1e9)} GB`;
 // Search, request, your requests, what is downloading, and (Arnav only) the disk. Every request
 // goes to core as the signed-in person; core tells Sherpa who it is for.
 export function Media({ me }: { me: Me }) {
-  const [kind, setKind] = useState<(typeof KINDS)[number]>("movie");
+  const [kind, setKind] = useState<(typeof MEDIA_KINDS)[number]>("movie");
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Result[] | null>(null);
   const [asking, setAsking] = useState<Result | null>(null); // a book waiting for its format
@@ -81,7 +80,7 @@ export function Media({ me }: { me: Me }) {
 
   async function request(r: Result, format?: "ebook" | "audiobook") {
     setNote(null);
-    const k = KINDS.find((x) => x === r.kind);
+    const k = MEDIA_KINDS.find((x) => x === r.kind);
     if (!k) return;
     const { response, error } = await api(me.role).POST("/v1/media/requests", { body: { kind: k, ref: r.ref, query, ...(format ? { format } : {}) } });
     if (!response.ok) return setNote(detailOf(error, "That request didn't work."));
@@ -114,8 +113,8 @@ export function Media({ me }: { me: Me }) {
         <button className="primary" onClick={() => box.current?.focus()}><Plus size={16} /> Request</button>
       </div>
       <form className="media-search" onSubmit={(e) => void search(e)}>
-        <select aria-label="Kind" value={kind} onChange={(e) => setKind(KINDS.find((k) => k === e.target.value) ?? "movie")}>
-          {KINDS.map((k) => (
+        <select aria-label="Kind" value={kind} onChange={(e) => setKind(MEDIA_KINDS.find((k) => k === e.target.value) ?? "movie")}>
+          {MEDIA_KINDS.map((k) => (
             <option key={k}>{k}</option>
           ))}
         </select>
@@ -136,7 +135,7 @@ export function Media({ me }: { me: Me }) {
               <div key={r.ref} className="card media-card">
                 {poster(r.image ?? "", r.display ?? r.title)}
                 <h3>{r.display ?? r.title}</h3>
-                <p className="muted">{KIND_LABEL[r.kind] ?? r.kind}{r.overview ? ` · ${r.overview}` : ""}</p>
+                <p className="muted">{MEDIA_KIND_LABEL[r.kind] ?? r.kind}{r.overview ? ` · ${r.overview}` : ""}</p>
                 {r.in_library ? (
                   <span className="chip ok">Already requested</span>
                 ) : (
@@ -163,7 +162,7 @@ export function Media({ me }: { me: Me }) {
               <div key={r.id} className="card media-card">
                 {poster("", r.title)}
                 <h3>{r.title}</h3>
-                <p className="muted">{KIND_LABEL[r.kind] ?? r.kind}{r.year ? ` · ${r.year}` : ""}</p>
+                <p className="muted">{MEDIA_KIND_LABEL[r.kind] ?? r.kind}{r.year ? ` · ${r.year}` : ""}</p>
                 {statusChip(r)}
               </div>
             ))}

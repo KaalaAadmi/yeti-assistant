@@ -12,6 +12,7 @@ import type { components } from "@yeti/api-client";
 import { ChevronLeft } from "lucide-react-native";
 
 import { refused } from "../../src/refused";
+import { GRANTS } from "../../src/Invites";
 import { useSession } from "../../src/session";
 import { color, overlay, radius, space, ty } from "../../src/theme";
 import { Button, IconButton, Screen, Section } from "../../src/ui";
@@ -93,6 +94,15 @@ export default function PersonDetail() {
     } catch {
       setNote("Could not remove person.");
     }
+  };
+
+  // nothing changes until it is approved (Q70), so the chips keep what core holds
+  const toggleGrant = async (grant: (typeof GRANTS)[number][0]) => {
+    if (!person) return;
+    const has = person.grants.includes(grant);
+    const grants = GRANTS.map(([g]) => g).filter((g) => (g === grant ? !has : person.grants.includes(g)));
+    const problem = await refused(api.PATCH("/v1/people/{person_id}", { params: { path: { person_id: person.id } }, body: { grants } }), "Could not ask for that change.");
+    setNote(problem ?? `Approve the change for ${person.display_name} in Approvals.`);
   };
 
   const removePhone = async (phone: Phone) => {
@@ -187,6 +197,29 @@ export default function PersonDetail() {
                         <Text style={[ty.caption, { color: selected ? color.text.primary : color.text.muted }]}>
                           {label}
                         </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            )}
+
+            {person.role !== "owner" && isOwner && (
+              <View style={{ gap: space[2] }}>
+                <Text style={ty.caption}>CAN APPROVE</Text>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
+                  {GRANTS.map(([g, label]) => {
+                    const on = person.grants.includes(g);
+                    return (
+                      <Pressable
+                        key={g}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Can approve ${label}`}
+                        accessibilityState={{ selected: on }}
+                        onPress={() => void toggleGrant(g)}
+                        style={{ minHeight: 36, justifyContent: "center", paddingHorizontal: space[3], borderRadius: radius.full, backgroundColor: on ? color.surface.elevated : color.bg.raised }}
+                      >
+                        <Text style={[ty.caption, { color: on ? color.text.primary : color.text.muted }]}>{label}</Text>
                       </Pressable>
                     );
                   })}

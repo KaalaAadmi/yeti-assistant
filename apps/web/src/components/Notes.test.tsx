@@ -51,3 +51,18 @@ test("search narrows the list, and delete is offered where core says you may", a
   expect(screen.queryByText("Gift ideas")).not.toBeInTheDocument();
   expect(within(screen.getByText("Bin days").closest(".note-row") as HTMLElement).getByText(/Shared/)).toBeInTheDocument();
 });
+
+test("your own note can be edited, title and all", async () => {
+  const sent: unknown[] = [];
+  vi.stubGlobal("fetch", async (input: Request) => {
+    if (input.method !== "GET") sent.push([input.method, new URL(input.url).pathname, await input.clone().json()]);
+    return new Response(JSON.stringify(input.method === "GET" ? NOTES : NOTES[0]), { headers: { "Content-Type": "application/json" } });
+  });
+  render(<Notes me={me} />);
+  await userEvent.click(await screen.findByRole("button", { name: /^Gift ideas/ }));
+  await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+  await userEvent.clear(screen.getByLabelText("Title"));
+  await userEvent.type(screen.getByLabelText("Title"), "Presents");
+  await userEvent.click(screen.getByRole("button", { name: "Save note" }));
+  expect(sent).toEqual([["PATCH", "/v1/notes/a", { title: "Presents", body: "Linocut workshop\nWatch strap", scope: "personal", deleted: false }]]);
+});

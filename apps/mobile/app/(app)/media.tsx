@@ -10,6 +10,7 @@ import {
   View,
 } from "react-native";
 import type { components } from "@yeti/api-client";
+import { MEDIA_KIND_LABEL, MEDIA_KINDS } from "@yeti/api-client";
 import { Check, ChevronLeft, Download, Film, HardDrive, Plus, Search } from "lucide-react-native";
 
 import { refused } from "../../src/refused";
@@ -45,6 +46,8 @@ export default function Media() {
   const [downloads, setDownloads] = useState<DownloadItem[]>([]);
   const [spaceInfo, setSpaceInfo] = useState<SpaceInfo | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [kind, setKind] = useState<(typeof MEDIA_KINDS)[number]>("movie");
+  const [asking, setAsking] = useState<string | null>(null); // a book waiting for its format
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
   const [searching, setSearching] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -93,7 +96,7 @@ export default function Media() {
     setSearching(true);
     try {
       const res = await api.GET("/v1/media/search", {
-        params: { query: { kind: "movie", q: searchQuery.trim() } },
+        params: { query: { kind, q: searchQuery.trim() } },
       });
       if (res.data) {
         setSearchResults((res.data.results ?? []));
@@ -105,10 +108,12 @@ export default function Media() {
     }
   };
 
-  const requestMedia = async (item: SearchResult) => {
-    const problem = await refused(api.POST("/v1/media/requests", { body: { kind: item.kind as Kind, ref: item.ref } }), "Could not request media.");
+  const requestMedia = async (item: SearchResult, format?: "ebook" | "audiobook") => {
+    const body = { kind: item.kind as Kind, ref: item.ref, query: searchQuery.trim(), ...(format ? { format } : {}) };
+    const problem = await refused(api.POST("/v1/media/requests", { body }), "Could not request media.");
     setNote(problem ?? `Requested ${item.title}.`);
     if (problem) return;
+    setAsking(null);
     setSearchResults([]);
     setSearchQuery("");
     void load();
@@ -163,6 +168,21 @@ export default function Media() {
           />
         </View>
 
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space[2] }}>
+          {MEDIA_KINDS.map((k) => (
+            <Pressable
+              key={k}
+              accessibilityRole="button"
+              accessibilityLabel={MEDIA_KIND_LABEL[k]}
+              accessibilityState={{ selected: kind === k }}
+              onPress={() => setKind(k)}
+              style={{ minHeight: 36, justifyContent: "center", paddingHorizontal: space[3], borderRadius: radius.full, backgroundColor: kind === k ? color.surface.elevated : color.bg.raised }}
+            >
+              <Text style={[ty.caption, { color: kind === k ? color.text.primary : color.text.muted }]}>{MEDIA_KIND_LABEL[k]}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+
         {/* Search results */}
         {searchResults.length > 0 && (
           <View style={{ gap: space[2] }}>
@@ -181,14 +201,23 @@ export default function Media() {
               >
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={ty.bodyMedium}>{sr.title}</Text>
-                  <Text style={ty.caption}>{sr.kind}</Text>
+                  <Text style={ty.caption}>{MEDIA_KIND_LABEL[sr.kind] ?? sr.kind}</Text>
                 </View>
-                <Button
-                  title="Request"
-                  tone="primary"
-                  style={{ minHeight: 36, paddingHorizontal: space[3] }}
-                  onPress={() => void requestMedia(sr)}
-                />
+                {sr.in_library ? (
+                  <Text style={ty.caption}>Already requested</Text>
+                ) : asking === sr.ref ? (
+                  <View style={{ gap: space[2] }} accessibilityLabel="Ebook or audiobook?">
+                    <Button title="Ebook" tone="secondary" onPress={() => void requestMedia(sr, "ebook")} />
+                    <Button title="Audiobook" tone="secondary" onPress={() => void requestMedia(sr, "audiobook")} />
+                  </View>
+                ) : (
+                  <Button
+                    title="Request"
+                    tone="primary"
+                    style={{ minHeight: 36, paddingHorizontal: space[3] }}
+                    onPress={() => (sr.kind === "book" ? setAsking(sr.ref) : void requestMedia(sr))}
+                  />
+                )}
               </View>
             ))}
           </View>

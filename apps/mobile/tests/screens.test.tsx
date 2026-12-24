@@ -317,12 +317,12 @@ test("signing out deletes the approval key and the saved sign-in", async () => {
   expect(await SecureStore.getItemAsync("yeti.dev-user")).toBeNull();
 });
 
-const PHONES = (status: string) => [
+const PHONES = (status: S["PhoneOut"]["status"]): S["PhoneOut"][] => [
   { id: "d-mine", person: "Arnav", platform: "ios", status, yours: true },
   { id: "d-other", person: "Arnav", platform: "ios", status: "active", yours: true },
 ];
 
-test.each([
+test.each<[S["PhoneOut"]["status"], string]>([
   ["active", "Active"],
   ["pending", "Waiting for approval from your web app"],
 ])("Settings says a %s phone is '%s' and lists the person's phones", async (status, words) => {

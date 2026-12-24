@@ -76,14 +76,16 @@ export function People({ me }: { me: Me }) {
     setNote(data ? "Approve the cancel in Approvals." : "That invite is closed.");
   }
 
-  async function toggle(p: Person, grant: (typeof GRANTS)[number]) {
-    const grants = p.grants.includes(grant) ? p.grants.filter((g) => g !== grant) : [...p.grants, grant];
-    const { data } = await api(me.role).PATCH("/v1/people/{person_id}", {
-      params: { path: { person_id: p.id } },
-      body: { grants: GRANTS.filter((g) => grants.includes(g)) },
-    });
+  // nothing changes until it is approved (Q70), so the row keeps what core holds
+  async function change(p: Person, body: components["schemas"]["PersonPatch"]) {
+    const { data } = await api(me.role).PATCH("/v1/people/{person_id}", { params: { path: { person_id: p.id } }, body });
     setNote(data ? `Approve the change for ${p.display_name} in Approvals.` : "Could not ask for that change.");
     await load();
+  }
+
+  function toggle(p: Person, grant: (typeof GRANTS)[number]) {
+    const grants = p.grants.includes(grant) ? p.grants.filter((g) => g !== grant) : [...p.grants, grant];
+    void change(p, { grants: GRANTS.filter((g) => grants.includes(g)) });
   }
 
   async function remove(p: Person) {
@@ -189,7 +191,15 @@ export function People({ me }: { me: Me }) {
             {(rows ?? []).map((p) => (
               <tr key={p.id}>
                 <td><span className="person"><span className="avatar" aria-hidden="true">{p.display_name.slice(0, 1)}</span>{p.display_name}</span></td>
-                <td><span className="chip">{word(p.role)}</span></td>
+                <td>
+                  {p.role === "owner" ? <span className="chip">{word(p.role)}</span> : (
+                    <select aria-label={`${p.display_name}'s role`} value={p.role} onChange={(e) => void change(p, { role: e.target.value as "partner" | "flatmate" | "guest" })}>
+                      <option value="partner">Partner</option>
+                      <option value="flatmate">Flatmate</option>
+                      <option value="guest">Guest</option>
+                    </select>
+                  )}
+                </td>
                 <td>{phonesOf(p)}</td>
                 <td>
                   {p.role === "owner" ? "Set in settings" : p.discord_linked ? (
@@ -204,7 +214,7 @@ export function People({ me }: { me: Me }) {
                     <div className="grants">
                       {GRANTS.map((g) => (
                         <label key={g}>
-                          <input type="checkbox" checked={p.grants.includes(g)} onChange={() => void toggle(p, g)} /> {GRANT[g]}
+                          <input type="checkbox" checked={p.grants.includes(g)} onChange={() => toggle(p, g)} /> {GRANT[g]}
                         </label>
                       ))}
                     </div>

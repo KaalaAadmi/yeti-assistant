@@ -193,3 +193,37 @@ describe("Fields the web shows and the phone does too", () => {
     expect(await screen.findByText("(demo data)")).toBeTruthy();
   });
 });
+
+describe("What the web can send and the phone can too", () => {
+  const media = {
+    "GET /v1/media/requests": () => json({ fake: false, requests: [] }),
+    "GET /v1/media/downloads": () => json({ fake: false, downloads: [] }),
+    "GET /v1/media/space": () => refusal("no", 403),
+  };
+
+  test("Media: every kind can be searched, and a book asks its format", async () => {
+    const book: S["MediaResult"] = { ref: "b1", kind: "book", title: "Dune", display: "Dune (Herbert)", subtitle: "", overview: "", image: null, in_library: false, year: 1965 };
+    const core = await start(
+      { ...media, "GET /v1/media/search": () => json({ results: [book] } satisfies S["MediaSearch"]), "POST /v1/media/requests": () => json({ fake: false, request: { id: 1, kind: "book", status: "requested", title: "Dune" } } satisfies S["MediaRequested"], 201) },
+      "/media",
+    );
+    await fireEvent.press(await screen.findByRole("button", { name: "Book" }));
+    const box = screen.getByLabelText("Search films and shows");
+    await fireEvent.changeText(box, "Dune");
+    await fireEvent(box, "submitEditing");
+    await fireEvent.press(await screen.findByRole("button", { name: "Request" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "Audiobook" }));
+    await waitFor(() => expect(writes(core)).toEqual([["POST", "/v1/media/requests", { kind: "book", ref: "b1", query: "Dune", format: "audiobook" }]]));
+  });
+
+  test("People: an existing person's approval grants can be changed", async () => {
+    const marco: S["PersonOut"] = { id: "2", display_name: "Marco", role: "flatmate", grants: ["shared_lists"], discord_linked: false, discord_name: null, email: null };
+    const core = await start(
+      { "GET /v1/people": () => json([marco]), "GET /v1/devices": () => json([]), "PATCH /v1/people/:id": () => json({ approval_id: "a1" }, 202) },
+      "/person-detail?id=2",
+    );
+    await fireEvent.press(await screen.findByRole("button", { name: "Can approve Calendar" }));
+    await waitFor(() => expect(writes(core)).toEqual([["PATCH", "/v1/people/2", { grants: ["shared_calendar", "shared_lists"] }]]));
+    expect(await screen.findByText("Approve the change for Marco in Approvals.")).toBeTruthy();
+  });
+});

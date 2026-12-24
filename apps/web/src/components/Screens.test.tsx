@@ -50,12 +50,12 @@ async function respond(request: Request): Promise<Response> {
   if (pathname === "/v1/approvals/a1/decision")
     return json({ approval: { ...APPROVAL, status: "approved", outcome: "ran", result: "Garage lights are on." }, ran: true } satisfies S["DecisionOut"]);
   if (pathname === "/v1/history")
-    return json([{ id: "h1", channel: "web", created_at: "2030-01-01T00:00:00Z", data_class: null, input_text: "garage lights", reply_text: null, status: "awaiting_approval", used_fake_data: true, user_id: "3", user_name: "Marco", tool_calls: [{ server: "home-assistant", tool: "HassTurnOn", risk: "sensitive", result: "awaiting_approval", approval_id: "a1", approval_status: "pending", created_at: "2030-01-01T00:00:00Z", duration_ms: 1, output_summary: null }] }]);
+    return json([{ id: "h1", channel: "web", created_at: "2030-01-01T00:00:00Z", data_class: null, input_text: "garage lights", reply_text: null, status: "awaiting_approval", masked: false, used_fake_data: true, user_id: "3", user_name: "Marco", tool_calls: [{ server: "home-assistant", tool: "HassTurnOn", risk: "sensitive", result: "awaiting_approval", approval_id: "a1", approval_status: "pending", created_at: "2030-01-01T00:00:00Z", duration_ms: 1, output_summary: null }] }]);
   if (pathname === "/v1/me") return json({ id: "3", display_name: "Marco", role: "flatmate", personality: "composed", address: null, discord_linked: discordLinked } satisfies S["MeOut"]);
   if (pathname === "/v1/me/discord" && m === "DELETE") return (discordLinked = false), new Response(null, { status: 204 });
   if (pathname === "/v1/discord/link-requests") return json(linkRequests);
   if (pathname === "/v1/discord/link-requests/r1/challenge") return json({ challenge: "c" });
-  if (pathname === "/v1/discord/link-requests/r1/decision") return (linkRequests = []), json({ id: "r1", status: "approved" });
+  if (pathname === "/v1/discord/link-requests/r1/decision") return (linkRequests = []), json({ id: "r1", discord_name: "marco", expires_at: "2030-01-01T00:00:00Z" });
   if (pathname === "/v1/devices" && m === "GET") return json(phones);
   if (pathname.startsWith("/v1/devices/") && m === "DELETE") return (phones = phones.filter((p) => (p as { id: string }).id !== pathname.split("/").pop())), new Response(null, { status: 204 });
   if (pathname === "/v1/notices/settings") return json(noticeRows);
@@ -86,8 +86,8 @@ async function respond(request: Request): Promise<Response> {
   if (pathname === "/v1/people") return json(m === "POST" ? { ...PERSON, display_name: "Sam" } : [{ ...PERSON, discord_linked: discordLinked }]);
   if (pathname === "/v1/notes") return json([{ id: "n1", scope: "personal", title: null, body: "Buy oat milk", mine: true, can_delete: true, created_at: "2030-01-01T00:00:00Z", updated_at: "2030-01-01T00:00:00Z" }]);
   if (pathname === "/v1/notes/n1") return json({});
-  if (pathname === "/v1/memories") return json([{ id: "d1", text: "Marco likes whole milk" }]);
-  if (pathname === "/v1/memories/d1") return json({ id: "d1", text: "Marco likes semi-skimmed milk" });
+  if (pathname === "/v1/memories") return json([{ id: "d1", text: "Marco likes whole milk", data_class: "personal" }]);
+  if (pathname === "/v1/memories/d1") return json({ id: "d1", text: "Marco likes semi-skimmed milk", data_class: "personal" });
   if (pathname === "/v1/proposals") return json([{ id: "q1", kind: "memory", target_path: "Home/Wifi.md", diff: "+new", reason: "The password changed", status: "open", created_at: "2030-01-01T00:00:00Z", decided_at: null }]);
   if (pathname === "/v1/proposals/q1/decision") return json({});
   if (pathname === "/v1/people/p1") return json(PERSON);

@@ -118,3 +118,10 @@ test("today can be marked as a day off", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Mark today a day off" }));
   await waitFor(() => expect(calls.find((c) => c.method === "PUT")).toEqual({ url: `/v1/office-days/${dublinDay()}`, method: "PUT", body: { planned: "off", actual: "off" } }));
 });
+
+test("a running-late card from fake times says so", async () => {
+  today = { ...LATE, brief: { ...LATE.brief!, fake: true } };
+  render(<TodayScreen me={{ role: "owner", name: "Arnav" }} />);
+  const card = await screen.findByRole("region", { name: "Running late" });
+  expect(within(card).getByText("(demo data)")).toBeInTheDocument();
+});
