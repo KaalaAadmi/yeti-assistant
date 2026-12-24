@@ -17,6 +17,8 @@ export type Done = {
   status: "ok" | "refused" | "awaiting_approval" | "error";
   /** The reply stopped at the model's output limit. What streamed is kept; "Continue" asks for the rest. */
   cut_off?: boolean;
+  /** The reply as it may be said aloud; only on a turn that was spoken. */
+  spoken?: string | null;
 };
 
 /** A routine asked for in chat, exactly as the approval holds it. */

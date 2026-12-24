@@ -10,6 +10,7 @@ import { Calendars } from "./Calendars";
 import { Location } from "./Location";
 import { Mornings } from "./Mornings";
 import { PHONE } from "./People";
+import { TAP_KEY } from "./Talk";
 
 type Style = "composed" | "tired";
 
@@ -27,6 +28,8 @@ export function Settings({ me }: { me: Me }) {
   const [linked, setLinked] = useState(false);
   const [devices, setDevices] = useState<Device[]>([]);
   const [notices, setNotices] = useState<NoticeSetting[]>([]);
+  const [tap, setTap] = useState(false);
+  useEffect(() => setTap(localStorage.getItem(TAP_KEY) === "1"), []);
 
   const load = () => {
     void api(me.role)
@@ -123,6 +126,20 @@ export function Settings({ me }: { me: Me }) {
           )}
         </div>
       )}
+      <div className="card settings">
+        <h2>Voice</h2>
+        <label className="setting">
+          Tap to talk (click once to start, again to send)
+          <input
+            type="checkbox"
+            checked={tap}
+            onChange={(e) => {
+              localStorage.setItem(TAP_KEY, e.target.checked ? "1" : "0");
+              setTap(e.target.checked);
+            }}
+          />
+        </label>
+      </div>
       <div className="card settings">
         <h2>Devices &amp; passkeys</h2>
         {devices.length === 0 && <p className="muted">No phones registered for approvals yet.</p>}

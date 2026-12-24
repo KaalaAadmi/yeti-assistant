@@ -13,6 +13,7 @@ export function sendMessage(
   message: string,
   conversationId: string | null,
   fetchImpl?: typeof fetch,
+  surface?: "voice",
 ): AsyncGenerator<ChatEvent> {
-  return send(devUser, message, conversationId, { baseUrl: CORE_URL, fetchImpl });
+  return send(devUser, message, conversationId, { baseUrl: CORE_URL, fetchImpl, surface });
 }
