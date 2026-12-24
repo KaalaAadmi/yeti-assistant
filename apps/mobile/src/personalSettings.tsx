@@ -1,10 +1,12 @@
 // The phone's Settings rows that the web has too, on the same routes: the morning routines, Google
 // Calendar and who sees where you are. Each row is the person's own say. Nothing here is new to core.
 import * as Linking from "expo-linking";
+import * as SecureStore from "expo-secure-store";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { components, createApi } from "@yeti/api-client";
 
+import { TAP_KEY } from "./talk";
 import { Button, Section } from "./ui";
 import { color, radius, space, ty } from "./theme";
 
@@ -26,6 +28,25 @@ function Row({ label, on, onPress }: { label: string; on: boolean; onPress: () =
         <View style={{ width: 20, height: 20, borderRadius: radius.full, backgroundColor: color.surface.elevated }} />
       </View>
     </Pressable>
+  );
+}
+
+export function TapToTalk() {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    void SecureStore.getItemAsync(TAP_KEY).then((saved) => setOn(saved === "1"));
+  }, []);
+  return (
+    <Section title="Voice">
+      <Row
+        label="Tap to talk (tap once to start, again to send)"
+        on={on}
+        onPress={() => {
+          setOn(!on);
+          void SecureStore.setItemAsync(TAP_KEY, on ? "0" : "1");
+        }}
+      />
+    </Section>
   );
 }
 

@@ -38,6 +38,15 @@ const config: ExpoConfig = {
   plugins: [
     "expo-router",
     "expo-secure-store",
+    // recording and playing stop when the app is left
+    [
+      "expo-audio",
+      {
+        microphonePermission: "YETI listens only while you hold the mic button.",
+        enableBackgroundPlayback: false,
+        enableBackgroundRecording: false,
+      },
+    ],
     // development builds use Apple's sandbox, preview and production the real service
     ["expo-notifications", { mode: dev ? "development" : "production" }],
     ["expo-build-properties", { android: { usesCleartextTraffic: dev } }],

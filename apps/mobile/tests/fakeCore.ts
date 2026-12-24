@@ -21,7 +21,8 @@ export function fakeCore(routes: Record<string, Route>) {
     const url = new URL(req ? req.url : String(input));
     const method = (req?.method ?? init?.method ?? "GET").toUpperCase();
     const text = req ? await req.clone().text() : (init?.body as string | undefined);
-    calls.push({ method, path: url.pathname, body: text ? JSON.parse(text) : undefined });
+    // a recording goes up as form data, not as JSON text
+    calls.push({ method, path: url.pathname, body: typeof text === "string" ? (text ? JSON.parse(text) : undefined) : text });
     let route = routes[`${method} ${url.pathname}`];
     if (!route) {
       const match = Object.keys(routes).find((k) => {

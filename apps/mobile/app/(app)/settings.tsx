@@ -7,7 +7,7 @@ import { thisDeviceId } from "../../src/approvals";
 import { notificationsAllowed } from "../../src/push";
 import { useSession } from "../../src/session";
 import { color, family, radius, space, ty } from "../../src/theme";
-import { Calendars, LocationSharing, Mornings } from "../../src/personalSettings";
+import { Calendars, LocationSharing, Mornings, TapToTalk } from "../../src/personalSettings";
 import { Button, IconButton, Screen, Section } from "../../src/ui";
 
 type Style = "composed" | "tired";
@@ -133,6 +133,7 @@ export default function Settings() {
           <Text style={[ty.muted, { fontStyle: "italic" }]}>“{BLURB[style].example}”</Text>
           <Button title="Save" onPress={() => void save()} />
         </Section>
+        <TapToTalk />
         <Section title="This iPhone & Devices">
           <Text style={ty.body}>Approvals with Face ID</Text>
           <Text style={ty.muted}>{PHONE_STATUS[devices.find((d) => d.id === deviceId)?.status ?? ""] ?? "Not registered"}</Text>

@@ -49,3 +49,12 @@ jest.mock("expo-notifications", () => {
     setBadgeCountAsync: jest.fn(async () => true),
   };
 });
+// The recorder and the player are native. tests/talk.test.tsx brings its own, which it can watch.
+jest.mock("expo-audio", () => ({
+  RecordingPresets: { HIGH_QUALITY: {} },
+  useAudioRecorder: () => ({}),
+  createAudioPlayer: jest.fn(),
+  getRecordingPermissionsAsync: jest.fn(),
+  requestRecordingPermissionsAsync: jest.fn(),
+  setAudioModeAsync: jest.fn(async () => {}),
+}));

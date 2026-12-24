@@ -19,6 +19,8 @@ export type Message = {
   cards?: (RoutineCard | OutfitCard | VerdictCard)[];
   /** For a failed reply: the user's text to send again. */
   retry?: string;
+  /** The words were spoken: a mic marks them, and sending them again says so too. */
+  voice?: boolean;
 };
 
 type Send = typeof sendMessage;
@@ -27,6 +29,7 @@ type QueuedItem = {
   text: string;
   qId: string;
   replace?: string;
+  spoken?: boolean;
 };
 
 export function useChat(
@@ -42,7 +45,8 @@ export function useChat(
   const queue = useRef<QueuedItem[]>([]);
 
   const sendActual = useCallback(
-    async (text: string, qId: string, replace?: string) => {
+    async (text: string, qId: string, replace?: string, spoken?: boolean) => {
+      let aloud: string | undefined;
       setBusy(true);
       const n = ++counter.current;
       const answer = `a${n}`;
@@ -54,7 +58,7 @@ export function useChat(
         const exists = kept.some((x) => x.id === qId);
         const updated = exists
           ? kept.map((x) => (x.id === qId ? { ...x, queued: false } : x))
-          : [...kept, { id: qId, from: "me" as const, text }];
+          : [...kept, { id: qId, from: "me" as const, text, voice: spoken }];
         return [...updated, { id: answer, from: "yeti" as const, text: "" }];
       });
 
@@ -62,27 +66,30 @@ export function useChat(
         setMessages((all) => all.map((x) => (x.id === answer ? { ...x, ...change(x) } : x)));
 
       try {
-        for await (const event of send(role, text, conversation.current, { baseUrl: API_URL, fetchImpl })) {
+        for await (const event of send(role, text, conversation.current, { baseUrl: API_URL, fetchImpl, surface: spoken ? "voice" : undefined })) {
           if (event.type === "text") update((old) => ({ text: old.text + event.text }));
           else if (event.type === "notice") // its own bubble, above the reply: it is no part of it
             setMessages((all) => all.flatMap((x) => (x.id === answer ? [{ id: `n${n}`, from: "yeti" as const, text: event.text }, x] : [x])));
           else if (event.type === "card") update((old) => ({ cards: [...(old.cards ?? []), event.card] }));
-          else if (event.type === "error") update(() => ({ text: event.message, failed: true, retry: text }));
+          else if (event.type === "error") update(() => ({ text: event.message, failed: true, retry: text, voice: spoken }));
           else {
             conversation.current = event.done.conversation_id;
             update(() => ({ demo: event.done.demo, cutOff: event.done.cut_off === true }));
+            aloud = event.done.spoken ?? undefined;
           }
         }
       } catch {
-        update(() => ({ text: "I can't reach YETI right now. Is core running?", failed: true, retry: text }));
+        update(() => ({ text: "I can't reach YETI right now. Is core running?", failed: true, retry: text, voice: spoken }));
       }
       setBusy(false);
+      return aloud;
     },
     [role, send, fetchImpl],
   );
 
   const ask = useCallback(
-    async (text: string, replace?: string) => {
+    /** Returns what to say aloud, if the reply to a spoken message has something. */
+    async (text: string, replace?: string, spoken?: boolean) => {
       const trimmed = text.trim();
       if (!trimmed) return;
       const n = ++counter.current;
@@ -90,12 +97,12 @@ export function useChat(
 
       if (offline) {
         // Enqueue in memory only
-        queue.current.push({ text: trimmed, qId, replace });
-        setMessages((m) => [...m, { id: qId, from: "me", text: trimmed, queued: true }]);
+        queue.current.push({ text: trimmed, qId, replace, spoken });
+        setMessages((m) => [...m, { id: qId, from: "me", text: trimmed, queued: true, voice: spoken }]);
         return;
       }
 
-      await sendActual(trimmed, qId, replace);
+      return sendActual(trimmed, qId, replace, spoken);
     },
     [offline, sendActual],
   );
@@ -105,7 +112,7 @@ export function useChat(
     if (!offline && queue.current.length > 0 && !busy) {
       const next = queue.current.shift();
       if (next) {
-        void sendActual(next.text, next.qId, next.replace);
+        void sendActual(next.text, next.qId, next.replace, next.spoken);
       }
     }
   }, [offline, busy, sendActual]);

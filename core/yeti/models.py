@@ -50,6 +50,9 @@ def failure_reply(role: str, exc: Exception) -> str:
     return CANT_DO_THAT if role == PRIVATE else APOLOGY
 
 
+LIST_TIMEOUT = 5  # a hung gateway must not hang the mic button
+
+
 class Gateway:
     """Sends the role name and the prompt, nothing else: no thinking flag, no max_tokens.
     LiteLLM decides how each role thinks and how long it may write."""
@@ -80,7 +83,7 @@ class Gateway:
     async def mapped(self, role: str) -> bool:
         """Does the gateway serve this role? Asked before any audio or speech text is sent."""
         try:
-            served = await self._client.models.list(timeout=self.timeout_for(role))
+            served = await self._client.models.list(timeout=LIST_TIMEOUT)
         except Exception as exc:  # boundary: an unreachable gateway serves nothing
             log.warning("Could not list the gateway's models: %s", type(exc).__name__)
             return False
