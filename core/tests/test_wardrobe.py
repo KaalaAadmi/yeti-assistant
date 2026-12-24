@@ -745,8 +745,8 @@ def after_a_web_read(client, st, url, text):
 
 def test_a_link_he_typed_is_judged_even_after_a_web_read(house):
     client, st, _ = house
-    url = "https://shop.example/jacket"
-    got, _ = after_a_web_read(client, st, url, f"should I get this? {url}")
+    url = "https://shop.example/p/ABC123/"  # capitals and a last slash, as shops write them
+    got, _ = after_a_web_read(client, st, url, f"should I get this? {url}.")
     assert [d["kind"] for e, d in got if e == "card"] == ["verdict"]
     assert posts(st, "/buy-check")
 

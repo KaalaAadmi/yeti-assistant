@@ -35,7 +35,7 @@ from yeti.connectors.email import Email
 from yeti.connectors.home_assistant import COLOURS, HomeAssistant
 from yeti.connectors.registry import Registry
 from yeti.connectors.sherpa import Sherpa
-from yeti.connectors.web import Web, strip_links, urls_in
+from yeti.connectors.web import Web, strip_links, typed_links, urls_in
 from yeti.daily import Daily, register
 from yeti.gate import Gate, Pending
 from yeti.live import Live, MemoryBus, RequestStatus, StatusStore
@@ -263,7 +263,7 @@ class ChatService:
                     after_read=out.read_a_result,
                     after_web=out.read_web or out.web_in_input,
                     precheck=precheck,
-                    said_links=urls_in(message),
+                    said_links=typed_links(message),
                 )
             except Pending as wait:
                 log.info("Turn %s stopped for approval", turn_id)  # the summary names people

@@ -193,6 +193,12 @@ def urls_in(text: str) -> set[str]:
     return {_clean_url(u) for u in _URL.findall(html.unescape(text))}
 
 
+def typed_links(text: str) -> set[str]:
+    """The addresses exactly as written, without the punctuation that ends a sentence: for where
+    the address is used, not only compared."""
+    return {u.rstrip(".,;:!?)") for u in _URL.findall(text)}
+
+
 def strip_links(text: str, allowed: set[str]) -> str:
     """Replaces each address not in `allowed`. Run on a turn's answer after it used the web."""
 

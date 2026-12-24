@@ -384,7 +384,7 @@ async def press_verdict(
         return None
     try:
         done, words = await core.buy_check_button(presser_id, int(parts[2]), parts[1])
-    except httpx2.HTTPError:
+    except (httpx2.HTTPError, ValueError, KeyError):  # an unreadable answer is a failure too
         return PRESS_FAILED_HERE, False
     return words or PRESS_FAILED_HERE, done
 

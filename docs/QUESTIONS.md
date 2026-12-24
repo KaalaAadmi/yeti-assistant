@@ -202,7 +202,8 @@ before") and whether `request` in `GET /outfit-sets` is text or the resolved obj
 `wardrobe` goes live.
 
 73. **How far does "a former member" reach?** Built: approvals, History's turn and tool text, and invites,
-matching the name as a whole word and as written ("marco" in lower case stays). Conversation titles and
-summaries, notices and memories of other people are not changed. Where someone else has the same name,
+matching the name as a whole word and as written ("marco" in lower case stays). Notices too. A name that is also
+an ordinary word ("Will") changes that word, and approvals still waiting are left as they are.
+Conversation titles and summaries and other people's memories are not changed. Where someone else has the same name,
 only the removed person's own rows change. Recommend: keep, and add titles and summaries if you want them
 gone too.

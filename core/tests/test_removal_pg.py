@@ -97,7 +97,18 @@ async def test_a_purged_persons_name_leaves_approvals_the_command_log_and_invite
     cancelled = await access.add_invite(
         name, "guest", [], datetime.now(UTC) + timedelta(hours=1), other
     )
+    assert await access.cancel_invite(cancelled, datetime.now(UTC))
+    await pool.execute(
+        "INSERT INTO notices (id, user_id, kind, summary) VALUES ($1, $2, 'approval', $3)",
+        uuid4(),
+        other,
+        f"Approval needed: remove {name}",
+    )
     await access.purge_person(gone)
+    assert (
+        await pool.fetchval("SELECT summary FROM notices WHERE user_id = $1", other)
+        == "Approval needed: remove a former member"
+    )
     for turn in (theirs, about):
         row = await read(turn)
         assert all("a former member" in value for value in row), row
@@ -118,6 +129,18 @@ async def test_a_name_someone_else_has_is_changed_only_on_the_removed_persons_ow
     await access.purge_person(gone)
     assert (await read(theirs))["input_text"] == "I am a former member"
     assert (await read(others))["input_text"] == f"I am {name}"
+
+
+async def test_an_open_invite_with_the_name_keeps_it(house):
+    pool, access, person, said, read = house
+    name = f"Kim{uuid4().hex[:6]}"
+    gone, other = await person(name), await person("Someone else")
+    about = await said(other, f"ask {name}")
+    later = datetime.now(UTC) + timedelta(hours=1)
+    waiting = await access.add_invite(name, "guest", [], later, other)
+    await access.purge_person(gone)
+    kept = await pool.fetchval("SELECT display_name FROM invites WHERE id = $1", waiting)
+    assert kept == name and (await read(about))["input_text"] == f"ask {name}"
 
 
 def test_without_name_touches_values_not_keys():

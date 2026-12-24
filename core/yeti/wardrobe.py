@@ -19,7 +19,7 @@ from yeti.connectors import factory
 from yeti.connectors.base import ConnectorError, Refused, ToolResult
 from yeti.connectors.news import clean
 from yeti.connectors.wardrobe import FILE
-from yeti.connectors.web import urls_in
+from yeti.connectors.web import typed_links
 from yeti.day import events_of, weather_line_of
 from yeti.policy import Call
 
@@ -475,7 +475,7 @@ def register(
 
     async def judge(url: str) -> ToolResult:
         # only a link he sent himself: a page or a tool result can't choose what the Engine fetches
-        url = url if url in urls_in(message) else ""
+        url = url if url in typed_links(message) else ""
         if not url and not images:
             raise Refused(ASK_FOR_ONE)
         got = await wardrobe.buy_check(user, url, images)

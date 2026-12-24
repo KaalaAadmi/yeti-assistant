@@ -1125,18 +1125,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         found = await existing_person(person_id)
         fields = body.model_dump(exclude_unset=True, exclude={"grants"}, exclude_none=True)
         grants = list(dict.fromkeys(body.grants)) if body.grants is not None else None
+        # Stored as what to add and take away, not as a list: two changes can wait at once, and
+        # approving one must not bring back what the other removed.
+        have = set(found["grants"])
+        add = sorted(set(grants) - have) if grants is not None else []
+        remove = sorted(have - set(grants)) if grants is not None else []
         parts = []
         if "role" in fields:
             parts.append(f"role {found['role']} to {fields['role']}")
         if "email" in fields:
             parts.append(f"email to {fields['email']}")
-        if grants is not None:
-            can = ", ".join(g.replace("_", " ") for g in grants) or "nothing"
-            parts.append(f"can approve: {can}")
+        for words, areas in (("can now approve", add), ("can no longer approve", remove)):
+            if areas:
+                parts.append(f"{words}: {', '.join(a.replace('_', ' ') for a in areas)}")
         if not parts:
             raise HTTPException(400, "Nothing to change")
         summary = f"Change {found['display_name']}: {'; '.join(parts)}"
-        given = {"person_id": str(person_id), "fields": fields, "grants": grants}
+        given = {"person_id": str(person_id), "fields": fields, "add": add, "remove": remove}
         return await ask(app, owner, "change_person", summary, given | {"user_id": str(owner.id)})
 
     @app.delete("/v1/people/{person_id}", dependencies=[Depends(require_owner)])

@@ -32,25 +32,33 @@ def _approval(row: asyncpg.Record) -> Approval:
 
 
 async def _forget_name(conn, person_id: UUID) -> None:
-    """Their name in approvals, the command log and invites becomes "a former member". If someone
-    else in the house has the same name, only rows tied to this person's id change: the name alone
-    can't say which of the two is meant."""
+    """Their name in approvals, the command log, notices and invites becomes "a former member". If
+    someone else in the house, or invited to it, has a name with this one in it, only rows tied to
+    this person's id change: the name alone can't say which of the two is meant.
+
+    shortcut: whole words, as written. A name that is also an ordinary word ("Will") changes that
+    word too, and a lower-case mention stays (Q73)."""
     name = await conn.fetchval(
         "SELECT display_name FROM users WHERE id = $1 AND purged_at IS NULL", person_id
     )
     if not name:
         return
-    shared = await conn.fetchval(
-        "SELECT EXISTS (SELECT 1 FROM users WHERE id <> $1 AND purged_at IS NULL"
-        " AND display_name = $2)",
+    others = await conn.fetch(
+        "SELECT display_name FROM users WHERE id <> $1 AND purged_at IS NULL"
+        " UNION ALL SELECT display_name FROM invites"
+        " WHERE used_at IS NULL AND cancelled_at IS NULL AND expires_at > now()",
         person_id,
-        name,
     )
+    shared = any(without_name(o["display_name"], name) != o["display_name"] for o in others)
     only = person_id if shared else None  # None: every row that has the name
 
-    async def rewrite(table: str, columns: tuple[str, ...], where: str) -> None:
+    async def rewrite(
+        table: str, columns: tuple[str, ...], where: str, only_if: str = "true"
+    ) -> None:
         found = await conn.fetch(
-            f"SELECT id, {', '.join(columns)} FROM {table} WHERE $1::uuid IS NULL OR {where}", only
+            f"SELECT id, {', '.join(columns)} FROM {table}"
+            f" WHERE ($1::uuid IS NULL OR {where}) AND {only_if}",
+            only,
         )
         for row in found:
             old = {c: row[c] for c in columns}
@@ -75,7 +83,14 @@ async def _forget_name(conn, person_id: UUID) -> None:
                     f"UPDATE {table} SET {sets} WHERE id = $1", row["id"], *new.values()
                 )
 
-    await rewrite("approvals", ("summary", "action", "result"), "$1 IN (requested_by, approver_id)")
+    # one still waiting runs exactly what its card showed, so it is left as it is
+    await rewrite(
+        "approvals",
+        ("summary", "action", "result"),
+        "$1 IN (requested_by, approver_id)",
+        only_if="status <> 'pending'",
+    )
+    await rewrite("notices", ("summary",), "user_id = $1")
     await rewrite("turns", ("input_text", "reply_text"), "user_id = $1")
     await rewrite(
         "tool_calls",

@@ -7,7 +7,7 @@ from uuid import uuid4
 import pytest
 
 from tests.conftest import users_in
-from tests.memory import MemoryAccess, SoftwarePasskey, boot
+from tests.memory import MemoryAccess, SoftwarePasskey, boot, set_person
 from tests.test_chat import MemoryChat, Models, calls_tool, events, text_of
 from yeti.auth import User
 
@@ -481,6 +481,22 @@ def test_a_change_to_a_person_does_nothing_without_his_signed_approval(
         assert client.get(f"/v1/approvals/{card}/challenge", headers=MARCO).status_code >= 400
         approved(client, asked, arnav_key)
         assert seen() != before
+
+
+def test_two_waiting_grant_changes_do_not_undo_each_other(make_settings, monkeypatch):
+    client, users, *_ = world(make_settings, monkeypatch)
+    with client:
+        arnav_key = register(client, ARNAV)
+        marco = await_user(users, "flatmate")
+        set_person(client, marco.id, grants=["shared_lists", "house_devices"])
+        url = f"/v1/people/{marco.id}"
+        # each is one box unticked while the other still waits, as the web app sends it
+        first = client.patch(url, json={"grants": ["house_devices"]}, headers=ARNAV)
+        second = client.patch(url, json={"grants": ["shared_lists"]}, headers=ARNAV)
+        approved(client, first, arnav_key)
+        approved(client, second, arnav_key)
+        rows = client.get("/v1/people", headers=ARNAV).json()
+        assert next(p["grants"] for p in rows if p["id"] == str(marco.id)) == []
 
 
 # --- passkeys ----------------------------------------------------------------------------

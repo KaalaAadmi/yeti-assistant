@@ -122,11 +122,12 @@ async def changeable(app, person_id: UUID) -> dict:
 
 async def change_person(app, given: dict) -> ToolResult:
     person_id = UUID(given["person_id"])
-    name = (await changeable(app, person_id))["display_name"]
-    await app.state.access.update_person(
-        person_id, given["fields"], given["grants"], UUID(given["user_id"])
-    )
-    return ToolResult(f"Changed {name}.", False)
+    found = await changeable(app, person_id)
+    grants = None
+    if given["add"] or given["remove"]:  # applied to what they have now, not when it was asked
+        grants = sorted((set(found["grants"]) - set(given["remove"])) | set(given["add"]))
+    await app.state.access.update_person(person_id, given["fields"], grants, UUID(given["user_id"]))
+    return ToolResult(f"Changed {found['display_name']}.", False)
 
 
 async def remove_person(app, given: dict) -> ToolResult:
