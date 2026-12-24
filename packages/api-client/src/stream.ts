@@ -9,36 +9,17 @@
 import type { RoutineDef } from "./routines";
 import type { components } from "./schema";
 
-export type Done = {
-  turn_id: string;
-  conversation_id: string;
-  data_class: "public" | "personal" | "private";
-  demo: boolean;
-  status: "ok" | "refused" | "awaiting_approval" | "error";
-  /** The reply stopped at the model's output limit. What streamed is kept; "Continue" asks for the rest. */
-  cut_off?: boolean;
-  /** The reply as it may be said aloud; only on a turn that was spoken. */
-  spoken?: string | null;
-};
+export type Done = components["schemas"]["ChatDone"];
+export type Source = components["schemas"]["Source"];
 
 /** A routine asked for in chat, exactly as the approval holds it. */
-export type RoutineCard = {
-  kind: "routine";
-  approval_id: string;
-  routine_id: string;
-  /** This person's own device signs it; else it waits for `approver`. */
-  mine: boolean;
-  approver: string;
-  summary: string;
-  definition: RoutineDef;
-  expires_at: string;
-};
+export type RoutineCard = Omit<components["schemas"]["RoutineCard"], "definition"> & { definition: RoutineDef };
 
 /** A set of outfits from the Wardrobe Engine. */
-export type OutfitCard = { kind: "outfit" } & components["schemas"]["OutfitSet"];
+export type OutfitCard = components["schemas"]["OutfitCard"];
 
 /** The local first verdict on something to buy. */
-export type VerdictCard = { kind: "verdict"; id: number; name: string; verdict: string; reason: string; text: string; demo: boolean };
+export type VerdictCard = components["schemas"]["VerdictCard"];
 
 export type ChatEvent =
   | { type: "notice"; text: string }

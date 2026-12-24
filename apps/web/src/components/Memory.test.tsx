@@ -3,8 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach } from "vitest";
 
 import { Memory } from "./Memory";
+import type { components } from "@yeti/api-client";
 
-const FACTS = [
+type S = components["schemas"];
+
+const FACTS: S["MemoryOut"][] = [
   { id: "1", text: "Prefers the Luas", data_class: "personal", source: "Morning plans", source_at: "2030-12-03" },
   { id: "2", text: "Resting heart rate under 60", data_class: "private", source: null, source_at: null },
   { id: "3", text: "Priya's birthday is 14 March", data_class: "personal", source: null, source_at: null },

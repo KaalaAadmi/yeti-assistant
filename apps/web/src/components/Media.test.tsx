@@ -3,13 +3,16 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Media } from "./Media";
+import type { components } from "@yeti/api-client";
 
-const DUNE = [
+type S = components["schemas"];
+
+const DUNE: S["MediaResult"][] = [
   { kind: "movie", ref: "movie:438631", title: "Dune", year: 2021, overview: "Arrakis.", image: "", in_library: false, display: "Dune (2021)" },
   { kind: "movie", ref: "movie:841", title: "Dune", year: 1984, overview: "Lynch.", image: "", in_library: true, display: "Dune (1984)" },
 ];
-const BOOK = [{ kind: "book", ref: "book:dune", title: "Dune", year: 1965, overview: "", image: "", in_library: false, display: "Dune (1965)" }];
-const SPACE = {
+const BOOK: S["MediaResult"][] = [{ kind: "book", ref: "book:dune", title: "Dune", year: 1965, overview: "", image: "", in_library: false, display: "Dune (1965)" }];
+const SPACE: S["MediaSpace"] = {
   total_bytes: 1e12, used_bytes: 5e10, free_bytes: 9.5e11, fake: true,
   people: [{ requested_by_name: "Priya", items: 1, bytes: 8e9 }],
   delete_first: [
@@ -20,19 +23,19 @@ const SPACE = {
 
 type Call = { url: string; method: string; body?: any };
 let calls: Call[];
-let results: unknown[];
+let results: S["MediaResult"][];
 
 function respond(request: Request) {
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
   const { pathname } = new URL(request.url);
-  if (pathname === "/v1/media/search") return json({ results });
-  if (pathname === "/v1/media/requests" && request.method === "POST") return json({ request: { id: 9 }, fake: true }, 201);
+  if (pathname === "/v1/media/search") return json({ results } satisfies S["MediaSearch"]);
+  if (pathname === "/v1/media/requests" && request.method === "POST") return json({ request: { id: 9, kind: "movie", title: "Dune", status: "requested" }, fake: true } satisfies S["MediaRequested"], 201);
   if (pathname === "/v1/media/requests") return json({ requests: [
     { id: 9, kind: "movie", title: "The Matrix", year: 1999, status: "requested" },
     { id: 10, kind: "series", title: "Arcane", year: 2021, status: "processing" },
     { id: 11, kind: "movie", title: "Inception", year: 2010, status: "available" },
-  ], fake: true });
-  if (pathname === "/v1/media/downloads") return json({ downloads: [{ app: "sonarr", title: "Arcane", progress: 42, eta: "00:12:30" }] });
+  ], fake: true } satisfies S["MediaRequests"]);
+  if (pathname === "/v1/media/downloads") return json({ downloads: [{ app: "sonarr", title: "Arcane", progress: 42, eta: "00:12:30" }], fake: true } satisfies S["MediaDownloads"]);
   if (pathname === "/v1/media/space") return json(SPACE);
   return json({}, 404);
 }

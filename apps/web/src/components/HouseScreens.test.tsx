@@ -4,21 +4,24 @@ import { afterEach, beforeEach } from "vitest";
 
 import { Services, System, Usage } from "./House";
 import { Shell } from "./Shell";
+import type { components } from "@yeti/api-client";
+
+type S = components["schemas"];
 
 vi.mock("./Requests", () => ({ Requests: () => null }));
 vi.mock("@/api/events", () => ({ watchEvents: () => () => {} }));
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-const row = (name: string, state: string) => ({ name, state, host: "homelab", connected: state.startsWith("live") });
+const row = (name: string, state: string): S["ServiceRow"] => ({ name, state, host: "homelab", connected: state.startsWith("live") });
 let data: Record<string, unknown>;
 
 beforeEach(() => {
   window.sessionStorage.clear();
   data = {
-    "/v1/services": { connectors: [row("wardrobe", "fake"), row("home-assistant", "live")], found: [{ name: "Mealie", box: "K8 Plus", port: 9925 }], scan_available: true, demo: true },
-    "/v1/system": { checks: [{ name: "Database", up: true }, { name: "Valkey", up: false }], connectors: [row("tfi", "off (unreachable)")] },
-    "/v1/usage": { month: "2026-12", turns: 12, private_turns: 3, roles: [{ role: "yeti-fast", turns: 9 }], spend_usd: null, budget_usd: null },
-    "/v1/dev/users": [{ id: "1", display_name: "Arnav", role: "owner" }, { id: "2", display_name: "Marco", role: "flatmate" }],
+    "/v1/services": { connectors: [row("wardrobe", "fake"), row("home-assistant", "live")], found: [{ name: "Mealie", box: "K8 Plus", port: 9925 }], scan_available: true, demo: true } satisfies S["Services"],
+    "/v1/system": { checks: [{ name: "Database", up: true }, { name: "Valkey", up: false }], connectors: [row("tfi", "off (unreachable)")] } satisfies S["System"],
+    "/v1/usage": { month: "2026-12", turns: 12, private_turns: 3, roles: [{ role: "yeti-fast", turns: 9 }], spend_usd: null, budget_usd: null } satisfies S["Usage"],
+    "/v1/dev/users": [{ id: "1", display_name: "Arnav", role: "owner" }, { id: "2", display_name: "Marco", role: "flatmate" }] satisfies S["DevUser"][],
   };
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
     const path = new URL(input instanceof Request ? input.url : String(input)).pathname;
@@ -49,7 +52,7 @@ test("Check again says when the reload failed, and not when it worked", async ()
   vi.stubGlobal("fetch", async (input: Request) => (input.method === "POST" ? json({}, 503) : answer(input)));
   await userEvent.click(screen.getByRole("button", { name: "Check again" }));
   expect(await screen.findByText(failed)).toBeInTheDocument();
-  vi.stubGlobal("fetch", async (input: Request) => (input.method === "POST" ? json({ source: "vault", items: [] }) : answer(input)));
+  vi.stubGlobal("fetch", async (input: Request) => (input.method === "POST" ? json({ source: "vault", items: [] } satisfies S["Reloaded"]) : answer(input)));
   await userEvent.click(screen.getByRole("button", { name: "Check again" }));
   await vi.waitFor(() => expect(screen.queryByText(failed)).not.toBeInTheDocument());
 });

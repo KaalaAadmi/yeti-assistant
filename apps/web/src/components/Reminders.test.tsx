@@ -3,17 +3,20 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach } from "vitest";
 
 import { Reminders } from "./Reminders";
+import type { components } from "@yeti/api-client";
+
+type S = components["schemas"];
 
 vi.mock("@/api/events", () => ({ watchEvents: () => () => undefined }));
 
-const base = { repeats: false, place: null, event: null, for_house: false, mine: true, created_by_you: true, status: "scheduled", delivered_at: null, due_at: "2030-01-01T20:00:00" };
-const ROWS = [
+const base: Omit<S["ReminderOut"], "id" | "text"> = { repeats: false, place: null, event: null, for_house: false, mine: true, created_by_you: true, status: "scheduled", delivered_at: null, due_at: "2030-01-01T20:00:00" };
+const ROWS: S["ReminderOut"][] = [
   { ...base, id: "a", text: "Put the bins out" },
   { ...base, id: "b", text: "Water the plants", repeats: true, for_house: true },
   { ...base, id: "c", text: "Pick up the parcel", due_at: null, place: "Tesco Rialto", event: "arrive" },
   { ...base, id: "d", text: "Call the plumber", status: "delivered", delivered_at: "2030-01-01T09:00:00" },
 ];
-const TIMERS = [{ id: "t1", label: "Pasta", seconds: 600, due_at: new Date(Date.now() + 402_000).toISOString() }];
+const TIMERS: S["TimerOut"][] = [{ id: "t1", label: "Pasta", seconds: 600, due_at: new Date(Date.now() + 402_000).toISOString() }];
 
 let calls: { url: string; method: string; body: unknown }[];
 let timers: unknown[];
@@ -30,7 +33,7 @@ beforeEach(() => {
     if (url === "/v1/timers" && r.method === "GET") return json(timers);
     if (url === "/v1/reminders" && r.method === "GET") return json(ROWS);
     if (r.method === "POST") return json(ROWS[0], 201);
-    return json({ ok: true });
+    return json(ROWS[0]);
   });
 });
 afterEach(() => {

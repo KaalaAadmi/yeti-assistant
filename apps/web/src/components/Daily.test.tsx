@@ -5,6 +5,9 @@ import { afterEach, beforeEach } from "vitest";
 import type { LiveEvent } from "@/api/events";
 
 import { Shell } from "./Shell";
+import type { components } from "@yeti/api-client";
+
+type S = components["schemas"];
 
 // The socket is replaced by a function the test can call, so an event arrives when it says so.
 const handlers = new Set<(e: LiveEvent) => void>();
@@ -17,18 +20,18 @@ vi.mock("@/api/events", async (original) => ({
   },
 }));
 
-const USERS = [
+const USERS: S["DevUser"][] = [
   { id: "1", display_name: "Arnav", role: "owner" },
   { id: "3", display_name: "Marco", role: "flatmate" },
 ];
-const REMINDER = { id: "r1", text: "call the plumber", status: "delivered", due_at: "2030-01-01T09:00:00Z", repeats: false, place: null, event: null, for_house: false, mine: true, created_by_you: true, delivered_at: "2030-01-01T09:00:01Z" };
-const WAITING = { ...REMINDER, id: "r2", text: "bins out", status: "scheduled", delivered_at: null };
-const LIST = { id: "l1", name: "Shopping", shared: true, items: [{ id: "i1", text: "oat milk", done: false }] };
-const GONE = { id: "p9", display_name: "Sam", role: "flatmate", removed_at: "2030-01-01T00:00:00Z", deletes_at: "2030-01-08T00:00:00Z" };
+const REMINDER: S["ReminderOut"] = { id: "r1", text: "call the plumber", status: "delivered", due_at: "2030-01-01T09:00:00Z", repeats: false, place: null, event: null, for_house: false, mine: true, created_by_you: true, delivered_at: "2030-01-01T09:00:01Z" };
+const WAITING: S["ReminderOut"] = { ...REMINDER, id: "r2", text: "bins out", status: "scheduled", delivered_at: null };
+const LIST: S["ListOut"] = { id: "l1", name: "Shopping", shared: true, items: [{ id: "i1", text: "oat milk", done: false }] };
+const GONE: S["RemovedPerson"] = { id: "p9", display_name: "Sam", role: "flatmate", removed_at: "2030-01-01T00:00:00Z", deletes_at: "2030-01-08T00:00:00Z" };
 
 type Call = { url: string; method: string; body: unknown };
 let calls: Call[];
-let reminders: unknown[];
+let reminders: S["ReminderOut"][];
 
 async function respond(request: Request): Promise<Response> {
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -39,14 +42,14 @@ async function respond(request: Request): Promise<Response> {
   if (pathname === "/v1/reminders" && m === "POST") return json(WAITING, 201);
   if (pathname.startsWith("/v1/reminders/")) return json(REMINDER);
   if (pathname === "/v1/lists") return json([LIST]);
-  if (pathname === "/v1/lists/l1/items") return json({ ok: true }, 201);
-  if (pathname === "/v1/lists/items/i1") return json({ ok: true });
-  if (pathname.startsWith("/v1/office-days/")) return json({ day: "2026-11-20", planned: "home", actual: null });
+  if (pathname === "/v1/lists/l1/items") return json({ added: true } satisfies S["Added"], 201);
+  if (pathname === "/v1/lists/items/i1") return json({ done: true } satisfies S["Ticked"]);
+  if (pathname.startsWith("/v1/office-days/")) return json({ day: "2026-11-20", planned: "home", actual: null } satisfies S["OfficeDayOut"]);
   if (pathname === "/v1/people") return json([]);
   if (pathname === "/v1/people/invites") return json([]);
   if (pathname === "/v1/people/removed") return json([GONE]);
   if (pathname === "/v1/people/discord-blocks") return json([]);
-  if (pathname === "/v1/people/p9/restore") return json({ approval_id: "a9" });
+  if (pathname === "/v1/people/p9/restore") return json({ approval_id: "a9" } satisfies S["Asked"]);
   return json({}, 404);
 }
 

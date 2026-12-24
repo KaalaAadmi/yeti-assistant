@@ -3,13 +3,16 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach } from "vitest";
 
 import { Chat } from "./Chat";
+import type { components } from "@yeti/api-client";
+
+type S = components["schemas"];
 
 vi.mock("./Requests", () => ({ Requests: () => null }));
 vi.mock("@/passkey", () => ({ signWithPasskey: async () => ({ id: "signed" }) }));
 
-const definition = { name: "Wind down", trigger: { type: "time", at: "22:30" }, days: "every", steps: [{ device: "Bedroom Lamp", action: "off" }], only_if_home: false };
-const card = { kind: "routine", approval_id: "a1", routine_id: "r1", mine: true, approver: "Arnav", summary: "Routine for Arnav: “Wind down”, every day at 22:30: Bedroom Lamp off.", definition, expires_at: "2999-12-22T22:00:00Z" };
-const done = { turn_id: "t", conversation_id: "c1", data_class: "public", demo: false, status: "ok", cut_off: false };
+const definition: S["RoutineDef"] = { name: "Wind down", trigger: { type: "time", at: "22:30", offset_minutes: 0, minutes_before: 0 }, days: "every", steps: [{ device: "Bedroom Lamp", action: "off" }], only_if_home: false };
+const card: S["RoutineCard"] = { kind: "routine", approval_id: "a1", routine_id: "r1", mine: true, approver: "Arnav", summary: "Routine for Arnav: “Wind down”, every day at 22:30: Bedroom Lamp off.", definition, expires_at: "2999-12-22T22:00:00Z" };
+const done: S["ChatDone"] = { turn_id: "t", conversation_id: "c1", data_class: "public", demo: false, status: "ok", cut_off: false, spoken: null, sources: [] };
 
 let events: [string, object][];
 let decided: object;

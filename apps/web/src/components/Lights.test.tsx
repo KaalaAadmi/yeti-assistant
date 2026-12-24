@@ -3,10 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach } from "vitest";
 
 import { Lights } from "./Lights";
+import type { components } from "@yeti/api-client";
 
-const lamp = { name: "Bedroom Lamp", domain: "light", state: "on", area: "Arnav's Bedroom", brightness: 30 };
-const hall = { name: "Hall Light", domain: "light", state: "off", area: "Hall", brightness: null };
-const ROOMS = [
+type S = components["schemas"];
+
+const lamp: S["DeviceOut"] = { name: "Bedroom Lamp", domain: "light", state: "on", area: "Arnav's Bedroom", brightness: 30 };
+const hall: S["DeviceOut"] = { name: "Hall Light", domain: "light", state: "off", area: "Hall", brightness: null };
+const ROOMS: S["RoomOut"][] = [
   { id: "b", ha_area_id: "b", name: "Arnav's Bedroom", private_to: "u1", access: [], devices: [lamp, { ...lamp, name: "Fan Plug", domain: "switch" }] },
   { id: "h", ha_area_id: "h", name: "Hall", private_to: null, access: [], devices: [hall] },
 ];
@@ -17,7 +20,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 beforeEach(() => {
   sent = [];
-  answer = () => json({ text: "Set Bedroom Lamp (demo data)", fake: true, waiting_approval: false });
+  answer = () => json({ text: "Set Bedroom Lamp (demo data)", fake: true, waiting_approval: false } satisfies S["HomeActionOut"]);
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = input instanceof Request ? input : new Request(input, init);
     if (request.url.endsWith("/v1/home/rooms")) return json(ROOMS);

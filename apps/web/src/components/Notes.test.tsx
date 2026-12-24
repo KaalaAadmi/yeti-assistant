@@ -3,9 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach } from "vitest";
 
 import { Notes } from "./Notes";
+import type { components } from "@yeti/api-client";
+
+type S = components["schemas"];
 
 const at = { created_at: "2030-01-01T00:00:00Z", updated_at: "2030-01-02T00:00:00Z", can_delete: true };
-const NOTES = [
+const NOTES: S["NoteOut"][] = [
   { ...at, id: "a", title: "Gift ideas", body: "Linocut workshop\nWatch strap", scope: "personal", mine: true },
   { ...at, id: "b", title: "Bin days", body: "Tuesday", scope: "shared", mine: false },
   { ...at, id: "c", title: null, body: "Call the plumber\nabout the tap", scope: "personal", mine: true },

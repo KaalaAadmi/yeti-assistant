@@ -7,6 +7,9 @@ import { History } from "./History";
 import { Proposals } from "./Proposals";
 import { Settings } from "./Settings";
 import { Toasts } from "./Toasts";
+import type { components } from "@yeti/api-client";
+
+type S = components["schemas"];
 
 let push: (e: object) => void;
 vi.mock("@/api/events", () => ({ watchEvents: (_: string, on: (e: object) => void) => ((push = on), () => undefined) }));
@@ -25,14 +28,14 @@ const owner = { name: "Arnav", role: "owner" };
 
 describe("Connectors", () => {
   it("shows core's state string as a chip, coloured by live or off", async () => {
-    serve({ "/v1/health/connectors": [{ name: "sherpa", state: "live (read-only)", host: "h" }, { name: "kan", state: "off (unreachable)", host: null }] });
+    serve({ "/v1/health/connectors": [{ name: "sherpa", state: "live (read-only)", host: "h" }, { name: "kan", state: "off (unreachable)", host: null }] satisfies S["ConnectorState"][] });
     render(<Connectors me={owner} />);
     expect(await screen.findByText("live (read-only)")).toHaveClass("chip", "ok");
     expect(screen.getByText("off (unreachable)")).toHaveClass("chip", "warn-chip");
   });
 });
 
-const turn = (id: string, status: string, channel: string) => ({ id, user_name: "Marco", channel, input_text: `ask ${id}`, reply_text: null, status, created_at: "2026-03-05T08:12:00Z", tool_calls: [] });
+const turn = (id: string, status: string, channel: string): S["HistoryEntry"] => ({ id, user_id: "u2", data_class: "personal", used_fake_data: false, user_name: "Marco", channel, input_text: `ask ${id}`, reply_text: null, masked: false, status, created_at: "2026-03-05T08:12:00Z", tool_calls: [] });
 
 describe("History", () => {
   it("says the surface and outcome in words, with an Irish date", async () => {

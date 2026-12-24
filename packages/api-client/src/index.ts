@@ -6,3 +6,4 @@ export * from "./approvalWords";
 export * from "./routines";
 export * from "./talk";
 export * from "./voice";
+export * from "./day";

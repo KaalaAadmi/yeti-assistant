@@ -6,22 +6,25 @@ import { Chat } from "./Chat";
 import { Outfit, Verdict } from "./Outfit";
 import { TodayScreen } from "./Today";
 import { Wardrobe } from "./Wardrobe";
+import type { components } from "@yeti/api-client";
+
+type S = components["schemas"];
 
 vi.mock("./Requests", () => ({ Requests: () => null }));
 vi.mock("@/api/events", () => ({ watchEvents: () => () => {} }));
 
-const item = (id: string, name: string, group: string, more: object = {}) => ({
+const item = (id: string, name: string, group: string, more: Partial<S["WardrobeItem"]> = {}): S["WardrobeItem"] => ({
   id, name, group, category: group, subtype: "tee", colour: name.split(" ")[0], season: "all year", formality: "casual",
   status: "active", source: "album", uncertain: [], possible_same_as: null, cutout: "ok", ...more,
 });
 const ITEMS = [item("L-001", "Navy overshirt", "layers"), item("T-002", "Grey tee", "tops"), item("L-004", "Green shell", "layers", { status: "pending", possible_same_as: "L-001", uncertain: ["colour"] })];
-const one = (suggestion_id: number, items = ITEMS.slice(0, 2)) => ({ suggestion_id, rank: 1, name: "Outfit 1", why: "Easy.", items, collage: "s1-1.png", worn: false });
-const outfit = { set_id: 1, title: "Today · office", outfits: [one(11)], text: "1. Navy overshirt, Grey tee", demo: true };
-const other = { ...outfit, set_id: 2, outfits: [one(21, [ITEMS[1]])] };
-const none = { ...outfit, set_id: 3, outfits: [], text: "Nothing new left to suggest." };
-const suggest = { office_days: true, before_events: true, every_morning: false };
-const check = { id: 7, name: "Green shell jacket", verdict: "skip", reason: "You have one.", text: "Skip.", demo: true };
-const past = {
+const one = (suggestion_id: number, items = ITEMS.slice(0, 2)): S["SetOutfit"] => ({ suggestion_id, rank: 1, name: "Outfit 1", why: "Easy.", items, collage: "s1-1.png", worn: false });
+const outfit: S["OutfitSet"] = { set_id: 1, title: "Today · office", outfits: [one(11)], text: "1. Navy overshirt, Grey tee", demo: true };
+const other: S["OutfitSet"] = { ...outfit, set_id: 2, outfits: [one(21, [ITEMS[1]])] };
+const none: S["OutfitSet"] = { ...outfit, set_id: 3, outfits: [], text: "Nothing new left to suggest." };
+const suggest: S["Suggest"] = { office_days: true, before_events: true, every_morning: false };
+const check: Omit<S["VerdictCard"], "kind"> = { id: 7, name: "Green shell jacket", verdict: "skip", reason: "You have one.", text: "Skip.", demo: true };
+const past: S["History"] = {
   outfit_sets: [{ set_id: 2, created_at: "2026-12-22T08:00:00Z", request: "dinner", source: "chat", previous_set_id: 1, outfits: [{ ...one(21), worn: true }] }],
   verdicts: [{ id: 7, created_at: "2026-12-22T08:00:00Z", url: "", note: "", product_name: "Green shell jacket", first_verdict: "skip", second_opinions: [{ requested_at: "x", verdict: "buy", agree: false, reason: "Warmer." }], decision: "bought" }],
 };
@@ -42,7 +45,7 @@ beforeEach(() => {
     if (request.method !== "GET") sent.push({ method: request.method, path, body: text ? JSON.parse(text) : null });
     if (path.endsWith("/photo") || path.includes("/collages/")) return new Response("png", { headers: { "Content-Type": "image/png" } });
     if (path === "/v1/wardrobe") reads += 1;
-    if (path === "/v1/wardrobe") return json({ items: ITEMS, suggest, demo: true });
+    if (path === "/v1/wardrobe") return json({ items: ITEMS, suggest, demo: true } satisfies S["WardrobeOut"]);
     if (path === "/v1/wardrobe/history") return json(past);
     if (path === "/v1/wardrobe/sync") return json({ text: "Synced. Nothing new." });
     if (path === "/v1/wardrobe/outfits") return json(outfit);
@@ -51,10 +54,10 @@ beforeEach(() => {
     if (path === "/v1/wardrobe/worn" || path.endsWith("/decision")) return json(null, 204);
     if (path.endsWith("/second-opinion")) return json({ requested_at: "x", verdict: "buy", agree: false, reason: "Warmer." });
     if (path === "/v1/wardrobe/settings") return json({ ...suggest, every_morning: true });
-    if (path === "/v1/today") return json({ brief: null, leave_by: null, office_week: { done: 0, target: 3, days: [] }, reminders: [], shopping_open: 0, outfit });
+    if (path === "/v1/today") return json({ brief: null, leave_by: null, office_week: { week_start: "2026-12-21", done: 0, target: 3, days: [] }, reminders: [], shopping_open: 0, outfit } satisfies S["TodayOut"]);
     if (path === "/v1/conversations") return json([]);
     if (path === "/v1/chat")
-      return new Response(`event: card\ndata: ${JSON.stringify({ kind: "outfit", ...outfit })}\n\nevent: card\ndata: ${JSON.stringify({ kind: "verdict", ...check })}\n\nevent: done\ndata: ${JSON.stringify({ turn_id: "t", conversation_id: "c", data_class: "private", demo: true, status: "ok", cut_off: false })}\n\n`);
+      return new Response(`event: card\ndata: ${JSON.stringify({ kind: "outfit", ...outfit } satisfies S["OutfitCard"])}\n\nevent: card\ndata: ${JSON.stringify({ kind: "verdict", ...check } satisfies S["VerdictCard"])}\n\nevent: done\ndata: ${JSON.stringify({ turn_id: "t", conversation_id: "c", data_class: "private", demo: true, status: "ok", cut_off: false, spoken: null, sources: [] } satisfies S["ChatDone"])}\n\n`);
     return json(path.startsWith("/v1/wardrobe/items") ? ITEMS[0] : {});
   });
 });

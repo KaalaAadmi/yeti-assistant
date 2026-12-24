@@ -5,6 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Approvals } from "./Approvals";
 import { Media } from "./Media";
 import { TodayScreen } from "./Today";
+import type { components } from "@yeti/api-client";
+
+type S = components["schemas"];
 
 vi.mock("@/api/events", () => ({ watchEvents: () => () => undefined }));
 
@@ -21,7 +24,9 @@ afterEach(() => {
 });
 
 const owner = { name: "Arnav Example", role: "owner" };
-const asked = (expires_at: string) => [{ id: "a", category: "shared_house", summary: "Lock the door", status: "pending", expires_at, action: null }];
+const today: S["TodayOut"] = { brief: null, leave_by: null, office_week: { week_start: "2026-12-21", days: [], done: 0, target: 3 }, reminders: [], shopping_open: 0 };
+const me = (address: string | null): S["MeOut"] => ({ id: "1", display_name: "Arnav Example", role: "owner", personality: "composed", address, discord_linked: false });
+const asked = (expires_at: string): S["ApprovalOut"][] => [{ area: null, requested_by: null, approver_id: null, id: "a", category: "shared_house", summary: "Lock the door", status: "pending", expires_at, action: null }];
 
 describe("fixes from the 21 Dec screenshots", () => {
   it("offers no Approve on an expired approval, and says it expired", async () => {
@@ -40,17 +45,17 @@ describe("fixes from the 21 Dec screenshots", () => {
   });
 
   it("greets by Call me, else by first name", async () => {
-    serve({ "/v1/today": { office_week: {}, reminders: [] }, "/v1/me": { address: "sir", display_name: "Arnav Example" } });
+    serve({ "/v1/today": today, "/v1/me": me("sir") });
     render(<TodayScreen me={owner} />);
     expect(await screen.findByRole("heading", { name: /, sir$/ })).toBeInTheDocument();
     cleanup();
-    serve({ "/v1/today": { office_week: {}, reminders: [] }, "/v1/me": { address: null, display_name: "Arnav Example" } });
+    serve({ "/v1/today": today, "/v1/me": me(null) });
     render(<TodayScreen me={owner} />);
     expect(await screen.findByRole("heading", { name: /, Arnav$/ })).toBeInTheDocument();
   });
 
   it("puts demo data in a chip and gives a status its word", async () => {
-    serve({ "/v1/media/requests": { fake: true, requests: [{ id: 1, kind: "movie", title: "Dune", year: 2021, status: "deleted" }] }, "/v1/media/downloads": { downloads: [] } });
+    serve({ "/v1/media/requests": { fake: true, requests: [{ id: 1, kind: "movie", title: "Dune", year: 2021, status: "deleted" }] } satisfies S["MediaRequests"], "/v1/media/downloads": { downloads: [], fake: true } satisfies S["MediaDownloads"] });
     render(<Media me={{ name: "Marco", role: "flatmate" }} />);
     expect(await screen.findByText("Removed")).toHaveClass("chip");
     expect(screen.getByText("Demo data")).toHaveClass("chip");

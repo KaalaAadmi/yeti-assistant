@@ -3,8 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Home } from "./Home";
+import type { components } from "@yeti/api-client";
 
-const ROOMS = [
+type S = components["schemas"];
+
+const ROOMS: S["RoomOut"][] = [
   {
     id: "r-living",
     ha_area_id: "Living Room",
@@ -39,7 +42,7 @@ const ROOMS = [
   },
 ];
 
-const PEOPLE = [
+const PEOPLE: S["PersonName"][] = [
   { id: "u-arnav", display_name: "Arnav", role: "owner" },
   { id: "u-priya", display_name: "Priya", role: "partner" },
   { id: "u-marco", display_name: "Marco", role: "flatmate" },
@@ -47,14 +50,14 @@ const PEOPLE = [
 
 // What core returns for each role: the owner sees everything, a flatmate sees no private room, no
 // window blind and no privacy controls, and a guest sees nothing.
-const FLATMATE_ROOMS = [
+const FLATMATE_ROOMS: S["RoomOut"][] = [
   {
     ...ROOMS[0],
     devices: [ROOMS[0].devices[0], ROOMS[0].devices[1]],
   },
   ROOMS[1],
 ];
-const OWNER_ROOMS = [
+const OWNER_ROOMS: S["RoomOut"][] = [
   {
     ...ROOMS[0],
     devices: [
@@ -88,14 +91,14 @@ async function respond(request: Request): Promise<Response> {
   if (pathname === "/v1/home/actions" && m === "POST") {
     const { action } = (await request.clone().json()) as { action: string };
     if (action === "lock" && role === "flatmate") {
-      return json({ text: "That needs Arnav's approval. I've sent them the details.", waiting_approval: true });
+      return json({ text: "That needs Arnav's approval. I've sent them the details.", fake: true, waiting_approval: true } satisfies S["HomeActionOut"]);
     }
-    return json({ text: "Turned on living room lights", fake: true });
+    return json({ text: "Turned on living room lights", fake: true, waiting_approval: false } satisfies S["HomeActionOut"]);
   }
   if (pathname.endsWith("/access")) return json({});
   if (pathname.includes("/access/")) return json({});
   if (pathname.startsWith("/v1/home/rooms/") && m === "PATCH") {
-    return json({ id: "r-living", ha_area_id: "Living Room", name: "Living Room", private_to: "u-marco" });
+    return json({ id: "r-living", ha_area_id: "Living Room", name: "Living Room", private_to: "u-marco", access: [] } satisfies S["RoomRef"]);
   }
   return json({}, 404);
 }

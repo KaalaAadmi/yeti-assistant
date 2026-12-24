@@ -3,8 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach } from "vitest";
 
 import { Shell } from "./Shell";
+import type { components } from "@yeti/api-client";
 
-const USERS = [
+type S = components["schemas"];
+
+const USERS: S["DevUser"][] = [
   { id: "1", display_name: "Arnav", role: "owner" },
   { id: "2", display_name: "Priya", role: "partner" },
   { id: "3", display_name: "Marco", role: "flatmate" },
@@ -12,7 +15,7 @@ const USERS = [
 ];
 
 const sse = (name: string, data: object) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
-const DONE = { turn_id: "t1", conversation_id: "c1", data_class: "personal", demo: true, status: "ok" };
+const DONE: S["ChatDone"] = { turn_id: "t1", conversation_id: "c1", data_class: "personal", demo: true, status: "ok", cut_off: false, spoken: null, sources: [] };
 
 type Call = { url: string; method: string; headers: Record<string, string>; body?: string };
 let calls: Call[];
@@ -29,9 +32,9 @@ function respond(url: string, method: string): Response {
       { headers: { "Content-Type": "text/event-stream" } },
     );
   if (url.endsWith("/v1/health/connectors"))
-    return json([{ name: "home-assistant", state: "fake", host: null }]);
+    return json([{ name: "home-assistant", state: "fake", host: null }] satisfies S["ConnectorState"][]);
   if (url.endsWith("/v1/admin/credentials/reload") && method === "POST")
-    return json({ source: "cache", items: ["a", "b"] });
+    return json({ source: "cache", items: ["a", "b"] } satisfies S["Reloaded"]);
   return json({}, 404);
 }
 

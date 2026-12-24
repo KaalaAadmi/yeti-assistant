@@ -3,12 +3,15 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach } from "vitest";
 
 import { Lights } from "./Lights";
+import type { components } from "@yeti/api-client";
+
+type S = components["schemas"];
 
 vi.mock("@/passkey", () => ({ signWithPasskey: async () => ({ id: "signed" }) }));
 
-const lamp = { name: "Bedroom Lamp", domain: "light", state: "on", area: "Bedroom", brightness: 30 };
-const ROOMS = [{ id: "b", ha_area_id: "b", name: "Bedroom", private_to: "u1", access: [], devices: [lamp] }];
-const definition = {
+const lamp: S["DeviceOut"] = { name: "Bedroom Lamp", domain: "light", state: "on", area: "Bedroom", brightness: 30 };
+const ROOMS: S["RoomOut"][] = [{ id: "b", ha_area_id: "b", name: "Bedroom", private_to: "u1", access: [], devices: [lamp] }];
+const definition: S["RoutineDef"] = {
   name: "Wind down",
   trigger: { type: "time", at: "22:30", offset_minutes: 0, minutes_before: 0 },
   days: "every",

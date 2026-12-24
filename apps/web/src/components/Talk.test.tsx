@@ -3,11 +3,14 @@ import { afterEach, beforeEach } from "vitest";
 
 import { Chat } from "./Chat";
 import { TAP_KEY } from "./Talk";
+import type { components } from "@yeti/api-client";
+
+type S = components["schemas"];
 
 vi.mock("./Requests", () => ({ Requests: () => null }));
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-const done = { turn_id: "t", conversation_id: "c1", data_class: "public", demo: false, status: "ok", spoken: "Done." };
+const done: S["ChatDone"] = { turn_id: "t", conversation_id: "c1", data_class: "public", demo: false, status: "ok", cut_off: false, spoken: "Done.", sources: [] };
 
 let voice = { listen: true, speak: false };
 let dataClass = "public";

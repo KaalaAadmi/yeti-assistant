@@ -3,8 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach } from "vitest";
 
 import { Lists } from "./Lists";
+import type { components } from "@yeti/api-client";
 
-const LISTS = [
+type S = components["schemas"];
+
+const LISTS: S["ListOut"][] = [
   { id: "l1", name: "Shopping", shared: true, items: [{ id: "i1", text: "Coffee beans", done: true }, { id: "i2", text: "Oat milk", done: false }] },
   { id: "l2", name: "Weekend jobs", shared: false, items: [] },
 ];

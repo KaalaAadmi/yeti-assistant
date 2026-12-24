@@ -5,11 +5,14 @@ import { afterEach, beforeEach } from "vitest";
 import Page from "@/app/join/page";
 
 import { People } from "./People";
+import type { components } from "@yeti/api-client";
+
+type S = components["schemas"];
 
 let sent: { method: string; path: string; body: any }[];
 let joins: number;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-const invite = { id: "i1", display_name: "Sam", role: "flatmate", grants: ["shared_lists"], expires_at: new Date(Date.now() + 23.5 * 3600_000).toISOString() };
+const invite: S["InviteOut"] = { id: "i1", display_name: "Sam", role: "flatmate", grants: ["shared_lists"], expires_at: new Date(Date.now() + 23.5 * 3600_000).toISOString() };
 
 beforeEach(() => {
   sent = [];
@@ -19,10 +22,10 @@ beforeEach(() => {
     const path = new URL(request.url).pathname;
     const text = await request.text();
     if (request.method !== "GET") sent.push({ method: request.method, path, body: text ? JSON.parse(text) : null });
-    if (path === "/v1/people/invites") return json(request.method === "POST" ? { approval_id: "a1" } : [invite]);
+    if (path === "/v1/people/invites") return json(request.method === "POST" ? ({ approval_id: "a1" } satisfies S["Asked"]) : [invite]);
     if (path === "/v1/people/invites/i1") return json({ approval_id: "a2" });
-    if (path === "/v1/people/invites/i1/link") return json({ url: "http://localhost:3000/join#tok", qr: "data:image/png;base64,AAAA" });
-    if (path === "/v1/people" && request.method === "GET") return json([{ id: "p1", display_name: "Marco", role: "flatmate", grants: [], discord_linked: false }]);
+    if (path === "/v1/people/invites/i1/link") return json({ url: "http://localhost:3000/join#tok", qr: "data:image/png;base64,AAAA" } satisfies S["InviteLink"]);
+    if (path === "/v1/people" && request.method === "GET") return json([{ id: "p1", display_name: "Marco", email: null, role: "flatmate", grants: [], discord_linked: false }] satisfies S["PersonOut"][]);
     if (path === "/v1/people/p1") return json({ approval_id: "a3" });
     if (path === "/v1/join") return ++joins > 1 ? json({ detail: "That invite link doesn't work." }, 404) : json({ display_name: "Sam", role: "flatmate" });
     return json([]);

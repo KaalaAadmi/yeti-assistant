@@ -5,24 +5,13 @@ import { useCallback, useEffect, useState } from "react";
 
 import { api } from "@/api/client";
 import { watchEvents } from "@/api/events";
-import type { components } from "@yeti/api-client";
+import { dublinDay, legLine, weatherLines, type components } from "@yeti/api-client";
 import type { Me } from "@/session";
 import { useCallMe } from "@/useCallMe";
 import { Outfit } from "./Outfit";
 
 type Today = components["schemas"]["TodayOut"];
-type Day = { day: string; planned: string | null; actual: string | null };
 const fail = "Something went wrong on the server. Please try again.";
-const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const str = (v: unknown) => (typeof v === "string" && v ? v : null);
-
-// Core types the week as a loose object, so each field is checked as it is read.
-const isDay = (v: unknown): v is Day => typeof v === "object" && v !== null && "day" in v && typeof v.day === "string";
-function weekOf(w: Today["office_week"]) {
-  const days = Array.isArray(w.days) ? w.days.filter(isDay) : [];
-  return { done: typeof w.done === "number" ? w.done : 0, target: typeof w.target === "number" ? w.target : 0, days };
-}
-
 const hello = (h: number) => (h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening");
 
 // The day on one screen. Reading never makes the brief: the button does, once a day.
@@ -45,22 +34,26 @@ export function TodayScreen({ me }: { me: Me }) {
     if (data) setToday(data);
     else setNote(fail);
   }
+  async function put(add: number, body: components["schemas"]["OfficeDayIn"]) {
+    const { response } = await api(me.role).PUT("/v1/office-days/{day}", { params: { path: { day: dublinDay(add) } }, body });
+    if (!response.ok) setNote(fail);
+    return response.ok;
+  }
   async function plan(value: "office" | "home" | "off") {
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    const { response } = await api(me.role).PUT("/v1/office-days/{day}", { params: { path: { day: iso(tomorrow) } }, body: { planned: value } });
-    if (response.ok) setPlanned(value);
-    else setNote(fail);
+    if (await put(1, { planned: value })) setPlanned(value);
+  }
+  // about today, so the cards are read again
+  async function now_is(body: components["schemas"]["OfficeDayIn"]) {
+    if (await put(0, body)) await load();
   }
 
   const now = new Date();
   if (!today) return <section><h1>Today</h1>{note && <p role="alert">{note}</p>}</section>;
-  const week = weekOf(today.office_week);
-  const b = today.brief ?? {};
-  const text = str(b.text);
-  const legs = Array.isArray(b.legs) ? b.legs.filter((l): l is string => typeof l === "string") : [];
-  const weather = str(b.weather);
-  const late = b.running_late === true;
+  const week = today.office_week;
+  const b = today.brief;
+  const legs = b?.legs ?? [];
+  const weather = b?.weather ? weatherLines(b.weather) : null;
+  const late = b?.running_late;
   return (
     <section>
       <div className="page-head">
@@ -70,27 +63,39 @@ export function TodayScreen({ me }: { me: Me }) {
         </div>
       </div>
       {note && <p role="alert">{note}</p>}
+      {late && (
+        <div className="card pending" role="region" aria-label="Running late">
+          <p className="caption"><Route size={16} /> You&apos;re running late</p>
+          <p>{late.text}</p>
+          {late.next && <p className="mono">Next bus that works: {legLine(late.next)}</p>}
+          <p>You&apos;d arrive {late.arrive}</p>
+          <div className="tabs">
+            {late.choices.map((c) => (
+              <button key={c.value} onClick={() => void now_is({ planned: c.value })}>{c.label}</button>
+            ))}
+          </div>
+        </div>
+      )}
       {today.outfit && <Outfit role={me.role} outfit={today.outfit} />}
       <div className="today-grid">
         <div className="card">
           <p className="caption"><CloudSun size={16} /> Weather</p>
-          {weather ? <p className="big">{weather}</p> : <p className="muted">No forecast yet today.</p>}
-          {str(b.weather_sub) && <p className="muted">{str(b.weather_sub)}</p>}
+          {weather ? <p className="big">{weather.now}</p> : <p className="muted">No forecast yet today.</p>}
+          {weather && <p className="muted">{weather.day}</p>}
         </div>
         <div className="card">
           <p className="caption"><Route size={16} /> Commute</p>
           {today.leave_by ? <p className="big accent">Leave by {today.leave_by}</p> : <p className="muted">No commute today.</p>}
           {legs.map((l) => (
-            <p key={l} className="mono">{l}</p>
+            <p key={l.mode} className="mono">{legLine(l)}</p>
           ))}
-          {late && <span className="chip warn-chip">Running late</span>}
         </div>
         <div className="card">
           <p className="caption"><Building2 size={16} /> Office week</p>
           <p className="big">Office days this week: {week.done} of {week.target}</p>
           <ol className="week" aria-label="Office days">
             {week.days.map((d) => {
-              const cls = d.actual === "office" ? "done" : d.day === iso(now) ? "now" : "";
+              const cls = d.actual === "office" ? "done" : d.day === dublinDay() ? "now" : "";
               const label = new Date(`${d.day}T00:00`).toLocaleDateString("en-IE", { weekday: "short" });
               return (
                 <li key={d.day} className={cls} aria-label={`${label}${cls === "done" ? ", in the office" : ""}`}>
@@ -100,12 +105,13 @@ export function TodayScreen({ me }: { me: Me }) {
               );
             })}
           </ol>
+          <button onClick={() => void now_is({ planned: "off", actual: "off" })}>Mark today a day off</button>
         </div>
       </div>
       <div className="card">
         <p className="caption"><Sparkles size={16} /> Morning brief</p>
-        {text ? <p>{text}</p> : <p className="muted">No brief yet today.</p>}
-        {!text && <button onClick={() => void brief()}>Brief me</button>}
+        {b?.text ? <p>{b.text}</p> : <p className="muted">No brief yet today.</p>}
+        {!b?.text && <button onClick={() => void brief()}>Brief me</button>}
       </div>
       <div className="card">
         <p className="caption">Shopping &amp; reminders</p>

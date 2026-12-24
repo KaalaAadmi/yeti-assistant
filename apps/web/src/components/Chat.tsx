@@ -5,15 +5,20 @@ import { useCallback, useEffect, useState } from "react";
 
 import { api, sendMessage } from "@/api/client";
 import type { Me } from "@/session";
-import type { Draft, OutfitCard, RoutineCard as Card, VerdictCard } from "@yeti/api-client";
+import { linkParts, type Draft, type OutfitCard, type RoutineCard as Card, type Source, type VerdictCard } from "@yeti/api-client";
 import { useCallMe } from "@/useCallMe";
 import { Outfit, Verdict } from "./Outfit";
 import { Requests } from "./Requests";
 import { RoutineCard } from "./RoutineCard";
 import { MicButton, TalkStatus, useVoice } from "./Talk";
 
-type Message = { id: string; from: "me" | "yeti"; text: string; demo?: boolean; failed?: boolean; cutOff?: boolean; voice?: boolean; cards?: (Card | OutfitCard | VerdictCard)[] };
+type Message = { id: string; from: "me" | "yeti"; text: string; demo?: boolean; failed?: boolean; cutOff?: boolean; voice?: boolean; sources?: Source[]; cards?: (Card | OutfitCard | VerdictCard)[] };
 type Conversation = { id: string; first_message: string | null };
+
+// An address from the web opens in the browser, never inside YETI.
+function Out({ url, chip, children }: { url: string; chip?: boolean; children: React.ReactNode }) {
+  return <a href={url} target="_blank" rel="noopener noreferrer" className={chip ? "chip" : undefined}>{children}</a>;
+}
 
 const SUGGESTIONS = ["When should I leave today?", "Lights off downstairs", "Add oat milk to the shopping list", "What's on tonight?", "Request a film for Friday"];
 
@@ -47,7 +52,7 @@ export function Chat({ me, onEdit = () => {} }: { me: Me; onEdit?: (d: Draft) =>
       (data ?? []).flatMap((t) => [
         { id: `${t.id}-q`, from: "me" as const, text: t.input_text, voice: t.channel === "voice" },
         ...(t.reply_text
-          ? [{ id: `${t.id}-a`, from: "yeti" as const, text: t.reply_text, demo: t.used_fake_data, failed: t.status === "error" }]
+          ? [{ id: `${t.id}-a`, from: "yeti" as const, text: t.reply_text, demo: t.used_fake_data, failed: t.status === "error", sources: t.sources }]
           : []),
       ]),
     );
@@ -82,7 +87,7 @@ export function Chat({ me, onEdit = () => {} }: { me: Me; onEdit?: (d: Draft) =>
       else if (event.type === "card") update((old) => ({ cards: [...(old.cards ?? []), event.card] }));
       else if (event.type === "error") update({ text: event.message, failed: true });
       else {
-        update({ demo: event.done.demo, cutOff: event.done.cut_off === true });
+        update({ demo: event.done.demo, cutOff: event.done.cut_off === true, sources: event.done.sources });
         // a private reply is never played: only you know who else can hear (Q74)
         if (event.done.spoken && event.done.data_class !== "private") void voice.say(event.done.spoken, mine);
         if (!current) setCurrent(event.done.conversation_id);
@@ -140,7 +145,12 @@ export function Chat({ me, onEdit = () => {} }: { me: Me; onEdit?: (d: Draft) =>
               {messages.map((m, i) => (
                 <li key={m.id} className={`${m.from} ${m.failed ? "failed" : ""}`}>
                   {m.voice && <Mic size={14} role="img" aria-label="Spoken" className="spoken" />}
-                  {m.text || "…"}
+                  {m.text ? (m.from === "yeti" ? linkParts(m.text).map((p, k) => (p.url ? <Out key={k} url={p.url}>{p.text}</Out> : p.text)) : m.text) : "…"}
+                  {!!m.sources?.length && (
+                    <span className="sources" aria-label="Sources">
+                      {m.sources.map((s) => <Out key={s.url} url={s.url} chip>{s.title}</Out>)}
+                    </span>
+                  )}
                   {m.demo && <span className="demo"> (demo data)</span>}
                   {m.cutOff && <span className="cut-off"> Cut off</span>}
                   {m.cutOff && i === messages.length - 1 && !busy && (

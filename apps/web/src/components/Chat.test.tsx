@@ -2,12 +2,13 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach } from "vitest";
 
+import type { Done, components } from "@yeti/api-client";
 import { Chat } from "./Chat";
 
 vi.mock("./Requests", () => ({ Requests: () => null }));
 
-const done = (over: object = {}) => ({ turn_id: "t", conversation_id: "c1", data_class: "public", demo: false, status: "ok", cut_off: false, ...over });
-const reply = (text: string, d: object) =>
+const done = (over: Partial<Done> = {}): Done => ({ turn_id: "t", conversation_id: "c1", data_class: "public", demo: false, status: "ok", cut_off: false, spoken: null, sources: [], ...over });
+const reply = (text: string, d: Done) =>
   new Response(`event: text\ndata: ${JSON.stringify({ text })}\n\nevent: done\ndata: ${JSON.stringify(d)}\n\n`, { headers: { "Content-Type": "text/event-stream" } });
 
 let sent: { message: string; conversation_id: string | null }[];
@@ -71,4 +72,25 @@ test("tapping a suggestion sends it and the greeting goes away", async () => {
   await waitFor(() => expect(sent[0]).toEqual({ message: "Lights off downstairs", conversation_id: null }));
   expect(await screen.findByText(/The first half/)).toBeInTheDocument();
   expect(screen.queryByRole("heading", { level: 1 })).not.toBeInTheDocument();
+});
+
+const SOURCE = { title: "Luas service updates", url: "https://example.com/luas" } satisfies components["schemas"]["Source"];
+
+test("a web answer shows its sources as chips and its links open in the browser", async () => {
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const { pathname } = new URL((input instanceof Request ? input : new Request(input, init)).url);
+    if (pathname === "/v1/conversations") return new Response("[]", { headers: { "Content-Type": "application/json" } });
+    return reply("See https://example.com/luas. Not javascript:alert(1)", done({ sources: [SOURCE] }));
+  });
+  render(<Chat me={{ id: "1", name: "Arnav", role: "owner" } as never} />);
+  await userEvent.type(await screen.findByLabelText("Message"), "luas?");
+  await userEvent.click(screen.getByRole("button", { name: "Send" }));
+  const chip = await screen.findByRole("link", { name: "Luas service updates" });
+  const inText = screen.getByRole("link", { name: "https://example.com/luas" });
+  for (const a of [chip, inText]) {
+    expect(a).toHaveAttribute("href", "https://example.com/luas");
+    expect(a).toHaveAttribute("target", "_blank");
+    expect(a).toHaveAttribute("rel", "noopener noreferrer");
+  }
+  expect(screen.getAllByRole("link")).toHaveLength(2);
 });
