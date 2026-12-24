@@ -3,12 +3,13 @@ import { StyleSheet } from "react-native";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
 import * as SecureStore from "expo-secure-store";
+import { type components, dublinDay } from "@yeti/api-client";
 
 import { fakeCore, json, me, USERS } from "./fakeCore";
 
 jest.mock("../src/live", () => ({
   LiveProvider: ({ children }: { children: React.ReactNode }) => children,
-  useLive: () => ({ requests: {}, offline: false, pulse: 0 }),
+  useLive: () => ({ requests: {}, offline: false, pulse: 0, on: () => () => {} }),
 }));
 
 // The real Swipeable needs native gestures. This stand-in keeps its props so a test can fire onSwipeableOpen.
@@ -53,15 +54,20 @@ const NONE = {
 };
 
 describe("Today screen", () => {
-  const TODAY_DATA = {
+  type S = components["schemas"];
+  const LUAS: S["Leg"] = { mode: "luas", route: "Red", board: "08:30", alight: "08:44", live: true };
+  const BUS: S["Leg"] = { mode: "bus", route: "39A", board: "08:50", alight: "09:02", live: false };
+  const TODAY: S["TodayOut"] = {
     leave_by: "08:24",
     brief: {
       text: "You have 2 meetings today starting at 10:00 AM.",
+      how: null,
+      fake: true,
       leave_by: "08:24",
-      legs: ["Walk to Angel station", "Northern line to Waterloo"],
-      weather: "18° · Partly cloudy",
-      weather_sub: "High 21° · Low 12°",
-      running_late: false,
+      ask: "",
+      weather: { at: "07:00", temp: 9, summary: "Light rain", low: 7, high: 14, rain_mm: 3, warning: "", fake: true },
+      legs: [LUAS, BUS],
+      running_late: null,
     },
     office_week: {
       week_start: "2026-10-12",
@@ -76,20 +82,29 @@ describe("Today screen", () => {
     reminders: ["Dentist appointment"],
     shopping_open: 3,
   };
-
-  test("renders morning brief, leave-by time, weather, and office days", async () => {
+  const LATE: S["TodayOut"] = {
+    ...TODAY,
+    brief: {
+      ...TODAY.brief!,
+      running_late: { text: "Getting ready now misses the Luas.", arrive: "09:32", next: BUS, choices: [{ label: "Work from home", value: "home" }] },
+    },
+  };
+  const SAVED: S["OfficeDayOut"] = { day: "2026-10-14", planned: "home", actual: null };
+  const show = async (today: S["TodayOut"]) => {
     await signedInAs("owner", "Arnav Bhattacharya");
-    await start(
-      {
-        ...NONE,
-        "GET /v1/today": () => json(TODAY_DATA),
-      },
-      "/today",
-    );
+    await start({ ...NONE, "GET /v1/today": () => json(today), "PUT /v1/office-days/:day": () => json(SAVED) }, "/today");
+    await screen.findByText("08:24");
+  };
+  const saved = () => core.calls.filter((c) => c.method === "PUT").map((c) => [c.path, c.body]);
 
-    expect(await screen.findByText("08:24")).toBeTruthy();
-    expect(screen.getByText(/Northern line to Waterloo/)).toBeTruthy();
-    expect(screen.getByText("18° · Partly cloudy")).toBeTruthy();
+  test("shows the brief, the weather now and for the day, each leg and the office days", async () => {
+    await show(TODAY);
+    expect(screen.getByText("9° · Light rain at 07:00")).toBeTruthy();
+    expect(screen.getByText("High 14° · Low 7° · rain expected (demo data)")).toBeTruthy();
+    expect(screen.getByText("Luas Red · 08:30 → 08:44")).toBeTruthy();
+    expect(screen.getByText("Bus 39A · 08:50 → 09:02 (timetable)")).toBeTruthy();
+    expect(screen.queryByText("Live")).toBeNull(); // one leg is only timetabled
+    expect(screen.getByText("(demo data)")).toBeTruthy();
     expect(screen.getByText("You have 2 meetings today starting at 10:00 AM.")).toBeTruthy();
     expect(screen.getByText("Dentist appointment")).toBeTruthy();
     expect(screen.getByText("Office or home tomorrow?")).toBeTruthy();
@@ -97,25 +112,28 @@ describe("Today screen", () => {
     for (const t of [/^Office week/, "MORNING BRIEF", "COMING UP"]) expect(screen.getByRole("header", { name: t })).toBeTruthy();
   });
 
-  test("marking a day off calls office-days API", async () => {
-    await signedInAs("owner", "Arnav Bhattacharya");
-    let called = false;
-    await start(
-      {
-        ...NONE,
-        "GET /v1/today": () => json(TODAY_DATA),
-        "PUT /v1/office-days/:day": () => {
-          called = true;
-          return json({ success: true });
-        },
-      },
-      "/today",
-    );
+  test("running late shows the next bus and the arrival, and its choice plans today", async () => {
+    await show(LATE);
+    expect(screen.getByText("Getting ready now misses the Luas.")).toBeTruthy();
+    expect(screen.getByText("Next bus that works: Bus 39A · 08:50 → 09:02 (timetable)")).toBeTruthy();
+    expect(screen.getByText("You’d arrive 09:32")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Work from home" }));
+    expect(saved()).toEqual([[`/v1/office-days/${dublinDay()}`, { planned: "home" }]]);
+  });
 
-    expect(await screen.findByText("08:24")).toBeTruthy();
-    const dayOffButton = screen.getByLabelText("Mark a day off");
-    await fireEvent.press(dayOffButton);
-    expect(called).toBe(true);
+  test("today can be marked a day off", async () => {
+    await show(TODAY);
+    await fireEvent.press(screen.getByRole("button", { name: "Mark today a day off" }));
+    expect(saved()).toEqual([[`/v1/office-days/${dublinDay()}`, { planned: "off", actual: "off" }]]);
+  });
+
+  test("at 00:30 in Irish summer time, today and tomorrow are Dublin's, not UTC's", async () => {
+    await show(TODAY);
+    jest.useFakeTimers({ now: new Date("2026-06-30T23:30:00Z"), advanceTimers: true });
+    await fireEvent.press(screen.getByRole("button", { name: "Mark today a day off" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Tomorrow: Office" }));
+    jest.useRealTimers();
+    expect(saved().map(([path]) => path)).toEqual(["/v1/office-days/2026-07-01", "/v1/office-days/2026-07-02"]);
   });
 });
 

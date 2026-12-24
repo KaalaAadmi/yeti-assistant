@@ -6,7 +6,7 @@ import { fakeCore, json } from "./fakeCore";
 
 jest.mock("../src/live", () => ({
   LiveProvider: ({ children }: { children: React.ReactNode }) => children,
-  useLive: () => ({ requests: {}, offline: false, pulse: 0 }),
+  useLive: () => ({ requests: {}, offline: false, pulse: 0, on: () => () => {} }),
 }));
 
 const row = (name: string, state: string) => ({ name, state, host: "homelab", connected: state.startsWith("live") });

@@ -89,6 +89,7 @@ export function TodayScreen({ me }: { me: Me }) {
           {legs.map((l) => (
             <p key={l.mode} className="mono">{legLine(l)}</p>
           ))}
+          {legs.length > 0 && b?.fake && <p className="muted">(demo data)</p>}
         </div>
         <div className="card">
           <p className="caption"><Building2 size={16} /> Office week</p>

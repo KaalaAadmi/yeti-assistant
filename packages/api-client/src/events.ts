@@ -44,7 +44,7 @@ export type LiveEvent =
   | { type: "ready" }
   | { type: "request.status"; turn_id: string; status: Status; outcome: string | null }
   | ({ type: "agent.status"; turn_id: string } & Agent)
-  | { type: "approval.created"; approval_id: string }
+  | { type: "approval.created"; approval_id: string; summary: string }
   | { type: "approval.decided"; approval_id: string }
   | { type: "reminder.due"; reminder_id: string; text: string }
   | { type: "timer.done"; reminder_id: string; text: string }

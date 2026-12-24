@@ -6,7 +6,7 @@ import { fakeCore, json, sse } from "./fakeCore";
 
 jest.mock("../src/live", () => ({
   LiveProvider: ({ children }: { children: React.ReactNode }) => children,
-  useLive: () => ({ requests: {}, offline: false, pulse: 0 }),
+  useLive: () => ({ requests: {}, offline: false, pulse: 0, on: () => () => {} }),
 }));
 // The recorder, the player and the files are native: each is a record of what was asked of it.
 jest.mock("expo-audio", () => {

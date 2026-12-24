@@ -7,7 +7,7 @@ import { fakeCore, json, me, sse, USERS } from "./fakeCore";
 
 jest.mock("../src/live", () => ({
   LiveProvider: ({ children }: { children: React.ReactNode }) => children,
-  useLive: () => ({ requests: {}, offline: false, pulse: 0 }),
+  useLive: () => ({ requests: {}, offline: false, pulse: 0, on: () => () => {} }),
 }));
 
 let core: ReturnType<typeof fakeCore>;

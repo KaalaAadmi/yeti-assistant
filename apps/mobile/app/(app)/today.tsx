@@ -7,48 +7,26 @@ import {
   Text,
   View,
 } from "react-native";
+import { type components, dublinDay, legLine, weatherLines } from "@yeti/api-client";
 import {
   Bell,
   Bus,
   Check,
   CloudRain,
-  Gift,
-  Sun,
 } from "lucide-react-native";
 
-import { type OutfitData, OutfitView } from "../../src/OutfitView";
+import { useLive } from "../../src/live";
+import { OutfitView } from "../../src/OutfitView";
 import { useSession } from "../../src/session";
 import { color, family, radius, space, ty } from "../../src/theme";
 import { Button, Screen } from "../../src/ui";
 
-type TodayData = {
-  brief: {
-    text?: string;
-    leave_by?: string;
-    legs?: string[];
-    weather?: string;
-    weather_sub?: string;
-    running_late?: boolean;
-    late_summary?: string;
-    next_bus?: string;
-    late_arrive?: string;
-  } | null;
-  leave_by: string | null;
-  outfit?: OutfitData | null;
-  office_week: {
-    week_start?: string;
-    days?: { day: string; planned: string | null; actual: string | null }[];
-    done?: number;
-    target?: number;
-  };
-  reminders: (string | { id?: string; title?: string; text?: string; due_time?: string })[];
-  shopping_open: number;
-};
-
-const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+type TodayData = components["schemas"]["TodayOut"];
+type Plan = components["schemas"]["OfficeDayIn"];
 
 export default function Today() {
   const { api } = useSession();
+  const { on } = useLive();
   const [data, setData] = useState<TodayData | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -72,6 +50,8 @@ export default function Today() {
   useEffect(() => {
     void load();
   }, [load]);
+  // A leave-by or running-late notice means the cards have changed.
+  useEffect(() => on((e) => void (e.type === "routine.notice" && load())), [on, load]);
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -92,33 +72,18 @@ export default function Today() {
     }
   };
 
-  const setTomorrow = async (choice: "office" | "home" | "off") => {
-    setTomorrowChoice(choice);
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    const dayStr = tomorrow.toISOString().slice(0, 10);
+  const put = async (add: number, body: Plan, fail: string) => {
     try {
-      await api.PUT("/v1/office-days/{day}", {
-        params: { path: { day: dayStr } },
-        body: { planned: choice },
-      });
-      void load();
+      const { response } = await api.PUT("/v1/office-days/{day}", { params: { path: { day: dublinDay(add) } }, body });
+      if (!response.ok) return setNote(fail);
+      await load();
     } catch {
-      setNote("Could not save tomorrow's plan.");
+      setNote(fail);
     }
   };
-
-  const markDayOff = async () => {
-    const todayStr = new Date().toISOString().slice(0, 10);
-    try {
-      await api.PUT("/v1/office-days/{day}", {
-        params: { path: { day: todayStr } },
-        body: { planned: "off", actual: "off" },
-      });
-      void load();
-    } catch {
-      setNote("Could not mark day off.");
-    }
+  const setTomorrow = (choice: "office" | "home" | "off") => {
+    setTomorrowChoice(choice);
+    void put(1, { planned: choice }, "Could not save tomorrow's plan.");
   };
 
   const now = new Date();
@@ -126,9 +91,12 @@ export default function Today() {
   const greeting = hours < 12 ? "Good morning" : hours < 18 ? "Good afternoon" : "Good evening";
   const dateFormatted = now.toLocaleDateString("en-IE", { weekday: "long", day: "numeric", month: "long" });
 
-  const isOfficeDay = data?.office_week?.days?.some(
-    (d) => d.day === now.toISOString().slice(0, 10) && (d.actual === "office" || d.planned === "office")
-  );
+  const today = dublinDay();
+  const isOfficeDay = data?.office_week.days.some((d) => d.day === today && (d.actual === "office" || d.planned === "office"));
+  const brief = data?.brief;
+  const legs = brief?.legs ?? [];
+  const weather = brief?.weather ? weatherLines(brief.weather) : null;
+  const late = brief?.running_late;
 
   const subtitle = `${dateFormatted}${isOfficeDay ? " · office day" : ""}`;
 
@@ -152,76 +120,43 @@ export default function Today() {
           </View>
         ) : (
           <>
-            {/* Running late card or Leave by */}
-            {data?.brief?.running_late ? (
-              <View
-                style={{
-                  backgroundColor: color.surface.card,
-                  borderRadius: radius.card,
-                  borderWidth: 1,
-                  borderColor: color.state.warning,
-                  padding: space[4],
-                  gap: space[3],
-                }}
-              >
+            {late && (
+              <View style={{ backgroundColor: color.surface.card, borderRadius: radius.card, borderWidth: 1, borderColor: color.state.warning, padding: space[4], gap: space[3] }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: space[3] }}>
                   <View style={{ width: 14, height: 14, borderRadius: radius.full, backgroundColor: color.state.warning }} />
                   <View style={{ flex: 1 }}>
-                    <Text style={[ty.h3, { color: color.text.primary }]}>You’re running late</Text>
-                    <Text style={ty.small}>{data.brief.late_summary ?? "Getting ready plus the journey misses your schedule."}</Text>
+                    <Text style={[ty.h3, { color: color.text.primary }]} accessibilityRole="header">You’re running late</Text>
+                    <Text style={ty.small}>{late.text}</Text>
                   </View>
                 </View>
-                {data.brief.next_bus && (
-                  <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                    <Text style={ty.muted}>Next bus that works</Text>
-                    <Text style={ty.bodyMedium}>{data.brief.next_bus}</Text>
-                  </View>
-                )}
-                {data.brief.late_arrive && (
-                  <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                    <Text style={ty.muted}>You’d arrive</Text>
-                    <Text style={ty.bodyMedium}>{data.brief.late_arrive}</Text>
-                  </View>
-                )}
+                {late.next && <Text style={ty.bodyMedium}>Next bus that works: {legLine(late.next)}</Text>}
+                <Text style={ty.bodyMedium}>You’d arrive {late.arrive}</Text>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
+                  {late.choices.map((c) => (
+                    <Button key={c.value} title={c.label} tone="secondary" onPress={() => void put(0, { planned: c.value }, "Could not save today's plan.")} />
+                  ))}
+                </View>
               </View>
-            ) : data?.leave_by ? (
-              <View
-                style={{
-                  backgroundColor: color.surface.card,
-                  borderRadius: radius.card,
-                  borderWidth: 1,
-                  borderColor: color.border.subtle,
-                  padding: space[4],
-                  gap: space[2],
-                }}
-              >
+            )}
+
+            {data?.leave_by ? (
+              <View style={{ backgroundColor: color.surface.card, borderRadius: radius.card, borderWidth: 1, borderColor: color.border.subtle, padding: space[4], gap: space[2] }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: space[3] }}>
                   <Bus size={22} color={color.accent.text} strokeWidth={1.75} />
                   <Text style={ty.muted}>Leave by</Text>
-                  <Text style={[ty.display, { color: color.accent.text }]}>
-                    {data.leave_by}
-                  </Text>
+                  <Text style={[ty.display, { color: color.accent.text }]}>{data.leave_by}</Text>
                   <View style={{ flex: 1 }} />
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 4,
-                      paddingHorizontal: space[2],
-                      paddingVertical: 3,
-                      borderRadius: radius.full,
-                      backgroundColor: color.state.successSubtle,
-                    }}
-                  >
-                    <Check size={12} color={color.state.success} strokeWidth={2.5} />
-                    <Text style={[ty.caption, { color: color.state.success }]}>Live</Text>
-                  </View>
+                  {legs.length > 0 && legs.every((l) => l.live) && (
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: space[2], paddingVertical: 3, borderRadius: radius.full, backgroundColor: color.state.successSubtle }}>
+                      <Check size={12} color={color.state.success} strokeWidth={2.5} />
+                      <Text style={[ty.caption, { color: color.state.success }]}>Live</Text>
+                    </View>
+                  )}
                 </View>
-                {data.brief?.legs && data.brief.legs.length > 0 ? (
-                  <Text style={[ty.code, { color: color.text.secondary }]}>
-                    {data.brief.legs.join("\n")}
-                  </Text>
-                ) : null}
+                {legs.map((l) => (
+                  <Text key={l.mode} style={[ty.code, { color: color.text.secondary }]}>{legLine(l)}</Text>
+                ))}
+                {legs.length > 0 && brief?.fake && <Text style={ty.caption}>(demo data)</Text>}
               </View>
             ) : null}
 
@@ -241,16 +176,16 @@ export default function Today() {
               >
                 <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
                   <Text style={ty.h3} accessibilityRole="header">
-                    Office week · {data.office_week.done ?? 0} of {data.office_week.target ?? 3}
+                    Office week · {data.office_week.done} of {data.office_week.target}
                   </Text>
-                  <Pressable accessibilityRole="button" accessibilityLabel="Mark a day off" onPress={() => void markDayOff()}>
-                    <Text style={[ty.small, { color: color.accent.text }]}>Mark a day off</Text>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Mark today a day off" hitSlop={12} onPress={() => void put(0, { planned: "off", actual: "off" }, "Could not mark day off.")}>
+                    <Text style={[ty.small, { color: color.accent.text }]}>Mark today off</Text>
                   </Pressable>
                 </View>
                 <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                  {(data.office_week.days ?? []).map((d, i) => {
+                  {data.office_week.days.map((d) => {
                     const isDone = d.actual === "office";
-                    const isToday = d.day === now.toISOString().slice(0, 10);
+                    const isToday = d.day === today;
                     return (
                       <View key={d.day} style={{ alignItems: "center", gap: 4 }}>
                         <View
@@ -269,7 +204,7 @@ export default function Today() {
                             <Check size={14} color={color.text.onAccent} strokeWidth={2.5} />
                           ) : null}
                         </View>
-                        <Text style={[ty.caption, { color: color.text.muted }]}>{DAY_NAMES[i] ?? ""}</Text>
+                        <Text style={[ty.caption, { color: color.text.muted }]}>{new Date(`${d.day}T00:00`).toLocaleDateString("en-IE", { weekday: "short" }).slice(0, 3)}</Text>
                       </View>
                     );
                   })}
@@ -277,25 +212,15 @@ export default function Today() {
               </View>
             ) : null}
 
-            {/* Weather row */}
-            {data?.brief?.weather ? (
-              <View
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: space[3],
-                  backgroundColor: color.surface.card,
-                  borderRadius: radius.card,
-                  padding: space[3],
-                }}
-              >
+            {weather && (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: space[3], backgroundColor: color.surface.card, borderRadius: radius.card, padding: space[3] }}>
                 <CloudRain size={22} color={color.state.info} strokeWidth={1.75} />
                 <View style={{ flex: 1 }}>
-                  <Text style={ty.bodyMedium}>{data.brief.weather}</Text>
-                  {data.brief.weather_sub && <Text style={ty.muted}>{data.brief.weather_sub}</Text>}
+                  <Text style={ty.bodyMedium}>{weather.now}</Text>
+                  <Text style={ty.muted}>{weather.day}</Text>
                 </View>
               </View>
-            ) : null}
+            )}
 
             {/* Morning brief */}
             <View
@@ -333,11 +258,10 @@ export default function Today() {
               >
                 <Text style={ty.caption} accessibilityRole="header">COMING UP</Text>
                 {data.reminders.map((rem, idx) => {
-                  const label = typeof rem === "string" ? rem : (rem.title ?? rem.text ?? "");
                   return (
                     <View key={idx} style={{ flexDirection: "row", alignItems: "center", gap: space[3] }}>
                       <Bell size={18} color={color.accent.text} strokeWidth={1.75} />
-                      <Text style={[ty.body, { flex: 1 }]}>{label}</Text>
+                      <Text style={[ty.body, { flex: 1 }]}>{rem}</Text>
                     </View>
                   );
                 })}

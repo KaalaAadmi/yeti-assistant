@@ -8,7 +8,7 @@ import { fakeCore, json } from "./fakeCore";
 
 jest.mock("../src/live", () => ({
   LiveProvider: ({ children }: { children: React.ReactNode }) => children,
-  useLive: () => ({ requests: {}, offline: false, pulse: 0 }),
+  useLive: () => ({ requests: {}, offline: false, pulse: 0, on: () => () => {} }),
 }));
 
 const invite = { id: "i1", display_name: "Sam", role: "flatmate", grants: [], expires_at: new Date(Date.now() + 23.5 * 3600_000).toISOString() };

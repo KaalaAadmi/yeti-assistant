@@ -1,6 +1,6 @@
 // One live stream per signed-in person. One orb per request, one row per sub-agent.
 // The socket reconnects when the app comes back to the foreground, and the `ready` snapshot restores the orbs.
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { AppState } from "react-native";
 import { type LiveEvent, type Requests, applyEvent, isOver, watchEvents } from "@yeti/api-client";
 
@@ -8,8 +8,9 @@ import { API_URL } from "./config";
 import { tick } from "./haptics";
 import { useSession } from "./session";
 
-type Live = { requests: Requests; offline: boolean; pulse: number };
-const LiveContext = createContext<Live>({ requests: {}, offline: false, pulse: 0 });
+type Listener = (event: LiveEvent) => void;
+type Live = { requests: Requests; offline: boolean; pulse: number; on: (listener: Listener) => () => void };
+const LiveContext = createContext<Live>({ requests: {}, offline: false, pulse: 0, on: () => () => {} });
 const LINGER_MS = 2000; // a finished request stays a moment, as on the web
 
 const CHANGES_APPROVALS = (e: LiveEvent) => e.type === "ready" || e.type === "link.requested" || e.type.startsWith("approval.");
@@ -22,6 +23,11 @@ export function LiveProvider({ children, lingerMs = LINGER_MS }: { children: Rea
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const [epoch, setEpoch] = useState(0); // bumped on foreground to open a fresh socket
   const role = me?.role;
+  const listeners = useRef(new Set<Listener>());
+  const on = useCallback((listener: Listener) => {
+    listeners.current.add(listener);
+    return () => void listeners.current.delete(listener);
+  }, []);
 
   useEffect(() => {
     const sub = AppState.addEventListener("change", (s) => s === "active" && setEpoch((n) => n + 1));
@@ -36,6 +42,7 @@ export function LiveProvider({ children, lingerMs = LINGER_MS }: { children: Rea
       role,
       (event) => {
         if (event.type === "ready") setOffline(false);
+        listeners.current.forEach((listener) => listener(event));
         setRequests((state) => {
           if (event.type === "agent.status" && event.status === "done" && state[event.turn_id]?.agents.some((a) => a.run_id === event.run_id && a.status !== "done")) tick();
           return applyEvent(state, event);
@@ -60,7 +67,7 @@ export function LiveProvider({ children, lingerMs = LINGER_MS }: { children: Rea
     };
   }, [role, epoch, lingerMs]);
 
-  return <LiveContext.Provider value={{ requests, offline, pulse }}>{children}</LiveContext.Provider>;
+  return <LiveContext.Provider value={{ requests, offline, pulse, on }}>{children}</LiveContext.Provider>;
 }
 
 export const useLive = () => useContext(LiveContext);
