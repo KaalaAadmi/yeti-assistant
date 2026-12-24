@@ -21,7 +21,7 @@ from yeti.auth import User
 from yeti.connectors.base import ConnectorError
 from yeti.connectors.news import fence
 from yeti.day import events_of, hhmm, notify
-from yeti.leave import at_home, plan_for
+from yeti.leave import at_home, legs_of, plan_for
 from yeti.prompts import default_prompts
 from yeti.voice import DEMO
 from yeti.wardrobe import BRIEF_LINE
@@ -49,6 +49,14 @@ class BriefData:
     headlines: list[dict] = field(default_factory=list)  # {title, source}
     ask: str = ""
     fake: bool = False
+    # for Today's cards only: never in `facts_text`, so the model gets no extra times
+    card: dict | None = None
+    legs: list[dict] = field(default_factory=list)
+
+
+def words(symbol: str) -> str:
+    """Met Éireann's "LightRain" as "Light rain"."""
+    return re.sub(r"(?<!^)(?=[A-Z])", " ", symbol).capitalize()
 
 
 def weather_line(o) -> str:
@@ -174,6 +182,13 @@ async def gather(st, user: User, now: datetime, day: date, cfg: dict) -> BriefDa
         if w:
             o = await w.outlook(start, start + timedelta(days=1))
             d.weather, d.warning, d.fake = weather_line(o), warning_line(o), d.fake or o.fake
+            hour = now.replace(minute=0, second=0, microsecond=0)
+            current = await w.outlook(hour, hour + timedelta(hours=1))
+            d.card = {
+                "at": hhmm(hour), "temp": round(current.low), "summary": words(current.summary),
+                "low": round(o.low), "high": round(o.high), "rain_mm": o.rain_mm,
+                "warning": d.warning, "fake": o.fake,
+            }  # fmt: skip
 
     async def events():
         found, fake = await events_of(st, user, day)
@@ -208,6 +223,7 @@ async def gather(st, user: User, now: datetime, day: date, cfg: dict) -> BriefDa
                 return
             plan, _, _, fake = await plan_for(st, cfg, day, now)
             d.leave_by, d.leave_label, d.fake = hhmm(plan.leave_by), plan.label, d.fake or fake
+            d.legs = legs_of(plan)
         elif not d.plan and not (day.weekday() >= 5):
             d.ask = ASK_DAY
 
@@ -231,7 +247,10 @@ async def morning_brief(st, user: User, cfg: dict, now: datetime, day: date) -> 
         text = f"{text}\n{BRIEF_LINE}"  # after phrasing: no model sees it, and no item is named
     await store_turn(st, user, text, d)
     await notify(st, user, "brief", text=text, day=day, dm=text)
-    return {"text": text, "how": how, "fake": d.fake, "leave_by": d.leave_by, "ask": d.ask}
+    return {
+        "text": text, "how": how, "fake": d.fake, "leave_by": d.leave_by, "ask": d.ask,
+        "weather": d.card, "legs": d.legs,
+    }  # fmt: skip
 
 
 async def store_turn(st, user: User, text: str, d: BriefData) -> None:

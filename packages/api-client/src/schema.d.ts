@@ -2129,6 +2129,16 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** Acked */
+        Acked: {
+            /** Sent */
+            sent: boolean;
+        };
+        /** Added */
+        Added: {
+            /** Added */
+            added: boolean;
+        };
         /** AgentOut */
         AgentOut: {
             /** Data Class */
@@ -2200,6 +2210,39 @@ export interface components {
              */
             approval_id: string;
         };
+        /**
+         * BriefOut
+         * @description The stored brief, with the latest legs and running-late state. `text` is null when the
+         *     brief has not been written yet but there is already something to show.
+         */
+        BriefOut: {
+            /**
+             * Ask
+             * @default
+             */
+            ask: string;
+            /**
+             * Fake
+             * @default false
+             */
+            fake: boolean;
+            /** How */
+            how?: string | null;
+            /**
+             * Leave By
+             * @default
+             */
+            leave_by: string;
+            /**
+             * Legs
+             * @default []
+             */
+            legs: components["schemas"]["Leg"][];
+            running_late?: components["schemas"]["RunningLate"] | null;
+            /** Text */
+            text?: string | null;
+            weather?: components["schemas"]["WeatherCard"] | null;
+        };
         /** CalendarOut */
         CalendarOut: {
             /** Id */
@@ -2219,6 +2262,37 @@ export interface components {
              */
             id: string;
         };
+        /** ChatDone */
+        ChatDone: {
+            /**
+             * Conversation Id
+             * Format: uuid
+             */
+            conversation_id: string;
+            /** Cut Off */
+            cut_off: boolean;
+            /**
+             * Data Class
+             * @enum {string}
+             */
+            data_class: "public" | "personal" | "private";
+            /** Demo */
+            demo: boolean;
+            /** Sources */
+            sources: components["schemas"]["Source"][];
+            /** Spoken */
+            spoken: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "refused" | "awaiting_approval" | "error";
+            /**
+             * Turn Id
+             * Format: uuid
+             */
+            turn_id: string;
+        };
         /** ChatRequest */
         ChatRequest: {
             /** Conversation Id */
@@ -2237,12 +2311,31 @@ export interface components {
             /** Surface */
             surface?: "voice" | null;
         };
+        /**
+         * ChatStream
+         * @description `event: done` and `event: card`.
+         */
+        ChatStream: {
+            /** Card */
+            card: components["schemas"]["RoutineCard"] | components["schemas"]["OutfitCard"] | components["schemas"]["VerdictCard"];
+            done: components["schemas"]["ChatDone"];
+        };
         /** Check */
         Check: {
             /** Name */
             name: string;
             /** Up */
             up: boolean;
+        };
+        /** Choice */
+        Choice: {
+            /** Label */
+            label: string;
+            /**
+             * Value
+             * @enum {string}
+             */
+            value: "office" | "home";
         };
         /** ClothingPatch */
         ClothingPatch: {
@@ -2322,6 +2415,15 @@ export interface components {
             approval: components["schemas"]["ApprovalOut"];
             /** Ran */
             ran: boolean;
+        };
+        /** Deleted */
+        Deleted: {
+            /** Approval Id */
+            approval_id?: string | null;
+            /** Deleted */
+            deleted: boolean;
+            /** Waiting Approval */
+            waiting_approval: boolean;
         };
         /** DevRun */
         DevRun: {
@@ -2404,6 +2506,37 @@ export interface components {
             /** Value */
             value: string;
         };
+        /** Done */
+        Done: {
+            /** Ok */
+            ok: boolean;
+        };
+        /** Download */
+        Download: {
+            /** App */
+            app?: string | null;
+            /** Eta */
+            eta?: string | null;
+            /**
+             * Progress
+             * @default 0
+             */
+            progress: number;
+            /** State */
+            state?: string | null;
+            /** Title */
+            title: string;
+        };
+        /** Failed */
+        Failed: {
+            /** Failed */
+            failed: boolean;
+        };
+        /** Forgotten */
+        Forgotten: {
+            /** Forgotten */
+            forgotten: boolean;
+        };
         /** Found */
         Found: {
             /** Box */
@@ -2417,6 +2550,11 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** Health */
+        Health: {
+            /** Status */
+            status: string;
         };
         /** History */
         History: {
@@ -2460,6 +2598,17 @@ export interface components {
             user_id: string | null;
             /** User Name */
             user_name: string | null;
+        };
+        /** HomeActionOut */
+        HomeActionOut: {
+            /** Approval Id */
+            approval_id?: string | null;
+            /** Fake */
+            fake: boolean;
+            /** Text */
+            text: string;
+            /** Waiting Approval */
+            waiting_approval: boolean;
         };
         /** HomeActionRequest */
         HomeActionRequest: {
@@ -2571,6 +2720,22 @@ export interface components {
             /** Role */
             role: string;
         };
+        /** Leg */
+        Leg: {
+            /** Alight */
+            alight: string;
+            /** Board */
+            board: string;
+            /** Live */
+            live: boolean;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "luas" | "bus";
+            /** Route */
+            route: string;
+        };
         /** LinkIn */
         LinkIn: {
             /** Discord Name */
@@ -2648,6 +2813,13 @@ export interface components {
              */
             personality: "composed" | "tired";
         };
+        /** MediaDownloads */
+        MediaDownloads: {
+            /** Downloads */
+            downloads: components["schemas"]["Download"][];
+            /** Fake */
+            fake: boolean;
+        };
         /** MediaRequest */
         MediaRequest: {
             /** Format */
@@ -2661,6 +2833,92 @@ export interface components {
             query?: string | null;
             /** Ref */
             ref: string;
+        };
+        /** MediaRequested */
+        MediaRequested: {
+            /** Fake */
+            fake: boolean;
+            request: components["schemas"]["MediaRow"];
+        };
+        /** MediaRequests */
+        MediaRequests: {
+            /** Fake */
+            fake: boolean;
+            /** Requests */
+            requests: components["schemas"]["MediaRow"][];
+        };
+        /** MediaResult */
+        MediaResult: {
+            /** Display */
+            display?: string | null;
+            /** Image */
+            image?: string | null;
+            /**
+             * In Library
+             * @default false
+             */
+            in_library: boolean;
+            /** Kind */
+            kind: string;
+            /** Overview */
+            overview?: string | null;
+            /** Ref */
+            ref: string;
+            /** Subtitle */
+            subtitle?: string | null;
+            /** Title */
+            title: string;
+            /** Year */
+            year?: number | null;
+        };
+        /** MediaRow */
+        MediaRow: {
+            /** Available At */
+            available_at?: string | null;
+            /** Id */
+            id: number;
+            /** Is Owner */
+            is_owner?: boolean | null;
+            /** Kind */
+            kind: string;
+            /** Requested At */
+            requested_at?: string | null;
+            /** Requested By Name */
+            requested_by_name?: string | null;
+            /** Size Bytes */
+            size_bytes?: number | null;
+            /** Status */
+            status: string;
+            /** Title */
+            title: string;
+            /** Year */
+            year?: number | null;
+        };
+        /** MediaSearch */
+        MediaSearch: {
+            /** Results */
+            results: components["schemas"]["MediaResult"][];
+        };
+        /** MediaSpace */
+        MediaSpace: {
+            /**
+             * Delete First
+             * @default []
+             */
+            delete_first: components["schemas"]["MediaRow"][];
+            /** Fake */
+            fake: boolean;
+            /** Free Bytes */
+            free_bytes: number;
+            /**
+             * People
+             * @default []
+             */
+            people: components["schemas"]["SpacePerson"][];
+            /** Total Bytes */
+            total_bytes: number;
+            /** Used Bytes */
+            used_bytes: number;
         };
         /** MemberOut */
         MemberOut: {
@@ -2765,6 +3023,16 @@ export interface components {
             /** Ok */
             ok: boolean;
         };
+        /** NoticeSent */
+        NoticeSent: {
+            /**
+             * Notice Id
+             * Format: uuid
+             */
+            notice_id: string;
+            /** Status */
+            status: string;
+        };
         /** NoticeSettingOut */
         NoticeSettingOut: {
             /**
@@ -2786,6 +3054,26 @@ export interface components {
             actual?: string | null;
             /** Planned */
             planned?: string | null;
+        };
+        /** OfficeDayOut */
+        OfficeDayOut: {
+            /** Actual */
+            actual: string | null;
+            /** Day */
+            day: string;
+            /** Planned */
+            planned: string | null;
+        };
+        /** OfficeWeek */
+        OfficeWeek: {
+            /** Days */
+            days: components["schemas"]["OfficeDayOut"][];
+            /** Done */
+            done: number;
+            /** Target */
+            target: number;
+            /** Week Start */
+            week_start: string;
         };
         /** Opinion */
         Opinion: {
@@ -2836,6 +3124,24 @@ export interface components {
             kind: string;
             /** Reply To Id */
             reply_to_id?: string | null;
+        };
+        /** OutfitCard */
+        OutfitCard: {
+            /** Demo */
+            demo: boolean;
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "outfit";
+            /** Outfits */
+            outfits: components["schemas"]["SetOutfit"][];
+            /** Set Id */
+            set_id: number;
+            /** Text */
+            text: string;
+            /** Title */
+            title: string;
         };
         /** OutfitSet */
         OutfitSet: {
@@ -2913,6 +3219,18 @@ export interface components {
              */
             role: "partner" | "flatmate" | "guest";
         };
+        /** PersonName */
+        PersonName: {
+            /** Display Name */
+            display_name: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Role */
+            role: string;
+        };
         /** PersonOut */
         PersonOut: {
             /** Discord Linked */
@@ -2978,6 +3296,11 @@ export interface components {
             status: "pending" | "active" | "removed";
             /** Yours */
             yours: boolean;
+        };
+        /** PhoneSeen */
+        PhoneSeen: {
+            /** State */
+            state: string | null;
         };
         /**
          * PhoneSignal
@@ -3192,6 +3515,22 @@ export interface components {
             /** Private To */
             private_to?: string | null;
         };
+        /** RoomRef */
+        RoomRef: {
+            /** Access */
+            access: string[];
+            /** Ha Area Id */
+            ha_area_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Private To */
+            private_to: string | null;
+        };
         /** RoutineAsked */
         RoutineAsked: {
             /**
@@ -3206,6 +3545,33 @@ export interface components {
             expires_at: string;
             /** Own */
             own: boolean;
+        };
+        /** RoutineCard */
+        RoutineCard: {
+            /**
+             * Approval Id
+             * Format: uuid
+             */
+            approval_id: string;
+            /** Approver */
+            approver: string;
+            definition: components["schemas"]["RoutineDef"];
+            /** Expires At */
+            expires_at: string;
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "routine";
+            /** Mine */
+            mine: boolean;
+            /**
+             * Routine Id
+             * Format: uuid
+             */
+            routine_id: string;
+            /** Summary */
+            summary: string;
         };
         /** RoutineDef */
         RoutineDef: {
@@ -3280,6 +3646,16 @@ export interface components {
             routine_id: string;
             /** Summary */
             summary: string;
+        };
+        /** RunningLate */
+        RunningLate: {
+            /** Arrive */
+            arrive: string;
+            /** Choices */
+            choices: components["schemas"]["Choice"][];
+            next: components["schemas"]["Leg"] | null;
+            /** Text */
+            text: string;
         };
         /** Said */
         Said: {
@@ -3379,6 +3755,30 @@ export interface components {
             /** Shared With */
             shared_with: components["schemas"]["ShareOut"][];
         };
+        /** Source */
+        Source: {
+            /** Title */
+            title: string;
+            /** Url */
+            url: string;
+        };
+        /** SpacePerson */
+        SpacePerson: {
+            /**
+             * Bytes
+             * @default 0
+             */
+            bytes: number;
+            /**
+             * Items
+             * @default 0
+             */
+            items: number;
+            /** Requested By */
+            requested_by?: number | string | null;
+            /** Requested By Name */
+            requested_by_name?: string | null;
+        };
         /** StartOut */
         StartOut: {
             /** Url */
@@ -3452,6 +3852,11 @@ export interface components {
             /** Subtype */
             subtype?: string | null;
         };
+        /** Ticked */
+        Ticked: {
+            /** Done */
+            done: boolean;
+        };
         /** Ticket */
         Ticket: {
             /** Ticket */
@@ -3491,16 +3896,10 @@ export interface components {
         };
         /** TodayOut */
         TodayOut: {
-            /** Brief */
-            brief: {
-                [key: string]: unknown;
-            } | null;
+            brief: components["schemas"]["BriefOut"] | null;
             /** Leave By */
             leave_by: string | null;
-            /** Office Week */
-            office_week: {
-                [key: string]: unknown;
-            };
+            office_week: components["schemas"]["OfficeWeek"];
             outfit?: components["schemas"]["OutfitSet"] | null;
             /** Reminders */
             reminders: string[];
@@ -3617,6 +4016,11 @@ export interface components {
             masked: boolean;
             /** Reply Text */
             reply_text: string | null;
+            /**
+             * Sources
+             * @default []
+             */
+            sources: components["schemas"]["Source"][];
             /** Status */
             status: string;
             /** Used Fake Data */
@@ -3649,6 +4053,26 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** VerdictCard */
+        VerdictCard: {
+            /** Demo */
+            demo: boolean;
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "verdict";
+            /** Name */
+            name: string;
+            /** Reason */
+            reason: string;
+            /** Text */
+            text: string;
+            /** Verdict */
+            verdict: string;
         };
         /** VoiceState */
         VoiceState: {
@@ -3693,6 +4117,35 @@ export interface components {
             /** Items */
             items: components["schemas"]["WardrobeItem"][];
             suggest: components["schemas"]["Suggest"];
+        };
+        /** WeatherCard */
+        WeatherCard: {
+            /** At */
+            at: string;
+            /** Fake */
+            fake: boolean;
+            /** High */
+            high: number;
+            /** Low */
+            low: number;
+            /** Rain Mm */
+            rain_mm: number;
+            /** Summary */
+            summary: string;
+            /** Temp */
+            temp: number;
+            /** Warning */
+            warning: string;
+        };
+        /**
+         * WebAuthnOptions
+         * @description The browser's own request shape, passed through whole: `extra` keeps every field.
+         */
+        WebAuthnOptions: {
+            /** Challenge */
+            challenge: string;
+        } & {
+            [key: string]: unknown;
         };
         /** Worn */
         Worn: {
@@ -3758,9 +4211,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "application/json": components["schemas"]["Health"];
                 };
             };
         };
@@ -3848,9 +4299,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["WebAuthnOptions"];
                 };
             };
             /** @description Validation Error */
@@ -3960,7 +4409,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["ChatStream"];
                 };
             };
             /** @description Validation Error */
@@ -4444,9 +4893,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: boolean;
-                    };
+                    "application/json": components["schemas"]["Done"];
                 };
             };
             /** @description Validation Error */
@@ -4615,9 +5062,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["WebAuthnOptions"];
                 };
             };
             /** @description Validation Error */
@@ -4790,9 +5235,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["OfficeDayOut"];
                 };
             };
             /** @description Validation Error */
@@ -4890,9 +5333,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Acked"];
                 };
             };
             /** @description Validation Error */
@@ -4925,9 +5366,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Failed"];
                 };
             };
             /** @description Validation Error */
@@ -5127,9 +5566,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["HomeActionOut"];
                 };
             };
             /** @description Validation Error */
@@ -5160,9 +5597,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["PersonName"][];
                 };
             };
             /** @description Validation Error */
@@ -5230,9 +5665,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["RoomRef"];
                 };
             };
             /** @description Validation Error */
@@ -5269,9 +5702,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["RoomRef"];
                 };
             };
             /** @description Validation Error */
@@ -5305,9 +5736,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["RoomRef"];
                 };
             };
             /** @description Validation Error */
@@ -5571,9 +6000,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["Deleted"];
                 };
             };
             /** @description Validation Error */
@@ -5610,9 +6037,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: boolean;
-                    };
+                    "application/json": components["schemas"]["Ticked"];
                 };
             };
             /** @description Validation Error */
@@ -5649,9 +6074,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: boolean;
-                    };
+                    "application/json": components["schemas"]["Added"];
                 };
             };
             /** @description Validation Error */
@@ -5907,9 +6330,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["MediaDownloads"];
                 };
             };
             /** @description Validation Error */
@@ -5940,9 +6361,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["MediaRequests"];
                 };
             };
             /** @description Validation Error */
@@ -5977,9 +6396,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["MediaRequested"];
                 };
             };
             /** @description Validation Error */
@@ -6013,9 +6430,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["MediaSearch"];
                 };
             };
             /** @description Validation Error */
@@ -6046,9 +6461,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["MediaSpace"];
                 };
             };
             /** @description Validation Error */
@@ -6112,9 +6525,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: boolean;
-                    };
+                    "application/json": components["schemas"]["Forgotten"];
                 };
             };
             /** @description Validation Error */
@@ -6421,9 +6832,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "application/json": components["schemas"]["NoticeSent"];
                 };
             };
             /** @description Validation Error */
@@ -6491,9 +6900,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["OfficeWeek"];
                 };
             };
             /** @description Validation Error */
@@ -6530,9 +6937,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["OfficeDayOut"];
                 };
             };
             /** @description Validation Error */
@@ -6629,9 +7034,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["WebAuthnOptions"];
                 };
             };
             /** @description Validation Error */
@@ -8224,9 +8627,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["PhoneSeen"];
                 };
             };
             /** @description Validation Error */

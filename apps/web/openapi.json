@@ -1,6 +1,32 @@
 {
   "components": {
     "schemas": {
+      "Acked": {
+        "properties": {
+          "sent": {
+            "title": "Sent",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "sent"
+        ],
+        "title": "Acked",
+        "type": "object"
+      },
+      "Added": {
+        "properties": {
+          "added": {
+            "title": "Added",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "added"
+        ],
+        "title": "Added",
+        "type": "object"
+      },
       "AgentOut": {
         "properties": {
           "data_class": {
@@ -205,6 +231,78 @@
         "title": "Asked",
         "type": "object"
       },
+      "BriefOut": {
+        "description": "The stored brief, with the latest legs and running-late state. `text` is null when the\nbrief has not been written yet but there is already something to show.",
+        "properties": {
+          "ask": {
+            "default": "",
+            "title": "Ask",
+            "type": "string"
+          },
+          "fake": {
+            "default": false,
+            "title": "Fake",
+            "type": "boolean"
+          },
+          "how": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "How"
+          },
+          "leave_by": {
+            "default": "",
+            "title": "Leave By",
+            "type": "string"
+          },
+          "legs": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Leg"
+            },
+            "title": "Legs",
+            "type": "array"
+          },
+          "running_late": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunningLate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "weather": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WeatherCard"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "BriefOut",
+        "type": "object"
+      },
       "CalendarOut": {
         "properties": {
           "id": {
@@ -245,6 +343,77 @@
           "display_name"
         ],
         "title": "Candidate",
+        "type": "object"
+      },
+      "ChatDone": {
+        "properties": {
+          "conversation_id": {
+            "format": "uuid",
+            "title": "Conversation Id",
+            "type": "string"
+          },
+          "cut_off": {
+            "title": "Cut Off",
+            "type": "boolean"
+          },
+          "data_class": {
+            "enum": [
+              "public",
+              "personal",
+              "private"
+            ],
+            "title": "Data Class",
+            "type": "string"
+          },
+          "demo": {
+            "title": "Demo",
+            "type": "boolean"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/Source"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "spoken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spoken"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "refused",
+              "awaiting_approval",
+              "error"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "turn_id": {
+            "format": "uuid",
+            "title": "Turn Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "turn_id",
+          "conversation_id",
+          "data_class",
+          "demo",
+          "status",
+          "cut_off",
+          "spoken",
+          "sources"
+        ],
+        "title": "ChatDone",
         "type": "object"
       },
       "ChatRequest": {
@@ -312,6 +481,34 @@
         "title": "ChatRequest",
         "type": "object"
       },
+      "ChatStream": {
+        "description": "`event: done` and `event: card`.",
+        "properties": {
+          "card": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RoutineCard"
+              },
+              {
+                "$ref": "#/components/schemas/OutfitCard"
+              },
+              {
+                "$ref": "#/components/schemas/VerdictCard"
+              }
+            ],
+            "title": "Card"
+          },
+          "done": {
+            "$ref": "#/components/schemas/ChatDone"
+          }
+        },
+        "required": [
+          "done",
+          "card"
+        ],
+        "title": "ChatStream",
+        "type": "object"
+      },
       "Check": {
         "properties": {
           "name": {
@@ -328,6 +525,28 @@
           "up"
         ],
         "title": "Check",
+        "type": "object"
+      },
+      "Choice": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "value": {
+            "enum": [
+              "office",
+              "home"
+            ],
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ],
+        "title": "Choice",
         "type": "object"
       },
       "ClothingPatch": {
@@ -536,6 +755,36 @@
           "ran"
         ],
         "title": "DecisionOut",
+        "type": "object"
+      },
+      "Deleted": {
+        "properties": {
+          "approval_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Id"
+          },
+          "deleted": {
+            "title": "Deleted",
+            "type": "boolean"
+          },
+          "waiting_approval": {
+            "title": "Waiting Approval",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "deleted",
+          "waiting_approval"
+        ],
+        "title": "Deleted",
         "type": "object"
       },
       "DevRun": {
@@ -750,6 +999,96 @@
         "title": "DiscordOfficeDayIn",
         "type": "object"
       },
+      "Done": {
+        "properties": {
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "Done",
+        "type": "object"
+      },
+      "Download": {
+        "properties": {
+          "app": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App"
+          },
+          "eta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eta"
+          },
+          "progress": {
+            "default": 0,
+            "title": "Progress",
+            "type": "number"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "title": "Download",
+        "type": "object"
+      },
+      "Failed": {
+        "properties": {
+          "failed": {
+            "title": "Failed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "failed"
+        ],
+        "title": "Failed",
+        "type": "object"
+      },
+      "Forgotten": {
+        "properties": {
+          "forgotten": {
+            "title": "Forgotten",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "forgotten"
+        ],
+        "title": "Forgotten",
+        "type": "object"
+      },
       "Found": {
         "properties": {
           "box": {
@@ -784,6 +1123,19 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "Health": {
+        "properties": {
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "Health",
         "type": "object"
       },
       "History": {
@@ -910,6 +1262,41 @@
           "tool_calls"
         ],
         "title": "HistoryEntry",
+        "type": "object"
+      },
+      "HomeActionOut": {
+        "properties": {
+          "approval_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Id"
+          },
+          "fake": {
+            "title": "Fake",
+            "type": "boolean"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "waiting_approval": {
+            "title": "Waiting Approval",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "text",
+          "fake",
+          "waiting_approval"
+        ],
+        "title": "HomeActionOut",
         "type": "object"
       },
       "HomeActionRequest": {
@@ -1201,6 +1588,43 @@
         "title": "Joined",
         "type": "object"
       },
+      "Leg": {
+        "properties": {
+          "alight": {
+            "title": "Alight",
+            "type": "string"
+          },
+          "board": {
+            "title": "Board",
+            "type": "string"
+          },
+          "live": {
+            "title": "Live",
+            "type": "boolean"
+          },
+          "mode": {
+            "enum": [
+              "luas",
+              "bus"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "route": {
+            "title": "Route",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "route",
+          "board",
+          "alight",
+          "live"
+        ],
+        "title": "Leg",
+        "type": "object"
+      },
       "LinkIn": {
         "properties": {
           "discord_name": {
@@ -1383,6 +1807,27 @@
         "title": "MeSettings",
         "type": "object"
       },
+      "MediaDownloads": {
+        "properties": {
+          "downloads": {
+            "items": {
+              "$ref": "#/components/schemas/Download"
+            },
+            "title": "Downloads",
+            "type": "array"
+          },
+          "fake": {
+            "title": "Fake",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "downloads",
+          "fake"
+        ],
+        "title": "MediaDownloads",
+        "type": "object"
+      },
       "MediaRequest": {
         "properties": {
           "format": {
@@ -1437,6 +1882,281 @@
           "ref"
         ],
         "title": "MediaRequest",
+        "type": "object"
+      },
+      "MediaRequested": {
+        "properties": {
+          "fake": {
+            "title": "Fake",
+            "type": "boolean"
+          },
+          "request": {
+            "$ref": "#/components/schemas/MediaRow"
+          }
+        },
+        "required": [
+          "request",
+          "fake"
+        ],
+        "title": "MediaRequested",
+        "type": "object"
+      },
+      "MediaRequests": {
+        "properties": {
+          "fake": {
+            "title": "Fake",
+            "type": "boolean"
+          },
+          "requests": {
+            "items": {
+              "$ref": "#/components/schemas/MediaRow"
+            },
+            "title": "Requests",
+            "type": "array"
+          }
+        },
+        "required": [
+          "requests",
+          "fake"
+        ],
+        "title": "MediaRequests",
+        "type": "object"
+      },
+      "MediaResult": {
+        "properties": {
+          "display": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image"
+          },
+          "in_library": {
+            "default": false,
+            "title": "In Library",
+            "type": "boolean"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "overview": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overview"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "subtitle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          }
+        },
+        "required": [
+          "kind",
+          "ref",
+          "title"
+        ],
+        "title": "MediaResult",
+        "type": "object"
+      },
+      "MediaRow": {
+        "properties": {
+          "available_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_owner": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Owner"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "requested_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested At"
+          },
+          "requested_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested By Name"
+          },
+          "size_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Bytes"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "status"
+        ],
+        "title": "MediaRow",
+        "type": "object"
+      },
+      "MediaSearch": {
+        "properties": {
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/MediaResult"
+            },
+            "title": "Results",
+            "type": "array"
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "title": "MediaSearch",
+        "type": "object"
+      },
+      "MediaSpace": {
+        "properties": {
+          "delete_first": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/MediaRow"
+            },
+            "title": "Delete First",
+            "type": "array"
+          },
+          "fake": {
+            "title": "Fake",
+            "type": "boolean"
+          },
+          "free_bytes": {
+            "title": "Free Bytes",
+            "type": "integer"
+          },
+          "people": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/SpacePerson"
+            },
+            "title": "People",
+            "type": "array"
+          },
+          "total_bytes": {
+            "title": "Total Bytes",
+            "type": "integer"
+          },
+          "used_bytes": {
+            "title": "Used Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_bytes",
+          "used_bytes",
+          "free_bytes",
+          "fake"
+        ],
+        "title": "MediaSpace",
         "type": "object"
       },
       "MemberOut": {
@@ -1713,6 +2433,25 @@
         "title": "NoticeActionOut",
         "type": "object"
       },
+      "NoticeSent": {
+        "properties": {
+          "notice_id": {
+            "format": "uuid",
+            "title": "Notice Id",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "notice_id"
+        ],
+        "title": "NoticeSent",
+        "type": "object"
+      },
       "NoticeSettingOut": {
         "properties": {
           "channel": {
@@ -1778,6 +2517,74 @@
           }
         },
         "title": "OfficeDayIn",
+        "type": "object"
+      },
+      "OfficeDayOut": {
+        "properties": {
+          "actual": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual"
+          },
+          "day": {
+            "title": "Day",
+            "type": "string"
+          },
+          "planned": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned"
+          }
+        },
+        "required": [
+          "day",
+          "planned",
+          "actual"
+        ],
+        "title": "OfficeDayOut",
+        "type": "object"
+      },
+      "OfficeWeek": {
+        "properties": {
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/OfficeDayOut"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "done": {
+            "title": "Done",
+            "type": "integer"
+          },
+          "target": {
+            "title": "Target",
+            "type": "integer"
+          },
+          "week_start": {
+            "title": "Week Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "week_start",
+          "days",
+          "done",
+          "target"
+        ],
+        "title": "OfficeWeek",
         "type": "object"
       },
       "Opinion": {
@@ -1908,6 +2715,48 @@
           "body"
         ],
         "title": "OutboxRow",
+        "type": "object"
+      },
+      "OutfitCard": {
+        "properties": {
+          "demo": {
+            "title": "Demo",
+            "type": "boolean"
+          },
+          "kind": {
+            "const": "outfit",
+            "title": "Kind",
+            "type": "string"
+          },
+          "outfits": {
+            "items": {
+              "$ref": "#/components/schemas/SetOutfit"
+            },
+            "title": "Outfits",
+            "type": "array"
+          },
+          "set_id": {
+            "title": "Set Id",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "set_id",
+          "title",
+          "outfits",
+          "text",
+          "demo",
+          "kind"
+        ],
+        "title": "OutfitCard",
         "type": "object"
       },
       "OutfitSet": {
@@ -2130,6 +2979,30 @@
         "title": "PersonIn",
         "type": "object"
       },
+      "PersonName": {
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "display_name",
+          "role"
+        ],
+        "title": "PersonName",
+        "type": "object"
+      },
       "PersonOut": {
         "properties": {
           "discord_linked": {
@@ -2333,6 +3206,26 @@
           "yours"
         ],
         "title": "PhoneOut",
+        "type": "object"
+      },
+      "PhoneSeen": {
+        "properties": {
+          "state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "title": "PhoneSeen",
         "type": "object"
       },
       "PhoneSignal": {
@@ -2942,6 +3835,52 @@
         "title": "RoomPrivacyRequest",
         "type": "object"
       },
+      "RoomRef": {
+        "properties": {
+          "access": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Access",
+            "type": "array"
+          },
+          "ha_area_id": {
+            "title": "Ha Area Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "private_to": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Private To"
+          }
+        },
+        "required": [
+          "id",
+          "ha_area_id",
+          "name",
+          "private_to",
+          "access"
+        ],
+        "title": "RoomRef",
+        "type": "object"
+      },
       "RoutineAsked": {
         "properties": {
           "approval_id": {
@@ -2965,6 +3904,56 @@
           "expires_at"
         ],
         "title": "RoutineAsked",
+        "type": "object"
+      },
+      "RoutineCard": {
+        "properties": {
+          "approval_id": {
+            "format": "uuid",
+            "title": "Approval Id",
+            "type": "string"
+          },
+          "approver": {
+            "title": "Approver",
+            "type": "string"
+          },
+          "definition": {
+            "$ref": "#/components/schemas/RoutineDef"
+          },
+          "expires_at": {
+            "title": "Expires At",
+            "type": "string"
+          },
+          "kind": {
+            "const": "routine",
+            "title": "Kind",
+            "type": "string"
+          },
+          "mine": {
+            "title": "Mine",
+            "type": "boolean"
+          },
+          "routine_id": {
+            "format": "uuid",
+            "title": "Routine Id",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "approval_id",
+          "routine_id",
+          "mine",
+          "approver",
+          "summary",
+          "definition",
+          "expires_at"
+        ],
+        "title": "RoutineCard",
         "type": "object"
       },
       "RoutineDef": {
@@ -3150,6 +4139,43 @@
           "expires_at"
         ],
         "title": "RoutineWaiting",
+        "type": "object"
+      },
+      "RunningLate": {
+        "properties": {
+          "arrive": {
+            "title": "Arrive",
+            "type": "string"
+          },
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            },
+            "title": "Choices",
+            "type": "array"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Leg"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "arrive",
+          "next",
+          "choices"
+        ],
+        "title": "RunningLate",
         "type": "object"
       },
       "Said": {
@@ -3408,6 +4434,65 @@
           "could_share_with"
         ],
         "title": "Shares",
+        "type": "object"
+      },
+      "Source": {
+        "properties": {
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "url"
+        ],
+        "title": "Source",
+        "type": "object"
+      },
+      "SpacePerson": {
+        "properties": {
+          "bytes": {
+            "default": 0,
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "items": {
+            "default": 0,
+            "title": "Items",
+            "type": "integer"
+          },
+          "requested_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested By"
+          },
+          "requested_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested By Name"
+          }
+        },
+        "title": "SpacePerson",
         "type": "object"
       },
       "StartOut": {
@@ -3695,6 +4780,19 @@
         "title": "Tags",
         "type": "object"
       },
+      "Ticked": {
+        "properties": {
+          "done": {
+            "title": "Done",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "done"
+        ],
+        "title": "Ticked",
+        "type": "object"
+      },
       "Ticket": {
         "properties": {
           "ticket": {
@@ -3781,14 +4879,12 @@
           "brief": {
             "anyOf": [
               {
-                "additionalProperties": true,
-                "type": "object"
+                "$ref": "#/components/schemas/BriefOut"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Brief"
+            ]
           },
           "leave_by": {
             "anyOf": [
@@ -3802,9 +4898,7 @@
             "title": "Leave By"
           },
           "office_week": {
-            "additionalProperties": true,
-            "title": "Office Week",
-            "type": "object"
+            "$ref": "#/components/schemas/OfficeWeek"
           },
           "outfit": {
             "anyOf": [
@@ -4126,6 +5220,14 @@
             ],
             "title": "Reply Text"
           },
+          "sources": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Source"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -4240,6 +5342,50 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "VerdictCard": {
+        "properties": {
+          "demo": {
+            "title": "Demo",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "const": "verdict",
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "verdict": {
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "verdict",
+          "reason",
+          "text",
+          "demo",
+          "kind"
+        ],
+        "title": "VerdictCard",
         "type": "object"
       },
       "VoiceState": {
@@ -4366,6 +5512,69 @@
           "demo"
         ],
         "title": "WardrobeOut",
+        "type": "object"
+      },
+      "WeatherCard": {
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "fake": {
+            "title": "Fake",
+            "type": "boolean"
+          },
+          "high": {
+            "title": "High",
+            "type": "integer"
+          },
+          "low": {
+            "title": "Low",
+            "type": "integer"
+          },
+          "rain_mm": {
+            "title": "Rain Mm",
+            "type": "number"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "temp": {
+            "title": "Temp",
+            "type": "integer"
+          },
+          "warning": {
+            "title": "Warning",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "temp",
+          "summary",
+          "low",
+          "high",
+          "rain_mm",
+          "warning",
+          "fake"
+        ],
+        "title": "WeatherCard",
+        "type": "object"
+      },
+      "WebAuthnOptions": {
+        "additionalProperties": true,
+        "description": "The browser's own request shape, passed through whole: `extra` keeps every field.",
+        "properties": {
+          "challenge": {
+            "title": "Challenge",
+            "type": "string"
+          }
+        },
+        "required": [
+          "challenge"
+        ],
+        "title": "WebAuthnOptions",
         "type": "object"
       },
       "Worn": {
@@ -4504,11 +5713,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Healthz Healthz Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/Health"
                 }
               }
             },
@@ -4662,9 +5867,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Approval Challenge V1 Approvals  Approval Id  Challenge Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/WebAuthnOptions"
                 }
               }
             },
@@ -4896,7 +6099,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ChatStream"
+                }
               }
             },
             "description": "Successful Response"
@@ -5732,11 +6937,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "boolean"
-                  },
-                  "title": "Response Set Push Token V1 Devices  Device Id  Push Token Put",
-                  "type": "object"
+                  "$ref": "#/components/schemas/Done"
                 }
               }
             },
@@ -5999,9 +7200,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Link Challenge V1 Discord Link Requests  Request Id  Challenge Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/WebAuthnOptions"
                 }
               }
             },
@@ -6347,9 +7546,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Discord Office Day V1 Discord Office Day Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/OfficeDayOut"
                 }
               }
             },
@@ -6521,9 +7718,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Outbox Ack V1 Discord Outbox  Outbox Id  Ack Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/Acked"
                 }
               }
             },
@@ -6579,9 +7774,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Outbox Fail V1 Discord Outbox  Outbox Id  Fail Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/Failed"
                 }
               }
             },
@@ -6992,9 +8185,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Post Home Action V1 Home Actions Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/HomeActionOut"
                 }
               }
             },
@@ -7042,8 +8233,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/PersonName"
                   },
                   "title": "Response Home People V1 Home People Get",
                   "type": "array"
@@ -7162,9 +8352,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Set Room Privacy V1 Home Rooms  Room Id  Patch",
-                  "type": "object"
+                  "$ref": "#/components/schemas/RoomRef"
                 }
               }
             },
@@ -7230,9 +8418,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Add Room Access V1 Home Rooms  Room Id  Access Put",
-                  "type": "object"
+                  "$ref": "#/components/schemas/RoomRef"
                 }
               }
             },
@@ -7298,9 +8484,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Remove Room Access V1 Home Rooms  Room Id  Access  Person Id  Delete",
-                  "type": "object"
+                  "$ref": "#/components/schemas/RoomRef"
                 }
               }
             },
@@ -7714,9 +8898,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Delete List Item V1 Lists Items  Item Id  Delete",
-                  "type": "object"
+                  "$ref": "#/components/schemas/Deleted"
                 }
               }
             },
@@ -7780,11 +8962,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "boolean"
-                  },
-                  "title": "Response Tick List Item V1 Lists Items  Item Id  Patch",
-                  "type": "object"
+                  "$ref": "#/components/schemas/Ticked"
                 }
               }
             },
@@ -7850,11 +9028,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "boolean"
-                  },
-                  "title": "Response Add List Item V1 Lists  List Id  Items Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/Added"
                 }
               }
             },
@@ -8249,9 +9423,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Media Downloads V1 Media Downloads Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/MediaDownloads"
                 }
               }
             },
@@ -8297,9 +9469,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Media Requests V1 Media Requests Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/MediaRequests"
                 }
               }
             },
@@ -8353,9 +9523,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Media Request V1 Media Requests Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/MediaRequested"
                 }
               }
             },
@@ -8421,9 +9589,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Media Search V1 Media Search Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/MediaSearch"
                 }
               }
             },
@@ -8469,9 +9635,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Media Space V1 Media Space Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/MediaSpace"
                 }
               }
             },
@@ -8576,11 +9740,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "boolean"
-                  },
-                  "title": "Response Forget Memory V1 Memories  Memory Id  Delete",
-                  "type": "object"
+                  "$ref": "#/components/schemas/Forgotten"
                 }
               }
             },
@@ -9090,11 +10250,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Send Test Notice V1 Notices Test Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/NoticeSent"
                 }
               }
             },
@@ -9224,9 +10380,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Office Week V1 Office Days Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/OfficeWeek"
                 }
               }
             },
@@ -9291,9 +10445,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Put Office Day V1 Office Days  Day  Put",
-                  "type": "object"
+                  "$ref": "#/components/schemas/OfficeDayOut"
                 }
               }
             },
@@ -9439,9 +10591,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Passkey Options V1 Passkeys Options Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/WebAuthnOptions"
                 }
               }
             },
@@ -12041,9 +13191,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Phone Webhook V1 Webhooks Ha Phone Post",
-                  "type": "object"
+                  "$ref": "#/components/schemas/PhoneSeen"
                 }
               }
             },

@@ -11,6 +11,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Protocol
+from urllib.parse import urlsplit
 from uuid import UUID, uuid4  # ponytail: uuid4, not the spec's UUIDv7 (3.13 has none)
 from zoneinfo import ZoneInfo
 
@@ -109,6 +110,8 @@ class Outcome:
     prompt_versions: dict[str, str] = field(default_factory=dict)  # prompt file -> short hash
     error: Exception | None = None  # why a turn failed, for the eval runner; never stored or shown
     cards: list[dict] = field(default_factory=list)  # sent after the reply; never stored
+    found: list[tuple[str, str]] = field(default_factory=list)  # web pages the tools returned
+    sources: list[dict] = field(default_factory=list)  # {title, url}: the chips under the answer
 
     def show(self, card: dict) -> None:
         """A newer card for the same routine replaces the one it withdrew."""
@@ -118,6 +121,20 @@ class Outcome:
     def touch(self, data_class: str) -> None:
         if DATA_CLASSES.index(data_class) > DATA_CLASSES.index(self.data_class):
             self.data_class = data_class
+
+
+MAX_SOURCES = 5
+
+
+def sources_of(reply: str, found: list[tuple[str, str]]) -> list[dict]:
+    """The pages to show under an answer: the ones it cites, else the ones it read. http(s) only."""
+    pages = {
+        url: title or urlsplit(url).netloc
+        for title, url in found
+        if url.startswith(("http://", "https://"))
+    }
+    cited = [u for u in pages if u in reply]
+    return [{"title": pages[u], "url": u} for u in (cited or list(pages))[:MAX_SOURCES]]
 
 
 class Escalate(Exception):
@@ -288,6 +305,7 @@ class ChatService:
                 out.read_web |= result.outside  # an invite's words are as untrusted as a page's
             out.read_a_result = True
             out.links |= urls_in(result.text)
+            out.found += result.sources
             out.used_fake_data |= result.fake
             return result.render()  # the model sees "(demo data)" and the prompt says what to do
 
@@ -692,7 +710,7 @@ class ChatService:
                             brain and brain.memory
                         ):  # now on yeti-private, so private facts may come in
                             memories = await brain.memory.recall_text(user, message, private=True)
-                        out.reply, out.sent, out.cards = "", 0, []
+                        out.reply, out.sent, out.cards, out.found = "", 0, [], []
                         await status.agent(status.main, role=PRIVATE, data_class="private")
                 out.status = "ok"
         except ApprovalStop as stop:
@@ -724,6 +742,7 @@ class ChatService:
         unheard = room == "the app" and out.data_class == "private"
         if channel == "voice" and out.reply and not unheard:
             out.spoken = await self._spoken(out, notice, approval)
+        out.sources = sources_of(out.reply, out.found)
         await self.store.finish_turn(turn_id, out)
         await status.finish(
             out.status,
@@ -747,5 +766,6 @@ class ChatService:
                     "status": out.status,
                     "cut_off": out.cut_off,  # the reply stopped at the model's output limit
                     "spoken": out.spoken,  # voice only; `text` above is always the full reply
+                    "sources": out.sources,
                 },
             )

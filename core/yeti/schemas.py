@@ -22,6 +22,11 @@ class ConversationSummary(BaseModel):
     first_message: str | None
 
 
+class Source(BaseModel):
+    title: str
+    url: str  # http or https only
+
+
 class TurnRecord(BaseModel):
     id: UUID
     input_text: str
@@ -32,6 +37,7 @@ class TurnRecord(BaseModel):
     created_at: datetime
     channel: str = "web"  # "voice": the words were spoken, so the app marks them with a mic
     masked: bool = False  # another person's private request: its words are withheld
+    sources: list[Source] = []
 
 
 class ConnectorState(BaseModel):
@@ -424,3 +430,145 @@ class RoomOut(BaseModel):
     private_to: UUID | None
     access: list[UUID]
     devices: list[DeviceOut]
+
+
+class Health(BaseModel):
+    status: str
+
+
+class WebAuthnOptions(BaseModel):
+    """The browser's own request shape, passed through whole: `extra` keeps every field."""
+
+    model_config = ConfigDict(extra="allow")
+    challenge: str
+
+
+class PersonName(BaseModel):
+    id: UUID
+    display_name: str
+    role: str
+
+
+class RoomRef(BaseModel):
+    id: UUID
+    ha_area_id: str
+    name: str
+    private_to: UUID | None
+    access: list[UUID]
+
+
+class HomeActionOut(BaseModel):
+    text: str
+    fake: bool
+    waiting_approval: bool
+    approval_id: UUID | None = None
+
+
+class Added(BaseModel):
+    added: bool
+
+
+class Ticked(BaseModel):
+    done: bool
+
+
+class Deleted(BaseModel):
+    deleted: bool
+    waiting_approval: bool
+    approval_id: UUID | None = None
+
+
+class Forgotten(BaseModel):
+    forgotten: bool
+
+
+class Done(BaseModel):
+    ok: bool
+
+
+class NoticeSent(BaseModel):
+    status: str
+    notice_id: UUID
+
+
+class PhoneSeen(BaseModel):
+    state: str | None
+
+
+# Sherpa's rows (`docs/sherpa-api.md`). Another service sends them, so little is required.
+class MediaResult(BaseModel):
+    kind: str
+    ref: str
+    title: str
+    year: int | None = None
+    subtitle: str | None = None
+    overview: str | None = None
+    image: str | None = None
+    in_library: bool = False
+    display: str | None = None
+
+
+class MediaRow(BaseModel):
+    id: int
+    kind: str
+    title: str
+    year: int | None = None
+    status: str
+    requested_by: int | str | None = None  # a Discord id, or null
+    requested_by_name: str | None = None
+    yeti_user_id: str | None = None
+    size_bytes: int | None = None
+    requested_at: str | None = None
+    available_at: str | None = None
+    is_owner: bool | None = None
+
+
+class Download(BaseModel):
+    app: str | None = None
+    title: str
+    progress: float = 0
+    eta: str | None = None
+    state: str | None = None
+
+
+class SpacePerson(BaseModel):
+    requested_by: int | str | None = None
+    requested_by_name: str | None = None
+    items: int = 0
+    bytes: int = 0
+
+
+class MediaSearch(BaseModel):
+    results: list[MediaResult]
+
+
+class MediaRequested(BaseModel):
+    request: MediaRow
+    fake: bool
+
+
+class MediaRequests(BaseModel):
+    requests: list[MediaRow]
+    fake: bool
+
+
+class MediaDownloads(BaseModel):
+    downloads: list[Download]
+    fake: bool
+
+
+class MediaSpace(BaseModel):
+    total_bytes: int
+    used_bytes: int
+    free_bytes: int
+    people: list[SpacePerson] = []
+    delete_first: list[MediaRow] = []
+    fake: bool
+
+
+class Acked(BaseModel):
+    sent: bool
+
+
+class Failed(BaseModel):
+    failed: bool

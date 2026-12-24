@@ -5,7 +5,7 @@ person, so there is nothing to refuse.
 """
 
 from datetime import date, datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
@@ -14,8 +14,10 @@ from pydantic import BaseModel
 
 from yeti import clock as clk
 from yeti.auth import Caller, User, _service_token_ok, current_user, discord_caller
+from yeti.leave import answered_late, held_card
 from yeti.office_days import Bad
 from yeti.routines import DEFAULTS, Invalid
+from yeti.schemas import Acked, Failed
 from yeti.wardrobe import OutfitSet
 
 
@@ -41,12 +43,68 @@ class DiscordOfficeDayIn(BaseModel):
     value: str
 
 
+class OfficeDayOut(BaseModel):
+    day: str
+    planned: str | None
+    actual: str | None
+
+
+class OfficeWeek(BaseModel):
+    week_start: str
+    days: list[OfficeDayOut]
+    done: int
+    target: int
+
+
+class WeatherCard(BaseModel):
+    at: str  # the hour `temp` and `summary` are for
+    temp: int
+    summary: str
+    low: int
+    high: int
+    rain_mm: float
+    warning: str
+    fake: bool
+
+
+class Leg(BaseModel):
+    mode: Literal["luas", "bus"]
+    route: str
+    board: str  # HH:MM, Dublin
+    alight: str
+    live: bool
+
+
+class Choice(BaseModel):
+    label: str
+    value: Literal["office", "home"]  # send it as today's `planned`
+
+
+class RunningLate(BaseModel):
+    text: str
+    arrive: str
+    next: Leg | None  # the next bus that works
+    choices: list[Choice]
+
+
+class BriefOut(BaseModel):
+    """The stored brief, with the latest legs and running-late state. `text` is null when the
+    brief has not been written yet but there is already something to show."""
+
+    text: str | None = None
+    how: str | None = None
+    fake: bool = False
+    leave_by: str = ""
+    ask: str = ""
+    weather: WeatherCard | None = None
+    legs: list[Leg] = []
+    running_late: RunningLate | None = None
+
+
 class TodayOut(BaseModel):
-    brief: (
-        dict | None
-    )  # the stored brief: text, how it was written, whether any of it was demo data
+    brief: BriefOut | None
     leave_by: str | None
-    office_week: dict
+    office_week: OfficeWeek
     reminders: list[str]
     shopping_open: int
     outfit: OutfitSet | None = None  # the owner's; for anyone else the key is not there at all
@@ -93,7 +151,7 @@ def make_router(app) -> APIRouter:
     async def office_week(
         user: Annotated[User, Depends(member)],
         week: Annotated[str | None, Query(description="any date in the week")] = None,
-    ) -> dict:
+    ) -> OfficeWeek:
         day = parse_day(week) if week else clk.today(st.clock())
         target = (await st.routines.get(user, "morning"))["config"]["weekly_target"]
         return await st.office.week(user.id, day, target)
@@ -106,6 +164,8 @@ def make_router(app) -> APIRouter:
             row = None
             if planned is not None:
                 row = await st.office.plan(user.id, when, planned)
+                if when == clk.today(st.clock()):
+                    await answered_late(st, user.id, when)
             if actual is not None:
                 row = await st.office.record(user.id, when, actual)
         except Bad as err:
@@ -115,13 +175,13 @@ def make_router(app) -> APIRouter:
     @r.put("/v1/office-days/{day}")
     async def put_office_day(
         day: str, body: OfficeDayIn, user: Annotated[User, Depends(member)]
-    ) -> dict:
+    ) -> OfficeDayOut:
         return await set_office_day(user, day, body.planned, body.actual)
 
     @r.post("/v1/discord/office-day")
     async def discord_office_day(
         body: DiscordOfficeDayIn, caller: Annotated[Caller, Depends(discord_caller)]
-    ) -> dict:
+    ) -> OfficeDayOut:
         """A button pressed under a DM, as the person who pressed. Like the web toast: the 19:00
         question records what happened (`actual`), the others plan the day. Members only."""
         user = member(caller.user)
@@ -134,15 +194,25 @@ def make_router(app) -> APIRouter:
         now = st.clock()
         day = clk.today(now)
         cfg = (await st.routines.get(user, "morning"))["config"]
-        brief = await st.runner.runs.output(user.id, "morning", day)
+        stored = await st.runner.runs.output(user.id, "morning", day) or {}
+        # a commute only while today is an office day and the person is not there yet
+        going = (
+            await st.office.planned(user.id, day) == "office"
+            and ((await st.office.store.get(user.id, day)) or {}).get("actual") != "office"
+        )
+        legs, late = await held_card(st, user.id, day) if going else (None, None)
+        legs = (legs if legs is not None else stored.get("legs") or []) if going else []
+        shown_brief = BriefOut(**{**stored, "legs": legs, "running_late": late})
         held = await st.wake.held.get(f"leave_by:{user.id}:{day}")
         mine = [x for x in await st.reminders.for_user(user) if x.status == "scheduled"]
         shopping = await st.lists._find(user, None)  # noqa: SLF001
         return TodayOut(
-            brief=brief,
-            leave_by=clk.local(datetime.fromisoformat(held)).strftime("%H:%M")
+            brief=shown_brief if stored.get("text") or legs or late else None,
+            leave_by=None
+            if not going
+            else clk.local(datetime.fromisoformat(held)).strftime("%H:%M")
             if held
-            else (brief or {}).get("leave_by") or None,
+            else stored.get("leave_by") or None,
             office_week=await st.office.week(user.id, day, cfg["weekly_target"]),
             reminders=[x.text for x in mine if x.due_at and clk.today(x.due_at) == day][:10],
             shopping_open=len(await st.lists.open_texts(shopping.id)) if shopping else 0,
@@ -191,7 +261,7 @@ def make_router(app) -> APIRouter:
     @r.post("/v1/discord/outbox/{outbox_id}/fail")
     async def outbox_fail(
         outbox_id: str, request: Request, authorization: Annotated[str | None, Header()] = None
-    ) -> dict:
+    ) -> Failed:
         """Discord refused the DM (closed DMs). The message is marked failed and the person gets it
         as a web notice and a push log line instead."""
         if not _service_token_ok(request, authorization):
@@ -214,7 +284,7 @@ def make_router(app) -> APIRouter:
     @r.post("/v1/discord/outbox/{outbox_id}/ack")
     async def outbox_ack(
         outbox_id: str, request: Request, authorization: Annotated[str | None, Header()] = None
-    ) -> dict:
+    ) -> Acked:
         if not _service_token_ok(request, authorization):
             raise HTTPException(401, "Sign in first")
         try:

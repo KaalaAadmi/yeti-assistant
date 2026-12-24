@@ -492,3 +492,38 @@ async def test_a_spoken_summary_never_carries_an_address(registry, make_settings
     # and the full text in the app was link-checked as a whole
     (turn,) = service.store.turns.values()
     assert turn["reply_text"] == long_reply
+
+
+# --- sources: the chips under an answer (Q88 d) -------------------------------------------------
+
+
+async def test_a_web_answer_carries_the_sources_it_cites(registry, make_settings):  # noqa: F811
+    web = web_for(registry, make_settings)
+    model = script(("web_search", {"query": "dublin events"}), f"Lots on. See {SEEN}")
+    service = chat_service(Models(model))
+    evs = await run(service, registry, "what is on in dublin?", user=OWNER, web=web)
+    done = next(e for name, e in evs if name == "done")
+    assert done["sources"] == [{"title": "Dublin City Council Events 2026", "url": SEEN}]
+    (turn,) = service.store.turns.values()
+    assert turn["sources"] == done["sources"]  # kept, so a reopened chat still shows them
+
+
+async def test_an_answer_that_cites_nothing_lists_what_it_read(registry, make_settings):  # noqa: F811
+    web = web_for(registry, make_settings)
+    service = chat_service(Models(script(("web_fetch", {"url": SEEN}), "There is a lot on.")))
+    evs = await run(service, registry, "read it", user=OWNER, web=web)
+    done = next(e for name, e in evs if name == "done")
+    assert [s["url"] for s in done["sources"]] == [SEEN]
+
+
+async def test_a_turn_with_no_web_has_no_sources(registry, make_settings):  # noqa: F811
+    evs = await run(chat_service(Models(script("hello"))), registry, "hi", user=OWNER)
+    assert next(e for name, e in evs if name == "done")["sources"] == []
+
+
+def test_a_masked_turn_loses_its_sources():
+    from yeti.masking import mask_private
+
+    turn = {"data_class": "private", "input_text": "a", "reply_text": "b",
+            "sources": [{"title": "t", "url": "https://example.com"}]}  # fmt: skip
+    assert mask_private(turn, own=False)["sources"] == []

@@ -107,6 +107,7 @@ class MemoryChat:
             data_class=outcome.data_class,
             used_fake_data=outcome.used_fake_data,
             read_web=outcome.read_web,
+            sources=outcome.sources,
             prompt_versions=outcome.prompt_versions,
         )
 

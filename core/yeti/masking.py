@@ -10,6 +10,8 @@ def mask_private(turn: dict, *, own: bool) -> dict:
     if own or turn["data_class"] not in ("private", None):
         return turn
     out = {**turn, "input_text": MASK, "reply_text": MASK, "masked": True}
+    if "sources" in out:
+        out["sources"] = []
     if "tool_calls" in out:
         out["tool_calls"] = []
     return out

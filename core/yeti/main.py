@@ -40,6 +40,7 @@ from yeti.auth import (
     require_owner,
 )
 from yeti.chat import Brain, ChatService
+from yeti.chat_schema import ChatStream
 from yeti.closing import Closer, PgClosing
 from yeti.connectors import factory
 from yeti.connectors.base import ConnectorError, NeedsApproval, Refused, Risk
@@ -77,7 +78,7 @@ from yeti.home_routines_api import make_router as home_routines_router
 from yeti.house_api import make_router as house_router
 from yeti.invites_api import Asked, ask
 from yeti.invites_api import make_router as invites_router
-from yeti.leave import leave_answer
+from yeti.leave import answered_late, leave_answer
 from yeti.lists import Lists, PgLists
 from yeti.live import Live, ValkeyBus, current, running, visible_to
 from yeti.location import Location, PgLocation, event_of
@@ -102,20 +103,31 @@ from yeti.removal import Removal
 from yeti.routines import PgRoutines, Routines
 from yeti.runner import PgRuns, Runner
 from yeti.schemas import (
+    Added,
     ApprovalOut,
     Candidate,
     ConnectorState,
     ConversationSummary,
     DecisionIn,
     DecisionOut,
+    Deleted,
     DeviceChallenge,
     DevUser,
     DevZoneIn,
+    Done,
+    Forgotten,
+    Health,
     HistoryEntry,
+    HomeActionOut,
     ItemIn,
     ItemOut,
     ItemPatch,
     ListOut,
+    MediaDownloads,
+    MediaRequested,
+    MediaRequests,
+    MediaSearch,
+    MediaSpace,
     MemoryOut,
     MemoryPatch,
     MeOut,
@@ -124,14 +136,17 @@ from yeti.schemas import (
     NoteOut,
     NotePatch,
     NoticeActionOut,
+    NoticeSent,
     NoticeSettingOut,
     NoticeSettingsPatch,
     PasskeyCount,
     PersonIn,
+    PersonName,
     PersonOut,
     PersonPatch,
     PhoneKeyIn,
     PhoneOut,
+    PhoneSeen,
     PhoneSignal,
     ProposalDecision,
     ProposalOut,
@@ -143,14 +158,17 @@ from yeti.schemas import (
     RemovedPerson,
     RequestOut,
     RoomOut,
+    RoomRef,
     SharedLocation,
     ShareIn,
     ShareOut,
     Shares,
+    Ticked,
     Ticket,
     TimerIn,
     TimerOut,
     TurnRecord,
+    WebAuthnOptions,
     ZoneIn,
     ZoneOut,
 )
@@ -414,8 +432,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return JSONResponse({"detail": str(err)}, status_code=422)
 
     @app.get("/healthz")
-    async def healthz() -> dict[str, str]:
-        return {"status": "ok"}
+    async def healthz() -> Health:
+        return Health(status="ok")
 
     def dev_login_only() -> None:
         if not app.state.settings.dev_login_enabled:
@@ -449,7 +467,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         surface: Literal["voice"] | None = None  # from the apps' mic: the words were spoken
 
-    @app.post("/v1/chat")
+    @app.post("/v1/chat", responses={200: {"model": ChatStream}})
     async def chat(
         body: ChatRequest, caller: Annotated[Caller, Depends(chat_caller)]
     ) -> StreamingResponse:
@@ -762,7 +780,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         request_id: UUID,
         decision: Annotated[str, Query(pattern="^(approve|reject)$")],
         user: Annotated[User, Depends(current_user)],
-    ) -> dict:
+    ) -> WebAuthnOptions:
         try:
             await app.state.links.yours(user, request_id)
         except ApprovalError as err:
@@ -858,7 +876,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         approval_id: UUID,
         decision: Annotated[str, Query(pattern="^(approve|reject)$")],
         user: Annotated[User, Depends(current_user)],
-    ) -> dict:
+    ) -> WebAuthnOptions:
         """The passkey request options for this one approval and decision."""
         try:
             await app.state.approvals.yours(user, approval_id)
@@ -910,7 +928,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return PasskeyCount(count=len(await app.state.access.passkeys_of(user.id)))
 
     @app.post("/v1/passkeys/options")
-    async def passkey_options(user: Annotated[User, Depends(current_user)]) -> dict:
+    async def passkey_options(user: Annotated[User, Depends(current_user)]) -> WebAuthnOptions:
         return await app.state.passkeys.registration_options(user)
 
     class PasskeyIn(BaseModel):
@@ -961,7 +979,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.put("/v1/devices/{device_id}/push-token")
     async def set_push_token(
         device_id: UUID, body: PushTokenIn, user: Annotated[User, Depends(current_user)]
-    ) -> dict[str, bool]:
+    ) -> Done:
         owner = await app.state.access.phone_owner(device_id)
         if owner is None or (owner != user.id and user.role != "owner"):
             raise HTTPException(404, "No such phone")
@@ -1041,6 +1059,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 today = now.date()
                 if norm_action == "go_in":
                     await app.state.office.plan(user.id, today, "office")
+                    await answered_late(app.state, user.id, today)
                 elif norm_action in ("work_from_home", "home"):
                     await app.state.office.plan(user.id, today, "home")
 
@@ -1067,7 +1086,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def send_test_notice(
         user: Annotated[User, Depends(current_user)],
         kind: str = "reminder",
-    ) -> dict[str, str]:
+    ) -> NoticeSent:
         test_id = uuid4()
         if hasattr(app.state, "outbox") and app.state.outbox:
             await app.state.outbox.notify(
@@ -1304,21 +1323,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/v1/lists/{list_id}/items", status_code=201)
     async def add_list_item(
         list_id: UUID, body: ItemIn, user: Annotated[User, Depends(not_a_guest)]
-    ) -> dict[str, bool]:
+    ) -> Added:
         await app.state.lists.add_for_app(user, list_id, body.text)
         return {"added": True}
 
     @app.patch("/v1/lists/items/{item_id}")
     async def tick_list_item(
         item_id: UUID, body: ItemPatch, user: Annotated[User, Depends(not_a_guest)]
-    ) -> dict[str, bool]:
+    ) -> Ticked:
         await app.state.lists.tick(user, item_id, body.done)
         return {"done": body.done}
 
     @app.delete("/v1/lists/items/{item_id}")
     async def delete_list_item(
         item_id: UUID, user: Annotated[User, Depends(not_a_guest)]
-    ) -> dict[str, object]:
+    ) -> Deleted:
         return await app.state.lists.delete_for_app(
             user, item_id, app.state.approvals, app.state.users
         )
@@ -1349,7 +1368,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return HomeService(home, app.state.rooms)
 
     @app.get("/v1/home/people")
-    async def home_people(user: Annotated[User, Depends(current_user)]) -> list[dict]:
+    async def home_people(user: Annotated[User, Depends(current_user)]) -> list[PersonName]:
         """Who can be put in a room: names only, for the people who can edit a room's list."""
         if user.role == "guest":
             raise HTTPException(403, policy.NOT_ALLOWED)
@@ -1366,7 +1385,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/v1/home/actions")
     async def post_home_action(
         body: HomeActionRequest, user: Annotated[User, Depends(current_user)]
-    ) -> dict:
+    ) -> HomeActionOut:
         """The Home screen's buttons. They go through the same rules as chat: a lock, a garage
         close or an arm waits for Arnav's approval, and an unlock, open or disarm is refused."""
         service = home_service(user)
@@ -1434,13 +1453,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def media_search(
         kind: str, q: Annotated[str, Field(min_length=1, max_length=200)],
         user: Annotated[User, Depends(current_user)],
-    ) -> dict:  # fmt: skip
+    ) -> MediaSearch:  # fmt: skip
         return {"results": await sherpa_call(sherpa_for(user).search(user, kind, q))}
 
     @app.post("/v1/media/requests", status_code=201)
     async def media_request(
         body: MediaRequest, user: Annotated[User, Depends(current_user)]
-    ) -> dict:
+    ) -> MediaRequested:
         sherpa = sherpa_for(user)
         call = Call("media", "RequestMedia", {"kind": body.kind, "ref": body.ref})
         row = await sherpa_call(
@@ -1458,17 +1477,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"request": row, "fake": sherpa.fake}
 
     @app.get("/v1/media/requests")
-    async def media_requests(user: Annotated[User, Depends(current_user)]) -> dict:
+    async def media_requests(user: Annotated[User, Depends(current_user)]) -> MediaRequests:
         sherpa = sherpa_for(user)
         return {"requests": await sherpa_call(sherpa.mine(user)), "fake": sherpa.fake}
 
     @app.get("/v1/media/downloads")
-    async def media_downloads(user: Annotated[User, Depends(current_user)]) -> dict:
+    async def media_downloads(user: Annotated[User, Depends(current_user)]) -> MediaDownloads:
         sherpa = sherpa_for(user)
         return {"downloads": await sherpa_call(sherpa.downloads(user)), "fake": sherpa.fake}
 
     @app.get("/v1/media/space")
-    async def media_space(user: Annotated[User, Depends(current_user)]) -> dict:
+    async def media_space(user: Annotated[User, Depends(current_user)]) -> MediaSpace:
         if not policy.may_use(user.role, "media-admin"):
             raise HTTPException(403, policy.NOT_ALLOWED)
         sherpa = sherpa_for(user)
@@ -1484,7 +1503,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         }
 
     @app.patch("/v1/home/rooms/{room_id}", dependencies=[Depends(require_owner)])
-    async def set_room_privacy(room_id: UUID, body: RoomPrivacyRequest) -> dict:
+    async def set_room_privacy(room_id: UUID, body: RoomPrivacyRequest) -> RoomRef:
         updated = await make_private(app.state.rooms, app.state.users, room_id, body.private_to)
         if not updated:
             raise HTTPException(404, "Room not found")
@@ -1502,7 +1521,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.put("/v1/home/rooms/{room_id}/access")
     async def add_room_access(
         room_id: UUID, body: RoomAccessRequest, user: Annotated[User, Depends(current_user)]
-    ) -> dict:
+    ) -> RoomRef:
         room = await room_editor(room_id, user)
         if room.private_to is None:
             raise HTTPException(400, "That room is shared, so everyone is already in it.")
@@ -1514,7 +1533,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.delete("/v1/home/rooms/{room_id}/access/{person_id}")
     async def remove_room_access(
         room_id: UUID, person_id: UUID, user: Annotated[User, Depends(current_user)]
-    ) -> dict:
+    ) -> RoomRef:
         room = await room_editor(room_id, user)
         await app.state.rooms.remove_access(room_id, person_id)
         return await room_out(room)
@@ -1552,7 +1571,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/v1/webhooks/ha/phone")
     async def phone_webhook(
         body: PhoneSignal, authorization: Annotated[str | None, Header()] = None
-    ) -> dict:
+    ) -> PhoneSeen:
         """A phone signal from the Companion app: the charger, Sleep Focus, and whether the phone is
         on the home Wi-Fi (yes or no). The Wi-Fi's name is never sent, and a body that carries any
         field not listed here is refused."""
@@ -1670,7 +1689,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.delete("/v1/memories/{memory_id}")
     async def forget_memory(
         memory_id: str, user: Annotated[User, Depends(not_a_guest)]
-    ) -> dict[str, bool]:
+    ) -> Forgotten:
         await own_fact(user, memory_id)
         await memory_of().forget(user, memory_id)
         return {"forgotten": True}

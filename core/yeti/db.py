@@ -248,7 +248,8 @@ class PgChatStore:
         await self._pool.execute(
             "UPDATE turns SET reply_text = $2, model_role = $3, data_class = $4, status = $5,"
             " used_fake_data = $6, timings_ms = $7::jsonb, tokens_in = $8, tokens_out = $9,"
-            " prompt_versions = $10::jsonb, read_web = $11 WHERE id = $1",
+            " prompt_versions = $10::jsonb, read_web = $11, sources = $12::jsonb"
+            " WHERE id = $1",
             turn_id,
             outcome.reply,
             outcome.role,
@@ -260,6 +261,7 @@ class PgChatStore:
             outcome.tokens_out,
             json.dumps(outcome.prompt_versions),
             outcome.read_web,
+            json.dumps(outcome.sources),
         )
 
     # --- live status (yeti.live.StatusStore and RunningStore) ---
@@ -354,7 +356,7 @@ class PgChatStore:
     async def history(self, conversation_id: UUID) -> list[dict]:
         rows = await self._pool.fetch(
             "SELECT id, input_text, reply_text, status, data_class, used_fake_data, created_at,"
-            " channel FROM turns WHERE conversation_id = $1 ORDER BY created_at",
+            " channel, sources FROM turns WHERE conversation_id = $1 ORDER BY created_at",
             conversation_id,
         )
-        return [dict(r) for r in rows]
+        return [{**r, "sources": json.loads(r["sources"])} for r in rows]
