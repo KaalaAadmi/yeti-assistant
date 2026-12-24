@@ -5,8 +5,9 @@ import { useCallback, useEffect, useState } from "react";
 
 import { api } from "@/api/client";
 import type { Me } from "@/session";
+import type { components } from "@yeti/api-client";
 
-type Row = { name: string; state: string; host: string | null };
+type Row = components["schemas"]["ConnectorState"];
 // The chip shows core's own state string; only its colour depends on it.
 const tone = (state: string) => (state.startsWith("live") ? " ok" : state.startsWith("off") ? " warn-chip" : "");
 

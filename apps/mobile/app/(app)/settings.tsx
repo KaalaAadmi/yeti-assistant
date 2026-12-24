@@ -9,6 +9,7 @@ import { useSession } from "../../src/session";
 import { color, family, radius, space, ty } from "../../src/theme";
 import { Calendars, LocationSharing, Mornings, TapToTalk } from "../../src/personalSettings";
 import { Button, IconButton, Screen, Section } from "../../src/ui";
+import type { components } from "@yeti/api-client";
 
 type Style = "composed" | "tired";
 const BLURB: Record<Style, { text: string; example: string }> = {
@@ -18,9 +19,9 @@ const BLURB: Record<Style, { text: string; example: string }> = {
 
 const KIND_NAME: Record<string, string> = { reminder: "Reminders", brief: "Morning brief", night_before: "Office or home tomorrow", running_late: "Running late" };
 
-type DeviceItem = { id: string; platform: string; person: string; yours: boolean; status?: string };
+type DeviceItem = components["schemas"]["PhoneOut"];
 const PHONE_STATUS: Record<string, string> = { active: "Active", pending: "Waiting for approval from your web app" };
-type NoticeSetting = { kind: string; channel: "phone" | "discord" | "both" };
+type NoticeSetting = components["schemas"]["NoticeSettingOut"];
 
 export default function Settings() {
   const { api, me, signOut } = useSession();
@@ -48,10 +49,10 @@ export default function Settings() {
     void thisDeviceId().then(setDeviceId);
     void notificationsAllowed().then(setNoticesOn).catch(() => {});
     void api.GET("/v1/devices").then(({ data }) => {
-      if (data) setDevices(data as DeviceItem[]);
+      if (data) setDevices(data);
     });
     void api.GET("/v1/notices/settings").then(({ data }) => {
-      if (data) setNoticeSettings(data as NoticeSetting[]);
+      if (data) setNoticeSettings(data);
     });
   };
 

@@ -18,11 +18,7 @@ import { useSession } from "../../src/session";
 import { color, motion, radius, space, ty } from "../../src/theme";
 import { IconButton, Screen } from "../../src/ui";
 
-type ListItem = {
-  id: string;
-  text: string;
-  done: boolean;
-};
+type ListItem = components["schemas"]["ItemOut"];
 
 type ListData = components["schemas"]["ListOut"];
 

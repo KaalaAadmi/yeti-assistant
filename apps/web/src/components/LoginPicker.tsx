@@ -7,8 +7,9 @@ import { api } from "@/api/client";
 import { type Me, setMe } from "@/session";
 
 import { Orb } from "./Orb";
+import type { components } from "@yeti/api-client";
 
-type DevUser = { id: string; display_name: string; role: string };
+type DevUser = components["schemas"]["DevUser"];
 
 export function LoginPicker({ onPick }: { onPick: (me: Me) => void }) {
   const [users, setUsers] = useState<DevUser[] | null>(null);

@@ -10,16 +10,8 @@ import type { Me } from "@/session";
 type RoomData = components["schemas"]["RoomOut"];
 type Device = components["schemas"]["DeviceOut"];
 
-interface Person {
-  id: string;
-  display_name: string;
-}
+type Person = components["schemas"]["PersonName"];
 
-// The people route is typed as free-form objects in the schema, so each row is checked, not cast.
-const toPeople = (rows: unknown): Person[] =>
-  Array.isArray(rows)
-    ? rows.flatMap((r) => (r && typeof r.id === "string" && typeof r.display_name === "string" ? [{ id: r.id, display_name: r.display_name }] : []))
-    : [];
 const textOf = (body: unknown, key: "text" | "detail") => {
   const v = typeof body === "object" && body !== null ? Object.entries(body).find(([k]) => k === key)?.[1] : undefined;
   return typeof v === "string" ? v : undefined;
@@ -51,7 +43,7 @@ export function Home({ me }: { me: Me }) {
       const client = api(me.role);
       const [who, list] = await Promise.all([client.GET("/v1/me"), client.GET("/v1/home/people")]);
       if (who.data) setMyId(who.data.id);
-      if (list.data) setPeople(toPeople(list.data));
+      if (list.data) setPeople(list.data);
     } catch {
       // The list is only for the editing controls: without it they stay hidden.
     }

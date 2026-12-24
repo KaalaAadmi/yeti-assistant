@@ -10,8 +10,9 @@ import { useSession } from "../src/session";
 import { color, radius, space, ty } from "../src/theme";
 import { Screen } from "../src/ui";
 import { UNREACHABLE } from "@yeti/api-client";
+import type { components } from "@yeti/api-client";
 
-type DevUser = { id: string; display_name: string; role: string };
+type DevUser = components["schemas"]["DevUser"];
 
 export default function SignIn() {
   const { api, signIn } = useSession();

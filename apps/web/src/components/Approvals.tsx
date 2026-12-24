@@ -9,8 +9,9 @@ import { watchEvents } from "@/api/events";
 import { createPasskey, passkeysSupported, signWithPasskey } from "@/passkey";
 import { SIGNED_BY_WEB, detailsOf, deviceOf, verbOf } from "@yeti/api-client";
 import type { Me } from "@/session";
+import type { components } from "@yeti/api-client";
 
-type LinkRequest = { id: string; discord_name: string; expires_at: string };
+type LinkRequest = components["schemas"]["LinkRequestOut"];
 type Approval = { id: string; category: string; summary: string; status: string; area?: string | null; outcome?: string | null; result?: string | null; expires_at: string; action?: { server?: string; tool?: string; input?: Record<string, unknown> } | null };
 
 const CATEGORY: Record<string, string> = { own: "Yours", arnav: "Arnav only", shared_house: "Shared house", homelab: "Homelab", people: "People" };

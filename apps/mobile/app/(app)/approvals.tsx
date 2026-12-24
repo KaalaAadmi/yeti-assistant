@@ -27,7 +27,6 @@ type Item = {
     server?: string;
     tool?: string;
     input?: Record<string, unknown>;
-    screenshot_url?: string;
   } | null;
 };
 type Outcome = { decision: Decision; line: string };

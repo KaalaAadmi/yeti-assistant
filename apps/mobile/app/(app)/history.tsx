@@ -15,13 +15,7 @@ import { useSession } from "../../src/session";
 import { color, radius, space, ty } from "../../src/theme";
 import { IconButton, Screen } from "../../src/ui";
 
-type ToolCall = {
-  tool: string;
-  server: string;
-  result: string;
-  output_summary?: string | null;
-  risk: string;
-};
+type ToolCall = components["schemas"]["ToolCallRecord"];
 
 type HistoryItem = components["schemas"]["HistoryEntry"];
 

@@ -18,10 +18,10 @@ import { Button, IconButton, Screen } from "../../src/ui";
 
 type Kind = components["schemas"]["MediaRequest"]["kind"];
 
-type MediaReq = { id: number; title: string; kind: string; status: string; requested_by_name?: string };
-type DownloadItem = { title: string; progress: number; eta?: string; state?: string };
-type SearchResult = { title: string; kind: Kind; ref: string };
-type SpaceInfo = { delete_first?: { title: string; size_bytes?: number; is_owner?: boolean }[] };
+type MediaReq = components["schemas"]["MediaRow"];
+type DownloadItem = components["schemas"]["Download"];
+type SearchResult = components["schemas"]["MediaResult"];
+type SpaceInfo = components["schemas"]["MediaSpace"];
 
 const GB = 1_000_000_000;
 
@@ -58,13 +58,13 @@ export default function Media() {
         api.GET("/v1/media/requests"),
         api.GET("/v1/media/downloads"),
       ]);
-      if (reqRes.data) setRequests((reqRes.data.requests ?? []) as MediaReq[]);
-      if (downRes.data) setDownloads((downRes.data.downloads ?? []) as DownloadItem[]);
+      if (reqRes.data) setRequests((reqRes.data.requests ?? []));
+      if (downRes.data) setDownloads((downRes.data.downloads ?? []));
       if (isOwner) {
         try {
           const spRes = await api.GET("/v1/media/space");
           if (spRes.data) {
-            setSpaceInfo(spRes.data as SpaceInfo);
+            setSpaceInfo(spRes.data);
           }
         } catch {}
       }
@@ -93,7 +93,7 @@ export default function Media() {
         params: { query: { kind: "movie", q: searchQuery.trim() } },
       });
       if (res.data) {
-        setSearchResults((res.data.results ?? []) as SearchResult[]);
+        setSearchResults((res.data.results ?? []));
       }
     } catch {
       setNote("Search failed.");
@@ -104,7 +104,7 @@ export default function Media() {
 
   const requestMedia = async (item: SearchResult) => {
     try {
-      await api.POST("/v1/media/requests", { body: { kind: item.kind, ref: item.ref } });
+      await api.POST("/v1/media/requests", { body: { kind: item.kind as Kind, ref: item.ref } });
       setSearchResults([]);
       setSearchQuery("");
       setNote(`Requested ${item.title}.`);

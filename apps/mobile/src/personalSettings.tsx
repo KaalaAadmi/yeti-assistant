@@ -111,7 +111,7 @@ export function Calendars({ api, say }: { api: Api; say: (note: string) => void 
 }
 
 export function LocationSharing({ api, say }: { api: Api; say: (note: string) => void }) {
-  const [shares, setShares] = useState<{ shared_with: { viewer_id: string; viewer_name: string }[]; could_share_with: { id: string; display_name: string }[] } | null>(null);
+  const [shares, setShares] = useState<components["schemas"]["Shares"] | null>(null);
   const load = useCallback(async () => {
     const { data } = await api.GET("/v1/location/shares");
     if (data) setShares(data);

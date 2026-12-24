@@ -5,40 +5,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api } from "@/api/client";
 import type { Me } from "@/session";
+import type { components } from "@yeti/api-client";
 
 const KINDS = ["movie", "series", "anime", "music", "book", "comic", "manga"] as const;
 const KIND_LABEL: Record<string, string> = { movie: "Film", series: "Series", anime: "Anime", music: "Music", book: "Book", comic: "Comic", manga: "Manga" };
 
-interface Result {
-  kind: string;
-  ref: string;
-  title: string;
-  year: number | null;
-  overview: string;
-  image: string;
-  in_library: boolean;
-  display: string;
-}
-interface Row {
-  id: number;
-  kind: string;
-  title: string;
-  year: number | null;
-  status: string;
-}
-interface Download {
-  app: string;
-  title: string;
-  progress: number;
-  eta: string;
-}
-interface Space {
-  total_bytes: number;
-  used_bytes: number;
-  free_bytes: number;
-  people: { requested_by_name: string; items: number; bytes: number }[];
-  delete_first: (Row & { is_owner: boolean; size_bytes: number })[];
-}
+type Result = components["schemas"]["MediaResult"];
+type Row = components["schemas"]["MediaRow"];
+type Download = components["schemas"]["Download"];
+type Space = components["schemas"]["MediaSpace"];
 
 // The media routes are typed as free-form objects in the schema, so each shape is checked here
 // instead of cast.
@@ -159,8 +134,8 @@ export function Media({ me }: { me: Me }) {
           <div className="posters">
             {results.map((r) => (
               <div key={r.ref} className="card media-card">
-                {poster(r.image, r.display)}
-                <h3>{r.display}</h3>
+                {poster(r.image ?? "", r.display ?? r.title)}
+                <h3>{r.display ?? r.title}</h3>
                 <p className="muted">{KIND_LABEL[r.kind] ?? r.kind}{r.overview ? ` · ${r.overview}` : ""}</p>
                 {r.in_library ? (
                   <span className="chip ok">Already requested</span>
@@ -220,7 +195,7 @@ export function Media({ me }: { me: Me }) {
             <h3>Delete first</h3>
             <ul>
               {space.delete_first.filter((r) => !r.is_owner).slice(0, 5).map((r) => (
-                <li key={r.id}>{r.title} ({gb(r.size_bytes)})</li>
+                <li key={r.id}>{r.title} ({gb(r.size_bytes ?? 0)})</li>
               ))}
             </ul>
           </div>
