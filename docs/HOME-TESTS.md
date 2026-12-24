@@ -226,6 +226,26 @@ Marks:
      otherwise "Not available", never $0.
   4. As anyone else: none of the three in the web sidebar or the phone's More. (m12b)
 
+- [ ] **2.22 Hold to talk (m12b, session 6). [iPhone] [2nd person]**
+  Set-up: in the box's LiteLLM, map `yeti-stt` to the speech-to-text model on the box, with **no fallback**
+  (read the config: nothing names `yeti-stt` or `yeti-tts` under `fallbacks`, and both point at a local
+  address). Rebuild the dev client first: recording is a new native module.
+  1. Before mapping it: hold the mic. Expect "Voice isn't set up here", and no iOS microphone question.
+  2. After mapping: hold the mic. The first time, iOS asks, with "YETI listens only while you hold the mic
+     button"; allow, then hold again, speak, let go. Expect your words as your own message with a small mic,
+     then the reply.
+  3. Hold, drag away, let go: expect nothing sent. Settings, Voice, tap to talk: one tap starts, one stops.
+     With VoiceOver on it behaves the same without the setting.
+  4. Away from home (mobile data, Tailscale on): talk again.
+  5. LiteLLM's log for those requests shows `yeti-stt` and no other model for the audio. Stop the speech
+     model and talk: expect "I couldn't hear that just now", and no request to any cloud model.
+  6. A guest talks and gets an answer (the web app, or their phone).
+  7. With an approval waiting (lock the front door), say "approve" and "yes, do it": expect nothing approved;
+     it still waits in Approvals for Face ID.
+  8. If you map `yeti-tts` to a local voice: the reply is spoken, a tap on the square stops it, and it plays
+     from the speaker, not the earpiece. Unmapped, the reply is text only.
+  9. Web app: the same hold in your browser, and refuse the microphone once: expect a plain sentence. (m12b)
+
 ---
 
 ## Part 3: Failure, Security and Quality checks
@@ -324,6 +344,7 @@ Marks:
 | 2.19 Wardrobe | m12b | | |
 | 2.20 Inviting someone | m12b | | |
 | 2.21 Services, System and Usage | m12b | | |
+| 2.22 Hold to talk | m12b | | |
 | 3.1 Offline chat queue | m12 | | |
 | 3.2 Push routing | m12 | | |
 | 3.3 Device lifecycle | m12 | | |

@@ -1,0 +1,40 @@
+# Hold to talk against e2e/fake_core.py, whose speech-to-text is fake and slow on purpose. Allow the
+# microphone first:  xcrun simctl privacy booted grant microphone dev.yeti.assistant.dev
+appId: dev.yeti.assistant.dev
+---
+- runFlow: _open.yaml
+- tapOn: "Chat, tab.*"
+# a real hold: press, keep the finger down, let go
+- longPressOn: "Talk.*"
+- extendedWaitUntil:
+    visible: "Writing down what you said.*"
+    timeout: 10000
+- takeScreenshot: m12b-voice-transcribing
+- extendedWaitUntil:
+    visible: "Spoken.*"
+    timeout: 30000
+- assertVisible: ".*turn off the living room lights.*"
+- takeScreenshot: m12b-voice-thread
+# tap to talk, which is also what a screen reader gets: Maestro can photograph the listening state
+- tapOn: "More, tab.*"
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element: "Tap to talk.*"
+- tapOn: "Tap to talk.*"
+- tapOn: "Back to More"
+- tapOn: "Chat, tab.*"
+- tapOn: "Talk.*"
+- extendedWaitUntil:
+    visible: "Listening. Tap the mic to send."
+    timeout: 10000
+- takeScreenshot: m12b-voice-holding
+- tapOn: "Stop and send.*"
+- extendedWaitUntil:
+    visible: ".*turn off the living room lights.*"
+    timeout: 30000
+# leave the setting as it was found
+- tapOn: "More, tab.*"
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element: "Tap to talk.*"
+- tapOn: "Tap to talk.*"

@@ -602,6 +602,21 @@ def sse(name: str, data: dict) -> str:
     return f"event: {name}\ndata: {json.dumps(data)}\n\n"
 
 
+@app.get("/v1/voice")
+async def voice():
+    return {"listen": True, "speak": False}
+
+
+@app.post("/v1/voice/transcribe")
+async def transcribe(request: Request):
+    # says what arrived, so a run shows the phone really uploaded a recording
+    body = await request.body()
+    print(f"voice upload: {len(body)} bytes, {request.headers.get('content-type')}", flush=True)
+    print(body[:200], flush=True)
+    await asyncio.sleep(6)  # long enough to photograph "writing down what you said"
+    return {"text": "turn off the living room lights", "duration_ms": 2000}
+
+
 @app.post("/v1/chat")
 async def chat(request: Request):
     body = await request.json()

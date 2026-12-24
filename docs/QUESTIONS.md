@@ -207,3 +207,10 @@ an ordinary word ("Will") changes that word, and approvals still waiting are lef
 Conversation titles and summaries and other people's memories are not changed. Where someone else has the same name,
 only the removed person's own rows change. Recommend: keep, and add titles and summaries if you want them
 gone too.
+
+## Milestone 12b (hold to talk)
+
+74. **Should a private reply be read aloud in the apps?** The voice prompt says private details are spoken
+only when the person is alone, and a phone can't know that. Today the apps play whatever core marks as
+sayable, on the person's own device, and a tap stops it. Option A: keep. Option B: a private turn is never
+played, only shown. Recommend B. Built A; nothing is spoken until `yeti-tts` is mapped, so decide before then.

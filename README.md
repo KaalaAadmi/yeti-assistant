@@ -378,7 +378,9 @@ Everything in `yeti_dev` is fake data and can be dropped at any time.
 Fake data only: this sends prompts to Groq. `yeti-fast` is `gpt-oss-20b`, `yeti-deep` is
 `gpt-oss-120b`. `yeti-private` is unmapped on purpose, so a private turn gets YETI's "can't do
 that" reply. `yeti-embed` is Qwen3-Embedding-0.6B in Ollama on the laptop, so notes are embedded
-locally and never sent to Groq. The gateway listens on 127.0.0.1 only.
+locally and never sent to Groq. The gateway listens on 127.0.0.1 only. `yeti-stt` and `yeti-tts` (hold
+to talk) are unmapped on purpose too: they must be local models with no fallback, so in development the
+mic button says "Voice isn't set up here".
 
 Embeddings (needed for vault and note search, otherwise search is keyword only with a warning):
 

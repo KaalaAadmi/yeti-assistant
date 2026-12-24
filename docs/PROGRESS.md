@@ -1240,3 +1240,23 @@ Left: nothing ran against Immich, the Engine or a local model (HOME-TESTS 2.19);
 
 To try: README, "Arnav's Mac"; then People, Services, System and Usage as Arnav, and `/join` from an
 invite link.
+
+## Prompt 42: prompt 40's loose ends, and 12b session 6, hold to talk (branch `m12b-parity`)
+
+**Part A.** The fake Engine serves the documented shapes; a link Arnav typed is judged even after a web
+read; a private conversation's facts stay private; changing or removing a person waits for approval; the
+API describes itself only with dev login; a purged person's name leaves approvals, History, notices and
+invites; Discord and web/phone fixes; wardrobe tagging left the vision prompt. The add-form screenshots
+are replaced, with one of the "New from Immich" cards. Plan: `docs/43-m12b-s6-plan.md`.
+
+**Part B.** Hold to talk in the web app and on the phone. `yeti-stt` and `yeti-tts` are new LiteLLM roles,
+local only and unmapped in dev. `GET /v1/voice`, `POST /v1/voice/transcribe` (60 s, 2 MB, read into
+memory, never stored or logged) and `POST /v1/voice/speak` (600 characters). The words go through
+`POST /v1/chat` with `surface: "voice"`; a voice turn approves nothing. Never run against a real speech
+model. New: `expo-audio` and `expo-file-system` (phone recording and playback), `python-multipart` (the
+upload). The iPhone needs `npx expo prebuild -p ios`, then `npx expo run:ios`.
+
+**Left:** home test 2.22 (and 2.19 to 2.21); Q71 to Q74; the phone client has not run on a real device.
+
+**Try it:** map a local speech model as `yeti-stt` (never a cloud one), then hold the mic in Chat. Unmapped,
+it says "Voice isn't set up here".
