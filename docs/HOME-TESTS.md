@@ -100,6 +100,7 @@ Marks:
   Long press the push and tap "Done" -> expect reminder resolved once.
   Create shared and personal shopping list items; delete personal item immediately; delete shared item and verify approval flow. (m6, m12)
   Keep the app open when a reminder, a finished timer and an approval arrive: expect one in-app notice each with its buttons, and no system banner as well. Open Reminders: expect repeating ones marked. (Q88)
+  On the phone, add a reminder from Reminders (day and time): expect it listed at the Dublin time typed. Try a time already past: expect the reason shown and your words kept. Sign out with a notice on screen: expect it gone. (Q88 review)
 
 - [ ] **2.7 Home Assistant zones and location reminders (m6, m10). [iPhone]**
   Create a location-based reminder: "Remind me to buy milk when I arrive at Dunnes".
@@ -114,6 +115,7 @@ Marks:
   Ask "What's downloading?" in chat -> expect live queue.
   As owner ask for the storage space report -> expect breakdown. As flatmate ask for space report -> expect refusal.
   When download completes, expect notification toast within 15 minutes. Reset `MEDIA_LIVE_REQUESTS=false`. (m8)
+  On both apps, as Arnav expect the real used and free space, each person's share and the delete-first list. With fake connectors, expect "(demo data)" / "Demo data". (Q88 review)
 
 - [ ] **2.9 Memory retention, recall, and privacy between people (m5). [2nd person] [2nd Discord]**
   As Priya, tell YETI: "My doctor appointment is on Thursday at 3pm and my blood pressure is 120/80".
@@ -156,6 +158,7 @@ Marks:
   As Arnav, open a personal note -> expect it editable. Marco must never see it.
   Start a timer in chat ("timer 10 minutes for pasta"), open More, Reminders -> expect it counting down. Tap Cancel -> expect it gone. Ask Jess (guest) to cancel it -> expect refusal.
   Open More, Lists, then tap Back to More -> expect More, not Chat. Repeat from Notes and People. (m12b)
+  Save a note, go back: expect it in the list. Open another, then New note: expect an empty editor. In History on the phone expect each request's channel, reply and every tool call. (Q88 review)
 
 - [ ] **2.16 Web app after the restyle (m12b). [2nd person]**
   In the web app against real core: plan tomorrow from Today, change a notice channel in Settings, and

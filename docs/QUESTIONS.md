@@ -320,3 +320,9 @@ downloads it and hands it over (but personal notes are only their owner's, by an
 disabled after the export or the 7 days, not at once as the technical spec lists it. Recommend C.
 **ANSWERED (prompt 45): C.**
 
+
+90. **When is the disk "running low on space"?** DESIGN.md section 11 has Media → Running low on space, and
+neither the PRD nor the technical spec gives a figure. The phone warned "Low disk space" whenever anything
+was on the delete-first list, even with 952 GB free; it now shows the used and free figures and the
+delete-first list, as the web does, with no warning. Option A: leave it so. Option B: warn in both apps
+below 10% free. Option C: Sherpa says when it is low. Recommend B. Nothing depends on it.
