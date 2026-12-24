@@ -50,6 +50,7 @@ export default function Media() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [demo, setDemo] = useState(false);
 
   const isOwner = me?.role === "owner";
 
@@ -59,7 +60,10 @@ export default function Media() {
         api.GET("/v1/media/requests"),
         api.GET("/v1/media/downloads"),
       ]);
-      if (reqRes.data) setRequests((reqRes.data.requests ?? []));
+      if (reqRes.data) {
+        setRequests(reqRes.data.requests ?? []);
+        setDemo(reqRes.data.fake);
+      }
       if (downRes.data) setDownloads((downRes.data.downloads ?? []));
       if (isOwner) {
         try {
@@ -129,6 +133,7 @@ export default function Media() {
         <View style={{ gap: space[1] }}>
           <Text style={ty.h1} accessibilityRole="header">Media</Text>
           <Text style={ty.muted}>Requests go through Seerr. Watching is in Jellyfin.</Text>
+          {demo && <Text style={ty.caption}>(demo data)</Text>}
         </View>
 
         {note && <Text accessibilityRole="alert" style={ty.small}>{note}</Text>}

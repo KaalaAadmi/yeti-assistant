@@ -242,6 +242,7 @@ export default function Today() {
             </View>
 
             {/* Coming up */}
+            {data ? <Text style={ty.muted}>{`Shopping list: ${data.shopping_open} open`}</Text> : null}
             {data?.reminders && data.reminders.length > 0 && (
               <View
                 style={{

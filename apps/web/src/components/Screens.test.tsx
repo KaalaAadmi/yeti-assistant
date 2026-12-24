@@ -84,7 +84,7 @@ async function respond(request: Request): Promise<Response> {
   if (pathname === "/v1/people/invites") return json([]);
   if (pathname === "/v1/people/removed") return json([]);
   if (pathname === "/v1/people") return json(m === "POST" ? { ...PERSON, display_name: "Sam" } : [{ ...PERSON, discord_linked: discordLinked }]);
-  if (pathname === "/v1/notes") return json([{ id: "n1", scope: "personal", title: null, body: "Buy oat milk", mine: true, created_at: "2030-01-01T00:00:00Z", updated_at: "2030-01-01T00:00:00Z" }]);
+  if (pathname === "/v1/notes") return json([{ id: "n1", scope: "personal", title: null, body: "Buy oat milk", mine: true, can_delete: true, created_at: "2030-01-01T00:00:00Z", updated_at: "2030-01-01T00:00:00Z" }]);
   if (pathname === "/v1/notes/n1") return json({});
   if (pathname === "/v1/memories") return json([{ id: "d1", text: "Marco likes whole milk" }]);
   if (pathname === "/v1/memories/d1") return json({ id: "d1", text: "Marco likes semi-skimmed milk" });

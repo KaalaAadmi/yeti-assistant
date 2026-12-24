@@ -164,3 +164,32 @@ describe("Coming back to a screen", () => {
     expect(screen.getByLabelText("Note title").props.value).toBe("");
   });
 });
+
+describe("Fields the web shows and the phone does too", () => {
+  test("History: the channel, the reply and every tool call", async () => {
+    const call = (tool: string, result: string): S["ToolCallRecord"] => ({
+      server: "home", tool, risk: "write", result, output_summary: "", approval_id: null, approval_status: null, duration_ms: 1, created_at: "2026-10-14T10:00:00Z",
+    });
+    const entry: S["HistoryEntry"] = {
+      id: "t1", user_id: "1", user_name: "Arnav", channel: "discord", input_text: "Lights off", reply_text: "Both are off now.",
+      status: "ok", data_class: "personal", masked: false, used_fake_data: false, created_at: "2026-10-14T10:00:00Z",
+      tool_calls: [call("turn_off", "ok"), call("get_state", "ok")],
+    };
+    await start({ "GET /v1/history": () => json([entry]) }, "/history");
+    expect(await screen.findByText("Both are off now.")).toBeTruthy();
+    expect(screen.getByText(/Discord/)).toBeTruthy();
+    expect(screen.getByText("home.turn_off (write): ok")).toBeTruthy();
+    expect(screen.getByText("home.get_state (write): ok")).toBeTruthy();
+  });
+
+  test("Today: how much is on the shopping list", async () => {
+    const today: S["TodayOut"] = { brief: null, leave_by: null, outfit: null, reminders: [], shopping_open: 3, office_week: { week_start: "2026-10-12", days: [], done: 0, target: 3 } };
+    await start({ "GET /v1/today": () => json(today) }, "/today");
+    expect(await screen.findByText("Shopping list: 3 open")).toBeTruthy();
+  });
+
+  test("Media: demo data says so", async () => {
+    await start({ "GET /v1/media/requests": () => json({ fake: true, requests: [] }), "GET /v1/media/downloads": () => json({ fake: true, downloads: [] }), "GET /v1/media/space": () => refusal("no", 403) }, "/media");
+    expect(await screen.findByText("(demo data)")).toBeTruthy();
+  });
+});

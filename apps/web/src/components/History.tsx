@@ -5,12 +5,12 @@ import { useEffect, useState } from "react";
 
 import { api } from "@/api/client";
 import type { components } from "@yeti/api-client";
+import { CHANNEL } from "@yeti/api-client";
 import type { Me } from "@/session";
 
 type Entry = components["schemas"]["HistoryEntry"];
 
 const STATUS: Record<string, [string, string]> = { ok: ["Done", "done"], refused: ["Refused", "failed"], awaiting_approval: ["Waiting", "waiting"], error: ["Failed", "failed"] };
-const CHANNEL: Record<string, string> = { voice: "Voice", ios: "Phone", android: "Phone", web: "Web", desktop: "Desktop", discord: "Discord", openwebui: "Open WebUI", routine: "Schedule" };
 const FILTERS = {
   All: () => true,
   Actions: (e: Entry) => e.tool_calls.length > 0,

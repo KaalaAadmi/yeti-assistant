@@ -11,6 +11,7 @@ import {
 import { ChevronLeft, Lock } from "lucide-react-native";
 import type { components } from "@yeti/api-client";
 
+import { CHANNEL } from "@yeti/api-client";
 import { useSession } from "../../src/session";
 import { color, radius, space, ty } from "../../src/theme";
 import { IconButton, Screen } from "../../src/ui";
@@ -139,7 +140,6 @@ export default function History() {
               let time = "";
               const d = new Date(item.created_at);
               time = isNaN(d.getTime()) ? item.created_at : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-              const tool = item.tool_calls?.[0];
               const state = stateOf(item);
 
               return (
@@ -172,8 +172,11 @@ export default function History() {
                     ) : (
                       <Text style={ty.bodyMedium}>{label}</Text>
                     )}
-                    {item.masked && <Text style={ty.caption}>{item.user_name}</Text>}
-                    {tool?.output_summary && <Text style={ty.caption}>{tool.output_summary}</Text>}
+                    <Text style={ty.caption}>{`${CHANNEL[item.channel] ?? item.channel} · ${item.user_name}`}</Text>
+                    {item.reply_text && !item.masked ? <Text style={ty.small}>{item.reply_text}</Text> : null}
+                    {item.tool_calls.map((t, i) => (
+                      <Text key={i} style={ty.caption}>{`${t.server}.${t.tool} (${t.risk}): ${t.result}`}</Text>
+                    ))}
                   </View>
                   <Text style={[ty.caption, { color: state.tint }]}>{state.label}</Text>
                 </View>

@@ -51,7 +51,7 @@ export function Notes({ me }: { me: Me }) {
               <strong>{n.title ?? n.body}</strong>
               <span className="muted">{n.scope === "personal" ? "Just you" : "Shared"} · Updated {updated(n)}</span>
             </button>
-            {n.mine && <button className="icon" onClick={() => void remove(n.id)} aria-label={`Delete note ${n.title ?? n.body}`}><Trash2 size={16} /></button>}
+            {n.can_delete && <button className="icon" onClick={() => void remove(n.id)} aria-label={`Delete note ${n.title ?? n.body}`}><Trash2 size={16} /></button>}
           </div>
         ))}
       </>

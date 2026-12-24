@@ -19,6 +19,9 @@ export function dublinToday(now = new Date()): string {
   return now.toLocaleDateString("en-IE", { ...HOUSE, weekday: "long", day: "numeric", month: "long" });
 }
 
+/** Where a request came from, as History names it. */
+export const CHANNEL: Record<string, string> = { voice: "Voice", ios: "Phone", android: "Phone", web: "Web", desktop: "Desktop", discord: "Discord", openwebui: "Open WebUI", routine: "Schedule" };
+
 export function legLine(leg: components["schemas"]["Leg"]): string {
   return `${leg.mode === "bus" ? "Bus" : "Luas"} ${leg.route} · ${leg.board} → ${leg.alight}${leg.live ? "" : " (timetable)"}`;
 }

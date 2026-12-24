@@ -675,7 +675,7 @@ describe("History and Proposals screens", () => {
     await start({ ...NONE, "GET /v1/history": () => json([row]) }, "/history");
     const words = await screen.findByText("Private request");
     expect(StyleSheet.flatten(words.props.style).color).toBe(color.state.private);
-    expect(screen.getByText("Marco")).toBeTruthy();
+    expect(screen.getByText(/· Marco$/)).toBeTruthy();
   });
 
   const PROPOSALS_DATA: S["ProposalOut"][] = [

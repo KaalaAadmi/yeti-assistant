@@ -10,7 +10,8 @@ type S = components["schemas"];
 const at = { created_at: "2030-01-01T00:00:00Z", updated_at: "2030-01-02T00:00:00Z", can_delete: true };
 const NOTES: S["NoteOut"][] = [
   { ...at, id: "a", title: "Gift ideas", body: "Linocut workshop\nWatch strap", scope: "personal", mine: true },
-  { ...at, id: "b", title: "Bin days", body: "Tuesday", scope: "shared", mine: false },
+  { ...at, id: "b", title: "Bin days", body: "Tuesday", scope: "shared", mine: false, can_delete: false },
+  { ...at, id: "d", title: "Wifi", body: "On the fridge", scope: "shared", mine: false }, // someone else's, which core lets you delete
   { ...at, id: "c", title: null, body: "Call the plumber\nabout the tap", scope: "personal", mine: true },
 ];
 
@@ -41,10 +42,11 @@ test("a note with no title opens with its first line as the title and the rest b
   expect(screen.getByText("about the tap")).toBeInTheDocument();
 });
 
-test("search narrows the list, and only your own notes have a delete button", async () => {
+test("search narrows the list, and delete is offered where core says you may", async () => {
   render(<Notes me={me} />);
   await screen.findByText("Bin days");
   expect(screen.queryByRole("button", { name: "Delete note Bin days" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Delete note Wifi" })).toBeInTheDocument();
   await userEvent.type(screen.getByLabelText("Search notes"), "bin");
   expect(screen.queryByText("Gift ideas")).not.toBeInTheDocument();
   expect(within(screen.getByText("Bin days").closest(".note-row") as HTMLElement).getByText(/Shared/)).toBeInTheDocument();
