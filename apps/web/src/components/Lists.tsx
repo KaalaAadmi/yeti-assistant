@@ -58,6 +58,7 @@ export function Lists({ me }: { me: Me }) {
               <span>{l.name}</span>
               <span className="chip">{l.shared ? <><Users size={14} /> Shared with the house</> : <><Lock size={14} /> Only you</>}</span>
             </h2>
+            {l.place && <p className="muted">Reminds you at {l.place}</p>}
             <form className="add-row" onSubmit={(e) => void add(e, l)}>
               <Plus size={16} />
               <input aria-label={`Add to ${l.name}`} placeholder="Add an item" value={text[l.id] ?? ""} onChange={(e) => setText({ ...text, [l.id]: e.target.value })} required />

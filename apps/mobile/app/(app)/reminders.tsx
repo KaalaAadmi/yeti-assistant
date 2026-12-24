@@ -9,22 +9,14 @@ import {
   TextInput,
   View,
 } from "react-native";
-import type { components } from "@yeti/api-client";
+import { type components, reminderWhen } from "@yeti/api-client";
 import { Bell, Check, ChevronLeft, Clock, Plus, Trash2, X } from "lucide-react-native";
 
 import { useSession } from "../../src/session";
 import { color, family, radius, space, ty } from "../../src/theme";
 import { Button, IconButton, Screen } from "../../src/ui";
 
-type Reminder = {
-  id: string;
-  text?: string;
-  title?: string;
-  due_at?: string | null;
-  repeat?: string | null;
-  zone?: string | null;
-  status: string;
-};
+type Reminder = components["schemas"]["ReminderOut"];
 
 type Timer = components["schemas"]["TimerOut"];
 
@@ -120,6 +112,74 @@ export default function Reminders() {
     return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   };
 
+  const shown = reminders.filter((r) => ["scheduled", "snoozed", "pending_accept", "delivered"].includes(r.status));
+  const waiting = shown.filter((r) => r.status !== "delivered");
+  const groups: [string, Reminder[]][] = [
+    ["TODAY & UPCOMING", waiting.filter((r) => !r.place && !r.repeats)],
+    ["REPEATING", waiting.filter((r) => !r.place && r.repeats)],
+    ["PLACES", waiting.filter((r) => r.place)],
+    ["WENT OFF", shown.filter((r) => r.status === "delivered")],
+  ];
+  const row = (r: Reminder) => {
+              const isDone = r.status === "done";
+              return (
+                <View
+                  key={r.id}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: space[3],
+                    backgroundColor: color.surface.card,
+                    borderRadius: radius.card,
+                    paddingHorizontal: space[4],
+                    paddingVertical: space[3],
+                  }}
+                >
+                  <Pressable
+                    accessibilityRole="checkbox"
+                    accessibilityLabel={r.text}
+                    accessibilityState={{ checked: isDone }}
+                    onPress={() => void markDone(r.id)}
+                    style={{
+                      width: 24,
+                      height: 24,
+                      borderRadius: radius.sm,
+                      borderWidth: 1.5,
+                      borderColor: isDone ? color.accent.primary : color.border.strong,
+                      backgroundColor: isDone ? color.accent.primary : "transparent",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    {isDone && <Check size={16} color={color.text.onAccent} strokeWidth={2.5} />}
+                  </Pressable>
+                  <View style={{ flex: 1 }}>
+                    <Text
+                      style={[
+                        ty.body,
+                        {
+                          color: isDone ? color.text.muted : color.text.primary,
+                          textDecorationLine: isDone ? "line-through" : "none",
+                        },
+                      ]}
+                    >
+                      {r.text}
+                    </Text>
+                    <Text style={ty.caption}>
+                      {[reminderWhen(r), r.repeats && "Repeats", r.for_house && "Shared", r.status === "snoozed" && "Snoozed", r.status === "pending_accept" && "Waiting to be accepted"].filter(Boolean).join(" · ")}
+                    </Text>
+                  </View>
+                  <IconButton
+                    icon={Trash2}
+                    label={`Cancel ${r.text}`}
+                    size={18}
+                    tint={color.text.muted}
+                    onPress={() => void cancelReminder(r.id)}
+                  />
+                </View>
+              );
+  };
+
   return (
     <Screen>
       <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space[2], paddingTop: space[2] }}>
@@ -204,80 +264,23 @@ export default function Reminders() {
           </View>
         )}
 
-        {/* Scheduled Reminders */}
-        <View style={{ gap: space[2] }}>
-          <Text style={ty.caption}>TODAY & UPCOMING</Text>
-          {loading && reminders.length === 0 ? (
-            <View style={{ paddingVertical: space[8], alignItems: "center" }}>
-              <ActivityIndicator size="large" color={color.accent.primary} />
-            </View>
-          ) : reminders.length === 0 ? (
-            <Text style={[ty.muted, { textAlign: "center", paddingVertical: space[4] }]}>No reminders right now.</Text>
-          ) : (
-            reminders.map((r) => {
-              const isDone = r.status === "done";
-              return (
-                <View
-                  key={r.id}
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: space[3],
-                    backgroundColor: color.surface.card,
-                    borderRadius: radius.card,
-                    paddingHorizontal: space[4],
-                    paddingVertical: space[3],
-                  }}
-                >
-                  <Pressable
-                    accessibilityRole="checkbox"
-                    accessibilityLabel={r.text || r.title || "Reminder"}
-                    accessibilityState={{ checked: isDone }}
-                    onPress={() => void markDone(r.id)}
-                    style={{
-                      width: 24,
-                      height: 24,
-                      borderRadius: radius.sm,
-                      borderWidth: 1.5,
-                      borderColor: isDone ? color.accent.primary : color.border.strong,
-                      backgroundColor: isDone ? color.accent.primary : "transparent",
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
-                  >
-                    {isDone && <Check size={16} color={color.text.onAccent} strokeWidth={2.5} />}
-                  </Pressable>
-                  <View style={{ flex: 1 }}>
-                    <Text
-                      style={[
-                        ty.body,
-                        {
-                          color: isDone ? color.text.muted : color.text.primary,
-                          textDecorationLine: isDone ? "line-through" : "none",
-                        },
-                      ]}
-                    >
-                      {r.text || r.title}
-                    </Text>
-                    {r.due_at && (
-                      <Text style={ty.caption}>
-                        Due {new Date(r.due_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                        {r.repeat ? ` · ${r.repeat}` : ""}
-                      </Text>
-                    )}
-                  </View>
-                  <IconButton
-                    icon={Trash2}
-                    label={`Cancel ${r.text}`}
-                    size={18}
-                    tint={color.text.muted}
-                    onPress={() => void cancelReminder(r.id)}
-                  />
+        {loading && reminders.length === 0 ? (
+          <View style={{ paddingVertical: space[8], alignItems: "center" }}>
+            <ActivityIndicator size="large" color={color.accent.primary} />
+          </View>
+        ) : shown.length === 0 ? (
+          <Text style={[ty.muted, { textAlign: "center", paddingVertical: space[4] }]}>Nothing is waiting.</Text>
+        ) : (
+          groups.map(
+            ([title, rows]) =>
+              rows.length > 0 && (
+                <View key={title} style={{ gap: space[2] }}>
+                  <Text style={ty.caption} accessibilityRole="header">{title}</Text>
+                  {rows.map(row)}
                 </View>
-              );
-            })
-          )}
-        </View>
+              ),
+          )
+        )}
       </ScrollView>
     </Screen>
   );

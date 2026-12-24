@@ -231,16 +231,18 @@ describe("More Hub screen", () => {
 });
 
 describe("Lists screen", () => {
-  const LISTS_DATA = [
+  const LISTS_DATA: components["schemas"]["ListOut"][] = [
     {
       id: "groceries",
       name: "Groceries",
+      shared: true,
+      place: "Tesco Rialto",
       items: [
         { id: "item-1", text: "Oat milk", done: false },
         { id: "item-2", text: "Apples", done: true },
       ],
     },
-    { id: "todo", name: "To-do", items: [] },
+    { id: "todo", name: "To-do", shared: false, items: [] },
   ];
 
   test("renders lists, toggles items, adds item", async () => {
@@ -261,6 +263,7 @@ describe("Lists screen", () => {
 
     expect(await screen.findByText("Oat milk")).toBeTruthy();
     expect(screen.getByText("Apples")).toBeTruthy();
+    expect(screen.getByText("Reminds you at Tesco Rialto")).toBeTruthy();
 
     await fireEvent.press(screen.getByLabelText("Oat milk"));
 
@@ -301,10 +304,9 @@ describe("Lists screen", () => {
 });
 
 describe("Reminders screen", () => {
-  const REMINDERS_DATA = [
-    { id: "rem-1", text: "Call mechanic", due_at: "2026-10-12T15:00:00Z", status: "pending" },
-  ];
-  const TIMERS_DATA = [
+  const base: Omit<components["schemas"]["ReminderOut"], "id" | "text"> = { status: "scheduled", due_at: "2026-10-12T15:00:00Z", repeats: false, place: null, event: null, for_house: false, mine: true, created_by_you: true, delivered_at: null };
+  const REMINDERS_DATA: components["schemas"]["ReminderOut"][] = [{ ...base, id: "rem-1", text: "Call mechanic" }];
+  const TIMERS_DATA: components["schemas"]["TimerOut"][] = [
     { id: "tm-1", label: "Pasta", due_at: new Date(Date.now() + 180_000).toISOString(), seconds: 720 },
     { id: "tm-2", label: "Old", due_at: new Date(Date.now() + 60_000).toISOString(), seconds: 0 },
   ];
@@ -335,6 +337,29 @@ describe("Reminders screen", () => {
 
     await fireEvent.press(screen.getByLabelText("Cancel timer Pasta"));
     expect(cancelled).toBe(true);
+  });
+});
+
+describe("Reminders by kind", () => {
+  const base: Omit<components["schemas"]["ReminderOut"], "id" | "text"> = { status: "scheduled", due_at: "2030-01-01T20:00:00Z", repeats: false, place: null, event: null, for_house: false, mine: true, created_by_you: true, delivered_at: null };
+  const ROWS: components["schemas"]["ReminderOut"][] = [
+    { ...base, id: "a", text: "Put the bins out" },
+    { ...base, id: "b", text: "Water the plants", repeats: true, for_house: true },
+    { ...base, id: "c", text: "Pick up the parcel", due_at: null, place: "Tesco Rialto", event: "arrive" },
+    { ...base, id: "d", text: "Call the plumber", status: "delivered", delivered_at: "2030-01-01T09:00:00Z" },
+    { ...base, id: "e", text: "Already done", status: "done" },
+  ];
+
+  test("a place reminder shows its place under Places, a repeating one is marked, and one that went off stays", async () => {
+    await signedInAs("owner", "Arnav Bhattacharya");
+    await start({ ...NONE, "GET /v1/reminders": () => json(ROWS), "GET /v1/timers": () => json([]) }, "/reminders");
+    expect(await screen.findByRole("header", { name: "PLACES" })).toBeTruthy();
+    expect(screen.getByText("Arrive · Tesco Rialto")).toBeTruthy();
+    expect(screen.getByRole("header", { name: "REPEATING" })).toBeTruthy();
+    expect(screen.getByText(/Repeats · Shared/)).toBeTruthy();
+    expect(screen.getByRole("header", { name: "WENT OFF" })).toBeTruthy();
+    expect(screen.getByText("Call the plumber")).toBeTruthy();
+    expect(screen.queryByText("Already done")).toBeNull();
   });
 });
 

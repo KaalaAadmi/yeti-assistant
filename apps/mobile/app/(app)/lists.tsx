@@ -174,6 +174,8 @@ export default function Lists() {
           )}
         </View>
 
+        {currentList?.place && <Text style={ty.muted}>Reminds you at {currentList.place}</Text>}
+
         {note && <Text accessibilityRole="alert" style={ty.small}>{note}</Text>}
 
         {/* Add item input */}

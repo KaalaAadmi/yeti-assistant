@@ -12,6 +12,15 @@ export function legLine(leg: components["schemas"]["Leg"]): string {
   return `${leg.mode === "bus" ? "Bus" : "Luas"} ${leg.route} · ${leg.board} → ${leg.alight}${leg.live ? "" : " (timetable)"}`;
 }
 
+/** When a reminder goes off: a place, a time, or for a repeating one the next day and time. */
+export function reminderWhen(r: components["schemas"]["ReminderOut"]): string {
+  if (r.place) return `${(r.event ?? "").replace(/^./, (c) => c.toUpperCase())} · ${r.place}`;
+  if (!r.due_at) return "";
+  const due = new Date(r.due_at);
+  const time = due.toLocaleTimeString("en-IE", { hour: "2-digit", minute: "2-digit" });
+  return r.repeats ? `${due.toLocaleDateString("en-IE", { weekday: "short" })} ${time}` : time;
+}
+
 export function weatherLines(w: components["schemas"]["WeatherCard"]) {
   const day = [`High ${w.high}°`, `Low ${w.low}°`, w.rain_mm >= 1 ? "rain expected" : "mostly dry", w.warning].filter(Boolean).join(" · ");
   return { now: `${w.temp}° · ${w.summary} at ${w.at}`, day: w.fake ? `${day} (demo data)` : day };

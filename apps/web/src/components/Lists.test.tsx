@@ -8,7 +8,7 @@ import type { components } from "@yeti/api-client";
 type S = components["schemas"];
 
 const LISTS: S["ListOut"][] = [
-  { id: "l1", name: "Shopping", shared: true, items: [{ id: "i1", text: "Coffee beans", done: true }, { id: "i2", text: "Oat milk", done: false }] },
+  { id: "l1", name: "Shopping", shared: true, place: "Tesco Rialto", items: [{ id: "i1", text: "Coffee beans", done: true }, { id: "i2", text: "Oat milk", done: false }] },
   { id: "l2", name: "Weekend jobs", shared: false, items: [] },
 ];
 let deleteBody: unknown;
@@ -32,6 +32,7 @@ test("each list is a card that says who can see it, with ticked items below the 
   render(<Lists me={me} />);
   const shopping = (await screen.findByRole("heading", { name: /Shopping/ })).closest(".card") as HTMLElement;
   expect(within(shopping).getByText(/Shared with the house/)).toBeInTheDocument();
+  expect(within(shopping).getByText("Reminds you at Tesco Rialto")).toBeInTheDocument();
   expect(within(screen.getByRole("heading", { name: /Weekend jobs/ }).closest(".card") as HTMLElement).getByText(/Only you/)).toBeInTheDocument();
   expect(within(shopping).getAllByRole("checkbox").map((c) => (c as HTMLInputElement).checked)).toEqual([false, true]);
   expect(within(shopping).getAllByRole("listitem")[0]).toHaveTextContent("Oat milk");
