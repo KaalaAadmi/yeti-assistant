@@ -1,5 +1,5 @@
-import { useRouter } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -73,13 +73,16 @@ export default function People() {
     }
   }, [api]);
 
-  useEffect(() => {
+  // a hidden tab stays mounted: read again each time it is opened
+  useFocusEffect(
+    useCallback(() => {
     if (isOwner) {
       void load();
     } else {
       setLoading(false);
     }
-  }, [isOwner, load]);
+  }, [isOwner, load]),
+  );
 
   const allow = async (b: Block) => {
     const problem = await refused(api.DELETE("/v1/people/discord-blocks/{discord_id}", { params: { path: { discord_id: b.discord_id } } }), "Could not allow that account.");

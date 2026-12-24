@@ -1,5 +1,6 @@
 // What the phone does when core refuses a write, and the Reminders screen's own gaps.
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { router } from "expo-router";
 import { renderRouter } from "expo-router/testing-library";
 import * as SecureStore from "expo-secure-store";
 import { type components, dublinDay, type LiveEvent } from "@yeti/api-client";
@@ -136,5 +137,30 @@ describe("Lists and Media", () => {
     await fireEvent.press(await screen.findByRole("button", { name: "Request" }));
     expect(await screen.findByText("Requests are switched off here.")).toBeTruthy();
     expect(screen.queryByText("Requested Heat.")).toBeNull();
+  });
+});
+
+// The screens are hidden tabs that stay mounted, so each has to read again when it is opened.
+describe("Coming back to a screen", () => {
+  const NOTE: S["NoteOut"] = { id: "n1", title: "Gift ideas", body: "A film camera.", scope: "personal", mine: true, can_delete: true, created_at: "2026-10-01T10:00:00Z", updated_at: "2026-10-01T10:00:00Z" };
+
+  test("shows what was saved in between", async () => {
+    const notes: S["NoteOut"][] = [];
+    await start({ "GET /v1/notes": () => json(notes) }, "/notes");
+    await screen.findByRole("button", { name: "New note" });
+    await act(async () => router.push("/more"));
+    notes.push(NOTE);
+    await act(async () => router.push("/notes"));
+    expect(await screen.findByText("Gift ideas")).toBeTruthy();
+  });
+
+  test("a new note starts empty after another was open", async () => {
+    await start({ "GET /v1/notes": () => json([NOTE]), "GET /v1/notes/:id": () => json(NOTE) }, "/notes");
+    await fireEvent.press(await screen.findByRole("button", { name: "Gift ideas" }));
+    await waitFor(() => expect(screen.getByLabelText("Note content").props.value).toBe("A film camera."));
+    await fireEvent.press(screen.getByRole("button", { name: "Back to Notes" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "New note" }));
+    expect(screen.getByLabelText("Note content").props.value).toBe("");
+    expect(screen.getByLabelText("Note title").props.value).toBe("");
   });
 });

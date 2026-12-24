@@ -1,5 +1,5 @@
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   Modal,
@@ -56,9 +56,17 @@ export default function PersonDetail() {
     }
   }, [api, id]);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  // one mounted screen serves every person: start clean each time it is opened
+  useFocusEffect(
+    useCallback(() => {
+      setPerson(null);
+      setPhones([]);
+      setConfirmRemove(false);
+      setNote(null);
+      setLoading(true);
+      void load();
+    }, [id, load]),
+  );
 
   const changeRole = async (newRole: "partner" | "flatmate" | "guest") => {
     if (!id || !isOwner) return;

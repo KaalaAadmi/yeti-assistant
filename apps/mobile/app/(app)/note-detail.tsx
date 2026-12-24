@@ -1,5 +1,5 @@
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   ScrollView,
@@ -51,9 +51,19 @@ export default function NoteDetail() {
     }
   }, [api, id]);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  // one mounted screen serves every note: start clean each time it is opened
+  useFocusEffect(
+    useCallback(() => {
+      setTitle("");
+      setBody("");
+      setScope("personal");
+      setMine(true);
+      setCanDelete(true);
+      setNoteMsg(null);
+      setLoading(!!id);
+      void load();
+    }, [id, load]),
+  );
 
   const save = async () => {
     if (!body.trim()) return;

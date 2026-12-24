@@ -1,5 +1,5 @@
-import { useRouter } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   RefreshControl,
@@ -40,13 +40,16 @@ export default function Connectors() {
     }
   }, [api]);
 
-  useEffect(() => {
+  // a hidden tab stays mounted: read again each time it is opened
+  useFocusEffect(
+    useCallback(() => {
     if (isOwner) {
       void load();
     } else {
       setLoading(false);
     }
-  }, [isOwner, load]);
+  }, [isOwner, load]),
+  );
 
   const onRefresh = () => {
     setRefreshing(true);

@@ -1,4 +1,4 @@
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -52,9 +52,7 @@ export default function Reminders() {
     }
   }, [api]);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  useFocusEffect(useCallback(() => void load(), [load])); // a hidden tab stays mounted: read again
   useEffect(() => on((e) => (e.type.startsWith("reminder.") || e.type === "timer.done" || e.type === "answered") && void load()), [on, load]);
 
   const onRefresh = () => {

@@ -1,3 +1,4 @@
+import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -47,9 +48,7 @@ export default function Today() {
     }
   }, [api]);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  useFocusEffect(useCallback(() => void load(), [load])); // a hidden tab stays mounted: read again
   // A leave-by or running-late notice means the cards have changed.
   useEffect(() => on((e) => void ((e.type === "routine.notice" || e.type === "answered") && load())), [on, load]);
 

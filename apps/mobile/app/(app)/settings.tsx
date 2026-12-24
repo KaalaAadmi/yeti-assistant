@@ -1,6 +1,6 @@
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { ChevronLeft } from "lucide-react-native";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 
 import { thisDeviceId } from "../../src/approvals";
@@ -57,9 +57,12 @@ export default function Settings() {
     });
   };
 
-  useEffect(() => {
+  // a hidden tab stays mounted: read again each time it is opened
+  useFocusEffect(
+    useCallback(() => {
     void load();
-  }, [api]);
+  }, [api]),
+  );
 
   async function save() {
     const { data } = await api.PATCH("/v1/me/settings", { body: { personality: style, address } });
