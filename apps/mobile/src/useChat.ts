@@ -3,7 +3,7 @@
 // An offline queue keeps messages in memory only, sending them in order when connected.
 import { fetch as streamingFetch } from "expo/fetch"; // React Native's own fetch does not stream a body
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type OutfitCard, type RoutineCard, type VerdictCard, sendMessage } from "@yeti/api-client";
+import { type OutfitCard, type RoutineCard, type Source, type VerdictCard, sendMessage } from "@yeti/api-client";
 
 import { API_URL } from "./config";
 
@@ -12,6 +12,8 @@ export type Message = {
   from: "me" | "yeti";
   text: string;
   demo?: boolean;
+  /** Web pages the reply was made from. */
+  sources?: Source[];
   failed?: boolean;
   queued?: boolean;
   /** The reply stopped at the model's output limit. The text is kept; "Continue" asks for the rest. */
@@ -74,7 +76,7 @@ export function useChat(
           else if (event.type === "error") update(() => ({ text: event.message, failed: true, retry: text, voice: spoken }));
           else {
             conversation.current = event.done.conversation_id;
-            update(() => ({ demo: event.done.demo, cutOff: event.done.cut_off === true }));
+            update(() => ({ demo: event.done.demo, sources: event.done.sources, cutOff: event.done.cut_off === true }));
             // a private reply is never played: only you know who else can hear (Q74)
             aloud = event.done.data_class === "private" ? undefined : (event.done.spoken ?? undefined);
           }

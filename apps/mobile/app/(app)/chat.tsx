@@ -1,7 +1,8 @@
 import { Mic, SendHorizontal } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
-import { FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View } from "react-native";
+import { FlatList, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, Text, TextInput, View } from "react-native";
 import Animated from "react-native-reanimated";
+import { linkParts } from "@yeti/api-client";
 
 import { Orb } from "../../src/Orb";
 import { StatusCard } from "../../src/StatusCard";
@@ -47,8 +48,34 @@ function Bubble({ m, onRetry, live, onContinue }: { m: Message; onRetry: (text: 
         </View>
       )}
       <Text style={[ty.body, { fontFamily: SOURCE }]} selectable>
-        {m.text || "…"}
+        {/* Only YETI's replies get links; they open in the phone's browser, never inside the app. */}
+        {!mine && m.text
+          ? linkParts(m.text).map((p, n) =>
+              p.url ? (
+                <Text key={n} accessibilityRole="link" onPress={() => void Linking.openURL(p.url!)} style={{ color: color.accent.text, textDecorationLine: "underline" }}>
+                  {p.text}
+                </Text>
+              ) : (
+                p.text
+              ),
+            )
+          : m.text || "…"}
       </Text>
+      {!!m.sources?.length && (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
+          {m.sources.map((s) => (
+            <Pressable
+              key={s.url}
+              accessibilityRole="link"
+              accessibilityLabel={s.title}
+              onPress={() => void Linking.openURL(s.url)}
+              style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: space[3], borderRadius: radius.full, borderWidth: 1, borderColor: color.border.subtle, maxWidth: "100%" }}
+            >
+              <Text style={ty.small} numberOfLines={1}>{s.title}</Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
       {m.queued && <Text style={ty.caption}>Queued · sends when connected</Text>}
       {m.cutOff && <Text style={ty.caption}>Cut off</Text>}
       {m.cutOff && onContinue && (

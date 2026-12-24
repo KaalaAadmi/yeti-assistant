@@ -1,6 +1,8 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
 import * as SecureStore from "expo-secure-store";
+import { Linking } from "react-native";
+import type { components } from "@yeti/api-client";
 
 import DeviceKey from "../modules/device-key";
 import { fakeCore, json, me, sse, USERS } from "./fakeCore";
@@ -343,4 +345,19 @@ test("Settings says Not registered on a phone that has no key, and Remove asks c
   expect(await screen.findByText("Not registered")).toBeTruthy();
   await fireEvent.press(screen.getAllByText("Remove")[1]);
   await waitFor(() => expect(core.calls.some((c) => c.method === "DELETE" && c.path === "/v1/devices/d-other")).toBe(true));
+});
+
+test("a reply's sources are chips, and an address in it is a link; both open in the browser", async () => {
+  await signedInAs("owner", "Arnav Bhattacharya");
+  const opened = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+  const done: components["schemas"]["ChatDone"] = {
+    turn_id: "t", conversation_id: "c", data_class: "public", demo: false, status: "ok", cut_off: false, spoken: null,
+    sources: [{ title: "Luas service updates", url: "https://example.com/luas" }],
+  };
+  await start({ ...NONE, "POST /v1/chat": () => sse('event: text\ndata: {"text": "See https://example.org/a."}\n\n', `event: done\ndata: ${JSON.stringify(done)}\n\n`) }, "/chat");
+  await fireEvent.changeText(await screen.findByLabelText("Message"), "is the Luas running?");
+  await fireEvent.press(screen.getByLabelText("Send"));
+  await fireEvent.press(await screen.findByRole("link", { name: "Luas service updates" }));
+  await fireEvent.press(screen.getByRole("link", { name: "https://example.org/a" }));
+  expect(opened.mock.calls).toEqual([["https://example.com/luas"], ["https://example.org/a"]]);
 });
