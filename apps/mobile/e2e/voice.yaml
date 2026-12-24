@@ -12,11 +12,16 @@ appId: dev.yeti.assistant.dev
 - takeScreenshot: m12b-voice-transcribing
 - extendedWaitUntil:
     visible: "Spoken.*"
-    timeout: 30000
+    timeout: 60000
 - assertVisible: ".*turn off the living room lights.*"
 - takeScreenshot: m12b-voice-thread
 # tap to talk, which is also what a screen reader gets: Maestro can photograph the listening state
 - tapOn: "More, tab.*"
+- scrollUntilVisible:
+    element: "Settings"
+    visibilityPercentage: 100
+- swipe:
+    direction: UP
 - tapOn: "Settings"
 - scrollUntilVisible:
     element: "Tap to talk.*"
@@ -31,9 +36,14 @@ appId: dev.yeti.assistant.dev
 - tapOn: "Stop and send.*"
 - extendedWaitUntil:
     visible: ".*turn off the living room lights.*"
-    timeout: 30000
+    timeout: 60000
 # leave the setting as it was found
 - tapOn: "More, tab.*"
+- scrollUntilVisible:
+    element: "Settings"
+    visibilityPercentage: 100
+- swipe:
+    direction: UP
 - tapOn: "Settings"
 - scrollUntilVisible:
     element: "Tap to talk.*"

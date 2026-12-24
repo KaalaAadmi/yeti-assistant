@@ -613,7 +613,7 @@ async def transcribe(request: Request):
     body = await request.body()
     print(f"voice upload: {len(body)} bytes, {request.headers.get('content-type')}", flush=True)
     print(body[:200], flush=True)
-    await asyncio.sleep(6)  # long enough to photograph "writing down what you said"
+    await asyncio.sleep(20)  # long enough to photograph "writing down what you said"
     return {"text": "turn off the living room lights", "duration_ms": 2000}
 
 
