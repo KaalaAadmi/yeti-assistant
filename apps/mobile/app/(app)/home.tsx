@@ -22,6 +22,7 @@ import {
 
 import type { components } from "@yeti/api-client";
 
+import { RoomAccess } from "../../src/RoomAccess";
 import { useSession } from "../../src/session";
 import { color, radius, space, ty } from "../../src/theme";
 import { Button, IconButton, Screen } from "../../src/ui";
@@ -32,6 +33,8 @@ export default function Home() {
   const { api, me } = useSession();
   const router = useRouter();
   const [rooms, setRooms] = useState<Room[]>([]);
+  const [myId, setMyId] = useState<string | null>(null);
+  const [people, setPeople] = useState<components["schemas"]["PersonName"][]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -42,6 +45,11 @@ export default function Home() {
       if (res.data) {
         setRooms(res.data);
       }
+      // names for "Private to …" and for who is in a room; a guest is refused and has no rooms
+      const who = await api.GET("/v1/home/people");
+      if (who.data) setPeople(who.data);
+      const mine = await api.GET("/v1/me");
+      if (mine.data) setMyId(mine.data.id);
     } catch {
       setNote("I can't reach YETI right now. Is core running?");
     } finally {
@@ -121,12 +129,12 @@ export default function Home() {
         ) : (
           rooms
             .map((room) => {
-            const isPrivate = !!room.private_to;
             return (
               <View key={room.id} style={{ gap: space[2] }}>
                 <Text style={ty.caption} accessibilityRole="header">
-                  {room.name.toUpperCase()}{isPrivate ? " · PRIVATE" : ""}
+                  {room.name.toUpperCase()}
                 </Text>
+                <RoomAccess room={room} people={people} myId={myId} onChanged={() => { setNote(null); void load(); }} onFailed={() => setNote("That change didn’t save.")} />
 
                 <View style={{ gap: space[2] }}>
                   {room.devices.map((device) => {
