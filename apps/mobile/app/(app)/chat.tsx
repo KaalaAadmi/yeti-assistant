@@ -87,7 +87,8 @@ export default function Chat() {
     return () => subs.forEach((x) => x.remove());
   }, []);
 
-  const submit = (text: string, replace?: string, spoken?: boolean) => {
+  const submit = async (text: string, replace?: string, spoken?: boolean) => {
+    if (!spoken && talking) return; // a spoken message is on its way: it goes first
     if (!spoken) {
       talk.silence();
       setDraft("");
@@ -96,7 +97,7 @@ export default function Chat() {
     return chat.ask(text, replace, spoken);
   };
   const talk = useTalk(me!.role, (text) => submit(text, undefined, true));
-  const talking = talk.state !== "idle"; // nothing typed is sent meanwhile: the spoken words are next
+  const talking = talk.state !== "idle";
   const empty = chat.messages.length === 0;
 
   return (
@@ -169,7 +170,7 @@ export default function Chat() {
             accessibilityLabel="Message"
             value={draft}
             onChangeText={setDraft}
-            onSubmitEditing={() => !talking && void submit(draft)}
+            onSubmitEditing={() => void submit(draft)}
             placeholder="Ask YETI…"
             placeholderTextColor={color.text.muted}
             returnKeyType="send"
@@ -182,7 +183,7 @@ export default function Chat() {
             label="Send"
             tint={color.text.onAccent}
             size={20}
-            onPress={() => !talking && void submit(draft)}
+            onPress={() => void submit(draft)}
             style={{ width: 40, height: 40, minWidth: 40, minHeight: 40, borderRadius: radius.full, backgroundColor: color.accent.primary, opacity: draft.trim() && !chat.busy && !talking ? 1 : 0.5 }}
           />
         </View>

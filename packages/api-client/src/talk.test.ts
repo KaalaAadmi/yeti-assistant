@@ -42,6 +42,7 @@ test("a release before the recorder has started never leaves the microphone open
   const late = { stop: vi.fn(), discard: vi.fn() };
   const r = rig({ open: () => new Promise<Take>((done) => (ready = done)) });
   const starting = r.talk.start();
+  await held(0);
   await r.talk.stop();
   ready(late);
   await starting;
@@ -114,4 +115,39 @@ test("a recorder that will not start says so", async () => {
   await r.talk.start();
   expect(r.last()).toMatch(/couldn't start/);
   expect(r.states.at(-1)).toBe("idle");
+});
+
+test("a second hold waits for the first recorder to be closed before opening another", async () => {
+  let ready!: (t: Take) => void;
+  const late = { stop: vi.fn(), discard: vi.fn() };
+  const open = vi.fn(() => new Promise<Take>((done) => (ready = done)));
+  const r = rig({ open });
+  const first = r.talk.start();
+  await held(0);
+  await r.talk.stop();
+  const second = r.talk.start();
+  await held(0);
+  expect(open).toHaveBeenCalledTimes(1);
+  ready(late);
+  await held(0);
+  expect(late.discard).toHaveBeenCalled();
+  expect(open).toHaveBeenCalledTimes(2);
+  r.talk.cancel();
+  ready({ stop: vi.fn(), discard: vi.fn() });
+  await Promise.all([first, second]);
+});
+
+test("after a cancel, the next hold waits for that take to be closed", async () => {
+  let closed!: () => void;
+  const first = { stop: vi.fn(), discard: vi.fn(() => new Promise<void>((done) => (closed = done))) };
+  const open = vi.fn(async () => first as Take);
+  const r = rig({ open });
+  await r.talk.start();
+  r.talk.cancel();
+  const again = r.talk.start();
+  await held(0);
+  expect(open).toHaveBeenCalledTimes(1);
+  closed();
+  await again;
+  expect(open).toHaveBeenCalledTimes(2);
 });

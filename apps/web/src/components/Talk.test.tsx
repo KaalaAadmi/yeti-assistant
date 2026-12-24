@@ -19,6 +19,10 @@ let paused: ReturnType<typeof vi.fn>;
 
 class Recorder {
   static isTypeSupported = (type: string) => type === "audio/webm";
+  static last?: Recorder;
+  constructor() {
+    Recorder.last = this;
+  }
   state = "inactive";
   mimeType = "audio/webm";
   onstop?: () => void;
@@ -27,6 +31,7 @@ class Recorder {
     this.state = "recording";
   }
   stop() {
+    if (this.state === "inactive") return; // a real one sends no second stop event
     this.state = "inactive";
     this.ondataavailable?.({ data: new Blob(["sound"]) });
     this.onstop?.();
@@ -165,4 +170,55 @@ test("with a voice set up the reply plays, and a tap stops it", async () => {
   fireEvent.click(stop);
   expect(paused).toHaveBeenCalled();
   expect(screen.queryByRole("button", { name: "Stop speaking" })).not.toBeInTheDocument();
+});
+
+test("letting go while core is still being asked about voice never opens the microphone", async () => {
+  let answer!: () => void;
+  const plain = globalThis.fetch;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input instanceof Request ? input.url : input).endsWith("/v1/voice")) await new Promise<void>((go) => (answer = go));
+    return plain(input, init);
+  });
+  render(<Chat me={{ id: "1", name: "Arnav", role: "owner" } as never} />);
+  const mic = await screen.findByRole("button", { name: "Talk" });
+  fireEvent.pointerDown(mic, { button: 0 });
+  fireEvent.pointerUp(mic, { button: 0, clientX: 0, clientY: 0 });
+  await act(async () => answer());
+  expect(await screen.findByText("Ready. Hold the mic again to talk.")).toBeInTheDocument();
+  expect(microphone).not.toHaveBeenCalled();
+});
+
+test("the microphone closes at release, not when the words come back", async () => {
+  heard = () => new Promise<Response>(() => {}) as unknown as Response;
+  await press(await chat(), 900);
+  expect(screen.getByText(/Writing down what you said/)).toBeInTheDocument();
+  expect(tracks.stop).toHaveBeenCalled();
+});
+
+test("a microphone that died mid-hold does not leave the button stuck", async () => {
+  const mic = await chat();
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  fireEvent.pointerDown(mic, { button: 0 });
+  await later(900);
+  Recorder.last!.state = "inactive"; // unplugged: no stop event will come
+  fireEvent.pointerUp(mic, { button: 0, clientX: 0, clientY: 0 });
+  await waitFor(() => expect(paths()).toContain("/v1/voice/transcribe"));
+});
+
+test("a reply silenced while its sound was arriving never plays", async () => {
+  voice = { listen: true, speak: true };
+  let arrive!: (blob: Blob) => void;
+  const plain = globalThis.fetch;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const response = await plain(input, init);
+    if (String(input instanceof Request ? input.url : input).endsWith("/v1/voice/speak")) {
+      return { ok: true, blob: () => new Promise<Blob>((go) => (arrive = go)) } as unknown as Response;
+    }
+    return response;
+  });
+  await press(await chat(), 900);
+  await waitFor(() => expect(arrive).toBeDefined());
+  fireEvent.click(screen.getByRole("button", { name: "New conversation" }));
+  await act(async () => arrive(new Blob(["mp3"])));
+  expect(played).not.toHaveBeenCalled();
 });

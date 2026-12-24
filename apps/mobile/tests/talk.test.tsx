@@ -44,7 +44,19 @@ jest.mock("expo-file-system", () => {
       files.delete(this.uri);
     }
   }
-  return { __files: files, File, Paths: { cache: "file:///cache" } };
+  class Directory {
+    uri: string;
+    constructor(...parts: string[]) {
+      this.uri = parts.join("/");
+    }
+    get exists() {
+      return [...files].some((f) => f.startsWith(this.uri));
+    }
+    delete() {
+      for (const f of files) if (f.startsWith(this.uri)) files.delete(f);
+    }
+  }
+  return { __files: files, File, Directory, Paths: { cache: "file:///cache" } };
 });
 
 const audio = jest.requireMock("expo-audio");
@@ -166,5 +178,22 @@ it("with a voice set up the reply plays, a tap stops it and the sound file is de
   expect(files.has("file:///cache/yeti-reply.mp3")).toBe(true);
   await fireEvent.press(stop);
   expect(audio.__player.remove).toHaveBeenCalled();
+  expect(files.size).toBe(0);
+});
+
+it("letting go while core is still being asked about voice never opens the microphone", async () => {
+  voice = { listen: false, speak: false };
+  const { mic } = await open();
+  voice = { listen: true, speak: false }; // mapped since the app opened: this press has to ask again
+  await fireEvent(mic, "responderGrant", at(0));
+  await fireEvent(mic, "responderRelease", at(0));
+  expect(await screen.findByText("Ready. Hold the mic again to talk.")).toBeTruthy();
+  expect(audio.__recorder.record).not.toHaveBeenCalled();
+});
+
+it("deletes what a killed app left in the cache", async () => {
+  files.add("file:///cache/ExpoAudio/recording-old.m4a");
+  files.add("file:///cache/yeti-reply.mp3");
+  await open();
   expect(files.size).toBe(0);
 });

@@ -176,3 +176,11 @@ def test_the_dev_gateway_maps_no_speech_role_and_falls_back_for_none():
     config = (Path(__file__).resolve().parents[2] / "dev/litellm.yaml").read_text()
     live = "\n".join(line for line in config.splitlines() if not line.lstrip().startswith("#"))
     assert not re.search(r"yeti-(stt|tts)", live) and "fallbacks" not in live
+
+
+@pytest.mark.parametrize("duration", ["²", "9" * 5000])
+def test_a_nonsense_duration_is_refused_not_a_crash(world, duration):
+    client, litellm, _ = world(STT)
+    with client:
+        assert hold(client, duration=duration).status_code == 400
+    assert "/v1/audio/transcriptions" not in litellm.paths

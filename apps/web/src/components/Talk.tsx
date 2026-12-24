@@ -41,7 +41,12 @@ export async function openRecorder(): Promise<Take<Blob> | "denied" | "granted">
   return {
     stop: () =>
       new Promise<Blob>((done) => {
-        recorder.onstop = () => done(new Blob(chunks, { type: recorder.mimeType || mimeType }));
+        const over = () => {
+          close(); // the microphone goes off now, not when the words come back
+          done(new Blob(chunks, { type: recorder.mimeType || mimeType }));
+        };
+        if (recorder.state === "inactive") return over(); // unplugged mid-hold: no event will come
+        recorder.onstop = over;
         recorder.stop();
       }),
     discard: () => {
@@ -86,7 +91,7 @@ export function useVoice(me: Me, onSaid: (text: string) => void) {
 
   useEffect(() => {
     void voiceState(me.role, { baseUrl: CORE_URL }).then((got) => (voice.current = got));
-    const hidden = () => document.hidden && talk.current?.cancel();
+    const hidden = () => document.hidden && stopAll();
     document.addEventListener("visibilitychange", hidden);
     return () => {
       document.removeEventListener("visibilitychange", hidden);
@@ -98,13 +103,9 @@ export function useVoice(me: Me, onSaid: (text: string) => void) {
     silence();
     if (typeof MediaRecorder === "undefined" || !navigator.mediaDevices?.getUserMedia) return setNote("This browser can't record audio.");
     if (!voice.current?.listen) {
-      // asked again, so a model mapped since this page loaded is found on the next press
-      const got = await voiceState(me.role, { baseUrl: CORE_URL });
-      const was = voice.current;
-      voice.current = got;
-      if (!got) return setNote("I can't reach YETI right now.");
-      if (!got.listen) return setNote(NOT_SET_UP);
-      if (was && !was.listen) return setNote("Ready. Hold the mic again to talk.");
+      // asked again, so a model mapped since then is found. This press never records: it may be over.
+      const got = (voice.current = await voiceState(me.role, { baseUrl: CORE_URL }));
+      return setNote(!got ? "I can't reach YETI right now." : got.listen ? "Ready. Hold the mic again to talk." : NOT_SET_UP);
     }
     await talk.current?.start();
   }
@@ -115,7 +116,9 @@ export function useVoice(me: Me, onSaid: (text: string) => void) {
       if (!voice.current?.speak || mine !== turn.current) return;
       const response = await speak(me.role, text, { baseUrl: CORE_URL });
       if (!response || mine !== turn.current) return;
-      const url = URL.createObjectURL(await response.blob());
+      const sound = await response.blob();
+      if (mine !== turn.current) return;
+      const url = URL.createObjectURL(sound);
       const audio = new Audio(url);
       player.current = { audio, url };
       audio.onended = silence;

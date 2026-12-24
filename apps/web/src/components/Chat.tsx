@@ -61,6 +61,7 @@ export function Chat({ me, onEdit = () => {} }: { me: Me; onEdit?: (d: Draft) =>
   async function ask(typed: string, spoken = false) {
     const text = typed.trim();
     if (!text || busy) return;
+    if (!spoken && voice.state !== "idle") return; // a spoken message is on its way: it goes first
     if (!spoken) {
       voice.silence();
       setDraft("");

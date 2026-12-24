@@ -11,7 +11,7 @@ import {
   useAudioRecorder,
 } from "expo-audio";
 import { fetch as expoFetch } from "expo/fetch";
-import { File, Paths } from "expo-file-system";
+import { Directory, File, Paths } from "expo-file-system";
 import { useFocusEffect } from "expo-router";
 import * as SecureStore from "expo-secure-store";
 import { Mic, Square } from "lucide-react-native";
@@ -35,6 +35,17 @@ const remove = (uri: string | null) => {
   const file = new File(uri);
   if (file.exists) file.delete();
 };
+/** What a killed app left behind: a recording or a spoken reply. */
+function sweep() {
+  try {
+    const left = new Directory(Paths.cache, "ExpoAudio");
+    if (left.exists) left.delete();
+    remove(new File(Paths.cache, REPLY).uri);
+  } catch {
+    // nothing to sweep is not a failure
+  }
+}
+const REPLY = "yeti-reply.mp3";
 const quiet = () => setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }); // or sound goes to the earpiece
 
 export function useTalk(role: string, ask: (text: string) => Promise<string | undefined>) {
@@ -73,7 +84,7 @@ export function useTalk(role: string, ask: (text: string) => Promise<string | un
       (ended ??= (async () => {
         try {
           await recorder.stop();
-          uri = recorder.uri ?? uri;
+          uri ??= recorder.uri;
         } finally {
           await quiet();
         }
@@ -122,7 +133,7 @@ export function useTalk(role: string, ask: (text: string) => Promise<string | un
     if (!response || mine !== turn.current) return;
     const sound = new Uint8Array(await response.arrayBuffer());
     if (mine !== turn.current) return;
-    const file = new File(Paths.cache, "yeti-reply.mp3");
+    const file = new File(Paths.cache, REPLY);
     try {
       file.create({ overwrite: true });
       file.write(sound);
@@ -143,6 +154,7 @@ export function useTalk(role: string, ask: (text: string) => Promise<string | un
   }, [silence]);
 
   useEffect(() => {
+    sweep();
     void voiceState(role, server()).then((got) => (voice.current = got));
     // not "inactive": the microphone question itself makes the app inactive
     const away = AppState.addEventListener("change", (now) => now === "background" && stopAll());
@@ -166,12 +178,9 @@ export function useTalk(role: string, ask: (text: string) => Promise<string | un
   async function start() {
     silence();
     if (!voice.current?.listen) {
-      // asked again, so a model mapped since the app opened is found on the next press
-      const was = voice.current;
+      // asked again, so a model mapped since then is found. This press never records: it may be over.
       const got = (voice.current = await voiceState(role, server()));
-      if (!got) return setNote("I can't reach YETI right now.");
-      if (!got.listen) return setNote(NOT_SET_UP);
-      if (was && !was.listen) return setNote("Ready. Hold the mic again to talk.");
+      return setNote(!got ? "I can't reach YETI right now." : got.listen ? "Ready. Hold the mic again to talk." : NOT_SET_UP);
     }
     await talk.current?.start();
   }

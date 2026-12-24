@@ -71,7 +71,7 @@ async def read_upload(request: Request) -> tuple[bytes, str, str, int]:
     if len(audio) > MAX_BYTES:
         raise HTTPException(413, TOO_LONG)
     held = str(form.get("duration_ms", ""))
-    if not held.isdigit() or int(held) == 0 or not audio:
+    if not held.isdecimal() or len(held) > 6 or int(held) == 0 or not audio:
         raise HTTPException(400, "That recording was empty.")
     if int(held) > MAX_MS + SLACK_MS:
         raise HTTPException(400, TOO_LONG)

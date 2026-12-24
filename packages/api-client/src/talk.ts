@@ -32,14 +32,16 @@ export function createTalk<A>(deps: TalkDeps<A>) {
   let state: TalkState = "idle";
   let since = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let closing: Promise<unknown> = Promise.resolve(); // the phone has one recorder: one take opens at a time
 
   const to = (next: TalkState) => deps.state((state = next));
 
   function cancel() {
     number++;
     clearTimeout(timer);
-    void take?.discard();
+    const dropped = take;
     take = null;
+    if (dropped) closing = Promise.resolve(dropped.discard()).catch(() => {});
     if (state !== "idle") to("idle");
   }
 
@@ -50,16 +52,20 @@ export function createTalk<A>(deps: TalkDeps<A>) {
     to("starting");
     let opened: Take<A> | "denied" | "granted";
     try {
-      opened = await deps.open();
+      await closing;
+      if (mine !== number) return;
+      const opening = deps.open();
+      closing = opening.then(
+        (late) => (mine !== number && typeof late !== "string" ? late.discard() : undefined),
+        () => {},
+      );
+      opened = await opening;
     } catch {
       if (mine !== number) return;
       deps.note("The microphone couldn't start.");
       return to("idle");
     }
-    if (mine !== number) {
-      if (typeof opened !== "string") void opened.discard();
-      return;
-    }
+    if (mine !== number) return; // `closing` has thrown this take away
     if (typeof opened === "string") {
       deps.note(opened === "denied" ? NO_MIC : "Ready. Hold the mic again to talk.");
       return to("idle");
