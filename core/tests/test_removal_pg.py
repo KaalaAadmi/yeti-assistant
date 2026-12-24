@@ -149,3 +149,41 @@ def test_without_name_touches_values_not_keys():
         "Marco": "a former member, marcos",
         "list": ["ask a former member"],
     }
+
+
+@pytest.mark.parametrize("namesake", [False, True])
+async def test_an_undo_still_waiting_loses_the_name_when_the_purge_runs(house, namesake):
+    pool, access, person, _, _ = house
+    name = f"Ari{uuid4().hex[:6]}"
+    gone, owner = await person(name), await person(name if namesake else "Someone else")
+    card = uuid4()
+    given = json.dumps({"person_id": str(gone), "user_id": str(owner), "display_name": name})
+    summary = f"Undo removing {name} (they get their access back)"
+    await pool.execute(
+        "INSERT INTO approvals (id, requested_by, approver_id, summary, action, status, expires_at)"
+        " VALUES ($1, $2, $2, $3, $4::jsonb, 'pending', $5)",
+        card,
+        owner,
+        summary,
+        f'{{"server": "people", "tool": "restore_person", "input": {given}}}',
+        datetime.now(UTC) + timedelta(hours=1),
+    )
+    await pool.execute(
+        "INSERT INTO tool_calls (id, server, tool, risk, input, result, output_summary,"
+        " approval_id) VALUES ($1, 'people', 'restore_person', 'sensitive', $2::jsonb,"
+        " 'pending_approval', $3, $4)",
+        uuid4(),
+        given,
+        summary,
+        card,
+    )
+    await access.purge_person(gone)
+    row = await pool.fetchrow(
+        "SELECT a.summary, a.action::text, a.status, c.input::text, c.output_summary FROM approvals a"
+        " JOIN tool_calls c ON c.approval_id = a.id WHERE a.id = $1",
+        card,
+    )
+    await pool.execute("DELETE FROM tool_calls WHERE approval_id = $1", card)
+    assert not any(name in value for value in row.values()), row
+    assert row["status"] == "pending"  # running it says there is nothing to undo
+    assert json.loads(row["action"])["input"]["person_id"] == str(gone)

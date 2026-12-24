@@ -1,5 +1,7 @@
 """Moving out: nothing at once, undo for 7 days, then the deleting, once."""
 
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
 from tests.memory import boot, remove_person
@@ -131,3 +133,25 @@ async def test_a_memory_outage_leaves_them_waiting_and_the_next_run_finishes(
         st.memory.forget_person = real  # an hour later, it is back
         assert await st.removal.purge_due() == 1
         assert f"person-{marco.id}" not in access.backend.banks and access.purged == [marco.id]
+
+
+def test_undo_tapped_twice_asks_for_one_approval(make_settings, monkeypatch):
+    http, users, access = app(make_settings, monkeypatch)
+    create = access.create_approval
+
+    async def slow(approval):  # the first tap is still being written when the second arrives
+        await asyncio.sleep(0.2)
+        await create(approval)
+
+    with http:
+        marco = marco_of(users)
+        remove_person(http, marco.id)
+        access.create_approval = slow
+
+        def undo(_):
+            return http.post(f"/v1/people/{marco.id}/restore", headers=ARNAV).json()["approval_id"]
+
+        with ThreadPoolExecutor(2) as taps:
+            first, second = taps.map(undo, range(2))
+        assert first == second == undo(2)
+        assert len(pending(http, ARNAV)) == 1

@@ -1182,6 +1182,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def removed_people() -> list[RemovedPerson]:
         return [RemovedPerson(**r) for r in await app.state.removal.waiting()]
 
+    restoring = asyncio.Lock()
+
     @app.post("/v1/people/{person_id}/restore", dependencies=[Depends(require_owner)])
     async def restore_person(
         person_id: UUID, owner: Annotated[User, Depends(current_user)]
@@ -1194,7 +1196,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         name = found["display_name"]
         summary = f"Undo removing {name} (they get their access back)"
         given = {"person_id": str(person_id), "user_id": str(owner.id), "display_name": name}
-        return await ask(app, owner, "restore_person", summary, given)
+        # A second tap gets the card already waiting. shortcut: the lock holds within one core
+        # process; a second process would need a unique index instead.
+        async with restoring:
+            for card in await app.state.approvals.waiting(owner):
+                action = card.action or {}
+                if action.get("tool") == "restore_person" and action["input"] == given:
+                    return Asked(approval_id=card.id)
+            return await ask(app, owner, "restore_person", summary, given)
 
     # --- location sharing: your own grants only ---
     def not_a_guest(user: Annotated[User, Depends(current_user)]) -> User:

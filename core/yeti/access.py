@@ -43,6 +43,22 @@ async def _forget_name(conn, person_id: UUID) -> None:
     )
     if not name:
         return
+    # An Undo still waiting is tied to their id, and is rewritten even when a namesake means the
+    # name alone can't be trusted. It stays pending: running it says there is nothing to undo.
+    undos = await conn.fetch(
+        "UPDATE approvals SET summary = 'Undo removing a former member (their data is deleted)',"
+        " action = jsonb_set(action, '{input,display_name}', '\"a former member\"')"
+        " WHERE status = 'pending' AND action->>'tool' = 'restore_person'"
+        " AND action->'input'->>'person_id' = $1 RETURNING id, summary",
+        str(person_id),
+    )
+    for undo in undos:
+        await conn.execute(
+            "UPDATE tool_calls SET input = jsonb_set(input, '{display_name}',"
+            " '\"a former member\"'), output_summary = $2 WHERE approval_id = $1",
+            undo["id"],
+            undo["summary"],
+        )
     others = await conn.fetch(
         "SELECT display_name FROM users WHERE id <> $1 AND purged_at IS NULL"
         " UNION ALL SELECT display_name FROM invites"
