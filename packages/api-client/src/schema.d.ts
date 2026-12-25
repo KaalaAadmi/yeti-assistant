@@ -174,6 +174,26 @@ export interface paths {
         patch: operations["tick_v1_connect_google_calendars_patch"];
         trace?: never;
     };
+    "/v1/connect/google/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish
+         * @description Only the person who pressed Connect can finish it. The state is used up either way.
+         */
+        post: operations["finish_v1_connect_google_finish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/connect/google/start": {
         parameters: {
             query?: never;
@@ -2610,6 +2630,13 @@ export interface components {
             /** Failed */
             failed: boolean;
         };
+        /** FinishIn */
+        FinishIn: {
+            /** Code */
+            code: string;
+            /** State */
+            state: string;
+        };
         /** Forgotten */
         Forgotten: {
             /** Forgotten */
@@ -4633,9 +4660,44 @@ export interface operations {
             };
         };
     };
-    start_v1_connect_google_start_get: {
+    finish_v1_connect_google_finish_post: {
         parameters: {
             query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FinishIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_v1_connect_google_start_get: {
+        parameters: {
+            query?: {
+                surface?: "web" | "app";
+            };
             header?: {
                 "x-dev-user"?: string | null;
             };

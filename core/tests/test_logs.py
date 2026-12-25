@@ -62,3 +62,14 @@ def test_other_query_values_and_other_loggers_are_handled(caplog):
     text = caplog.text
     assert TICKET not in text
     assert "ticket=[redacted]&x=1" in text
+
+
+def test_a_sign_in_code_and_state_never_reach_a_log(caplog):
+    redact_tickets()
+    with caplog.at_level(logging.INFO):
+        logging.getLogger("uvicorn.access").info(
+            '%s "GET %s"',
+            "1.2.3.4",
+            "/v1/connect/google/callback?code=SECRETCODE&state=SECRETSTATE",
+        )
+    assert "SECRET" not in caplog.text and "callback?code=[redacted]" in caplog.text

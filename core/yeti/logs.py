@@ -8,7 +8,8 @@ handler does.
 import logging
 import re
 
-TICKET = re.compile(r"(ticket=)[^&\s\"']+")
+# also the code and state of a sign-in coming back
+TICKET = re.compile(r"(ticket=|[?&]code=|[?&]state=)[^&\s\"']+")
 _installed = False
 
 
@@ -26,7 +27,7 @@ def redact_tickets() -> None:
             text = record.getMessage()
         except Exception:  # a bad format string is the caller's bug; logging reports it later
             return record
-        if "ticket=" in text:
+        if TICKET.search(text):
             record.msg, record.args = TICKET.sub(r"\1[redacted]", text), ()
         return record
 

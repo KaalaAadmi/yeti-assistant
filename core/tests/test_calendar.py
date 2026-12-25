@@ -5,6 +5,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, urlparse
 
+import pytest
 from pydantic_ai.messages import ToolReturnPart
 
 from tests.memory import remove_person
@@ -44,7 +45,7 @@ def google_for(clock, bus):
 async def connect(fake, google, user_id, events=()):
     fake.events["primary"] = list(events)
     code, state = fake.consent(await google.start(user_id))
-    await google.finish(code, state)
+    await google.finish(code, state, signed_in=user_id)
     await google.tick(user_id, ["primary"])
 
 
@@ -288,54 +289,90 @@ async def test_a_guest_is_not_offered_the_calendar(registry):  # noqa: F811
 # --- the routes ------------------------------------------------------------------------------
 
 
-def test_connecting_through_the_routes_ties_the_state_to_the_person_who_started(world):  # noqa: F811
-    c, st, tape, owner, run_ = world
-    fake, google = google_for(st.clock, st.live.bus)
-    st.google = google
-    url = c.get("/v1/connect/google/start", headers=ARNAV).json()["url"]
-    code, state = fake.consent(url)
-    # Google redirects the browser: no sign-in header on the callback
-    back = c.get(
-        "/v1/connect/google/callback", params={"code": code, "state": state}, follow_redirects=False
+def started(c, fake, surface=None, headers=ARNAV):
+    params = {"surface": surface} if surface else {}
+    url = c.get("/v1/connect/google/start", params=params, headers=headers).json()["url"]
+    return fake.consent(url)
+
+
+def came_back(c, **params):
+    """Google redirects the browser: no sign-in header on the callback."""
+    got = c.get("/v1/connect/google/callback", params=params, follow_redirects=False)
+    assert got.status_code == 303 and not got.content
+    to = urlparse(got.headers["location"])
+    return to, {k: v[0] for k, v in parse_qs(to.fragment).items()}
+
+
+def finish(c, code, state, headers=ARNAV):
+    return c.post(
+        "/v1/connect/google/finish", json={"code": code, "state": state}, headers=headers or {}
     )
-    assert back.status_code == 303 and "google=connected" in back.headers["location"]
-    assert run_(lambda: google.store.account(owner.id)) is not None
+
+
+@pytest.fixture
+def linking(world):  # noqa: F811
+    c, st, tape, owner, run_ = world
+    fake, st.google = google_for(st.clock, st.live.bus)
+    return c, st, fake, owner, run_
+
+
+@pytest.mark.parametrize("surface,to", [(None, "web"), ("app", "app")])
+def test_the_callback_links_nothing_and_hands_the_app_a_page_to_finish_on(linking, surface, to):
+    c, st, fake, owner, run_ = linking
+    code, state = started(c, fake, surface)
+    url, got = came_back(c, code=code, state=state)
+    assert url.path == "/connect/google" and not url.query  # nothing for a server log
+    assert got == {"code": code, "state": state, "to": to}
+    assert run_(lambda: st.google.store.account(owner.id)) is None
+
+
+def test_the_person_who_started_finishes(linking):
+    c, st, fake, owner, run_ = linking
+    code, state = started(c, fake)
+    came_back(c, code=code, state=state)
+    assert finish(c, code, state).status_code == 204
     mine = c.get("/v1/connect/google", headers=ARNAV).json()
     assert mine["connected"] and [x["id"] for x in mine["calendars"]] == ["primary"]
     other = c.get("/v1/connect/google", headers=MARCO).json()
     assert not other["connected"] and other["calendars"] == []  # nothing crosses people
-    again = c.get(
-        "/v1/connect/google/callback", params={"code": code, "state": state}, follow_redirects=False
-    )
-    assert "google=failed" in again.headers["location"]  # the state worked once
 
 
-def test_the_callback_never_echoes_the_code_or_a_token(world):  # noqa: F811
-    c, st, tape, owner, run_ = world
-    fake, google = google_for(st.clock, st.live.bus)
-    st.google = google
-    code, state = fake.consent(c.get("/v1/connect/google/start", headers=ARNAV).json()["url"])
-    back = c.get(
-        "/v1/connect/google/callback", params={"code": code, "state": state}, follow_redirects=False
-    )
-    assert parse_qs(urlparse(back.headers["location"]).query) == {"google": ["connected"]}
-    assert code not in back.text and not back.content
+def test_another_signed_in_person_is_refused_and_the_state_is_spent(linking):
+    c, st, fake, owner, run_ = linking
+    code, state = started(c, fake)
+    refused = finish(c, code, state, MARCO)
+    assert refused.status_code == 400 and "someone else" in refused.json()["detail"]
+    assert finish(c, code, state).status_code == 400
+    for who in (ARNAV, MARCO):
+        assert not c.get("/v1/connect/google", headers=who).json()["connected"]
 
 
-def test_cancelling_at_google_connects_nothing(world):  # noqa: F811
-    c, st, tape, owner, run_ = world
-    fake, google = google_for(st.clock, st.live.bus)
-    st.google = google
-    state = parse_qs(
-        urlparse(c.get("/v1/connect/google/start", headers=ARNAV).json()["url"]).query
-    )["state"][0]
-    back = c.get(
-        "/v1/connect/google/callback",
-        params={"error": "access_denied", "state": state},
-        follow_redirects=False,
-    )
-    assert "google=cancelled" in back.headers["location"]
-    assert run_(lambda: google.store.account(owner.id)) is None
+def test_nobody_signed_in_finishes_nothing(linking):
+    c, st, fake, owner, run_ = linking
+    code, state = started(c, fake)
+    assert finish(c, code, state, None).status_code == 401
+    assert run_(lambda: st.google.store.account(owner.id)) is None
+    assert finish(c, code, state).status_code == 204  # and the state was not spent
+
+
+def test_an_expired_or_reused_state_is_refused(linking):
+    c, st, fake, owner, run_ = linking
+    code, state = started(c, fake)
+    assert finish(c, code, state).status_code == 204
+    assert finish(c, code, state).status_code == 400
+    code, state = started(c, fake)
+    key = f"google:state:{state}"
+    st.live.bus._values[key] = (st.live.bus._values[key][0], 0.0)
+    assert finish(c, code, state).status_code == 400
+
+
+def test_cancelling_at_google_connects_nothing(linking):
+    c, st, fake, owner, run_ = linking
+    _, state = started(c, fake)
+    url, _ = came_back(c, error="access_denied", state=state)
+    assert parse_qs(url.query) == {"google": ["cancelled"]}
+    assert finish(c, "x", state).status_code == 400
+    assert run_(lambda: st.google.store.account(owner.id)) is None
 
 
 def test_ticking_calendars_and_disconnecting_through_the_routes(world):  # noqa: F811

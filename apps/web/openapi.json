@@ -1179,6 +1179,26 @@
         "title": "Failed",
         "type": "object"
       },
+      "FinishIn": {
+        "properties": {
+          "code": {
+            "maxLength": 2000,
+            "title": "Code",
+            "type": "string"
+          },
+          "state": {
+            "maxLength": 200,
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "code"
+        ],
+        "title": "FinishIn",
+        "type": "object"
+      },
       "Forgotten": {
         "properties": {
           "forgotten": {
@@ -6485,10 +6505,74 @@
         "summary": "Tick"
       }
     },
+    "/v1/connect/google/finish": {
+      "post": {
+        "description": "Only the person who pressed Connect can finish it. The state is used up either way.",
+        "operationId": "finish_v1_connect_google_finish_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinishIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Finish"
+      }
+    },
     "/v1/connect/google/start": {
       "get": {
         "operationId": "start_v1_connect_google_start_get",
         "parameters": [
+          {
+            "in": "query",
+            "name": "surface",
+            "required": false,
+            "schema": {
+              "default": "web",
+              "enum": [
+                "web",
+                "app"
+              ],
+              "title": "Surface",
+              "type": "string"
+            }
+          },
           {
             "in": "header",
             "name": "x-dev-user",

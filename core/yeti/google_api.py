@@ -1,11 +1,11 @@
 """The Google Calendar routes: connect, pick calendars, disconnect.
 
-`start` and the rest are the signed-in person's own. `callback` is where Google sends the browser
-back, so it has no sign-in header: the single-use `state` says whose sign-in it finishes. It never
-shows a code or a token, it only sends the browser back to the web app with a word in the address.
+`start`, `finish` and the rest are the signed-in person's own. `callback` is where Google sends the
+browser back, with no sign-in header, so it links nothing: it hands `code` and `state` to a page of
+the web app, which calls `finish` signed in (Q92).
 """
 
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -36,6 +36,11 @@ class ConnectionOut(BaseModel):
     calendars: list[CalendarOut] = []
 
 
+class FinishIn(BaseModel):
+    state: str = Field(max_length=200)
+    code: str = Field(max_length=2000)
+
+
 class TicksIn(BaseModel):
     ids: list[str] = Field(max_length=250)
 
@@ -63,8 +68,10 @@ def make_router(app) -> APIRouter:
         return out
 
     @r.get("/v1/connect/google/start")
-    async def start(user: Annotated[User, Depends(member)]) -> StartOut:
-        return StartOut(url=await google().start(user.id))
+    async def start(
+        user: Annotated[User, Depends(member)], surface: Literal["web", "app"] = "web"
+    ) -> StartOut:
+        return StartOut(url=await google().start(user.id, surface))
 
     @r.get("/v1/connect/google/callback", include_in_schema=False)
     async def callback(
@@ -72,17 +79,27 @@ def make_router(app) -> APIRouter:
         code: Annotated[str, Query()] = "",
         error: Annotated[str, Query()] = "",
     ) -> RedirectResponse:
-        word = "connected"
+        """Links nothing: whoever's browser this is has not signed in here. It passes `code` and
+        `state` to a page of the web app, after the `#` so no server logs them."""
+        web = st.settings.webauthn_origin.rstrip("/")
+        if error or not code:  # the person pressed Cancel at Google
+            await st.google.bus.take(f"google:state:{state}")
+            return RedirectResponse(f"{web}/?google=cancelled", status_code=303)
+        rest = {"state": state, "code": code, "to": await st.google.surface_of(state)}
+        return RedirectResponse(f"{web}/connect/google#{urlencode(rest)}", status_code=303)
+
+    @r.post("/v1/connect/google/finish", status_code=204)
+    async def finish(body: FinishIn, user: Annotated[User, Depends(member)]) -> Response:
+        """Only the person who pressed Connect can finish it. The state is used up either way."""
         try:
-            if error or not code:  # the person pressed Cancel at Google
-                await st.google.bus.take(f"google:state:{state}")
-                word = "cancelled"
-            else:
-                await google().finish(code, state)
-        except (BadState, NotConfigured, NeedsReconnect, ConnectorError):
-            word = "failed"
-        back = st.settings.webauthn_origin.rstrip("/") + "/?" + urlencode({"google": word})
-        return RedirectResponse(back, status_code=303)
+            await google().finish(body.code, body.state, signed_in=user.id)
+        except (BadState, NeedsReconnect) as err:
+            raise HTTPException(400, str(err)) from None
+        except NotConfigured:
+            raise HTTPException(404, "Google Calendar isn't set up on this server") from None
+        except ConnectorError as err:
+            raise HTTPException(502, str(err)) from None
+        return Response(status_code=204)
 
     @r.patch("/v1/connect/google/calendars")
     async def tick(body: TicksIn, user: Annotated[User, Depends(member)]) -> list[CalendarOut]:
