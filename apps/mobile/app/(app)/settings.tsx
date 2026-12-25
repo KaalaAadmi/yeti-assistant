@@ -1,3 +1,4 @@
+import { dublinDay, isLastMethod, LAST_METHOD } from "@yeti/api-client";
 import { useFocusEffect, useRouter } from "expo-router";
 import { ChevronLeft } from "lucide-react-native";
 import { useCallback, useState } from "react";
@@ -28,9 +29,10 @@ const phoneStatus = (d: DeviceItem) => PHONE_STATUS[d.status ?? "active"] ?? d.s
 const thisPhoneStatus = (d: DeviceItem, kept: string) =>
   d.status === "pending" ? `${phoneStatus(d)} · code ${kept.slice(0, 4).toUpperCase()}` : phoneStatus(d);
 type NoticeSetting = components["schemas"]["NoticeSettingOut"];
+type Passkey = components["schemas"]["PasskeyRow"];
 
 export default function Settings() {
-  const { api, me, signOut } = useSession();
+  const { api, me, signOut, fresh } = useSession();
   const router = useRouter();
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
@@ -42,6 +44,8 @@ export default function Settings() {
   const mine = devices.some((d) => d.id === deviceId);
   const [noticeSettings, setNoticeSettings] = useState<NoticeSetting[]>([]);
   const [note, setNote] = useState<string | null>(null);
+  const [passkeys, setPasskeys] = useState<Passkey[]>([]);
+  const [lastOne, setLastOne] = useState<string | null>(null); // asked once already to remove it
   const say = useCallback((text: string) => setNote(text), []);
 
   const load = async () => {
@@ -57,6 +61,7 @@ export default function Settings() {
     void api.GET("/v1/devices").then(({ data }) => {
       if (data) setDevices(data);
     });
+    void api.GET("/v1/passkeys").then(({ data }) => setPasskeys(data?.items ?? []));
     void api.GET("/v1/notices/settings").then(({ data }) => {
       if (data) setNoticeSettings(data);
     });
@@ -74,8 +79,14 @@ export default function Settings() {
     setNote(data ? "Saved." : "That form of address isn't allowed. Use letters, spaces, ' - or . only, up to 30.");
   }
 
-  async function removeDevice(id: string) {
-    const res = await api.DELETE("/v1/devices/{device_id}", { params: { path: { device_id: id } } });
+  async function removeDevice(id: string, web = false) {
+    if (isLastMethod(id, devices, passkeys) && lastOne !== id) {
+      setLastOne(id);
+      return;
+    }
+    setLastOne(null);
+    const params = { params: { path: { device_id: id } } };
+    const res = await fresh(() => (web ? api.DELETE("/v1/passkeys/{device_id}", params) : api.DELETE("/v1/devices/{device_id}", params)));
     if (res.response.ok) {
       setNote("Device removed.");
       void load();
@@ -161,11 +172,26 @@ export default function Settings() {
                     <Text style={ty.body}>{d.platform.toUpperCase()} · {d.yours ? "Your phone" : d.person}</Text>
                     <Text style={ty.muted}>{phoneStatus(d)}</Text>
                   </View>
-                  <Button title="Remove" tone="danger" onPress={() => void removeDevice(d.id)} />
+                  <Button title={lastOne === d.id ? "Remove anyway" : "Remove"} tone="danger" onPress={() => void removeDevice(d.id)} />
                 </View>
               ))}
             </View>
           )}
+          {passkeys.length > 0 && (
+            <View style={{ gap: space[2], marginTop: space[2] }}>
+              <Text style={ty.caption}>BROWSER PASSKEYS</Text>
+              {passkeys.map((k) => (
+                <View key={k.id} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: space[1] }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={ty.body}>Browser · added {dublinDay(0, new Date(k.created_at))}</Text>
+                    <Text style={ty.muted}>{k.status === "pending" ? "Waiting for approval" : "Active"}</Text>
+                  </View>
+                  <Button title={lastOne === k.id ? "Remove anyway" : "Remove passkey"} tone="danger" onPress={() => void removeDevice(k.id, true)} />
+                </View>
+              ))}
+            </View>
+          )}
+          {lastOne && <Text accessibilityRole="alert" style={[ty.small, { color: color.state.danger }]}>{LAST_METHOD}</Text>}
         </Section>
         <Section title="Notices">
           <Text style={ty.body}>Notification Channels</Text>

@@ -30,7 +30,9 @@ export function fakeCore(routes: Record<string, Route>) {
     const text = req ? await req.clone().text() : (init?.body as string | undefined);
     // a recording goes up as form data, not as JSON text
     calls.push({ method, path: url.pathname, body: typeof text === "string" ? (text ? JSON.parse(text) : undefined) : text });
-    let route = routes[`${method} ${url.pathname}`];
+    // a dev core, unless the test says otherwise
+    const dev = url.pathname === "/v1/auth/config" ? () => json({ dev_login: true, issuer: null, client_id: null }) : undefined;
+    let route = routes[`${method} ${url.pathname}`] ?? dev;
     if (!route) {
       const match = Object.keys(routes).find((k) => {
         const [m, p] = k.split(" ");

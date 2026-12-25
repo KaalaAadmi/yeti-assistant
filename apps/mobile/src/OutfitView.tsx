@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Image, Text, View } from "react-native";
 import type { components, VerdictCard } from "@yeti/api-client";
 
@@ -21,8 +21,16 @@ const CARD = { alignSelf: "stretch", backgroundColor: color.surface.card, border
 
 /** A wardrobe picture: core serves it only to its owner, so the request carries the sign-in. */
 function useSource(path: string) {
-  const { me } = useSession();
-  return { uri: `${API_URL}/v1/wardrobe/${path}`, headers: { "X-Dev-User": me!.role } };
+  const { imageHeaders } = useSession();
+  const [headers, setHeaders] = useState<Record<string, string> | null>(null);
+  useEffect(() => {
+    let live = true;
+    void imageHeaders().then((h) => live && setHeaders(h));
+    return () => {
+      live = false;
+    };
+  }, [imageHeaders, path]);
+  return headers ? { uri: `${API_URL}/v1/wardrobe/${path}`, headers } : undefined;
 }
 
 /** An item's cut-out. `version` fetches it again after a new one is made. */

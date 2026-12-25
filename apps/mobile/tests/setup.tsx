@@ -9,6 +9,7 @@ jest.mock("expo-secure-store", () => {
     setItemAsync: jest.fn(async (k: string, v: string) => void store.set(k, v)),
     deleteItemAsync: jest.fn(async (k: string) => void store.delete(k)),
     __store: store,
+    WHEN_UNLOCKED_THIS_DEVICE_ONLY: "unlocked-this-device",
   };
 });
 jest.mock("expo-haptics", () => ({
@@ -47,6 +48,7 @@ jest.mock("expo-notifications", () => {
     setNotificationCategoryAsync: jest.fn(async () => ({})),
     setNotificationHandler: jest.fn(),
     setBadgeCountAsync: jest.fn(async () => true),
+    unregisterForNotificationsAsync: jest.fn(async () => {}),
   };
 });
 // The recorder and the player are native. tests/talk.test.tsx brings its own, which it can watch.

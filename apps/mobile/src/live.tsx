@@ -17,7 +17,7 @@ const LINGER_MS = 2000; // a finished request stays a moment, as on the web
 const CHANGES_APPROVALS = (e: LiveEvent) => e.type === "ready" || e.type === "link.requested" || e.type.startsWith("approval.");
 
 export function LiveProvider({ children, lingerMs = LINGER_MS }: { children: ReactNode; lingerMs?: number }) {
-  const { me } = useSession();
+  const { me, authFetch } = useSession();
   const [requests, setRequests] = useState<Requests>({});
   const [pulse, setPulse] = useState(0);
   const [offline, setOffline] = useState(false);
@@ -61,14 +61,14 @@ export function LiveProvider({ children, lingerMs = LINGER_MS }: { children: Rea
           );
         }
       },
-      { baseUrl: API_URL, onOffline: () => setOffline(true) },
+      { baseUrl: API_URL, fetchImpl: authFetch(), onOffline: () => setOffline(true) },
     );
     return () => {
       stop();
       live.forEach(clearTimeout);
       live.clear();
     };
-  }, [role, epoch, lingerMs]);
+  }, [role, epoch, lingerMs, authFetch]);
 
   return <LiveContext.Provider value={{ requests, offline, pulse, on, changed }}>{children}</LiveContext.Provider>;
 }

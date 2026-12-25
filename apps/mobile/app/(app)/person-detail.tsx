@@ -29,7 +29,7 @@ const lastSeen = (at: string | null | undefined): string => {
 
 export default function PersonDetail() {
   const { id } = useLocalSearchParams<{ id?: string }>();
-  const { api, me } = useSession();
+  const { api, me, fresh } = useSession();
   const router = useRouter();
 
   const [person, setPerson] = useState<Person | null>(null);
@@ -101,7 +101,7 @@ export default function PersonDetail() {
   };
 
   const removePhone = async (phone: Phone) => {
-    const problem = await refused(api.DELETE("/v1/devices/{device_id}", { params: { path: { device_id: phone.id } } }), "Could not remove that phone.");
+    const problem = await refused(fresh(() => api.DELETE("/v1/devices/{device_id}", { params: { path: { device_id: phone.id } } })), "Could not remove that phone.");
     if (problem) return setNote(problem);
     setPhones((prev) => prev.filter((p) => p.id !== phone.id));
   };
