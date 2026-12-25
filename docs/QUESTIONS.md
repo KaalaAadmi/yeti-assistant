@@ -327,3 +327,10 @@ was on the delete-first list, even with 952 GB free; it now shows the used and f
 delete-first list, as the web does, with no warning. Option A: leave it so. Option B: warn in both apps
 below 10% free. Option C: Sherpa says when it is low. Recommend B. Nothing depends on it.
 **ANSWERED (prompt 46): B. Built: both apps warn "Running low on space" below 10% free, with the used and free figures.**
+
+91. **Where core reads Authentik's signing keys.** Core learns the address from the issuer's discovery page,
+and the issuer is the address the apps use. AGENTS.md says API calls never use the
+`https://….home.arnavbhattacharya.com` names, and the connectors spec gives no inside address for Authentik.
+Option A: the issuer's own address. Option B: an inside address for the keys alone, in `OIDC_JWKS_URL`, with
+the issuer still checked exactly as the token says it. Recommend B; it is built (empty means A). Arnav gives
+the address, and the connectors spec should list it.

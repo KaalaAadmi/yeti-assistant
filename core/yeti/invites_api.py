@@ -137,7 +137,12 @@ async def remove_person(app, given: dict) -> ToolResult:
     link = export_link(app.state.settings.yeti_web_url)
     log.info("Removed a person; their export is at %s", link)  # no name in the log
     name = found["display_name"]
-    return ToolResult(f"{name} is removed. Their data is deleted in 7 days.", False)
+    # Q78: YETI has no admin access to Authentik, so the account is the owner's to disable
+    return ToolResult(
+        f"{name} is removed. Their data is deleted in 7 days. "
+        "Then, or once they have their export, disable their Authentik account.",
+        False,
+    )
 
 
 async def restore_person(app, given: dict) -> ToolResult:

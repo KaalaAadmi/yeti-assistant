@@ -62,6 +62,22 @@ Marks:
   Within 10 minutes of sign in, go to Settings -> "Register this iPhone" -> Face ID.
   Expect "Registered on this iPhone" status, phone listed in Mobile Settings, Web Settings ("Devices & Passkeys"), and Web People. (m2, m12)
 
+- [ ] **1.10 Authentik application for sign-in (m13).**
+  Before the apps can sign in (m13 S2), set this up so core accepts the tokens:
+  1. One OAuth2/OpenID provider, public client, PKCE. Select a **signing key** (RSA or EC P-256); with none,
+     tokens are signed with the client secret and core refuses them all. Select **no encryption key**.
+  2. Turn on **Include claims in id_token**, and request the `openid profile email offline_access` scopes.
+  3. Authentik's own email scope mapping says `email_verified: false`. Make your own mapping that returns
+     `{"email": request.user.email, "email_verified": request.user.attributes.get("email_verified", False)}`,
+     use it instead, and set `email_verified: true` in your own user's attributes. Nobody should be able to
+     change their own email in Authentik.
+  4. Lifetimes as Q87 says (access token 10 minutes).
+  5. In the box's `.env`: `OIDC_ISSUER_URL` exactly as the provider page shows it (with the trailing slash),
+     `OIDC_CLIENT_ID`, `YETI_OWNER_EMAIL`, `OIDC_JWKS_URL` if core reads keys by an inside address (Q91), and
+     `YETI_TRUSTED_PROXY` as Caddy's one fixed address on the `homelab` network.
+  Decode one access token (locally, never on a website): expect `iss`, `aud` = the client id, `azp`, `sub`,
+  `email`, `email_verified: true`, `auth_time`, and `alg` RS256 or ES256. (m13)
+
 ---
 
 ## Part 2: Journeys
@@ -326,6 +342,19 @@ Marks:
   Expect all eval suites to pass, including main agent, private routing, prompt injection resistance, tool selection, and attribution checks.
   Verify results recorded in `eval_runs` table. (m4, m5, m6, m8, m9, m10, m11)
 
+- [ ] **3.12 Sign-in refusals on the box (m13, after S2 and S3).**
+  1. With no owner yet, sign in from a phone with Tailscale **off** (through the tunnel): expect no owner to be
+     made. Core's log says why. A tunnel request reaching Caddy from inside the box must not count as
+     Tailscale: check the address the log shows.
+  2. Sign in over Tailscale: expect to be the owner. A second account with no invite is refused.
+  3. Open a join link signed in as a second Authentik account: expect that person in People. The same link
+     again, and a second link for the same account, are refused.
+  4. Remove that person: they are refused at once, `GET /v1/export` still gives their notes and memories for
+     7 days, and the approval's result tells you to disable their Authentik account afterwards (Q78).
+  5. Register a passkey or phone more than 10 minutes after signing in: expect "Sign out and in again".
+     Register a second one: it waits for an approval on the first.
+  6. Set `YETI_DEV_LOGIN=true` and restart: expect core not to start, naming the setting. Unset it. (m13)
+
 ---
 
 ## Results log
@@ -374,3 +403,5 @@ Marks:
 | 3.9 Person remove grace period | m5, m6 | | |
 | 3.10 60 fps & Reduce Motion | m12 | | |
 | 3.11 Full evals suite | m4, m5, m6, m8, m9, m10, m11 | | |
+| 1.10 Authentik application | m13 | | |
+| 3.12 Sign-in refusals | m13 | | |
