@@ -70,3 +70,15 @@ def test_no_owner_and_no_owner_email_stops_start_up(make_settings, monkeypatch):
     )
     with pytest.raises(Exception, match="YETI_OWNER_EMAIL"), client:
         pass
+
+
+def test_a_blank_owner_email_is_no_owner_email(make_settings, monkeypatch):
+    client, _, _ = boot(
+        make_settings,
+        monkeypatch,
+        yeti_env="production",
+        yeti_dev_login=False,
+        yeti_owner_email="   ",
+    )
+    with pytest.raises(Exception, match="YETI_OWNER_EMAIL"), client:
+        pass

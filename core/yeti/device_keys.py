@@ -229,9 +229,11 @@ class DeviceKeys:
                     "status": status,
                 },
             )
-        await self._announce(
-            user.id, f"A new {dev_name} was added for approvals. Not you? Remove it in Settings."
-        )
+        # only phones can be removed; there is no screen or route for a passkey yet
+        undo = "Remove it in Settings."
+        if platform == "web":
+            undo = "Reject its approval if one is waiting, and tell Arnav."
+        await self._announce(user.id, f"A new {dev_name} was added for approvals. Not you? {undo}")
 
     async def _announce(self, user_id: UUID, text: str) -> None:
         """Every add and removal is told on the web (a notice toast), to the person's other phones

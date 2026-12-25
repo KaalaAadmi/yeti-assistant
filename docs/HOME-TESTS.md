@@ -39,7 +39,7 @@ Marks:
 - [ ] **1.6 Database migrations and service start (m0, m3, m6, m9, m12).**
   Apply migrations: `cd core && uv run dbmate up`.
   Run Postgres closing test: `uv run pytest tests/test_closing.py` (verifies migration 16).
-  Start core: `uv run uvicorn yeti.main:app --host 0.0.0.0 --port 8000`.
+  Start core: `uv run uvicorn yeti.main:app --no-proxy-headers --host 0.0.0.0 --port 8000`.
   Start background worker: `uv run python -m yeti.worker`.
   Start Discord bot: `cd ../discord && uv run python -m yeti_discord`.
   Start web app: `cd ../apps/web && npm run dev`.
