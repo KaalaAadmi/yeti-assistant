@@ -3256,6 +3256,11 @@ export interface components {
             id: string;
             /** Role */
             role: string;
+            /**
+             * Version
+             * @description What a change to this person is made from: it moves when their role or grants do.
+             */
+            readonly version: string;
         };
         /** PersonPatch */
         PersonPatch: {
@@ -3265,6 +3270,8 @@ export interface components {
             grants?: ("shared_calendar" | "shared_lists" | "shared_notes" | "house_routines" | "house_devices")[] | null;
             /** Role */
             role?: ("partner" | "flatmate" | "guest") | null;
+            /** Version */
+            version?: string | null;
         };
         /** PhoneKeyIn */
         PhoneKeyIn: {

@@ -78,8 +78,10 @@ export function People({ me }: { me: Me }) {
 
   // nothing changes until it is approved (Q70), so the row keeps what core holds
   async function change(p: Person, body: components["schemas"]["PersonPatch"]) {
-    const { data } = await api(me.role).PATCH("/v1/people/{person_id}", { params: { path: { person_id: p.id } }, body });
-    setNote(data ? `Approve the change for ${p.display_name} in Approvals.` : "Could not ask for that change.");
+    // the version this page shows: core refuses a change made from a stale one, and says so
+    const { data, error } = await api(me.role).PATCH("/v1/people/{person_id}", { params: { path: { person_id: p.id } }, body: { ...body, version: p.version } });
+    const why = (error as { detail?: unknown } | undefined)?.detail;
+    setNote(data ? `Approve the change for ${p.display_name} in Approvals.` : typeof why === "string" ? why : "Could not ask for that change.");
     await load();
   }
 

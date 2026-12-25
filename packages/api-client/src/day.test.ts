@@ -1,7 +1,7 @@
 import type { Body } from "./day";
-import { describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
-import { dublinDay, dublinHour, dublinToday, linkParts, legLine, reminderWhen, weatherLines } from "./day";
+import { clockTime, dublinDay, dublinHour, dublinToday, linkParts, legLine, lowSpace, reminderWhen, weatherLines } from "./day";
 
 describe("dublinDay", () => {
   test("00:30 Irish summer time is already the new day, though UTC is not", () => {
@@ -38,6 +38,8 @@ test("only http and https addresses become links, without the full stop after th
 });
 
 test("the greeting, the date and a reminder's time are Dublin's, not the device's", () => {
+  const was = process.env.TZ;
+  process.env.TZ = "Europe/Dublin"; // no label here; the label has its own tests below
   const now = new Date("2026-12-24T22:30:00Z");
   expect(dublinHour(now)).toBe(22);
   expect(dublinToday(now)).toMatch(/Thursday.? 24 December/);
@@ -46,8 +48,40 @@ test("the greeting, the date and a reminder's time are Dublin's, not the device'
   // a one-off on another day says which day; today's is the time alone
   expect(reminderWhen({ ...r, repeats: false, due_at: "2026-12-25T18:00:00Z" }, now)).toMatch(/^Fri.? 25 Dec 18:00$/);
   expect(reminderWhen({ ...r, repeats: false, due_at: "2026-12-24T23:00:00Z" }, now)).toBe("23:00");
+  process.env.TZ = was;
 });
 
 // checked by tsc: a fixture cannot borrow another model's field
 // @ts-expect-error id is not a field of Ticked, and no model is just {id, done}
 export const borrowed: Body = { id: "x", done: true };
+
+describe("times on the house's clock, seen from a device in India", () => {
+  const was = process.env.TZ;
+  beforeAll(() => { process.env.TZ = "Asia/Kolkata"; });
+  afterAll(() => { process.env.TZ = was; });
+  // 21:30 UTC on 14 June: 22:30 in Dublin, 03:00 on the 15th in Kolkata
+  const at = "2026-06-14T21:30:00Z";
+
+  test("Dublin's time, labelled", () => {
+    expect(clockTime(at, new Date("2026-06-14T22:00:00Z"))).toBe("22:30 Dublin");
+  });
+  test("the day is Dublin's day, not the device's", () => {
+    expect(clockTime(at, new Date("2026-06-15T12:00:00Z"))).toBe("Sun 22:30 Dublin");
+    expect(clockTime(at, new Date("2026-06-15T12:00:00Z"), { day: "numeric", month: "short" })).toBe("14 Jun 22:30 Dublin");
+  });
+  test("no label when the device is in Dublin", () => {
+    process.env.TZ = "Europe/Dublin";
+    expect(clockTime(at, new Date("2026-06-14T22:00:00Z"))).toBe("22:30");
+    process.env.TZ = "Asia/Kolkata";
+  });
+  test("a reminder carries the label too, a place does not", () => {
+    const base = { id: "1", text: "x", status: "active", repeats: null, place: null, event: null, due_at: at } as unknown as Parameters<typeof reminderWhen>[0];
+    expect(reminderWhen(base, new Date("2026-06-14T22:00:00Z"))).toBe("22:30 Dublin");
+    expect(reminderWhen({ ...base, place: "home", event: "arrive" })).toBe("Arrive · home");
+  });
+});
+
+test("space is low only below a tenth free", () => {
+  expect(lowSpace({ free_bytes: 99, total_bytes: 1000 })).toBe(true);
+  expect(lowSpace({ free_bytes: 100, total_bytes: 1000 })).toBe(false);
+});

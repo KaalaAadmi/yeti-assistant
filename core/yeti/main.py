@@ -1145,7 +1145,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ) -> Asked:
         """Nothing changes until he approves it on his device (Q70)."""
         found = await existing_person(person_id)
-        fields = body.model_dump(exclude_unset=True, exclude={"grants"}, exclude_none=True)
+        fields = body.model_dump(
+            exclude_unset=True, exclude={"grants", "version"}, exclude_none=True
+        )
+        if ("role" in fields or body.grants is not None) and (
+            body.version != PersonOut(**found).version
+        ):
+            raise HTTPException(
+                409,
+                f"{found['display_name']} changed since this page was loaded, so nothing was"
+                " asked. Check and try again.",
+            )
         grants = list(dict.fromkeys(body.grants)) if body.grants is not None else None
         # Stored as what to add and take away, not as a list: two changes can wait at once, and
         # approving one must not bring back what the other removed.

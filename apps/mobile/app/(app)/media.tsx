@@ -10,7 +10,7 @@ import {
   View,
 } from "react-native";
 import type { components } from "@yeti/api-client";
-import { MEDIA_KIND_LABEL, MEDIA_KINDS } from "@yeti/api-client";
+import { lowSpace, MEDIA_KIND_LABEL, MEDIA_KINDS } from "@yeti/api-client";
 import { Check, ChevronLeft, Download, Film, HardDrive, Plus, Search } from "lucide-react-native";
 
 import { detailOf, refused } from "../../src/refused";
@@ -324,6 +324,9 @@ export default function Media() {
               <Text style={ty.h3} accessibilityRole="header">Space</Text>
             </View>
             <Text style={ty.body}>{`Used ${gb(spaceInfo.used_bytes)} of ${gb(spaceInfo.total_bytes)}, ${gb(spaceInfo.free_bytes)} free.`}</Text>
+            {lowSpace(spaceInfo) && (
+              <Text style={[ty.body, { color: color.state.danger }]} accessibilityRole="alert">{`Running low on space: ${gb(spaceInfo.used_bytes)} used, ${gb(spaceInfo.free_bytes)} free.`}</Text>
+            )}
             {spaceInfo.people.map((p) => (
               <Text key={p.requested_by_name} style={ty.small}>{`${p.requested_by_name}: ${p.items} items, ${gb(p.bytes)}`}</Text>
             ))}

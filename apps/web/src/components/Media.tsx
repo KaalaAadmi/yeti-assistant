@@ -4,7 +4,7 @@ import { Plus, Search } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api } from "@/api/client";
-import { MEDIA_KIND_LABEL, MEDIA_KINDS } from "@yeti/api-client";
+import { lowSpace, MEDIA_KIND_LABEL, MEDIA_KINDS } from "@yeti/api-client";
 import type { Me } from "@/session";
 import type { components } from "@yeti/api-client";
 
@@ -186,6 +186,7 @@ export function Media({ me }: { me: Me }) {
           <h2 className="caption">Space</h2>
           <div className="card">
             <p>Used {gb(space.used_bytes)} of {gb(space.total_bytes)}, {gb(space.free_bytes)} free.</p>
+            {lowSpace(space) && <p role="alert">Running low on space: {gb(space.used_bytes)} used, {gb(space.free_bytes)} free.</p>}
             <ul>
               {space.people.map((p) => (
                 <li key={p.requested_by_name}>{p.requested_by_name}: {p.items} items, {gb(p.bytes)}</li>

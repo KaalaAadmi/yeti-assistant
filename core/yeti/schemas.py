@@ -2,11 +2,13 @@
 from core's OpenAPI instead of written by hand. The chat stream is not here: OpenAPI cannot describe
 server-sent events, so `apps/web/src/api/stream.ts` documents `text`, `done` and `error`."""
 
+import hashlib
+import json
 from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, computed_field
 
 
 class DevUser(BaseModel):
@@ -219,6 +221,13 @@ class PersonOut(BaseModel):
     discord_name: str | None = None  # the name the linked account asked with; null for Arnav
     grants: list[str]
 
+    @computed_field
+    @property
+    def version(self) -> str:
+        """What a change to this person is made from: it moves when their role or grants do."""
+        held = json.dumps([self.role, sorted(self.grants)])
+        return hashlib.sha256(held.encode()).hexdigest()[:16]
+
 
 class PersonIn(BaseModel):
     display_name: Annotated[str, Field(min_length=1, max_length=80)]
@@ -231,6 +240,7 @@ class PersonPatch(BaseModel):
     role: Literal["partner", "flatmate", "guest"] | None = None
     email: str | None = None
     grants: list[Area] | None = None
+    version: str | None = None  # `PersonOut.version`: required to change a role or grants
 
 
 class ShareIn(BaseModel):

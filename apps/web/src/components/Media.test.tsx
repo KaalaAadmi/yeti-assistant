@@ -107,6 +107,17 @@ describe("Media", () => {
     await waitFor(() => expect(calls.find((c) => c.method === "POST")?.body.format).toBe("audiobook"));
   });
 
+  it.each([
+    [1e11, false],
+    [9.9e10, true],
+  ])("warns of low space below a tenth free, %d bytes free of 1 TB: %s", async (free, warns) => {
+    SPACE.free_bytes = free;
+    SPACE.used_bytes = 1e12 - free;
+    render(<Media me={arnav} />);
+    await screen.findByLabelText("Space");
+    expect(screen.queryByText(/Running low on space: \d+ GB used, \d+ GB free\./) !== null).toBe(warns);
+  });
+
   it("shows the space report to Arnav only", async () => {
     const { unmount } = render(<Media me={arnav} />);
     expect(await screen.findByLabelText("Space")).toBeInTheDocument();

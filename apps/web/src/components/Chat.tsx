@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { api, sendMessage } from "@/api/client";
 import type { Me } from "@/session";
-import { linkParts, type Draft, type OutfitCard, type RoutineCard as Card, type Source, type VerdictCard } from "@yeti/api-client";
+import { dublinHour, linkParts, type Draft, type OutfitCard, type RoutineCard as Card, type Source, type VerdictCard } from "@yeti/api-client";
 import { useCallMe } from "@/useCallMe";
 import { Outfit, Verdict } from "./Outfit";
 import { Requests } from "./Requests";
@@ -97,7 +97,7 @@ export function Chat({ me, onEdit = () => {} }: { me: Me; onEdit?: (d: Draft) =>
     void refreshList();
   }
 
-  const hour = new Date().getHours();
+  const hour = dublinHour();
   const hello = hour < 12 ? "Morning" : hour < 18 ? "Afternoon" : "Evening";
   const title = conversations.find((c) => c.id === current)?.first_message;
   const composer = (

@@ -560,9 +560,9 @@ describe("Media screen", () => {
 
 describe("People and Person Detail screens", () => {
   const PEOPLE: S["PersonOut"][] = [
-    { id: "1", display_name: "Arnav", role: "owner", email: null, discord_linked: false, discord_name: null, grants: [] },
-    { id: "2", display_name: "Priya", role: "partner", email: null, discord_linked: true, discord_name: "priya.s", grants: [] },
-    { id: "3", display_name: "Marco", role: "flatmate", email: null, discord_linked: false, discord_name: null, grants: [] },
+    { id: "1", display_name: "Arnav", role: "owner", email: null, version: "v1", discord_linked: false, discord_name: null, grants: [] },
+    { id: "2", display_name: "Priya", role: "partner", email: null, version: "v1", discord_linked: true, discord_name: "priya.s", grants: [] },
+    { id: "3", display_name: "Marco", role: "flatmate", email: null, version: "v1", discord_linked: false, discord_name: null, grants: [] },
   ];
   const PHONES: Record<string, object[]> = {
     "1": [
@@ -650,6 +650,15 @@ describe("History and Proposals screens", () => {
 
     expect(await screen.findByText("Turn off all lights")).toBeTruthy();
     expect(screen.getByText("Unlock garage")).toBeTruthy();
+  });
+
+  test("on a device in India a row's time is Dublin's, and says so", async () => {
+    const was = process.env.TZ;
+    process.env.TZ = "Asia/Kolkata";
+    await signedInAs("owner", "Arnav Bhattacharya");
+    await start({ ...NONE, "GET /v1/history": () => json(HISTORY_DATA) }, "/history");
+    expect(await screen.findByText("12 Oct 11:00 Dublin")).toBeTruthy();
+    process.env.TZ = was;
   });
 
   test("each row shows its state, and the chips narrow the list", async () => {

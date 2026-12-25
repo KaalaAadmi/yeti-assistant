@@ -326,3 +326,4 @@ neither the PRD nor the technical spec gives a figure. The phone warned "Low dis
 was on the delete-first list, even with 952 GB free; it now shows the used and free figures and the
 delete-first list, as the web does, with no warning. Option A: leave it so. Option B: warn in both apps
 below 10% free. Option C: Sherpa says when it is low. Recommend B. Nothing depends on it.
+**ANSWERED (prompt 46): B. Built: both apps warn "Running low on space" below 10% free, with the used and free figures.**

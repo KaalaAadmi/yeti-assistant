@@ -70,6 +70,12 @@ def approved(client, response, passkey):
     assert done.status_code == 200 and done.json()["ran"] is True, done.text
 
 
+def v(client, person_id):
+    """The version a page loaded now would send with a change."""
+    people = client.get("/v1/people", headers=ARNAV).json()
+    return next(p["version"] for p in people if p["id"] == str(person_id))
+
+
 # --- who can do what ---------------------------------------------------------------------
 
 
@@ -319,11 +325,17 @@ def test_someone_arnav_granted_the_category_can_approve_it_and_only_it(make_sett
         (waiting,) = access.approvals.values()
         assert pending(client, PRIYA) == []
         url = f"/v1/people/{priya.id}"
-        granted = client.patch(url, json={"grants": ["house_devices"]}, headers=ARNAV)
+        granted = client.patch(
+            url, json={"grants": ["house_devices"], "version": v(client, priya.id)}, headers=ARNAV
+        )
         approved(client, granted, arnav_key)
         assert [a["id"] for a in pending(client, PRIYA)] == [str(waiting.id)]
         assert decide(client, PRIYA, str(waiting.id), priya_key).json()["ran"] is True
-        approved(client, client.patch(url, json={"grants": []}, headers=ARNAV), arnav_key)
+        approved(
+            client,
+            client.patch(url, json={"grants": [], "version": v(client, priya.id)}, headers=ARNAV),
+            arnav_key,
+        )
         ask(client, MARCO)
         assert pending(client, PRIYA) == []
 
@@ -427,7 +439,9 @@ def test_arnav_adds_changes_and_removes_people_and_a_removed_person_is_out(
         ) == 1
         assert (sam["role"], sam["grants"]) == ("flatmate", ["house_devices"])
         url = f"/v1/people/{sam['id']}"
-        changed = client.patch(url, json={"role": "partner"}, headers=ARNAV)
+        changed = client.patch(
+            url, json={"role": "partner", "version": v(client, sam["id"])}, headers=ARNAV
+        )
         approved(client, changed, arnav_key)
         (now,) = [p for p in client.get("/v1/people", headers=ARNAV).json() if p["id"] == sam["id"]]
         assert now["role"] == "partner" and now["grants"] == ["house_devices"]
@@ -438,7 +452,11 @@ def test_arnav_adds_changes_and_removes_people_and_a_removed_person_is_out(
         assert client.delete(f"/v1/people/{sam['id']}", headers=ARNAV).status_code == 404
         owner = await_user(users, "owner")
         for call in (
-            lambda: client.patch(f"/v1/people/{owner.id}", json={"role": "guest"}, headers=ARNAV),
+            lambda: client.patch(
+                f"/v1/people/{owner.id}",
+                json={"role": "guest", "version": v(client, owner.id)},
+                headers=ARNAV,
+            ),
             lambda: client.delete(f"/v1/people/{owner.id}", headers=ARNAV),
         ):
             assert call().status_code == 400  # there is always one owner
@@ -447,8 +465,14 @@ def test_arnav_adds_changes_and_removes_people_and_a_removed_person_is_out(
 
 
 CHANGES = {
-    "role": lambda c, url: c.patch(url, json={"role": "partner"}, headers=ARNAV),
-    "grants": lambda c, url: c.patch(url, json={"grants": ["shared_lists"]}, headers=ARNAV),
+    "role": lambda c, url: c.patch(
+        url, json={"role": "partner", "version": v(c, url.rsplit("/", 1)[1])}, headers=ARNAV
+    ),
+    "grants": lambda c, url: c.patch(
+        url,
+        json={"grants": ["shared_lists"], "version": v(c, url.rsplit("/", 1)[1])},
+        headers=ARNAV,
+    ),
     "removal": lambda c, url: c.delete(url, headers=ARNAV),
 }
 
@@ -491,8 +515,13 @@ def test_two_waiting_grant_changes_do_not_undo_each_other(make_settings, monkeyp
         set_person(client, marco.id, grants=["shared_lists", "house_devices"])
         url = f"/v1/people/{marco.id}"
         # each is one box unticked while the other still waits, as the web app sends it
-        first = client.patch(url, json={"grants": ["house_devices"]}, headers=ARNAV)
-        second = client.patch(url, json={"grants": ["shared_lists"]}, headers=ARNAV)
+        seen = v(client, marco.id)
+        first = client.patch(
+            url, json={"grants": ["house_devices"], "version": seen}, headers=ARNAV
+        )
+        second = client.patch(
+            url, json={"grants": ["shared_lists"], "version": seen}, headers=ARNAV
+        )
         approved(client, first, arnav_key)
         approved(client, second, arnav_key)
         rows = client.get("/v1/people", headers=ARNAV).json()

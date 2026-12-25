@@ -20,7 +20,7 @@ const USERS: S["DevUser"][] = [
   { id: "4", display_name: "Jess", role: "guest" },
 ];
 const APPROVAL: S["ApprovalOut"] = { requested_by: null, approver_id: null, id: "a1", category: "shared_house", area: "house_devices", result: null, summary: "Turn on garage lights", status: "pending", outcome: null, expires_at: "2030-01-01T00:00:00Z" };
-const PERSON: S["PersonOut"] = { id: "p1", display_name: "Marco", email: null, role: "flatmate", grants: [] as string[], discord_linked: false };
+const PERSON: S["PersonOut"] = { id: "p1", display_name: "Marco", email: null, role: "flatmate", grants: [] as string[], version: "v1", discord_linked: false };
 
 type Call = { url: string; method: string; headers: Record<string, string>; body: unknown };
 let calls: Call[];
@@ -162,7 +162,7 @@ test("only the owner has People; a grant is a PATCH", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "People" }));
   await userEvent.click(await within(await screen.findByRole("table")).findByRole("checkbox", { name: "Devices" }));
   await waitFor(() => expect(calls.some((c) => c.method === "PATCH")).toBe(true));
-  expect(calls.find((c) => c.method === "PATCH")!.body).toEqual({ grants: ["house_devices"] });
+  expect(calls.find((c) => c.method === "PATCH")!.body).toEqual({ grants: ["house_devices"], version: "v1" });
 });
 
 test("settings loads your own style and saves a change with a PATCH; a guest has no Settings", async () => {

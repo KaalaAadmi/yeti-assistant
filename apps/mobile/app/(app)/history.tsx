@@ -11,7 +11,7 @@ import {
 import { ChevronLeft, Lock } from "lucide-react-native";
 import type { components } from "@yeti/api-client";
 
-import { CHANNEL } from "@yeti/api-client";
+import { CHANNEL, clockTime } from "@yeti/api-client";
 import { useSession } from "../../src/session";
 import { color, radius, space, ty } from "../../src/theme";
 import { IconButton, Screen } from "../../src/ui";
@@ -137,9 +137,7 @@ export default function History() {
           <View style={{ gap: space[2] }}>
             {filtered.map((item) => {
               const label = item.input_text;
-              let time = "";
-              const d = new Date(item.created_at);
-              time = isNaN(d.getTime()) ? item.created_at : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+              const time = isNaN(Date.parse(item.created_at)) ? item.created_at : clockTime(item.created_at, new Date(), { day: "numeric", month: "short" });
               const state = stateOf(item);
 
               return (

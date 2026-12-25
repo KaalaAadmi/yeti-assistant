@@ -5,14 +5,13 @@ import { useCallback, useEffect, useState } from "react";
 
 import { api } from "@/api/client";
 import { watchEvents } from "@/api/events";
-import { type components, reminderWhen } from "@yeti/api-client";
+import { type components, clockTime, reminderWhen } from "@yeti/api-client";
 import type { Me } from "@/session";
 
 type Reminder = components["schemas"]["ReminderOut"];
 type Timer = components["schemas"]["TimerOut"];
 const fail = "Something went wrong on the server. Please try again.";
 export const CHANGED = "reminders-changed";
-const time = (iso: string) => new Date(iso).toLocaleTimeString("en-IE", { timeZone: "Europe/Dublin", hour: "2-digit", minute: "2-digit", hour12: false });
 const clock = (ms: number) => {
   const s = Math.max(0, Math.round(ms / 1000));
   return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
@@ -126,7 +125,7 @@ export function Reminders({ me }: { me: Me }) {
             <div key={r.id} className="row">
               <Bell size={20} />
               <span className="grow">{r.text}</span>
-              <span className="mono">{r.delivered_at ? time(r.delivered_at) : ""}</span>
+              <span className="mono">{r.delivered_at ? clockTime(r.delivered_at) : ""}</span>
               {r.mine && <button onClick={() => void act(r, "snooze")} aria-label={`Snooze ${r.text}`}>Snooze</button>}
               <button onClick={() => void act(r, "done")} aria-label={`Done ${r.text}`}>Done</button>
             </div>

@@ -3086,6 +3086,12 @@
           "role": {
             "title": "Role",
             "type": "string"
+          },
+          "version": {
+            "description": "What a change to this person is made from: it moves when their role or grants do.",
+            "readOnly": true,
+            "title": "Version",
+            "type": "string"
           }
         },
         "required": [
@@ -3094,7 +3100,8 @@
           "role",
           "email",
           "discord_linked",
-          "grants"
+          "grants",
+          "version"
         ],
         "title": "PersonOut",
         "type": "object"
@@ -3148,6 +3155,17 @@
               }
             ],
             "title": "Role"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
           }
         },
         "title": "PersonPatch",

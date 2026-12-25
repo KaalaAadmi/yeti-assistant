@@ -69,19 +69,16 @@ export default function PersonDetail() {
     }, [id, load]),
   );
 
-  const changeRole = async (newRole: "partner" | "flatmate" | "guest") => {
-    if (!id || !isOwner) return;
-    try {
-      // nothing changes until it is approved (Q70), so the screen keeps the current role
-      const { data } = await api.PATCH("/v1/people/{person_id}", {
-        params: { path: { person_id: id } },
-        body: { role: newRole },
-      });
-      setNote(data ? `Approve the change to ${newRole} in Approvals.` : "Could not change role.");
-    } catch {
-      setNote("Could not change role.");
-    }
+  // Nothing changes until it is approved (Q70), so the screen keeps what core holds. The change
+  // carries the version on screen: core refuses a stale one, says why, and the screen reloads.
+  const change = async (body: components["schemas"]["PersonPatch"], asked: string) => {
+    if (!person || !isOwner) return;
+    const problem = await refused(api.PATCH("/v1/people/{person_id}", { params: { path: { person_id: person.id } }, body: { ...body, version: person.version } }), "Could not ask for that change.");
+    if (problem) await load();
+    setNote(problem ?? asked);
   };
+
+  const changeRole = (newRole: "partner" | "flatmate" | "guest") => change({ role: newRole }, `Approve the change to ${newRole} in Approvals.`);
 
   const removePerson = async () => {
     if (!id || !isOwner) return;
@@ -96,13 +93,11 @@ export default function PersonDetail() {
     }
   };
 
-  // nothing changes until it is approved (Q70), so the chips keep what core holds
   const toggleGrant = async (grant: (typeof GRANTS)[number][0]) => {
     if (!person) return;
     const has = person.grants.includes(grant);
     const grants = GRANTS.map(([g]) => g).filter((g) => (g === grant ? !has : person.grants.includes(g)));
-    const problem = await refused(api.PATCH("/v1/people/{person_id}", { params: { path: { person_id: person.id } }, body: { grants } }), "Could not ask for that change.");
-    setNote(problem ?? `Approve the change for ${person.display_name} in Approvals.`);
+    await change({ grants }, `Approve the change for ${person.display_name} in Approvals.`);
   };
 
   const removePhone = async (phone: Phone) => {

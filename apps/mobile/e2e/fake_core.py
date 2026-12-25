@@ -463,7 +463,7 @@ async def create_media_request(request: Request):
 @app.get("/v1/people")
 def get_people():
     return [
-        {**u, "email": None, "discord_linked": u["role"] != "guest", "discord_name": {"1": "arnav#42", "2": "marco.d"}.get(u["id"]), "grants": []}
+        {**u, "email": None, "discord_linked": u["role"] != "guest", "discord_name": {"1": "arnav#42", "2": "marco.d"}.get(u["id"]), "grants": [], "version": "v1"}
         for u in USERS
     ]
 
