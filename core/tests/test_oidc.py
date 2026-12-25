@@ -53,7 +53,12 @@ async def test_auth_time_is_never_taken_from_iat(claimed):
 
 
 OTHER_RSA = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-NOW = int(time.time())
+
+
+def soon(seconds: int) -> int:
+    """From the moment the token is made: the suite runs long enough for a fixed time to age."""
+    return int(time.time()) + seconds
+
 
 # every token core must refuse, by name
 BAD = {
@@ -62,10 +67,10 @@ BAD = {
     "wrong audience": lambda i: i.mint("s", aud="another-app", azp="another-app"),
     "audience list without ours": lambda i: i.mint("s", aud=["a", "b"]),
     "no audience": lambda i: i.mint("s", aud=None),
-    "expired past the leeway": lambda i: i.mint("s", exp=NOW - 90),
+    "expired past the leeway": lambda i: i.mint("s", exp=soon(-90)),
     "no expiry": lambda i: i.mint("s", exp=None),
-    "not yet valid": lambda i: i.mint("s", nbf=NOW + 120),
-    "issued in the future": lambda i: i.mint("s", iat=NOW + 120, exp=NOW + 900),
+    "not yet valid": lambda i: i.mint("s", nbf=soon(120)),
+    "issued in the future": lambda i: i.mint("s", iat=soon(120), exp=soon(900)),
     "no issued-at": lambda i: i.mint("s", iat=None),
     "no subject": lambda i: i.mint("s", sub=None),
     "empty subject": lambda i: i.mint(""),

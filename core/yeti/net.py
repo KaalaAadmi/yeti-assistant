@@ -1,0 +1,31 @@
+"""Whose address is calling. Core must run with uvicorn's `--no-proxy-headers`, or uvicorn
+rewrites the peer from the header before this is asked."""
+
+from ipaddress import IPv4Address, IPv6Address, ip_address, ip_network
+
+from starlette.requests import HTTPConnection
+
+TAILSCALE = (ip_network("100.64.0.0/10"), ip_network("fd7a:115c:a1e0::/48"))
+Address = IPv4Address | IPv6Address
+
+
+def _address(text: str) -> Address | None:
+    try:
+        found = ip_address(text.strip())
+    except ValueError:
+        return None
+    return getattr(found, "ipv4_mapped", None) or found
+
+
+def client_ip(request: HTTPConnection, proxy: Address | None) -> Address | None:
+    """The caller's address. `proxy` is Caddy's one address: only its `X-Forwarded-For` is
+    believed, and only the last entry, the one Caddy itself wrote."""
+    peer = _address(request.client.host) if request.client else None
+    forwarded = request.headers.getlist("x-forwarded-for")
+    if peer and proxy and forwarded and peer == proxy:
+        return _address(forwarded[-1].split(",")[-1])
+    return peer
+
+
+def is_tailscale(address: Address | None) -> bool:
+    return address is not None and any(address in net for net in TAILSCALE)
