@@ -105,8 +105,24 @@ The dev login is the everyday way in. Core also takes Authentik access tokens wh
 cd core && uv run python -m tests.idp   # a test issuer on 127.0.0.1:9100; prints both settings
 ```
 
-`GET /application/o/yeti/authorize?login_hint=<sub>` signs that `sub` in with no password (PKCE
-required). Core runs with `--no-proxy-headers`, so that only `YETI_TRUSTED_PROXY` says where a
+Put both settings in `.env`, restart core, and give the four seeded people their test accounts:
+
+```bash
+psql "<the dev database>" -c "update users set authentik_sub = role || '-sub'"
+(cd apps/web && OIDC_ISSUER_URL=http://127.0.0.1:9100/application/o/yeti/ npm run dev)
+```
+
+"Sign in" then shows the issuer's list of people (`owner-sub` is Arnav). The phone app asks core for the
+issuer, so it needs no setting of its own. The dev picker stays beside the button while `YETI_DEV_LOGIN` is
+on, in development builds only. Both sign-ins checked for real (core with `YETI_DEV_LOGIN=false`):
+
+```bash
+(cd apps/web && npx next build && OIDC_ISSUER_URL=http://127.0.0.1:9100/application/o/yeti/ npx next start)
+(cd apps/web && node e2e/signin.mjs)                    # in the system Chrome; fails on any CSP violation
+maestro test apps/mobile/e2e/sign_in.yaml               # booted Simulator, Metro on 8081, core on localhost
+```
+
+Core runs with `--no-proxy-headers`, so that only `YETI_TRUSTED_PROXY` says where a
 request came from. The tests run the permission rules with both kinds of sign-in.
 
 ### The web app

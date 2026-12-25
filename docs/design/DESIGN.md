@@ -212,6 +212,9 @@ Below 900 px, the sidebar becomes a top bar with a menu sheet.
 
 | Screen | What it must show |
 |---|---|
+| Sign in | the orb and "Sign in"; the dev picker under it only in a development build with dev login on; "Signed out. Sign in again." after a refused refresh |
+| Export (someone removed) | "Take your things": one button, Download my data |
+| Finish Google Calendar | "Connecting…", a refusal in core's words, or "Finish in the YETI app" when the phone started it |
 | Sign in (dev picker) | the mascot, "Who's talking to YETI?", one row per person with their role; the chosen row gets a pink border |
 | Chat, empty | the mascot, a greeting, suggestion chips, the focused composer |
 | Chat, active | a conversation list (search, Today/Yesterday); the thread with bubbles, source chips, the status card and a streaming reply |
@@ -248,6 +251,8 @@ and Settings live under More. A guest sees no tab bar.
 
 | Screen | Notes |
 |---|---|
+| Sign in | the orb and "Sign in"; then, with no way to approve yet, "Register with Face ID" or "Not now" |
+| One more step | after registering a second device: approve it elsewhere, matching the code shown |
 | Sign in (dev picker) | the orb, rows per person; the chosen row is pink |
 | Chat, empty | a big idle orb, greeting, suggestions, the composer above the tab bar |
 | Chat, working | back, title, surface chip; bubbles; the status card with sub-steps; the streaming caret |

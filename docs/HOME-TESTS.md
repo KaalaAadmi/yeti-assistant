@@ -75,6 +75,12 @@ Marks:
   5. In the box's `.env`: `OIDC_ISSUER_URL` exactly as the provider page shows it (with the trailing slash),
      `OIDC_CLIENT_ID`, `YETI_OWNER_EMAIL`, `OIDC_JWKS_URL` if core reads keys by an inside address (Q91), and
      `YETI_TRUSTED_PROXY` as Caddy's one fixed address on the `homelab` network.
+  6. `OIDC_JWKS_URL` is usually `http://<authentik container>:9000/application/o/<app slug>/jwks/`. Check it
+     from inside core's container before relying on it (Q91).
+  7. Add the two redirect addresses, exactly: `yeti://auth` (phone) and `https://<the web app's name>/auth`.
+     Allow the web app's origin, or Authentik refuses the browser's token request.
+  8. The web app's container needs `OIDC_ISSUER_URL` too: its security policy lets the page talk to core and
+     the issuer only. `NEXT_PUBLIC_YETI_CORE_URL` is fixed when the web image is built.
   Decode one access token (locally, never on a website): expect `iss`, `aud` = the client id, `azp`, `sub`,
   `email`, `email_verified: true`, `auth_time`, and `alg` RS256 or ES256. (m13)
 
@@ -280,6 +286,20 @@ Marks:
   and nothing is read aloud. With `YETI_TTS_VOICE` empty, a spoken reply still plays (LiteLLM's mapping
   picks the voice); if it fails, set the voice name your speech model uses. (prompt 44)
 
+- [ ] **2.23 Sign in on the web and the iPhone (m13). [iPhone] [2nd person]**
+  1. On the Mac's browser, press Sign in and use your real account: expect Chat, then an offer to add this
+     browser's passkey. Add it. Reload: still signed in. Open the browser's console: no "Content Security
+     Policy" lines while you open Today, Media, the Wardrobe, hold the mic and hear a reply.
+  2. On the iPhone (a build with `APP_VARIANT` unset): Sign in; expect no development picker, then
+     "Register with Face ID". Its card waits for the browser; the codes match; approve it.
+  3. Leave both for an hour, then use them: no sign-in asked. Turn core off and on: still signed in.
+  4. Settings, remove the passkey more than 10 minutes after signing in: expect Authentik to ask again, then
+     the removal. Removing your last way to approve warns first.
+  5. Connect Google Calendar from the web: it finishes on the web. From the phone: the page offers "Finish in
+     the YETI app", and the app says it's connected. Send the web address from one person's Connect to the
+     other person: expect a refusal and no calendar linked.
+  6. Invite your second person: the link asks them to sign in, then joins them. Open it again: "already used".
+
 ---
 
 ## Part 3: Failure, Security and Quality checks
@@ -351,10 +371,15 @@ Marks:
      again, and a second link for the same account, are refused.
   4. Remove that person: they are refused at once, `GET /v1/export` still gives their notes and memories for
      7 days, and the approval's result tells you to disable their Authentik account afterwards (Q78).
-  5. Register a passkey or phone more than 10 minutes after signing in: expect "Sign out and in again".
-     Register a second one: it waits for an approval on the first, and the card ends with the code the new
+  5. Register a passkey or phone more than 10 minutes after signing in: expect Authentik to ask you to sign
+     in again first. Register a second one: it waits for an approval on the first, and the card ends with the code the new
      device shows. Reject a card whose code does not match.
   6. Set `YETI_DEV_LOGIN=true` and restart: expect core not to start, naming the setting. Unset it. (m13)
+
+- [ ] **3.13 One browser, two people (m13). [2nd person]**
+  1. Sign out on the web. Open a new tab and press Sign in: expect Authentik to ask for a password again.
+  2. On the iPhone, sign out, then let the second person sign in: none of your chat, settings or notices show.
+  3. Remove the second person, then open `/export` as them: the download works and nothing else does. (m13)
 
 ---
 
@@ -393,6 +418,7 @@ Marks:
 | 2.20 Inviting someone | m12b | | |
 | 2.21 Services, System and Usage | m12b | | |
 | 2.22 Hold to talk | m12b | | |
+| 2.23 Sign in on web and iPhone | m13 | | |
 | 3.1 Offline chat queue | m12 | | |
 | 3.2 Push routing | m12 | | |
 | 3.3 Device lifecycle | m12 | | |
@@ -406,3 +432,4 @@ Marks:
 | 3.11 Full evals suite | m4, m5, m6, m8, m9, m10, m11 | | |
 | 1.10 Authentik application | m13 | | |
 | 3.12 Sign-in refusals | m13 | | |
+| 3.13 One browser, two people | m13 | | |

@@ -51,6 +51,9 @@ Each is one branch review. All of it is built and tested here against fakes.
   `auth_time`, which is Authentik's own login, so ask for `prompt=login` or `max_age` first.
 - **Done when:** web and Jest tests sign in, refresh and sign out against the test issuer; the
   Maestro flow signs in on the Simulator; the dev picker appears only when core says dev login is on.
+- **Done (prompt 47).** Also Part A of that prompt and Q92. Details in `docs/m13-s2-plan.md`.
+- From S2, for S3 and S4: the tunnel paths (Q93); `yeti-web` needs `OIDC_ISSUER_URL` at run time and
+  `NEXT_PUBLIC_YETI_CORE_URL` at build time; the provider needs the `yeti://auth` and web `/auth` redirects.
 
 ### S3. Network rules and start-up checks
 - Owner and admin routes accept Tailscale addresses only (TRD "Security model"; API: people,

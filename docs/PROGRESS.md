@@ -1448,3 +1448,37 @@ typechecks and ruff clean.
 **Try it.** The dev login works as before. For tokens, see "Sign-in with tokens" in `README.md`.
 
 **Next.** S2: sign-in on the web and the phone. Arnav: Q91, Q92, and HOME-TESTS 1.10.
+
+## Milestone 13, session 2: sign-in in the apps (2026-12-25, branch `m13-production`, from `0f08d61`)
+
+**Done.**
+- Part A: removing a phone or passkey needs a sign-in under 10 minutes old; passkeys can be removed in both
+  apps, with a warning for the last way to approve; the event socket closes when its token expires; a
+  waiting People change is re-checked when approved; times in notice text and routine approvals say Dublin.
+- Q92: Google's callback links nothing; a signed-in call finishes it, and only for the person who started.
+- S2: both apps sign in with PKCE (`oidc-client-ts`, `expo-auth-session`), refresh once at a time with
+  rotation, and sign out. Join, `/export` and the calendar page on the web. The dev picker is in
+  development builds only. The web app runs under a content security policy (`apps/web/src/proxy.ts`).
+
+**Reviews.** One reviewer on core found: a removal could race a registration; the new log redaction broke
+uvicorn's access line; routine approval notices lacked "Dublin". One told to steal or replay a token found no
+remote way. It found: after sign-out a new tab could ride on the issuer's session; on the phone a second
+person saw the first one's loaded screens; a retried request could go out under the next person's token; the
+web's revocation could be cancelled by the redirect; a loose check on the return path. All fixed with tests.
+
+**Known limits, not fixed.**
+- A duplicated browser tab shares the refresh token, so the second of the two to use it is signed out.
+- iOS keeps the Keychain when the app is deleted, so a reinstall resumes the sign-in.
+- On Android the sign-in browser may keep the issuer's cookie (only iOS honours the private session).
+- Cancelling at Google after starting on the phone lands on the web app, with no link back.
+- A live-event ticket bought just after a token expired closes at once and is retried until the refresh.
+- The web's policy allows images from any `https:` address (media posters come from wherever Sherpa says).
+
+**Checks.** Core 2380 passed, 13 skipped (Postgres tests on); Discord 87; api-client 74; web 199; phone 225;
+typechecks and ruff clean. Real core and test issuer: `apps/web/e2e/signin.mjs` on a production build (no
+CSP violations; a spoken reply's audio was not exercised) and `apps/mobile/e2e/sign_in.yaml` on the Simulator.
+Nothing was tried against a real Authentik or a real iPhone.
+
+**Try it.** `README.md`, "Sign-in with tokens".
+
+**Next.** S3: Tailscale-only routes, the rate limit, start-up checks. Arnav: Q93, Q94, HOME-TESTS 1.10.

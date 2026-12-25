@@ -334,6 +334,8 @@ and the issuer is the address the apps use. AGENTS.md says API calls never use t
 Option A: the issuer's own address. Option B: an inside address for the keys alone, in `OIDC_JWKS_URL`, with
 the issuer still checked exactly as the token says it. Recommend B; it is built (empty means A). Arnav gives
 the address, and the connectors spec should list it.
+**ANSWERED (prompt 47): B, as built. Arnav supplies `OIDC_JWKS_URL` at home, usually
+`http://<authentik container>:9000/application/o/<app slug>/jwks/` on the `homelab` network.**
 
 92. **The Google Calendar link isn't tied to who started it.** Older than sign-in, found by its review. The
 callback needs no sign-in and trusts `state`, so someone who starts "Connect calendar", sends the link to
@@ -342,5 +344,22 @@ login this meant little; with real accounts it matters. Option A: the callback h
 page of the web app, which finishes through a signed-in call, and core refuses if the signed-in person is not
 the one who started (core's `finish` already takes `signed_in`). Option B: a cookie set at start, which
 fails when the phone opens another browser. Recommend A, built with the web sign-in (S2), before anyone
-else moves in. Not built.
+else moves in.
+**ANSWERED (prompt 47): A. Built in S2: the page finishes through a signed-in call; when Connect was
+started on the phone it offers "Finish in the YETI app", and the app finishes with its own token.**
+
+93. **What else must the tunnel serve?** Q79 opens the join page, its call and the Google callback. Signing
+in from outside also needs the web pages `/auth`, `/connect/google` and `/export`, the web app's
+`/_next/static` files, and core's `/v1/auth/config`, `/v1/connect/google/finish` and `/v1/export`. Option A:
+add exactly those to the tunnel. Option B: the pages and files only work over Tailscale, so only Arnav can
+join, export or connect a calendar. Recommend A; S3 and S4 need the answer.
 **Waiting for Arnav.**
+
+94. **Signing out of YETI leaves Authentik signed in.** The spec says sign out clears tokens, the push
+token and notices, and it does. Built as well: the next sign-in asks Authentik for the password again
+(`prompt=login`). Someone who opens Authentik itself in that browser is still signed in there. Option A:
+leave it. Option B: sign out also ends the Authentik session (its end-session page), which signs the person
+out of their other house apps in that browser too and needs a redirect address in the provider. Recommend
+A, and say "sign out of Authentik too" on a shared computer.
+**Waiting for Arnav.**
+
