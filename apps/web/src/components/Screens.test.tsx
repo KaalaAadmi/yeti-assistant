@@ -294,7 +294,9 @@ test("Settings lists your phones in plain words with Remove, and People lets Arn
   ];
   await signInAs(/Marco/);
   await userEvent.click(await screen.findByRole("button", { name: "Settings" }));
-  expect(await screen.findByText(/Waiting for approval from your web app · code D1AA/)).toBeInTheDocument();
+  expect(await screen.findByText(/Waiting for approval from your web app/)).toBeInTheDocument();
+  // a code built from core's list would match a swapped-in key's card, so the list has none
+  expect(screen.queryByText(/code D1AA/)).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Remove device d1aa9f00-0000" }));
   await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.url === "/v1/devices/d1aa9f00-0000")).toBe(true));
   await waitFor(() => expect(screen.queryByText(/Waiting for approval from your web app/)).not.toBeInTheDocument());

@@ -22,9 +22,11 @@ const KIND_NAME: Record<string, string> = { reminder: "Reminders", brief: "Morni
 
 type DeviceItem = components["schemas"]["PhoneOut"];
 const PHONE_STATUS: Record<string, string> = { active: "Active", pending: "Waiting for approval from your web app" };
-/** A waiting phone's approval card ends with the same code (core: `code_of`). */
-const phoneStatus = (d: DeviceItem) =>
-  d.status === "pending" ? `${PHONE_STATUS.pending} · code ${d.id.slice(0, 4).toUpperCase()}` : PHONE_STATUS[d.status ?? "active"] ?? d.status;
+const phoneStatus = (d: DeviceItem) => PHONE_STATUS[d.status ?? "active"] ?? d.status;
+/** A waiting phone's approval card ends with the same code (core: `code_of`). Only from the id this
+ * phone kept: core's list holds whatever key is waiting now, swapped in or not. */
+const thisPhoneStatus = (d: DeviceItem, kept: string) =>
+  d.status === "pending" ? `${phoneStatus(d)} · code ${kept.slice(0, 4).toUpperCase()}` : phoneStatus(d);
 type NoticeSetting = components["schemas"]["NoticeSettingOut"];
 
 export default function Settings() {
@@ -148,7 +150,7 @@ export default function Settings() {
         <TapToTalk />
         <Section title="This iPhone & Devices">
           <Text style={ty.body}>Approvals with Face ID</Text>
-          <Text style={ty.muted}>{mine ? phoneStatus(devices.find((d) => d.id === deviceId)!) : "Not registered"}</Text>
+          <Text style={ty.muted}>{mine ? thisPhoneStatus(devices.find((d) => d.id === deviceId)!, deviceId!) : "Not registered"}</Text>
           <Button title={mine ? "Register this iPhone again" : "Register this iPhone"} tone="secondary" onPress={() => router.push("/register")} />
           {devices.length > 0 && (
             <View style={{ gap: space[2], marginTop: space[2] }}>
