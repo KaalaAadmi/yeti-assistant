@@ -37,7 +37,7 @@ the old ones: always read the current files.
 ## 2. Where things stand
 
 Read the last entry of `docs/PROGRESS.md` for the details. In short:
-- Done: milestones 0 and 2 to 12. Milestone 1 and every home test run once, end to end, when the apps are complete (milestone 13). `docs/HOME-TESTS.md` is that run, in order.
+- Done: milestones 0 and 2 to 12b. Milestone 1 and every home test run once, end to end, when the apps are complete (milestone 13). `docs/HOME-TESTS.md` is that run, in order.
 - The AI box serves the roles at home. LiteLLM sets thinking per role and YETI sends no thinking
   setting and no `max_tokens`. Output caps live in `dev/litellm.yaml`. Phone approval keys are built (milestone 12). Android, 60 fps and the household install are still open.
 - In Arnav's end-to-end run, LiteLLM is the box's gateway at `http://homelab:4000`, using the `yeti-dev` key.
@@ -122,7 +122,7 @@ A milestone closes on what the dev setup can prove. Steps that need the house, r
     request status, approvals on the device (the device key from the spec), push notifications,
     installed through EAS internal builds. Done when: Arnav's iPhone can chat with YETI and approve a
     sensitive action, and the request shows the same steps as the web app.
-12b. **Everything in both apps** (`docs/design/DESIGN.md` section 11 maps each feature to its
+12b. **Done. Everything in both apps** (`docs/design/DESIGN.md` section 11 maps each feature to its
     screens): the rest of the phone screens; the web app restyled to the new design; lights with
     brightness, colour and white; routines; the wardrobe through the Wardrobe Engine; People
     invites; the Services and System screens. Not started until milestone 12 is closed.

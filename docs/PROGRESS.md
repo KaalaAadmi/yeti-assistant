@@ -1404,3 +1404,6 @@ diff (core and client; the apps). All their findings are fixed or listed under "
 
 **Try it.** Start core, worker and web as in `README.md`, or the seeded core there for Today's late state.
 On the phone: Reminders, +; Media, Book; People, a person; ask "search the web for Dublin transit".
+
+**Roadmap.** Phase 0: milestones 0 and 2 to 12b built; 12b merged into `main` as `b0336ef`, with every
+suite run again there. Next: milestone 13 (`docs/m13-plan.md`), with milestone 1 and the end-to-end home run.
