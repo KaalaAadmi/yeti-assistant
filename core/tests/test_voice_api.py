@@ -208,7 +208,12 @@ def test_saying_approve_approves_nothing(world):
         assert access.approvals[next(iter(access.approvals))].status == "pending"
         assert [a["id"] for a in pending(client, ARNAV)][0] == waiting["id"]
         assert not [c for c in access.calls if c["result"] == "ok"]
-        assert [t["channel"] for t in access.turns.values()] == ["web", "voice", "voice"]
+        # a morning brief, when the test runs in its window, is a turn of its own
+        assert [t["channel"] for t in access.turns.values() if t["channel"] != "routine"] == [
+            "web",
+            "voice",
+            "voice",
+        ]
 
 
 def test_a_spoken_turn_leaves_its_conversation_a_typed_one(world):
@@ -221,7 +226,7 @@ def test_a_spoken_turn_leaves_its_conversation_a_typed_one(world):
         cid = done["conversation_id"]
         (turn,) = client.get(f"/v1/conversations/{cid}", headers=ARNAV).json()
         assert turn["channel"] == "voice"
-        assert [c for c in store.channels.values()] == ["web"]
+        assert [c for c in store.channels.values() if c != "routine"] == ["web"]
 
 
 def test_the_dev_gateway_maps_no_speech_role_and_falls_back_for_none():
