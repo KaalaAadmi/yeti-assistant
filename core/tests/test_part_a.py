@@ -109,3 +109,21 @@ def test_the_second_of_two_changes_from_one_version_is_refused(make_settings, mo
             p for p in client.get("/v1/people", headers=ARNAV).json() if p["id"] == marco["id"]
         )
         assert (now["role"], now["grants"]) == ("partner", marco["grants"])
+
+
+def test_the_second_of_two_waiting_email_changes_is_refused_too(make_settings, monkeypatch):
+    from tests.test_permissions import register
+
+    client, _, _ = boot(make_settings, monkeypatch)
+    with client:
+        key = register(client, ARNAV)
+        marco = next(
+            p for p in client.get("/v1/people", headers=ARNAV).json() if p["role"] == "flatmate"
+        )
+        url = f"/v1/people/{marco['id']}"
+        one, two = (
+            client.patch(url, json={"email": email}, headers=ARNAV).json()["approval_id"]
+            for email in ("one@example.test", "two@example.test")
+        )
+        assert decide(client, ARNAV, one, key).json()["ran"] is True
+        assert decide(client, ARNAV, two, key).json()["approval"]["outcome"] == "failed"

@@ -39,6 +39,7 @@ from yeti.auth import (
     chat_caller,
     current_user,
     discord_caller,
+    not_in_the_house,
     require_owner,
     token_claims,
 )
@@ -1326,11 +1327,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         claims = await token_claims(request)
         account = await app.state.users.by_sub(claims.sub)
         if account is None:
-            raise HTTPException(401, "Sign in first")
+            raise not_in_the_house("unknown")
         if account.removed_at is None:
             raise HTTPException(404, "Nothing to export: you are not moving out")
         if app.state.clock() >= deletes_at(account.removed_at):
-            raise HTTPException(401, "Sign in first")
+            raise not_in_the_house("removed")
         user = account.user
         notes = []
         if user.role != "guest":  # guests have neither notes nor memory

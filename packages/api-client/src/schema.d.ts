@@ -3416,7 +3416,7 @@ export interface components {
             role: string;
             /**
              * Version
-             * @description What a change to this person is made from: it moves when their role or grants do.
+             * @description What a change to this person is made from: it moves when anything a change sets does.
              */
             readonly version: string;
         };

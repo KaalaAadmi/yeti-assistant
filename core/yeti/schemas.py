@@ -258,8 +258,8 @@ class PersonOut(BaseModel):
     @computed_field
     @property
     def version(self) -> str:
-        """What a change to this person is made from: it moves when their role or grants do."""
-        held = json.dumps([self.role, sorted(self.grants)])
+        """What a change to this person is made from: it moves when anything a change sets does."""
+        held = json.dumps([self.role, sorted(self.grants), self.email])
         return hashlib.sha256(held.encode()).hexdigest()[:16]
 
 

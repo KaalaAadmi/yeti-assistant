@@ -69,7 +69,7 @@ Reviewers (Part A + Q92; Part B as an attacker), Ponytail review per part, docs
 - **Callback pages run once** (module-level promise). The invite token travels in the library's state
   data. Core only peeks at the Google state in the callback. `code` and `state` are redacted in logs.
 - **Lockout test:** sign out, remove the old phone, sign in again, register.
-- **A2** marks a passkey removed and withdraws its card. **A3** closes with its own code and
+- **A2** marks a passkey removed; a waiting card stays and fails as "no longer waiting", as for phones. **A3** closes with its own code and
   reconnects at once, without "offline". **A4** stores core's version for every change. **A5** labels
   sentences, not the structured time fields.
 - **Test issuer:** ID token without `azp` (core refuses it as a bearer), refresh only with
