@@ -2951,6 +2951,20 @@
             "title": "Count",
             "type": "integer"
           },
+          "items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PasskeyRow"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Items"
+          },
           "pending": {
             "anyOf": [
               {
@@ -2981,6 +2995,35 @@
           "credential"
         ],
         "title": "PasskeyIn",
+        "type": "object"
+      },
+      "PasskeyRow": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "pending"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "created_at"
+        ],
+        "title": "PasskeyRow",
         "type": "object"
       },
       "PastSet": {
@@ -10807,6 +10850,56 @@
           }
         },
         "summary": "Passkey Options"
+      }
+    },
+    "/v1/passkeys/{device_id}": {
+      "delete": {
+        "description": "A person removes their own passkey. Arnav can remove anyone's.",
+        "operationId": "remove_passkey_v1_passkeys__device_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Device Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Passkey"
       }
     },
     "/v1/people": {
