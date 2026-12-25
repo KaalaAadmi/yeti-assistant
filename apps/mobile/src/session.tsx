@@ -46,6 +46,8 @@ type Ctx = {
   freshFirst: () => Promise<boolean>;
 };
 
+const SIGNED_OUT = "yeti.signed-out";
+
 const SessionContext = createContext<Ctx | null>(null);
 
 /** Everything about the person who was here, on this phone. */
@@ -93,6 +95,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (me && reason !== "removed") await clearPushToken(apiFor(me.role)).catch(() => {});
         await forgetPerson();
         await tokens.end();
+        // the next sign-in asks for the password, whatever the issuer remembers
+        await SecureStore.setItemAsync(SIGNED_OUT, "1").catch(() => {});
         setRemoved(reason === "removed");
         setMe(null);
       } finally {
@@ -144,8 +148,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signInWithAccount = useCallback(async () => {
     setProblem(null);
-    const got = await askIssuer();
+    const got = await askIssuer(!!(await SecureStore.getItemAsync(SIGNED_OUT)));
     if (!got) return false;
+    await SecureStore.deleteItemAsync(SIGNED_OUT).catch(() => {});
     await SecureStore.deleteItemAsync(USER).catch(() => {});
     await tokens.start(got.answer, got.sub, got.authTime);
     setRemoved(false);
@@ -160,9 +165,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (!(await tokens.start(got.answer, got.sub, got.authTime))) return true;
     // someone else signed in: nothing of the first person's carries over, the action least of all
     await forgetPerson();
-    await whoAmI();
+    setAttempt((n) => n + 1); // starts again from nothing, so no screen keeps what it had loaded
     return false;
-  }, [tokens, whoAmI]);
+  }, [tokens]);
 
   const fresh = useCallback(
     async <T extends Answer>(call: () => Promise<T>): Promise<T> => {

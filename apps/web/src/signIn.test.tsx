@@ -355,3 +355,27 @@ test.each(Object.keys(BAD))("finishing Google with a %s token ends signed out an
   await screen.findByRole("button", { name: "Sign in" });
   expect(stored()).toBeNull();
 });
+
+test.each(["signed out", "refused"])("after %s, a new tab still asks for the password", async (how) => {
+  const w = world();
+  window.sessionStorage.setItem("yeti.session", JSON.stringify({ refresh: "r0", sub: "arnav" }));
+  if (how === "refused") w.refuse = true;
+  await visit(shell);
+  if (how === "signed out") await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+  await screen.findByRole("button", { name: "Sign in" });
+  window.sessionStorage.clear(); // the next person opens their own tab
+  await visit(shell);
+  await userEvent.click(await screen.findByRole("button", { name: "Sign in" }));
+  await waitFor(() => expect(leaving).toHaveLength(1));
+  expect(new URL(leaving[0]).searchParams.get("prompt")).toBe("login");
+  w.refuse = false;
+  await throughIssuer(w);
+  await waitFor(() => expect(nav.replaced).toEqual(["/"]));
+  expect(window.localStorage.length).toBe(0); // signing in clears the mark
+});
+
+test("only a path on this site is followed after sign-in", async () => {
+  const { localPath } = await import("@/auth");
+  for (const to of ["//evil.example", "/\\evil.example", "/\t/evil.example", "https://evil.example", undefined]) expect(localPath(to)).toBe("/");
+  expect(localPath("/export")).toBe("/export");
+});

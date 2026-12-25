@@ -156,8 +156,10 @@ export function createSession({ store, refresh, revoke, onEnd, onAccount, awake 
         };
 
         const first = await token();
+        const asker = held?.sub;
         const response = await send(first);
-        if (response.status !== 401) return response;
+        // an answer meant for someone who has since been replaced is nobody else's business
+        if (response.status !== 401 || held?.sub !== asker) return response;
         const account = response.headers.get("X-YETI-Account");
         if (account === "removed" || account === "unknown") {
           onAccount(account);
@@ -166,7 +168,7 @@ export function createSession({ store, refresh, revoke, onEnd, onAccount, awake 
         if (!first) return response;
         // a newer token may have arrived while this one was in the air
         const second = access && access.token !== first ? access.token : await renew();
-        if (!second) return response;
+        if (!second || held?.sub !== asker) return response;
         const again = await send(second);
         if (again.status === 401 && !again.headers.get("X-YETI-Account")) {
           await end();

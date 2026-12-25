@@ -189,7 +189,7 @@ test("a refused refresh shows the sign-in again and clears everything", async ()
   w.refuseRefresh();
   await open();
   await screen.findByRole("button", { name: "Sign in" });
-  expect([...store.keys()]).toEqual([]);
+  expect([...store.keys()]).toEqual(["yeti.signed-out"]);
   expect(w.calls("/v1/me")).toHaveLength(0);
 });
 
@@ -216,7 +216,7 @@ test("sign out removes the push token while it still can, clears the phone, and 
   await screen.findByRole("button", { name: "Sign in" });
   expect(w.calls("/v1/devices/d1/push-token")[0].auth).toMatch(/^Bearer /);
   expect(Notifications.unregisterForNotificationsAsync).toHaveBeenCalled();
-  expect([...store.keys()]).toEqual([]);
+  expect([...store.keys()]).toEqual(["yeti.signed-out"]);
   await waitFor(() => expect(w.calls(`${AT}/revoke`)).toHaveLength(1));
   const later = w.fake.calls.slice(w.fake.calls.findIndex((c) => c.path === `${AT}/revoke`));
   expect(later.map((c) => c.auth).filter(Boolean)).toEqual([]);
@@ -303,4 +303,38 @@ test("registering with a sign-in over ten minutes old signs in again first", asy
   fireEvent.press(await screen.findByRole("button", { name: "Register with Face ID" }));
   await waitFor(() => expect(store.get("yeti.device-id")).toBe("d9"));
   expect(w.asked.map((u) => u.searchParams.get("prompt"))).toEqual(["login"]);
+});
+
+test("after signing out, the next sign-in asks for the password", async () => {
+  store.set("yeti.session", JSON.stringify({ refresh: "r0", sub: "arnav" }));
+  const w = world();
+  await open("/settings");
+  fireEvent.press(await screen.findByRole("button", { name: "Sign out Arnav" }));
+  await signIn();
+  await inTheApp();
+  expect(w.asked[0].searchParams.get("prompt")).toBe("login");
+  expect(store.get("yeti.signed-out")).toBeUndefined();
+});
+
+test("when someone else signs in, nothing on screen from before is kept", async () => {
+  store.set("yeti.session", JSON.stringify({ refresh: "r0", sub: "arnav" }));
+  const w = world({
+    routes: {
+      "DELETE /v1/devices/d1": () => json({ detail: "Sign in again" } as never, 400),
+    },
+  });
+  const refuse = w.fake.fn.getMockImplementation()!;
+  w.fake.fn.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const got = await refuse(input, init);
+    if (got.status === 400) got.headers.set("X-YETI-Sign-In-Again", "1");
+    return got;
+  });
+  w.becomes("marco");
+  await open("/settings");
+  fireEvent.press(await screen.findByRole("button", { name: "Remove" }));
+  fireEvent.press(await screen.findByRole("button", { name: "Remove anyway" }));
+  await waitFor(() => expect(JSON.parse(store.get("yeti.session")!).sub).toBe("marco"));
+  // the whole signed-in tree is built again, so the old screen's state is gone with it
+  await waitFor(() => expect(screen.queryByText(/your last way to approve/)).toBeNull());
+  await inTheApp();
 });

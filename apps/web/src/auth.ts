@@ -3,11 +3,10 @@
 import { checkIdToken, SCOPES } from "@yeti/api-client";
 import { OidcClient, WebStorageStateStore } from "oidc-client-ts";
 
-import { server, session } from "@/api/session";
+import { server, session, SIGNED_OUT } from "@/api/session";
 import { setMe } from "@/session";
 
 export const NO_ACCESS = "This account isn't part of this house. If that's a mistake, ask Arnav.";
-const SIGNED_OUT = "yeti.signed-out";
 
 /** What the sign-in is for, kept in this tab while the browser is at the issuer. */
 export type After = { to?: string; page?: string; note?: string; invite?: string };
@@ -29,7 +28,7 @@ async function oidc() {
 export async function startSignIn(after: After = {}, again = false): Promise<void> {
   const { client } = await oidc();
   const nonce = crypto.randomUUID();
-  const prompt = again || window.sessionStorage.getItem(SIGNED_OUT) ? "login" : undefined;
+  const prompt = again || window.localStorage.getItem(SIGNED_OUT) ? "login" : undefined;
   const request = await client.createSigninRequest({ state: { ...after, nonce }, nonce, prompt });
   window.location.assign(request.url);
 }
@@ -48,7 +47,7 @@ export function finishSignIn(url: string): Promise<After> {
         const { sub, authTime } = checkIdToken(got.id_token, { issuer: meta.issuer, clientId, nonce });
         const answer = { access_token: got.access_token, refresh_token: got.refresh_token, expires_in: got.expires_in };
         const changed = await session.start(answer, sub, authTime);
-        window.sessionStorage.removeItem(SIGNED_OUT);
+        window.localStorage.removeItem(SIGNED_OUT);
         setMe(null); // a dev sign-in left in this tab is over
         // someone else signed in: what the first person was doing doesn't carry over
         return changed ? {} : after;
@@ -64,7 +63,7 @@ export async function signOut(): Promise<void> {
   for (const key of Object.keys(window.sessionStorage)) {
     if (key.startsWith("oidc.") || key.startsWith("yeti.")) window.sessionStorage.removeItem(key);
   }
-  window.sessionStorage.setItem(SIGNED_OUT, "1");
+  window.localStorage.setItem(SIGNED_OUT, "1");
 }
 
 /** True when there is a sign-in in this tab to use. */
@@ -87,4 +86,5 @@ export function staleSignIn(page: string, failed: (words: string) => void): bool
 }
 
 /** Only a path on this site: never somewhere a link could send the person. */
-export const localPath = (to: string | undefined) => (to?.startsWith("/") && !to.startsWith("//") ? to : "/");
+export const localPath = (to: string | undefined) =>
+  to?.startsWith("/") && new URL(to, window.location.origin).origin === window.location.origin ? to : "/";

@@ -5,6 +5,9 @@ import { createSession, signInServer } from "@yeti/api-client";
 import { CORE_URL } from "./core";
 
 export const SESSION = "yeti.session";
+/** Not a secret, and the one thing kept in localStorage: it outlives the tab, so that after a sign-out
+ * the next person can't ride on the issuer's own memory of the last one. */
+export const SIGNED_OUT = "yeti.signed-out";
 export const server = signInServer(CORE_URL);
 
 export type SignedOut = "ended" | "removed" | "unknown";
@@ -26,7 +29,10 @@ export const session = createSession({
   },
   refresh: server.refresh,
   revoke: server.revoke,
-  onEnd: () => tell("ended"),
+  onEnd: () => {
+    window.localStorage.setItem(SIGNED_OUT, "1");
+    tell("ended");
+  },
   onAccount: tell,
 });
 

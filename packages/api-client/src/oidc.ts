@@ -49,7 +49,8 @@ export async function revokeToken(
   net: Net = global_,
 ): Promise<void> {
   if (!meta.revocation_endpoint) return;
-  await net(meta.revocation_endpoint, form({ token: refresh, token_type_hint: "refresh_token", client_id: clientId }));
+  // keepalive: a redirect often follows at once, and must not cancel this
+  await net(meta.revocation_endpoint, { ...form({ token: refresh, token_type_hint: "refresh_token", client_id: clientId }), keepalive: true });
 }
 
 /** The ID token came straight from the token endpoint over TLS, so its signature isn't checked

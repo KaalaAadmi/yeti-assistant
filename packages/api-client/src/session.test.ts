@@ -249,6 +249,39 @@ describe("the token session", () => {
     expect(revoke).toHaveBeenCalledWith("r-old");
   });
 
+  it("never retries or signs out on an answer meant for the person before", async () => {
+    for (const headers of [undefined, { "X-YETI-Account": "removed" }]) {
+      let answer: (r: Response) => void = () => {};
+      const sent: string[] = [];
+      const onAccount = vi.fn();
+      const onEnd = vi.fn();
+      const session = createSession({
+        store: { load: async () => null, save: async () => {}, clear: async () => {} },
+        refresh: async () => ({ access_token: "b2", refresh_token: "rb2" }),
+        revoke: async () => {},
+        onEnd,
+        onAccount,
+      });
+      await session.start({ access_token: "a", refresh_token: "ra" }, "anna");
+      const call = session.fetch("http://core", (async (_: unknown, init?: RequestInit) => {
+        sent.push(new Headers(init?.headers).get("Authorization")!);
+        return new Promise<Response>((done) => (answer = done));
+      }) as typeof fetch)("http://core/v1/notes", { method: "POST" });
+      await vi.waitFor(() => expect(sent).toHaveLength(1));
+      await session.start({ access_token: "b", refresh_token: "rb" }, "ben");
+      answer(new Response(null, { status: 401, headers }));
+      expect((await call).status).toBe(401);
+      expect([sent, onAccount.mock.calls, onEnd.mock.calls]).toEqual([["Bearer a"], [], []]);
+      expect(session.sub()).toBe("ben");
+    }
+  });
+
+  it("revokes with a request that outlives the page", async () => {
+    const net = vi.fn(async () => new Response("{}"));
+    await revokeToken({ revocation_endpoint: "https://auth.test/revoke" }, "yeti", "r", net);
+    expect(net.mock.calls[0]).toEqual(["https://auth.test/revoke", expect.objectContaining({ keepalive: true })]);
+  });
+
   it("says when signing in again brought someone else, and revokes what was held", async () => {
     const w = world();
     expect(await w.signIn("me")).toBe(false);
