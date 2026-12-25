@@ -18,6 +18,7 @@ from fastapi import (
     HTTPException,
     Query,
     Request,
+    Response,
     WebSocket,
     WebSocketDisconnect,
 )
@@ -38,6 +39,7 @@ from yeti.auth import (
     current_user,
     discord_caller,
     require_owner,
+    token_claims,
 )
 from yeti.chat import Brain, ChatService
 from yeti.chat_schema import ChatStream
@@ -100,7 +102,7 @@ from yeti.policy import Call
 from yeti.prompts import default_prompts
 from yeti.push import ACTIONS, make_sender
 from yeti.reminders import PgReminders, Reminder, Reminders
-from yeti.removal import Removal
+from yeti.removal import Removal, deletes_at
 from yeti.routines import PgRoutines, Routines
 from yeti.runner import PgRuns, Runner
 from yeti.schemas import (
@@ -116,6 +118,9 @@ from yeti.schemas import (
     DevUser,
     DevZoneIn,
     Done,
+    ExportMemory,
+    ExportNote,
+    ExportOut,
     Forgotten,
     Health,
     HistoryEntry,
@@ -623,7 +628,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
             async def forward() -> None:
                 async for raw in messages:
-                    if visible_to(user, json.loads(raw)):
+                    # as they are now: someone removed hears no more, a new role counts at once
+                    now = await app.state.users.by_id(user.id)
+                    if now is None:
+                        await ws.close(code=4401)
+                        return
+                    if visible_to(now, json.loads(raw)):
                         await ws.send_text(raw)
 
             sender = asyncio.create_task(forward())
@@ -1228,6 +1238,37 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 if action.get("tool") == "restore_person" and action["input"] == given:
                     return Asked(approval_id=card.id)
             return await ask(app, owner, "restore_person", summary, given)
+
+    @app.get("/v1/export")
+    async def export(request: Request, response: Response) -> ExportOut:
+        """Someone moving out takes their notes and memories: theirs alone, for the 7 days, and
+        by their own sign-in. It is the one route that still answers them."""
+        claims = await token_claims(request)
+        account = await app.state.users.by_sub(claims.sub)
+        if account is None:
+            raise HTTPException(401, "Sign in first")
+        if account.removed_at is None:
+            raise HTTPException(404, "Nothing to export: you are not moving out")
+        if app.state.clock() >= deletes_at(account.removed_at):
+            raise HTTPException(401, "Sign in first")
+        user = account.user
+        notes = []
+        if user.role != "guest":  # guests have neither notes nor memory
+            mine = await app.state.notes.visible_to(user)
+            notes = [n for n in mine if n["author_id"] == user.id]
+        try:
+            facts = await app.state.memory.all_of(user) if app.state.memory else []
+        except Exception:  # boundary: half an export would look like a whole one
+            log.exception("An export could not read memory")
+            raise HTTPException(503, "Memory can't be read right now. Try again.") from None
+        response.headers["Content-Disposition"] = 'attachment; filename="yeti-export.json"'
+        response.headers["Cache-Control"] = "no-store"
+        return ExportOut(
+            notes=[{k: n[k] for k in ExportNote.model_fields} for n in notes],
+            memories=[
+                ExportMemory(text=f.text, source=f.source, source_at=f.source_at) for f in facts
+            ],
+        )
 
     # --- location sharing: your own grants only ---
     def not_a_guest(user: Annotated[User, Depends(current_user)]) -> User:

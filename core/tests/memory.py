@@ -392,12 +392,16 @@ class MemoryAccess:
         row["done"] = True
         return True
 
-    async def redeem_invite(self, token_hash, personality, now):
+    async def redeem_invite(self, token_hash, personality, now, sub=None, email=None):
         for row in self.invite_rows.values():
             if row["token_hash"] == token_hash and self._open(row, now):
+                if sub in self.users.subs:  # the unique index on `authentik_sub`
+                    return None
                 row["done"] = True
                 person = User(uuid4(), row["display_name"], row["role"], personality)
-                await self.add_person(person, None)
+                await self.add_person(person, email)
+                if sub:
+                    self.users.subs[sub] = person.id
                 self.grants[person.id] = set(row["grants"])
                 return {"display_name": row["display_name"], "role": row["role"]}
         return None
@@ -428,6 +432,7 @@ class MemoryAccess:
 
     async def purge_person(self, person_id):
         self.waiting.pop(person_id, None)
+        self.users.subs = {s: u for s, u in self.users.subs.items() if u != person_id}
         self.purged.append(person_id)
         self.grants.pop(person_id, None)
         self.keys.pop(person_id, None)

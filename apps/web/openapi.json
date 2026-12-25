@@ -1063,6 +1063,109 @@
         "title": "Download",
         "type": "object"
       },
+      "ExportMemory": {
+        "properties": {
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "source_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source At"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "source",
+          "source_at"
+        ],
+        "title": "ExportMemory",
+        "type": "object"
+      },
+      "ExportNote": {
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "body",
+          "scope",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ExportNote",
+        "type": "object"
+      },
+      "ExportOut": {
+        "properties": {
+          "memories": {
+            "items": {
+              "$ref": "#/components/schemas/ExportMemory"
+            },
+            "title": "Memories",
+            "type": "array"
+          },
+          "notes": {
+            "items": {
+              "$ref": "#/components/schemas/ExportNote"
+            },
+            "title": "Notes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "notes",
+          "memories"
+        ],
+        "title": "ExportOut",
+        "type": "object"
+      },
       "Failed": {
         "properties": {
           "failed": {
@@ -8056,6 +8159,25 @@
         "summary": "Events Ticket"
       }
     },
+    "/v1/export": {
+      "get": {
+        "description": "Someone moving out takes their notes and memories: theirs alone, for the 7 days, and\nby their own sign-in. It is the one route that still answers them.",
+        "operationId": "export_v1_export_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Export"
+      }
+    },
     "/v1/health/connectors": {
       "get": {
         "operationId": "connectors_v1_health_connectors_get",
@@ -8829,7 +8951,7 @@
     },
     "/v1/join": {
       "post": {
-        "description": "No sign-in: the token is the whole proof. Every refusal reads the same.",
+        "description": "The invite link's token says who is joining; the Authentik access token says which\naccount. Every refusal of a link reads the same. Never makes anyone the owner. Only the\ndev login may join with no account.",
         "operationId": "join_v1_join_post",
         "requestBody": {
           "content": {

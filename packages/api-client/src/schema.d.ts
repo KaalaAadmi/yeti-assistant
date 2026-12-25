@@ -716,6 +716,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export
+         * @description Someone moving out takes their notes and memories: theirs alone, for the 7 days, and
+         *     by their own sign-in. It is the one route that still answers them.
+         */
+        get: operations["export_v1_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/health/connectors": {
         parameters: {
             query?: never;
@@ -926,7 +947,9 @@ export interface paths {
         put?: never;
         /**
          * Join
-         * @description No sign-in: the token is the whole proof. Every refusal reads the same.
+         * @description The invite link's token says who is joining; the Authentik access token says which
+         *     account. Every refusal of a link reads the same. Never makes anyone the owner. Only the
+         *     dev login may join with no account.
          */
         post: operations["join_v1_join_post"];
         delete?: never;
@@ -2526,6 +2549,41 @@ export interface components {
             state?: string | null;
             /** Title */
             title: string;
+        };
+        /** ExportMemory */
+        ExportMemory: {
+            /** Source */
+            source: string | null;
+            /** Source At */
+            source_at: string | null;
+            /** Text */
+            text: string;
+        };
+        /** ExportNote */
+        ExportNote: {
+            /** Body */
+            body: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Scope */
+            scope: string;
+            /** Title */
+            title: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** ExportOut */
+        ExportOut: {
+            /** Memories */
+            memories: components["schemas"]["ExportMemory"][];
+            /** Notes */
+            notes: components["schemas"]["ExportNote"][];
         };
         /** Failed */
         Failed: {
@@ -5488,6 +5546,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_v1_export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportOut"];
                 };
             };
         };

@@ -212,6 +212,25 @@ class MeSettings(BaseModel):
     ) = None
 
 
+class ExportNote(BaseModel):
+    title: str | None
+    body: str
+    scope: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class ExportMemory(BaseModel):
+    text: str
+    source: str | None
+    source_at: str | None
+
+
+class ExportOut(BaseModel):
+    notes: list[ExportNote]
+    memories: list[ExportMemory]
+
+
 class PersonOut(BaseModel):
     id: UUID
     display_name: str

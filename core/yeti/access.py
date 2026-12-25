@@ -573,9 +573,23 @@ class PgAccess:
         )
         return done == "UPDATE 1"
 
-    async def redeem_invite(self, token_hash: str, personality: str, now: datetime) -> dict | None:
+    async def redeem_invite(
+        self,
+        token_hash: str,
+        personality: str,
+        now: datetime,
+        sub: str | None = None,
+        email: str | None = None,
+    ) -> dict | None:
         """One UPDATE takes the invite, so of two joins at once one gets the row. The person is
-        made in the same transaction: if that fails, the invite is still unused."""
+        made in the same transaction: if that fails, the invite is still unused. A `sub` that is
+        already somebody's fails it, on the unique index."""
+        try:
+            return await self._redeem(token_hash, personality, now, sub, email)
+        except asyncpg.UniqueViolationError:
+            return None
+
+    async def _redeem(self, token_hash, personality, now, sub, email) -> dict | None:
         async with self._pool.acquire() as conn, conn.transaction():
             row = await conn.fetchrow(
                 "UPDATE invites SET used_at = $2 WHERE token_hash = $1"
@@ -587,11 +601,14 @@ class PgAccess:
                 return None
             person_id = uuid4()
             await conn.execute(
-                "INSERT INTO users (id, display_name, role, personality) VALUES ($1, $2, $3, $4)",
+                "INSERT INTO users (id, display_name, role, personality, authentik_sub, email)"
+                " VALUES ($1, $2, $3, $4, $5, $6)",
                 person_id,
                 row["display_name"],
                 row["role"],
                 personality,
+                sub,
+                email,
             )
             await conn.executemany(
                 "INSERT INTO approval_grants (user_id, category, granted_by) VALUES ($1, $2, $3)",

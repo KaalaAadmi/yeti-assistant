@@ -37,10 +37,10 @@ def deletes_at(removed_at: datetime) -> datetime:
     return removed_at + WAIT
 
 
-def export_link(person: dict) -> str | None:
-    """The link sent to the person before their data goes. It needs production sign-in, so it is
-    empty until milestone 13."""
-    return None
+def export_link(web_url: str | None) -> str:
+    """Where the person downloads their notes and memories before they go. It asks them to sign
+    in, so the link alone gives nobody anything."""
+    return f"{(web_url or '').rstrip('/')}/export"
 
 
 class Removal:
