@@ -45,6 +45,7 @@ dev = [
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+markers = ["dev_only: about the dev login, so not repeated with tokens"]
 
 [tool.ruff]
 line-length = 100

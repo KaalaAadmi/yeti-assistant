@@ -10,6 +10,8 @@ import asyncio
 from datetime import timedelta
 from uuid import UUID
 
+import pytest
+
 from tests.memory import SoftwarePasskey, SoftwarePhone
 from tests.test_device_keys import challenge, decide, phone_for, ran
 from tests.test_permissions import ARNAV, MARCO, PRIYA, ask, register, world
@@ -173,6 +175,7 @@ def test_a_passkey_can_approve_a_new_phone_too(make_settings, monkeypatch):
 # --- the first-method window ----------------------------------------------------------------
 
 
+@pytest.mark.dev_only  # the dev sign-in slot; tokens: test_approval_methods
 def test_the_first_method_window_ends_after_ten_minutes(make_settings, monkeypatch):
     """Mutation: change FIRST_METHOD_MINUTES to 10000. The late key turns active."""
     client, *_ = world(make_settings, monkeypatch)
@@ -189,6 +192,7 @@ def test_the_first_method_window_ends_after_ten_minutes(make_settings, monkeypat
         assert add_phone(client, ARNAV).status == "pending"
 
 
+@pytest.mark.dev_only  # a token always brings its sign-in time
 def test_with_no_sign_in_on_record_the_window_is_closed(make_settings, monkeypatch):
     """Mutation: treat a missing sign-in time as recent. The key turns active."""
     client, *_ = world(make_settings, monkeypatch)

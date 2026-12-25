@@ -49,6 +49,57 @@ def clean_env(monkeypatch):
             monkeypatch.delenv(key)
 
 
+# the permission rules hold whichever way someone signed in, so these modules run twice
+BOTH_SIGN_INS = {
+    "test_brain",
+    "test_chat",
+    "test_daily",
+    "test_day",
+    "test_device_approval",
+    "test_device_keys",
+    "test_discord_links",
+    "test_discord_matrix",
+    "test_home",
+    "test_home_routines",
+    "test_house_api",
+    "test_invites",
+    "test_light_set",
+    "test_live",
+    "test_location",
+    "test_masking",
+    "test_me",
+    "test_media_api",
+    "test_media_chat",
+    "test_mornings",
+    "test_permissions",
+    "test_push",
+    "test_removal",
+    "test_response_models",
+    "test_stale_person",
+    "test_today_cards",
+    "test_voice_api",
+    "test_wake",
+    "test_wardrobe",
+}
+# `@pytest.mark.dev_only` keeps to one run a test of what only the dev login does
+
+
+def pytest_generate_tests(metafunc):
+    if metafunc.module.__name__.split(".")[-1] not in BOTH_SIGN_INS:
+        return
+    if metafunc.definition.get_closest_marker("dev_only"):
+        return
+    metafunc.parametrize("sign_in", ["dev", "token"], indirect=True)
+
+
+@pytest.fixture(autouse=True)  # autouse: set up before any fixture that boots core
+def sign_in(request, monkeypatch):
+    """How `X-Dev-User: role` reaches core in this run: as it is, or as that person's token."""
+    mode = getattr(request, "param", "dev")
+    monkeypatch.setattr("tests.memory.SIGN_IN", mode)
+    return mode
+
+
 @pytest.fixture
 def make_settings():
     def make(**overrides) -> Settings:
@@ -130,8 +181,14 @@ class MemoryUsers:
         self.linked: dict = {}  # discord id -> User
         self.subs: dict = {}  # sub -> user id
         self.gone: dict = {}  # user id -> (User, removed_at): moving out
+        self.role_subs = False
 
     async def by_sub(self, sub):
+        if self.role_subs and sub.startswith("role:"):  # the token twin of X-Dev-User
+            role = sub.removeprefix("role:")
+            if user := await self.by_role(role):
+                return Account(user)
+            return next((Account(u, at) for u, at in self.gone.values() if u.role == role), None)
         if (uid := self.subs.get(sub)) is None:
             return None
         if uid in self.gone:

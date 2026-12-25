@@ -8,7 +8,7 @@ import httpx2
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.memory import boot
+from tests.memory import boot, with_sign_in
 from tests.test_permissions import ARNAV, JESS, MARCO, PRIYA
 from yeti import house_api
 from yeti.clock import FixedClock
@@ -129,7 +129,8 @@ def test_only_live_connectors_count_as_connected(mode, connected):
 def test_a_path_prefix_in_front_of_core_opens_nothing(house):
     """Behind `--root-path /api` the request path starts with the prefix."""
     client, *_ = house
-    with TestClient(client.app, root_path="/api") as behind:
+    users = client.app.state.users
+    with with_sign_in(TestClient(client.app, root_path="/api"), users) as behind:
         behind.app.state.clock = FixedClock(NOW)
         for path in PATHS:
             assert behind.get(f"/api{path}", headers=MARCO).status_code == 404, path

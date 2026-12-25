@@ -18,6 +18,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi.testclient import TestClient
 
 from tests.conftest import MemoryCache, MemoryUsers
+from tests.idp import Idp
 from yeti.approvals import Approval
 from yeti.auth import User
 from yeti.connectors.registry import build_registry
@@ -32,6 +33,7 @@ from yeti.live import MemoryBus
 from yeti.location import MemoryLocation
 from yeti.main import create_app
 from yeti.office_days import MemoryOffice
+from yeti.oidc import Verifier
 from yeti.outbox import MemoryOutbox
 from yeti.passkeys import Passkey
 from yeti.reminders import MemoryReminders
@@ -552,6 +554,26 @@ class Clock:
         self.now += timedelta(**kw)
 
 
+SIGN_IN = "dev"  # or "token": set by the `sign_in` fixture
+
+
+def with_sign_in(client, users):
+    """In a `token` run, `X-Dev-User: role` leaves the test client as a real access token for that
+    person, from the test issuer. The header never reaches core, so it can't be what passes."""
+    if SIGN_IN != "token":
+        return client
+    idp = Idp()
+    client.app.state.verifier = Verifier(idp.issuer, idp.client_id, client=idp.client())
+    users.role_subs = True
+
+    def swap(request):
+        if role := request.headers.pop("x-dev-user", None):
+            request.headers["authorization"] = f"Bearer {idp.mint(f'role:{role}')}"
+
+    client.event_hooks = {"request": [swap]}
+    return client
+
+
 def boot(
     make_settings, monkeypatch, chat=None, models=None, idp=None, peer="100.64.0.1", **overrides
 ):
@@ -632,7 +654,7 @@ def boot(
     if idp:
         app.state.verifier.client = idp.client()
     # the default caller is on the tailnet
-    return TestClient(app, client=(peer, 50000)), users, access
+    return with_sign_in(TestClient(app, client=(peer, 50000)), users), users, access
 
 
 class MemoryEmail:

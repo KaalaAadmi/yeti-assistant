@@ -444,6 +444,7 @@ def test_the_dev_header_and_the_service_token_alone_never_decide(make_settings, 
         assert not ran(access)
 
 
+@pytest.mark.dev_only  # a second method is active at once only here
 def test_a_passkey_still_works_next_to_a_phone(make_settings, monkeypatch):
     client, _, access, _ = world(make_settings, monkeypatch)
     with client:
