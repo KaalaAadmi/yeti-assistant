@@ -2,7 +2,9 @@
 
 # ruff: noqa: F811  (the imported `signed` fixture)
 
+import asyncio
 import time
+from types import SimpleNamespace
 from uuid import UUID
 
 import pytest
@@ -127,3 +129,24 @@ def test_the_second_of_two_waiting_email_changes_is_refused_too(make_settings, m
         )
         assert decide(client, ARNAV, one, key).json()["ran"] is True
         assert decide(client, ARNAV, two, key).json()["approval"]["outcome"] == "failed"
+
+
+def test_a_removal_waits_for_a_registration_in_progress(signed):
+    """Or a registration could see no method and no removal yet, and start out active."""
+    client, _, token = signed
+    passkey(client, token())
+    (browser,) = passkey_ids(client, token())
+    me = UUID(client.get("/v1/me", headers=token()).json()["id"])
+    keys = client.app.state.device_keys
+
+    async def while_registering():
+        async with keys.locks[me]:  # what a registration holds
+            removal = asyncio.create_task(
+                keys.remove(UUID(browser), SimpleNamespace(id=me, role="owner"), web=True)
+            )
+            await asyncio.sleep(0.2)
+            assert not removal.done()
+            assert await keys._bus.get(keys._removed_slot(me)) is None
+        assert await removal
+
+    client.portal.call(while_registering)

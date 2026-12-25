@@ -333,9 +333,11 @@ class DeviceKeys:
         if token and not self._fresh(auth_time):
             raise StaleSignIn(REMOVE_STALE)
         ttl = (FIRST_METHOD_MINUTES + 2) * 60  # as long as an older sign-in could count as fresh
-        # noted first: if this fails, the device stays
-        await self._bus.set(self._removed_slot(owner), self.clock().isoformat(), ttl)
-        await (self._store.remove_passkey if web else self._store.remove_phone)(device_id)
+        # never between a registration's "may this start active?" and its insert
+        async with self.locks[owner]:
+            # noted first: if this fails, the device stays
+            await self._bus.set(self._removed_slot(owner), self.clock().isoformat(), ttl)
+            await (self._store.remove_passkey if web else self._store.remove_phone)(device_id)
         if self.live:
             await self.live.emit(
                 [owner],

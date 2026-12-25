@@ -98,7 +98,7 @@ def test_your_own_room_is_saved_by_your_own_device_and_nothing_before(house):
     assert listing(client, ARNAV)["routines"] == []  # a request saves nothing
     (card,) = pending(client, ARNAV)
     assert card["category"] == "own"
-    for words in ("every day at 22:30", "Bedroom Lamp", "30%", "darkorange", "00:00"):
+    for words in ("every day at 22:30 Dublin", "Bedroom Lamp", "30%", "darkorange", "00:00 Dublin"):
         assert words in card["summary"]
     tick(st, AT)
     assert lamp(client)[0] == "off"

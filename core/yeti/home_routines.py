@@ -122,7 +122,7 @@ def describe(d: RoutineDef) -> str:
     t = d.trigger
     match t.type:
         case "time":
-            when = f"at {t.at}"
+            when = f"at {t.at} Dublin"
         case "sun":
             offset = f" {t.offset_minutes:+d} min" if t.offset_minutes else ""
             when = f"at {t.event}{offset}"
@@ -149,7 +149,7 @@ def describe(d: RoutineDef) -> str:
                 what += f" over {s.over_minutes} min"
         else:
             what = f"{s.device} {s.action}"
-        steps.append(what + (f" at {s.at}" if s.at else ""))
+        steps.append(what + (f" at {s.at} Dublin" if s.at else ""))
     only = ". Only if you're home" if d.only_if_home else ""
     return f"“{d.name}”, {days} {when}: {'; '.join(steps)}{only}."
 

@@ -27,8 +27,18 @@ def redact_tickets() -> None:
             text = record.getMessage()
         except Exception:  # a bad format string is the caller's bug; logging reports it later
             return record
-        if TICKET.search(text):
-            record.msg, record.args = TICKET.sub(r"\1[redacted]", text), ()
+        if not TICKET.search(text):
+            return record
+
+        def hide(value):
+            return TICKET.sub(r"\1[redacted]", value) if isinstance(value, str) else value
+
+        # in place first: uvicorn's access formatter unpacks the arguments
+        if isinstance(record.args, tuple):
+            record.args = tuple(map(hide, record.args))
+        shown = record.getMessage()
+        if hide(shown) != shown:  # the secret was split between the format and an argument
+            record.msg, record.args = hide(shown), ()
         return record
 
     logging.setLogRecordFactory(factory)

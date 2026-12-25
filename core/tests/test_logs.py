@@ -73,3 +73,20 @@ def test_a_sign_in_code_and_state_never_reach_a_log(caplog):
             "/v1/connect/google/callback?code=SECRETCODE&state=SECRETSTATE",
         )
     assert "SECRET" not in caplog.text and "callback?code=[redacted]" in caplog.text
+
+
+def test_the_redacted_record_still_fits_uvicorns_access_formatter():
+    from uvicorn.logging import AccessFormatter
+
+    redact_tickets()
+    record = logging.getLogger("uvicorn.access").makeRecord(
+        "uvicorn.access",
+        logging.INFO,
+        __file__,
+        1,
+        '%s - "%s %s HTTP/%s" %d',
+        ("1.2.3.4:5", "GET", "/v1/connect/google/callback?code=SECRET&state=SECRET", "1.1", 303),
+        None,
+    )
+    line = AccessFormatter('%(client_addr)s "%(request_line)s" %(status_code)s').format(record)
+    assert "SECRET" not in line and "code=[redacted]" in line and "303" in line
