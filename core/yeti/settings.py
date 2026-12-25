@@ -17,6 +17,10 @@ class MissingSetting(ValueError):
     """A setting that is required only in some environments (so not a plain required field)."""
 
 
+class BadSetting(ValueError):
+    """A setting core refuses to run with. The message names it."""
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=ENV_FILE, env_ignore_empty=True, extra="ignore")
 
@@ -143,18 +147,31 @@ class Settings(BaseSettings):
                 raise MissingSetting("LITELLM_API_KEY")
             self.yeti_web_url = self.yeti_web_url or "http://localhost:3000"
             return self
-        if not self.yeti_web_url:
-            raise MissingSetting("YETI_WEB_URL")
+        if self.yeti_dev_login:  # refused, not ignored: whoever set it expects it to work
+            raise BadSetting("YETI_DEV_LOGIN must be off in production")
+        for name, value in (
+            ("YETI_WEB_URL", self.yeti_web_url),
+            ("OIDC_ISSUER_URL", self.oidc_issuer_url),
+            ("OIDC_CLIENT_ID", self.oidc_client_id),
+        ):
+            if not value:
+                raise MissingSetting(name)
+        # a passkey is tied to the name it was made on
+        for name, value in (
+            ("WEBAUTHN_RP_ID", self.webauthn_rp_id),
+            ("WEBAUTHN_ORIGIN", self.webauthn_origin),
+        ):
+            if not value or "localhost" in value.lower() or "127.0.0.1" in value:
+                raise BadSetting(f"{name} must be the house's own name in production")
         for name, is_set in (
             ("CONNECTORS_LIVE", bool(self.connectors_live)),
             ("DEV_EMAIL_TO", bool(self.dev_email_to)),
             ("FAKE_TOOL_DELAY_MS", bool(self.fake_tool_delay_ms)),
             ("MEDIA_LIVE_REQUESTS", self.media_live_requests),
-            ("YETI_DEV_LOGIN", self.yeti_dev_login),
         ):
             if is_set:
                 self._ignored_in_production.append(name)
-        self.connectors_live, self.dev_email_to, self.yeti_dev_login = [], None, False
+        self.connectors_live, self.dev_email_to = [], None
         self.fake_tool_delay_ms = 0
         self.media_live_requests = False
         return self
@@ -213,5 +230,8 @@ def load_settings(env_file: Path | None = ENV_FILE) -> Settings:
         ]
         if missing:
             raise SystemExit(f"Missing required setting: {', '.join(missing)}") from None
+        for e in err.errors():
+            if e["type"] == "value_error" and isinstance(e["ctx"]["error"], BadSetting):
+                raise SystemExit(f"Invalid setting: {e['ctx']['error']}") from None
         name = err.errors()[0]["loc"]
         raise SystemExit(f"Invalid setting: {name[0].upper() if name else 'combination'}") from None

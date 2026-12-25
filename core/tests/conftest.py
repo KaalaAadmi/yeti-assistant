@@ -17,6 +17,17 @@ EMAIL_PASSWORD = "yahoo-app-password-xyz987654"
 ALL_SECRETS = (SECRET_KEY, BW_CLIENTSECRET, BW_PASSWORD, HA_TOKEN, EMAIL_PASSWORD)
 
 
+# what production does not start without
+PRODUCTION = dict(
+    yeti_web_url="https://yeti.example",
+    oidc_issuer_url="https://auth.example/application/o/yeti/",
+    oidc_client_id="yeti",
+    webauthn_rp_id="yeti.example",
+    webauthn_origin="https://yeti.example",
+    yeti_owner_email="arnav@example.test",
+)
+
+
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch):
     """Tests never read the developer's environment or .env."""
@@ -54,7 +65,8 @@ def make_settings():
         )
         values.update(overrides)
         if values.get("yeti_env") == "production":
-            values.setdefault("yeti_web_url", "https://yeti.example")
+            for name, value in PRODUCTION.items():
+                values.setdefault(name, value)
         return Settings(_env_file=None, **values)
 
     return make

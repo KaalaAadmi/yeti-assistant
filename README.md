@@ -91,10 +91,23 @@ Postgres and Valkey must be running on this Mac (see "Local services"). Then:
 
 ```bash
 cd core && uv sync && uv run pytest                                   # no network, no keys
-uv run uvicorn yeti.main:app --host 127.0.0.1 --port 8000 --reload   # migrates, loads credentials
+uv run uvicorn yeti.main:app --no-proxy-headers --host 127.0.0.1 --port 8000 --reload   # migrates, loads credentials
 uv run python -m yeti.worker                                          # second terminal: the clock (below)
 cd ../discord && uv sync && uv run python -m yeti_discord             # token from the test vault
 ```
+
+### Sign-in with tokens
+
+The dev login is the everyday way in. Core also takes Authentik access tokens whenever
+`OIDC_ISSUER_URL` and `OIDC_CLIENT_ID` are set. To try that with no Authentik:
+
+```bash
+cd core && uv run python -m tests.idp   # a test issuer on 127.0.0.1:9100; prints both settings
+```
+
+`GET /application/o/yeti/authorize?login_hint=<sub>` signs that `sub` in with no password (PKCE
+required). Core runs with `--no-proxy-headers`, so that only `YETI_TRUSTED_PROXY` says where a
+request came from. The tests run the permission rules with both kinds of sign-in.
 
 ### The web app
 
@@ -139,7 +152,7 @@ At work core listens on `127.0.0.1`, which a phone can't reach. At home the Mac 
 Tailscale address so the iPhone can, and nothing else:
 
 ```bash
-cd core && uv run uvicorn yeti.main:app --host "$(tailscale ip -4)" --port 8000
+cd core && uv run uvicorn yeti.main:app --no-proxy-headers --host "$(tailscale ip -4)" --port 8000
 ```
 
 Then set `EXPO_PUBLIC_API_URL=http://<mac-name>.<tailnet>.ts.net:8000` in the `development` profile of
@@ -573,7 +586,7 @@ Requests made from Discord are left to Sherpa's own bot.
 6. Start core, then the bot, each in its own terminal:
 
 ```bash
-cd core && uv run uvicorn yeti.main:app --host 127.0.0.1 --port 8000
+cd core && uv run uvicorn yeti.main:app --no-proxy-headers --host 127.0.0.1 --port 8000
 cd discord && uv run python -m yeti_discord
 ```
 

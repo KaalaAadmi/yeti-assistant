@@ -178,7 +178,7 @@ from yeti.schemas import (
     ZoneIn,
     ZoneOut,
 )
-from yeti.settings import Settings, load_settings
+from yeti.settings import MissingSetting, Settings, load_settings
 from yeti.timers import ValkeyTimers, new_timer
 from yeti.triage import should_reply
 from yeti.vault import Conflict, Gone, PgIndex, PgProposals, Vault
@@ -401,6 +401,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         gate = Gate(app.state.approvals, app.state.users)
         app.state.chat = ChatService(app.state.chat_store, None, gate, live)
         await seed_dev_users(s, app.state.users)
+        if not s.is_dev and not s.yeti_owner_email and not await app.state.users.has_owner():
+            raise MissingSetting("YETI_OWNER_EMAIL (YETI has no owner yet)")
         await build_brain(app, pool, live)
         await build_daily(app, pool, live)
         app.state.credentials = Credentials(s, PgCacheStore(pool))

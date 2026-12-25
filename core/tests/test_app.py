@@ -1,7 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.conftest import FakeBw, MemoryCache, MemoryUsers, login_item
+from tests.conftest import PRODUCTION, FakeBw, MemoryCache, MemoryUsers, login_item
 from yeti.connectors.registry import build_registry
 from yeti.credentials import Credentials
 from yeti.main import create_app
@@ -142,7 +142,7 @@ def test_reload_is_owner_only(client):
 
 
 def test_dev_header_is_ignored_outside_development(make_settings, monkeypatch):
-    app = create_app(make_settings(yeti_env="production", yeti_dev_login=True))
+    app = create_app(make_settings(yeti_env="production"))
     monkeypatch.setattr("yeti.main.run_migrations", lambda s: _done())
     monkeypatch.setattr("yeti.main.connect", lambda s: _pool())
     monkeypatch.setattr("yeti.main.PgUserStore", lambda pool: MemoryUsers())
@@ -156,7 +156,7 @@ def test_dev_header_is_ignored_outside_development(make_settings, monkeypatch):
     with TestClient(app) as test_client:
         assert (
             test_client.get("/v1/health/connectors", headers={"X-Dev-User": "owner"}).status_code
-            == 501
+            == 401
         )
 
 
@@ -191,7 +191,8 @@ def test_litellm_key_is_required_in_development_only(make_settings, monkeypatch,
     with pytest.raises(SystemExit) as no_web:
         load_settings(tmp_path / "no.env")
     assert str(no_web.value) == "Missing required setting: YETI_WEB_URL"
-    monkeypatch.setenv("YETI_WEB_URL", "https://yeti.example")
+    for name, value in PRODUCTION.items():
+        monkeypatch.setenv(name.upper(), value)
     assert load_settings(tmp_path / "no.env").litellm_api_key is None
     monkeypatch.setenv("YETI_ENV", "development")
     with pytest.raises(SystemExit) as exit_:
@@ -200,10 +201,10 @@ def test_litellm_key_is_required_in_development_only(make_settings, monkeypatch,
 
 
 def test_production_ignores_dev_settings_and_names_them(make_settings):
-    dev_only = dict(connectors_live=["sherpa"], dev_email_to="a@b.c", yeti_dev_login=True)
+    dev_only = dict(connectors_live=["sherpa"], dev_email_to="a@b.c")
     prod = make_settings(yeti_env="production", litellm_api_key=None, **dev_only)
     assert (prod.connectors_live, prod.dev_email_to, prod.dev_login_enabled) == ([], None, False)
-    assert prod.ignored_in_production == ["CONNECTORS_LIVE", "DEV_EMAIL_TO", "YETI_DEV_LOGIN"]
+    assert prod.ignored_in_production == ["CONNECTORS_LIVE", "DEV_EMAIL_TO"]
     assert make_settings(yeti_env="production").ignored_in_production == []
     assert make_settings(**dev_only).connectors_live == ["sherpa"]  # development keeps them
 
@@ -216,7 +217,6 @@ def test_production_startup_logs_one_warning_about_ignored_settings(
     settings = make_settings(
         yeti_env="production",
         connectors_live=["sherpa"],
-        yeti_dev_login=True,
         bw_server=None,
         bw_clientid=None,
     )
@@ -231,7 +231,7 @@ def test_production_startup_logs_one_warning_about_ignored_settings(
     with TestClient(create_app(settings)):
         pass
     warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
-    assert warnings == ["Ignored in production: CONNECTORS_LIVE, YETI_DEV_LOGIN"]
+    assert warnings == ["Ignored in production: CONNECTORS_LIVE"]
     assert not [r for r in caplog.records if "Vaultwarden unavailable" in r.getMessage()]
 
 
