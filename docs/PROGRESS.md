@@ -1407,3 +1407,37 @@ On the phone: Reminders, +; Media, Book; People, a person; ask "search the web f
 
 **Roadmap.** Phase 0: milestones 0 and 2 to 12b built; 12b merged into `main` as `b0336ef`, with every
 suite run again there. Next: milestone 13 (`docs/m13-plan.md`), with milestone 1 and the end-to-end home run.
+
+## Milestone 13, session 1: sign-in in core (2026-12-25, branch `m13-production`, from `6fd6a32`)
+
+**Prompt 46 Part A.** Both apps warn "Running low on space" below 10% free (Q90). A role or grant change
+carries the version of the person it was made from, and core answers 409 if that moved. Times in History,
+notices, approvals and the chat greeting are Dublin's, labelled "Dublin" on a device elsewhere. Also fixed:
+location answers printed UTC.
+
+**S1, sign-in in core.**
+- Authentik access tokens are checked against its JWKS (RS256 or ES256 from the key, never the header).
+- The person is `users.authentik_sub`. The first owner is the verified `YETI_OWNER_EMAIL` from a Tailscale
+  address; a join link binds a new account.
+- Someone removed gets 401 everywhere but `GET /v1/export`, for 7 days.
+- With a token, a first approval method needs a sign-in under 10 minutes old; later ones wait for an
+  approval, and the card and the new device show the same code.
+- Production refuses to start with sign-in half set up.
+- The permission tests run with the dev login and with real tokens. `core/tests/idp.py` is a test issuer
+  (`uv run python -m tests.idp`).
+
+**Review.** A reviewer told to break sign-in found: a stolen token could delete a phone and enrol its own
+(Critical); a waiting device could be swapped under an identical card; two first phones at once were both
+active; old signing keys could stay trusted; weak start-up checks; guests could register passkeys. All fixed,
+each with a test. Left open: the Google Calendar callback (Q92); an open event socket outlives its token
+(it closes when the person is removed).
+
+**Not done here.** The apps don't sign in with tokens yet, and there is no web `/export` page (S2).
+Tailscale-only routes and rate limits (S3). Nothing was tried against a real Authentik.
+
+**Checks.** Core 2347 passed, 13 skipped (Postgres tests on); Discord 87; api-client 40; web 163; phone 204;
+typechecks and ruff clean.
+
+**Try it.** The dev login works as before. For tokens, see "Sign-in with tokens" in `README.md`.
+
+**Next.** S2: sign-in on the web and the phone. Arnav: Q91, Q92, and HOME-TESTS 1.10.
