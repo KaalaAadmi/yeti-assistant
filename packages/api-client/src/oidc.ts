@@ -73,3 +73,43 @@ export function checkIdToken(
   if (typeof claims.exp !== "number" || claims.exp < now - 60 || !claims.sub) throw bad;
   return { sub: claims.sub };
 }
+
+export type AuthConfig = { dev_login: boolean; issuer: string | null; client_id: string | null };
+
+/** Core says who signs people in; the issuer says where. Read once, and again after a failure. */
+export function signInServer(coreUrl: string, net: Net = global_) {
+  let found: Promise<{ meta: Metadata; clientId: string }> | null = null;
+
+  async function config(): Promise<AuthConfig> {
+    const response = await net(`${coreUrl}/v1/auth/config`);
+    if (!response.ok) throw new Error("Something went wrong on the server. Please try again.");
+    return (await response.json()) as AuthConfig;
+  }
+
+  function server() {
+    found ??= (async () => {
+      const { issuer, client_id } = await config();
+      if (!issuer || !client_id) throw new Error("Sign-in isn't set up on this server yet.");
+      return { meta: await discover(issuer, net), clientId: client_id };
+    })().catch((error) => {
+      found = null;
+      throw error;
+    });
+    return found;
+  }
+
+  return {
+    config,
+    server,
+    refresh: async (token: string) => {
+      const { meta, clientId } = await server();
+      return refreshTokens(meta, clientId, token, net);
+    },
+    revoke: async (token: string) => {
+      const { meta, clientId } = await server();
+      await revokeToken(meta, clientId, token, net);
+    },
+  };
+}
+
+export const SCOPES = ["openid", "profile", "email", "offline_access"];

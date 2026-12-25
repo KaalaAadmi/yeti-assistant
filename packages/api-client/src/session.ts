@@ -143,11 +143,11 @@ export function createSession({ store, refresh, revoke, onEnd, onAccount, awake 
         // a Request's body is read by sending it, so each try gets its own copy
         const spare = typeof input === "object" && "clone" in input ? input : null;
         const send = (bearer: string | null) => {
-          const request = spare ? spare.clone() : input;
           const headers = new Headers(init?.headers ?? (spare ? spare.headers : undefined));
           headers.delete("X-Dev-User");
           if (bearer) headers.set("Authorization", `Bearer ${bearer}`);
-          return net(request, { ...init, headers });
+          // one argument for a Request, as openapi-fetch sends it
+          return spare ? net(new Request(spare.clone(), { headers })) : net(input, { ...init, headers });
         };
 
         const first = await token();
