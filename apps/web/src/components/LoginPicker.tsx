@@ -1,11 +1,15 @@
 "use client";
 
+import { ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { api } from "@/api/client";
 import { type Me, setMe } from "@/session";
 
-type DevUser = { id: string; display_name: string; role: string };
+import { Orb } from "./Orb";
+import type { components } from "@yeti/api-client";
+
+type DevUser = components["schemas"]["DevUser"];
 
 export function LoginPicker({ onPick }: { onPick: (me: Me) => void }) {
   const [users, setUsers] = useState<DevUser[] | null>(null);
@@ -22,11 +26,12 @@ export function LoginPicker({ onPick }: { onPick: (me: Me) => void }) {
       .catch(() => setProblem("I can't reach YETI right now. Is core running?"));
   }, []);
 
-  if (problem) return <p role="alert">{problem}</p>;
-  if (!users) return <p>Loading…</p>;
+  if (problem) return <main className="signin"><p role="alert">{problem}</p></main>;
+  if (!users) return <main className="signin"><p className="muted">Loading…</p></main>;
   return (
-    <section>
-      <h1>Who are you?</h1>
+    <main className="signin">
+      <Orb state="idle" size={64} />
+      <h1>Who&apos;s talking to YETI?</h1>
       <p className="muted">Development sign-in with fake people. Nothing here is real.</p>
       <ul className="picker">
         {users.map((u) => (
@@ -40,11 +45,16 @@ export function LoginPicker({ onPick }: { onPick: (me: Me) => void }) {
                 onPick(me);
               }}
             >
-              {u.display_name} <span className="muted">({u.role})</span>
+              <span className="avatar" aria-hidden="true">{u.display_name.slice(0, 1)}</span>
+              <span className="who">
+                {u.display_name}
+                <span className="muted">({u.role})</span>
+              </span>
+              <ChevronRight size={18} aria-hidden="true" />
             </button>
           </li>
         ))}
       </ul>
-    </section>
+    </main>
   );
 }

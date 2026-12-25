@@ -1,0 +1,6 @@
+docs/design/
+node_modules/
+.venv/
+**/dist/
+**/.next/
+graphify-out/

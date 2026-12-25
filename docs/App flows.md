@@ -22,6 +22,20 @@ Example: a flatmate in the living room says "Hey Yeti, turn off the lights".
 
 *Diagram: Up means 15 minutes out of bed; re-waking happens only on office days (Wake detection · 5 states)*
 
++ Signals: bed load cells, radar zones, ensuite motion, phone charger, iOS alarm and Sleep Focus, voice reply.
++ Fitbit sleep data only confirms afterwards; it never triggers a change of state.
++ Asleep · in bed, phone charging, no movement
++ Stirring · alarm stopped, Sleep Focus · off, or phone off charger
++ Up: brief and plan · out of bed 15 min, ensuite or desk activity, or says yes
++ Back asleep · in bed and still 10 min, within 90 min of Up
++ Re-wake · office days only: voice, then the phone alarm
++ Asleep → Stirring
++ Stirring → Up: brief and plan
++ Up: brief and plan → Back asleep
++ Back asleep → Up: brief and plan
++ Back asleep → Re-wake
++ Re-wake → Stirring
+
 On a home day, Back asleep simply waits until Arnav gets up again. The state lives in Valkey, every change is logged, and each morning's outcome is checked against Fitbit's sleep data to tune the thresholds.
 
 **Before the sensors arrive (Phase 0, milestone 10).** The same five states run on the signals the phone already gives through the Home Assistant Companion app: charging stopped, Sleep Focus off, and the home Wi-Fi. A reply such as "I'm up", or the first message of the day in any channel, also counts. Stirring becomes Up after 15 minutes without the phone going back on charge or Sleep Focus coming back on. If that happens within 90 minutes of Up, the state is Back asleep. Bed, radar and ensuite signals plug into the same machine later. Office days may also be marked off (leave or a bank holiday): an off day isn't counted and isn't asked about.
@@ -81,7 +95,7 @@ Both arrive in the app's Proposals inbox and work the same way.
    - Arnav says "remember that..." about a note he owns (memory)
 2. YETI writes the proposal to `YETI/Proposals/` with the change as a diff, why it thinks so, and its sources. For a skill it also attaches the dry-run result.
 3. The app shows a card: the diff, the reason, Approve / Edit / Reject.
-4. **Approve:** YETI applies the change, notes it in `YETI/Changelog.md` and re-indexes the note. **Edit:** opens the note in Obsidian. **Reject:** YETI records the rejection so it doesn't propose the same thing again.
+4. **Approve:** YETI applies the change, notes it in `YETI/Changelog.md` and re-indexes the note. **Edit:** opens the note in Obsidian (comes with the skill proposals in P1, using an OBSIDIAN\_VAULT\_NAME setting; until then the apps offer Approve and Reject only). **Reject:** YETI records the rejection so it doesn't propose the same thing again.
 5. Instruction-only skills that use only read tools skip the card and switch on directly; Arnav gets a notification instead.
 
 ## Request with parallel sub-agents
@@ -103,6 +117,8 @@ Example: Arnav types "Plan my week".
 
 Guests (unknown voices) can't add notes.
 
+Everyone in the house reads a shared note, and only its author edits it. Its author, Arnav, or someone he has granted shared notes may delete it. A personal note is read, edited and deleted by its author only.
+
 ## Raising the budget
 
 1. At 80% of the monthly cloud cap Arnav gets a notification. At 100%, cloud fallback stops and YETI stays on local and free models.
@@ -111,7 +127,7 @@ Guests (unknown voices) can't add notes.
 
 ## Wardrobe
 
-1. Arnav photographs each item on its own, with nobody wearing it, in the Wardrobe screen. The photo goes to his Immich album "Clothes", which his Wardrobe Engine on the K8 Plus already reads.
+1. Arnav photographs each item on its own, with nobody wearing it, with the phone’s own camera. Immich uploads it from his phone, and he adds it to the album "Clothes", which his Wardrobe Engine on the K8 Plus reads and tags. YETI’s Wardrobe screen then shows the new item with the Engine’s tags for him to correct. YETI never takes, picks or uploads photos, so the app asks for no camera or photo-library access.
 2. The Wardrobe Engine tags it (type, colour, season, formality) through its own LiteLLM routes. Arnav can correct a tag in the app.
 3. YETI asks the Wardrobe Engine for an outfit whenever Arnav asks ("what should I wear tonight?"), and on its own: in the morning brief on office days, and before calendar events that call for one (a dinner, a wedding, an interview), the evening before or that morning. The request carries the weather, the event and what he's worn recently; "wore this" updates the log. Each of these can be switched off in the Wardrobe screen.
 4. A photo of something in a shop gets a buy-or-skip verdict against what he already owns.

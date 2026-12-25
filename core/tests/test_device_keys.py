@@ -11,7 +11,7 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-from tests.memory import SoftwarePhone, b64
+from tests.memory import SoftwarePhone, b64, set_person
 from tests.test_permissions import (
     ARNAV,
     EMAIL,
@@ -99,6 +99,23 @@ def test_a_phone_registers_and_its_owner_lists_it(make_settings, monkeypatch):
         assert client.get("/v1/devices", headers=MARCO).json() == []  # not shared
         everyone = client.get("/v1/devices", headers=ARNAV).json()
         assert [(p["person"], p["yours"]) for p in everyone] == [("Priya", False)]
+
+
+def test_arnav_lists_one_persons_phones_and_nobody_else_may(make_settings, monkeypatch):
+    client, users, *_ = world(make_settings, monkeypatch)
+    with client:
+        priya = phone_for(client, PRIYA)
+        phone_for(client, ARNAV, "android")
+        by_role = {u.role: u for u in users.users.values()}
+        who = by_role["partner"].id
+        one = client.get("/v1/devices", params={"person": str(who)}, headers=ARNAV).json()
+        assert [(p["id"], p["person"]) for p in one] == [(priya.device_id, "Priya")]
+        assert len(client.get("/v1/devices", headers=ARNAV).json()) == 2
+        assert (
+            client.get("/v1/devices", params={"person": str(who)}, headers=PRIYA).status_code == 200
+        )
+        marco = client.get("/v1/devices", params={"person": str(who)}, headers=MARCO)
+        assert marco.status_code == 403  # a flatmate cannot ask after Priya's phones
 
 
 def test_registering_again_replaces_the_old_key(make_settings, monkeypatch):
@@ -457,7 +474,7 @@ def test_a_partner_with_a_grant_decides_from_her_own_phone(make_settings, monkey
         phone_for(client, ARNAV)
         priya = phone_for(client, PRIYA)
         who = await_user(users, "partner")
-        client.patch(f"/v1/people/{who.id}", json={"grants": ["house_devices"]}, headers=ARNAV)
+        set_person(client, who.id, grants=["house_devices"])
         ask(client, MARCO)
         (waiting,) = pending(client, PRIYA)
         assert decide(client, PRIYA, waiting["id"], priya).json()["ran"] is True

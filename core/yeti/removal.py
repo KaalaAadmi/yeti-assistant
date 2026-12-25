@@ -4,18 +4,33 @@ At once: `users.removed_at` is set. Every user query hides a removed person, so 
 chat or be recalled, and the reminder sweep skips them. Nothing is deleted, so undo works.
 After seven days `purge_due` deletes the memory bank, personal notes, reminders, personal lists,
 location events, the Google sign-in (revoked at Google first) and shares, then devices and grants,
-and last it anonymises the row and sets `purged_at`. Every step can be repeated. If one fails,
+and last it anonymises the row, takes their name out of approvals, the command log and invites,
+and sets `purged_at`. Every step can be repeated. If one fails,
 `purged_at` stays empty and the next hourly run starts again. A Hindsight outage never leaves a
 half-forgotten person marked as done.
 """
 
 import logging
+import re
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 log = logging.getLogger("yeti.removal")
 WAIT = timedelta(days=7)
+FORMER = "a former member"
+
+
+def without_name(value, name: str):
+    """`value` with the name, as a whole word and as written, replaced. In a tool's input only the
+    values change, never a key."""
+    if isinstance(value, str):
+        return re.sub(rf"(?<!\w){re.escape(name)}(?!\w)", FORMER, value)
+    if isinstance(value, dict):
+        return {k: without_name(v, name) for k, v in value.items()}
+    if isinstance(value, list):
+        return [without_name(v, name) for v in value]
+    return value
 
 
 def deletes_at(removed_at: datetime) -> datetime:
@@ -30,12 +45,21 @@ def export_link(person: dict) -> str | None:
 
 class Removal:
     def __init__(
-        self, access, memory, notes, reminders, lists, location, clock: Callable = None, google=None
+        self,
+        access,
+        memory,
+        notes,
+        reminders,
+        lists,
+        location,
+        clock: Callable = None,
+        google=None,
+        routines=None,
     ):
         self.access, self.memory, self.notes = access, memory, notes
         self.reminders, self.lists, self.location = reminders, lists, location
         self.clock = clock or (lambda: datetime.now(UTC))
-        self.google = google
+        self.google, self.routines = google, routines
 
     async def waiting(self) -> list[dict]:
         return [
@@ -66,6 +90,8 @@ class Removal:
         await self.reminders.store.delete_of(user_id)
         await self.lists.store.delete_of(user_id)
         await self.location.store.delete_of(user_id)
+        if self.routines:
+            await self.routines.store.delete_of(user_id)
         if self.google:  # revoke at Google first: if it is down the whole step is tried again
             await self.google.disconnect(user_id)
         await self.access.purge_person(user_id)

@@ -55,11 +55,16 @@ class Fact:
     id: str  # the Hindsight document id, which is what the Memory screen edits and deletes
     text: str
     tag: str = PRIVATE_TAG
+    source: str | None = None  # the title of the conversation it came from, when core stored one
+    source_at: str | None = None  # that conversation's date, ISO
 
 
 class MemoryBackend(Protocol):
     async def ensure_bank(self, bank: str) -> None: ...
-    async def retain(self, bank: str, document_id: str, text: str, tag: str) -> None: ...
+    async def retain(
+        self, bank: str, document_id: str, text: str, tag: str,
+        source: str | None = None, source_at: str | None = None,
+    ) -> None: ...  # fmt: skip
     async def recall(self, bank: str, query: str, max_chars: int, private: bool) -> list[str]: ...
     async def facts(self, bank: str, limit: int) -> list[Fact]: ...
     async def forget(self, bank: str, document_id: str) -> None: ...
@@ -135,10 +140,12 @@ class Memory:
             raise MemoryRefused("Memory holds private facts: production needs yeti-private.")
 
     async def retain(
-        self, user: User, text: str, document_id: str | None = None, tag: str | None = None
-    ) -> str | None:
+        self, user: User, text: str, document_id: str | None = None, tag: str | None = None,
+        source: str | None = None, source_at: str | None = None,
+    ) -> str | None:  # fmt: skip
         """File one fact in the person's own bank. Returns its id, None when there is no bank.
-        With an existing id, the fact is replaced. No tag means `private`."""
+        With an existing id, the fact is replaced. No tag means `private`. `source` and
+        `source_at` say which conversation it came from; a fact filed without them has none."""
         self._check_role()
         tag = tag_of(tag)
         bank = self._own(user)
@@ -146,7 +153,7 @@ class Memory:
             return None
         doc = document_id or str(uuid4())
         await self.backend.ensure_bank(bank)
-        await self.backend.retain(bank, doc, text.strip(), tag)
+        await self.backend.retain(bank, doc, text.strip(), tag, source, source_at)
         if link := self._linked(user):
             await link.retained(doc, text.strip(), tag)
         return doc
@@ -208,17 +215,19 @@ class FakeBackend:
     def __init__(self):
         self.banks: dict[str, dict[str, str]] = {}
         self.tags: dict[tuple[str, str], str] = {}
+        self.sources: dict[tuple[str, str], tuple[str | None, str | None]] = {}
         self.asked: list[tuple[str, str]] = []
         self.down = False
 
     async def ensure_bank(self, bank):
         self.banks.setdefault(bank, {})
 
-    async def retain(self, bank, document_id, text, tag):
+    async def retain(self, bank, document_id, text, tag, source=None, source_at=None):
         if self.down:
             raise ConnectionError("hindsight is down")
         self.banks.setdefault(bank, {})[document_id] = text
         self.tags[bank, document_id] = tag
+        self.sources[bank, document_id] = (source, source_at)
 
     async def recall(self, bank, query, max_chars, private):
         self.asked.append(("recall", bank))
@@ -233,15 +242,20 @@ class FakeBackend:
 
     async def facts(self, bank, limit):
         got = self.banks.get(bank, {})
-        return [Fact(i, t, tag_of(self.tags.get((bank, i)))) for i, t in got.items()][:limit]
+        return [
+            Fact(i, t, tag_of(self.tags.get((bank, i))), *self.sources.get((bank, i), (None, None)))
+            for i, t in got.items()
+        ][:limit]
 
     async def forget(self, bank, document_id):
         self.banks.get(bank, {}).pop(document_id, None)
         self.tags.pop((bank, document_id), None)
+        self.sources.pop((bank, document_id), None)
 
     async def delete_bank(self, bank):
         self.banks.pop(bank, None)
         self.tags = {k: v for k, v in self.tags.items() if k[0] != bank}
+        self.sources = {k: v for k, v in self.sources.items() if k[0] != bank}
 
 
 class HindsightBackend:
@@ -261,11 +275,16 @@ class HindsightBackend:
         await self._client.aupdate_bank_config(bank, memory_defense=DEFENSE)
         self._ready.add(bank)
 
-    async def retain(self, bank, document_id, text, tag):
+    async def retain(self, bank, document_id, text, tag, source=None, source_at=None):
         # one fact, one document: replacing it replaces the old text, deleting it forgets it.
         # `per_tag` keeps a private fact out of an observation built for personal ones.
+        meta = {"fact": text}
+        if source:
+            meta["source"] = source
+        if source_at:
+            meta["source_at"] = source_at
         await self._client.aretain(
-            bank, text, document_id=document_id, metadata={"fact": text}, update_mode="replace",
+            bank, text, document_id=document_id, metadata=meta, update_mode="replace",
             tags=[tag], observation_scopes="per_tag",
         )  # fmt: skip
 
@@ -284,9 +303,11 @@ class HindsightBackend:
                 d.id,
                 (d.document_metadata or {}).get("fact", ""),
                 tag_of(PERSONAL if d.tags == [PERSONAL] else None),
+                (d.document_metadata or {}).get("source"),
+                (d.document_metadata or {}).get("source_at"),
             )
             for d in listed.items
-        ]  # the fact text rides in the document's metadata, so a list is one call
+        ]  # the fact text and its source ride in the document's metadata, so a list is one call
 
     async def forget(self, bank, document_id):
         await self._client.documents.delete_document(bank, document_id)

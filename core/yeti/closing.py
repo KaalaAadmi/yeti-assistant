@@ -34,6 +34,19 @@ MAX_FACTS = 10
 MAX_TRANSCRIPT = 6000
 # ponytail: a word list, not a classifier. The prompt already says never keep these, this is the
 # backstop for the "unless they said remember" rule.
+# A body or a size: stays on the local role. Narrow on purpose (in development a false match means
+# "I can't do that"), so it misses oblique wording.
+BODY = re.compile(
+    r"\b(?:my|your|his|her|their)\s+(?:waist|chest|hips?|inseam|collar|neck|weight|height|bmi|body)"
+    r"\b(?!\s+of\b)"
+    r"|\b(?:shoe|waist|chest|collar|ring|bra|dress|trouser|shirt)\s+size\b"
+    r"|(?<!font )(?<!file )(?<!page )\bsize\s+(?:\d{1,2}|x{0,3}[sl]|small|medium|large|m)\b"
+    r"|\bi(?:\s+am|'m|’m|\s+weigh|\s+measure)\s+(?:an?\s+)?\d+(?:\.\d+)?\s*"
+    r"(?:kg|kilos?|lbs?|pounds|stone|cm|feet|foot|ft|inch(?:es)?\s+waist|waist)\b"
+    r"|\bbody\s+(?:fat|type|shape)\b"
+    r"|\b(?:jeans|trousers|chinos|shorts)\b[^.\n]{0,20}\bw\d{2}\b|\bw\d{2}\s*[/x]?\s*l\d{2}\b",
+    re.I,
+)
 SENSITIVE = re.compile(
     r"\b(diagnos\w*|medicat\w*|prescri\w*|therap\w*|depress\w*|anxiety|cancer|pregnan\w*|"
     r"salary|debt|mortgage|religio\w*|politic\w*|sexual\w*|immigration)\b",
@@ -85,7 +98,7 @@ def keep(fact: str, *, others: list[str], said_remember: bool) -> bool:
 def tag_for(item: dict, fact: str) -> str:
     """The summariser's tag, but `private` whenever it is missing, odd or the fact looks sensitive.
     The word list is only a backstop that can make a fact more private, never less."""
-    if item.get("tag") != PERSONAL or SENSITIVE.search(fact):
+    if item.get("tag") != PERSONAL or SENSITIVE.search(fact) or BODY.search(fact):
         return PRIVATE_TAG
     return PERSONAL
 
@@ -107,14 +120,14 @@ class Closer:
             if self._wait.get(conv.id, now) > now:
                 continue
             try:
-                await self._close(conv, models)
+                await self._close(conv, models, now)
                 done += 1
             except Exception as exc:  # boundary: one bad conversation never stops the others
                 log.warning("Closing a conversation failed, will retry: %s", type(exc).__name__)
                 self._wait[conv.id] = now + RETRY_AFTER
         return done
 
-    async def _close(self, conv: Idle, models) -> None:
+    async def _close(self, conv: Idle, models, now: datetime) -> None:
         user = await self.users.by_id(conv.user_id)
         turns = await self.store.turns(conv.id)
         if user is None or user.role == "guest" or not turns:
@@ -137,16 +150,21 @@ class Closer:
         if not isinstance(data, dict):
             await self.store.close(conv.id, None, None)  # unreadable: close it, no facts
             return
-        if self.memory:
-            await self._retain(conv, user, data.get("facts"), text)
         title, summary = data.get("title"), data.get("summary")
+        if self.memory:
+            source = title.strip()[:80] if isinstance(title, str) and title.strip() else None
+            day = now.date().isoformat()
+            await self._retain(conv, user, data.get("facts"), text, source, day, private=private)
         await self.store.close(
             conv.id,
             title[:200] if isinstance(title, str) else None,
             summary[:2000] if isinstance(summary, str) else None,
         )
 
-    async def _retain(self, conv: Idle, user: User, facts, text: str) -> None:
+    async def _retain(
+        self, conv: Idle, user: User, facts, text: str, source: str | None, source_at: str,
+        *, private: bool,
+    ) -> None:  # fmt: skip
         if not isinstance(facts, list):
             return
         others = [u.display_name for u in await self.users.all() if u.id != user.id]
@@ -165,7 +183,12 @@ class Closer:
                 if item.get("kind") == "update" and isinstance(old, str)
                 else None
             ) or str(uuid5(conv.id, fact.strip().lower()))
-            await self.memory.retain(user, fact, document_id=doc, tag=tag_for(item, fact))
+            await self.memory.retain(
+                user, fact, document_id=doc,
+                # from a private conversation, whatever the summariser suggests (Q68)
+                tag=PRIVATE_TAG if private else tag_for(item, fact),
+                source=source, source_at=source_at,
+            )  # fmt: skip
 
 
 class PgClosing:
@@ -175,7 +198,7 @@ class PgClosing:
     async def idle(self, voice_before, text_before):
         rows = await self._pool.fetch(
             "SELECT id, user_id, channel FROM conversations"
-            " WHERE closed_at IS NULL AND user_id IS NOT NULL"
+            " WHERE closed_at IS NULL AND user_id IS NOT NULL AND channel <> 'routine'"
             " AND ((channel = 'voice' AND last_at < $1) OR (channel <> 'voice' AND last_at < $2))"
             " ORDER BY last_at LIMIT $3",
             voice_before, text_before, BATCH,
@@ -214,7 +237,7 @@ class MemoryClosing:
         return [
             Idle(c["id"], c["user_id"], c["channel"])
             for c in self.convs.values()
-            if not c["closed"] and c["user_id"]
+            if not c["closed"] and c["user_id"] and c["channel"] != "routine"
             and c["last_at"] < (voice_before if c["channel"] == "voice" else text_before)
         ]  # fmt: skip
 

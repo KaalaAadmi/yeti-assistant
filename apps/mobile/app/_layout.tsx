@@ -4,6 +4,7 @@ import { Sora_600SemiBold, Sora_700Bold } from "@expo-google-fonts/sora";
 import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { InAppNotices } from "../src/InAppNotices";
@@ -16,6 +17,7 @@ export default function Root() {
   const [loaded] = useFonts({ Sora_600SemiBold, Sora_700Bold, Geist_400Regular, Geist_500Medium, Geist_600SemiBold, GeistMono_400Regular });
   if (!loaded) return null;
   return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
     <SafeAreaProvider>
       <SessionProvider>
         <LiveProvider>
@@ -26,5 +28,6 @@ export default function Root() {
         </LiveProvider>
       </SessionProvider>
     </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }

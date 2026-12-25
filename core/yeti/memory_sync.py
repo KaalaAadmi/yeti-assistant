@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from typing import Protocol
 from uuid import UUID
 
-from yeti.memory import Memory, bank_of, tag_of
+from yeti.memory import LIST_LIMIT, Memory, bank_of, tag_of
 from yeti.vault import Scan, Vault, split
 
 FOLDER = "YETI/Memory/"
@@ -62,7 +62,16 @@ class VaultMemory:
                 continue
             front, body = split(got[0])
             if body.strip():  # a note whose tag was removed or mangled is `private`
-                await self.memory.backend.retain(bank, doc, body.strip(), tag_of(front.get("tag")))
+                old = next((f for f in await self.memory.backend.facts(bank, LIST_LIMIT)
+                            if f.id == doc), None)  # fmt: skip
+                await self.memory.backend.retain(
+                    bank,
+                    doc,
+                    body.strip(),
+                    tag_of(front.get("tag")),
+                    old.source if old else None,
+                    old.source_at if old else None,
+                )
             else:  # emptied: the person meant "forget this"
                 await self.memory.backend.forget(bank, doc)
                 await self.vault.remove_memory(path)

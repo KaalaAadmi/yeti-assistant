@@ -6,6 +6,7 @@ that is not JSON, is silence. Short messages never reach the model, and the bot 
 calls an hour, so free-tier limits stay safe.
 """
 
+from yeti.closing import BODY
 from yeti.models import FAST, Gateway
 from yeti.prompts import Prompts, default_prompts, first_json
 
@@ -80,5 +81,6 @@ async def should_reply(
         recent=recent,
         already_replied=already_replied,
     )
-    answer, _ = await models.ask(prompt, wanted=FAST)
+    private = any(BODY.search(t) for t in (message, *(said for _, said in recent)))
+    answer, _ = await models.ask(prompt, wanted=FAST, private=private)
     return verdict(answer)  # an apology or failure is not JSON, so it is never a yes

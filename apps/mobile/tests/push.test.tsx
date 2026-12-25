@@ -4,6 +4,9 @@ import { renderRouter } from "expo-router/testing-library";
 import * as SecureStore from "expo-secure-store";
 
 import { fakeCore, json, me } from "./fakeCore";
+import type { components } from "@yeti/api-client";
+
+type S = components["schemas"];
 
 const mocked = Notifications as unknown as typeof Notifications & { __state: { granted: boolean; token: string; listeners: unknown[]; last: unknown } };
 const NONE = { "GET /v1/approvals": () => json([]), "GET /v1/discord/link-requests": () => json([]), "GET /v1/me": () => json(me()) };
@@ -100,7 +103,7 @@ async function receive(r: unknown) {
 }
 
 test("a tap on an approval opens its sheet", async () => {
-  const waiting = { id: "n1", summary: "Lock front door", category: "house", area: null, status: "pending", expires_at: new Date(Date.now() + 8 * 60000).toISOString(), requested_by: null, approver_id: null, outcome: null, result: null, action: { server: "ha", tool: "t", input: { name: "front door" } } };
+  const waiting: S["ApprovalOut"] = { id: "n1", summary: "Lock front door", category: "house", area: null, status: "pending", expires_at: new Date(Date.now() + 8 * 60000).toISOString(), requested_by: null, approver_id: null, outcome: null, result: null, action: { server: "ha", tool: "t", input: { name: "front door" } } };
   await start({ "GET /v1/approvals": () => json([waiting]) });
   await receive(response("approval"));
   expect(await screen.findByText("Front door")).toBeTruthy(); // the sheet's DEVICE row
@@ -113,7 +116,7 @@ const fromTrigger = (payload: unknown) => ({
 });
 
 test("a tap whose data is empty still opens the sheet from the raw APNs payload under body", async () => {
-  const waiting = { id: "n1", summary: "Lock front door", category: "house", area: null, status: "pending", expires_at: new Date(Date.now() + 8 * 60000).toISOString(), requested_by: null, approver_id: null, outcome: null, result: null, action: { server: "ha", tool: "t", input: { name: "front door" } } };
+  const waiting: S["ApprovalOut"] = { id: "n1", summary: "Lock front door", category: "house", area: null, status: "pending", expires_at: new Date(Date.now() + 8 * 60000).toISOString(), requested_by: null, approver_id: null, outcome: null, result: null, action: { server: "ha", tool: "t", input: { name: "front door" } } };
   await start({ "GET /v1/approvals": () => json([waiting]) });
   await receive(fromTrigger({ aps: { alert: { title: "YETI" } }, body: { notice_id: "n1", kind: "approval" } }));
   expect(await screen.findByLabelText("Approve")).toBeTruthy();
@@ -162,7 +165,7 @@ test("a notice that launched the app is handled once and cleared", async () => {
 });
 
 test("the app icon shows the number of approvals waiting", async () => {
-  const row = (id: string) => ({ id, summary: "x", category: "house", area: null, status: "pending", expires_at: new Date(Date.now() + 60000).toISOString(), requested_by: null, approver_id: null, outcome: null, result: null });
+  const row = (id: string): S["ApprovalOut"] => ({ id, summary: "x", category: "house", area: null, status: "pending", expires_at: new Date(Date.now() + 60000).toISOString(), requested_by: null, approver_id: null, outcome: null, result: null });
   await start({ "GET /v1/approvals": () => json([row("a"), row("b")]) });
   await waitFor(() => expect(Notifications.setBadgeCountAsync).toHaveBeenCalledWith(2));
 });
@@ -179,7 +182,7 @@ test("Settings → Notices names each kind, and Send a test notice sends one", a
   await fireEvent.press(screen.getByLabelText("Reminders: Discord"));
   await waitFor(() => expect(core.calls.find((c) => c.method === "PATCH" && c.path === "/v1/notices/settings")?.body).toEqual({ settings: [{ kind: "reminder", channel: "discord" }] }));
   await fireEvent.press(screen.getByText("Send test notice"));
-  expect(await screen.findByText("Test notice sent.")).toBeTruthy();
+  expect(await screen.findByText("Test notice sent. It shows when the app is closed.")).toBeTruthy();
 });
 
 test("Settings offers to turn notices on when iOS has not allowed them", async () => {

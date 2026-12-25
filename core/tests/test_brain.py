@@ -1,6 +1,8 @@
 """Vault, notes and memory as chat tools and as routes. One person never reads another's personal
 notes or memories, by any route."""
 
+from uuid import uuid4
+
 import pytest
 
 from tests.memory import boot
@@ -212,12 +214,101 @@ def test_a_shared_note_is_read_by_all_and_edited_only_by_its_author(app):
     ).json()
     assert (
         c.patch(f"/v1/notes/{note['id']}", json={"body": "hacked"}, headers=MARCO).status_code
-        == 404
+        == 403
     )
+    assert c.get(f"/v1/notes/{note['id']}", headers=PRIYA).json()["body"] == "Wifi is on the fridge"
     assert (
         c.patch(f"/v1/notes/{note['id']}", json={"deleted": True}, headers=PRIYA).status_code == 200
     )
     assert c.get("/v1/notes", headers=MARCO).json() == []
+
+
+def test_who_may_delete_a_shared_note(app):
+    """Q50 option B: the author, Arnav, or a `shared_notes` grantee. Anyone else reads it only."""
+    c, access = app
+    marco = next(u for u in access.users.users.values() if u.role == "flatmate")
+
+    def shared(by):
+        return c.post("/v1/notes", json={"body": "Bins", "scope": "shared"}, headers=by).json()
+
+    def delete(note, by):
+        return c.patch(f"/v1/notes/{note['id']}", json={"deleted": True}, headers=by).status_code
+
+    # a flatmate without the grant reads it, and cannot delete it (403, not 404: they can see it)
+    note = shared(PRIYA)
+    assert c.get(f"/v1/notes/{note['id']}", headers=MARCO).status_code == 200
+    assert delete(note, MARCO) == 403
+    assert c.get(f"/v1/notes/{note['id']}", headers=PRIYA).status_code == 200
+    # a guest never gets that far
+    assert delete(note, JESS) == 403
+    # the grantee deletes it
+    access.grants[marco.id] = {"shared_notes"}
+    assert delete(note, MARCO) == 200
+    assert c.get(f"/v1/notes/{note['id']}", headers=PRIYA).status_code == 404
+    # the author deletes their own, and so does Arnav, who did not write it
+    own = shared(MARCO)
+    assert delete(own, MARCO) == 200
+    theirs = shared(PRIYA)
+    assert delete(theirs, ARNAV) == 200
+    assert c.get("/v1/notes", headers=PRIYA).json() == []
+    # Priya is a partner, and a partner with no grant may not delete a flatmate's shared note
+    access.grants.pop(marco.id)
+    access.grants[marco.id] = {"shared_notes"}
+    marcos = shared(MARCO)
+    assert delete(marcos, PRIYA) == 403
+    # a personal note is its author's alone: Arnav and a grantee get a 404, as for a missing one
+    mine = c.post("/v1/notes", json={"body": "Priya's secret"}, headers=PRIYA).json()
+    assert delete(mine, ARNAV) == 404
+    assert delete(mine, MARCO) == 404
+    assert c.get(f"/v1/notes/{mine['id']}", headers=PRIYA).status_code == 200
+    assert delete(mine, PRIYA) == 200
+
+
+def test_reading_one_note_by_id_follows_the_same_privacy_as_the_list(app):
+    c, _ = app
+    mine = c.post("/v1/notes", json={"body": "Priya's secret plan"}, headers=PRIYA).json()
+    shared = c.post(
+        "/v1/notes", json={"body": "Bins on Tuesday", "scope": "shared"}, headers=PRIYA
+    ).json()
+    assert c.get(f"/v1/notes/{mine['id']}", headers=PRIYA).json()["body"] == "Priya's secret plan"
+    # nobody else gets a personal note, the owner included, and it looks the same as "not there"
+    for who in (ARNAV, MARCO):
+        assert c.get(f"/v1/notes/{mine['id']}", headers=who).status_code == 404
+    assert c.get(f"/v1/notes/{uuid4()}", headers=ARNAV).status_code == 404
+    # the household reads a shared one, and only its author is marked as the owner of it
+    for who in (ARNAV, PRIYA, MARCO):
+        assert c.get(f"/v1/notes/{shared['id']}", headers=who).json()["body"] == "Bins on Tuesday"
+    assert c.get(f"/v1/notes/{shared['id']}", headers=MARCO).json()["mine"] is False
+    assert c.get(f"/v1/notes/{shared['id']}", headers=JESS).status_code == 403
+    # a deleted note is gone for everyone
+    c.patch(f"/v1/notes/{shared['id']}", json={"deleted": True}, headers=PRIYA)
+    assert c.get(f"/v1/notes/{shared['id']}", headers=MARCO).status_code == 404
+
+
+def test_no_route_hands_anyone_another_persons_notes_or_memory(app):
+    """Sweep every GET that needs no id, as each other person, for Priya's private words."""
+    c, access = app
+    users = {u.role: u for u in access.users.users.values()}
+    secret_note, secret_fact = "priya-note-secret-7731", "priya-memory-secret-4402"
+    mine = c.post("/v1/notes", json={"body": secret_note}, headers=PRIYA).json()
+    access.backend.banks[f"person-{users['partner'].id}"] = {"d1": secret_fact}
+    assert secret_note in c.get("/v1/notes", headers=PRIYA).text  # the secrets are really there
+    assert secret_fact in c.get("/v1/memories", headers=PRIYA).text
+
+    paths = [
+        p
+        for p, ops in c.app.openapi()["paths"].items()
+        if "get" in ops and "{" not in p and not p.endswith("/events")
+    ]
+    assert (
+        "/v1/notes" in paths and "/v1/memories" in paths
+    )  # the sweep covers the routes in question
+    for who in (ARNAV, MARCO, JESS):
+        for path in paths:
+            reply = c.get(path, headers=who)
+            assert secret_note not in reply.text, (who, path)
+            assert secret_fact not in reply.text, (who, path)
+        assert c.get(f"/v1/notes/{mine['id']}", headers=who).status_code in (403, 404)
 
 
 def test_a_guest_has_no_notes_no_memories_no_proposals(app):
@@ -244,8 +335,14 @@ def test_memories_are_your_own_to_list_edit_and_delete(app):
     bank[f"person-{users['partner'].id}"] = {"d1": "Priya likes oat milk"}
     bank[f"person-{users['flatmate'].id}"] = {"d2": "Marco likes whole milk"}
     assert c.get("/v1/memories", headers=PRIYA).json() == [
-        {"id": "d1", "text": "Priya likes oat milk"}
-    ]
+        {
+            "id": "d1",
+            "text": "Priya likes oat milk",
+            "data_class": "private",
+            "source": None,
+            "source_at": None,
+        }
+    ]  # fmt: skip  (filed with no tag and no source: private, and no source line)
     assert c.delete("/v1/memories/d2", headers=PRIYA).status_code == 404  # Marco's, not hers
     assert c.patch("/v1/memories/d2", json={"text": "x"}, headers=PRIYA).status_code == 404
     assert bank[f"person-{users['flatmate'].id}"] == {"d2": "Marco likes whole milk"}
@@ -256,6 +353,23 @@ def test_memories_are_your_own_to_list_edit_and_delete(app):
     assert c.get("/v1/memories", headers=PRIYA).json()[0]["text"] == "Priya likes soy milk"
     assert c.delete("/v1/memories/d1", headers=PRIYA).json() == {"forgotten": True}
     assert c.get("/v1/memories", headers=PRIYA).json() == []
+
+
+def test_a_memory_lists_its_class_and_where_it_came_from_and_an_edit_keeps_both(app):
+    c, access = app
+    priya = {u.role: u for u in access.users.users.values()}["partner"]
+    bank = f"person-{priya.id}"
+    be = access.backend
+    be.banks[bank] = {"new": "Likes the Luas", "old": "Has a cat"}
+    be.tags[bank, "new"] = "personal"
+    be.sources[bank, "new"] = ("Morning plans", "2026-12-03")
+    got = {m["id"]: m for m in c.get("/v1/memories", headers=PRIYA).json()}
+    assert got["new"]["data_class"] == "personal"
+    assert (got["new"]["source"], got["new"]["source_at"]) == ("Morning plans", "2026-12-03")
+    assert got["old"]["data_class"] == "private" and got["old"]["source"] is None  # filed before
+    edited = c.patch("/v1/memories/new", json={"text": "Loves the Luas"}, headers=PRIYA).json()
+    assert (edited["data_class"], edited["source"]) == ("personal", "Morning plans")
+    assert be.sources[bank, "new"] == ("Morning plans", "2026-12-03")
 
 
 async def _propose(c):

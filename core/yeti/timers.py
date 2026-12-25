@@ -23,6 +23,7 @@ class Timer:
     owner_id: UUID
     label: str
     due_at: datetime
+    seconds: int = 0  # how long it was set for, so a screen can draw how far along it is
 
 
 class TimerStore(Protocol):
@@ -36,7 +37,9 @@ class TimerStore(Protocol):
 
 
 def new_timer(owner_id: UUID, label: str, now: datetime, seconds: int) -> Timer:
-    return Timer(uuid4(), owner_id, label.strip() or "Timer", now + timedelta(seconds=seconds))
+    return Timer(
+        uuid4(), owner_id, label.strip() or "Timer", now + timedelta(seconds=seconds), seconds
+    )
 
 
 def _dump(t: Timer) -> str:
@@ -46,7 +49,11 @@ def _dump(t: Timer) -> str:
 def _load(raw: str) -> Timer:
     d = json.loads(raw)
     return Timer(
-        UUID(d["id"]), UUID(d["owner_id"]), d["label"], datetime.fromisoformat(d["due_at"])
+        UUID(d["id"]),
+        UUID(d["owner_id"]),
+        d["label"],
+        datetime.fromisoformat(d["due_at"]),
+        d.get("seconds", 0),  # a timer stored before this field existed
     )
 
 

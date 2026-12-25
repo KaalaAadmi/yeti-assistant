@@ -7,12 +7,14 @@ from yeti.connectors.base import Risk
 from yeti.connectors.email import Email, EmailStore, FakeTransport, SmtpTransport
 from yeti.connectors.events import FakeCalendar
 from yeti.connectors.fake_sherpa import FakeSherpa
+from yeti.connectors.fake_wardrobe import FakeWardrobe
 from yeti.connectors.fake_web import FakeWeb
 from yeti.connectors.home_assistant import HomeAssistant
 from yeti.connectors.news import News, fake_news
 from yeti.connectors.registry import Mode, Registry
 from yeti.connectors.sherpa import Sherpa
 from yeti.connectors.tfi import Tfi, fake_tfi, live_getter
+from yeti.connectors.wardrobe import Engine
 from yeti.connectors.weather import Weather, fake_weather
 from yeti.connectors.web import DEFAULT_BLOCKED_DOMAINS, Web
 from yeti.credentials import Credentials
@@ -20,12 +22,12 @@ from yeti.settings import Settings
 
 
 def home_assistant(
-    registry: Registry, creds: Credentials, delay_ms: int = 0, room_store=None
+    registry: Registry, creds: Credentials, delay_ms: int = 0, room_store=None, house=None
 ) -> HomeAssistant | None:
     """None when the connector is off: its tools are not offered at all."""
     match registry.mode("home-assistant"):
         case Mode.FAKE:
-            return HomeAssistant.make_fake(delay_ms, room_store=room_store)
+            return HomeAssistant.make_fake(delay_ms, room_store=room_store, house=house)
         case Mode.LIVE | Mode.LIVE_READ_ONLY:
             return HomeAssistant.live(creds.get("home-assistant"), room_store=room_store)  # type: ignore[arg-type]
         case _:
@@ -117,6 +119,27 @@ def sherpa(
                 can_request=registry.offers("sherpa", Risk.WRITE),
                 owner_discord_id=owner,
             )
+        case _:
+            return None
+
+
+def wardrobe(
+    registry: Registry, creds: Credentials, fake: FakeWardrobe | None = None
+) -> Engine | None:
+    match registry.mode("wardrobe"):
+        case Mode.FAKE:
+            house = fake or FakeWardrobe()
+            return Engine(
+                lambda: httpx2.AsyncClient(
+                    transport=httpx2.ASGITransport(app=house.asgi), base_url="http://engine.fake"
+                ),
+                fake=True,
+            )
+        case Mode.LIVE | Mode.LIVE_READ_ONLY:
+            item = creds.get("wardrobe")
+            if item is None:
+                return None
+            return Engine.live(item, can_write=registry.offers("wardrobe", Risk.WRITE))
         case _:
             return None
 

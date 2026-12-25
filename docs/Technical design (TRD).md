@@ -4,6 +4,31 @@
 
 *Diagram: The K8 Plus runs the house and YETI; the AI box adds model power (YETI architecture · 2 boxes, 3 ways in)*
 
++ Voice PE in the room · Hey Yeti, mic and speaker
++ YETI apps · iOS, Android, web, laptop
++ Discord, Open WebUI · chat fallbacks
++ K8 Plus · always on, runs the house
+  + Home Assistant · voice: STT, voice ID, TTS
+  + YETI core (highlighted) · agent, policy, routines, log
+  + Vault sync · CouchDB + LiveSync bridge
+  + Shared Postgres + Valkey · log, memory index, state
+  + MCP tool servers · home, notes, web, browser...
+  + LiteLLM + OmniRoute · local first, cloud fallback
++ MS-S1 Max · models and isolated work
+  + Immich ML · faces, photo search
+  + Coding sandbox · one container per job
+  + ComfyUI · image and video jobs
+  + llama-swap · all model roles
++ Voice PE in the room → Home Assistant
++ YETI apps → YETI core
++ Discord, Open WebUI → YETI core
++ Home Assistant → YETI core
++ YETI core → Vault sync
++ YETI core → MCP tool servers
++ YETI core → Shared Postgres + Valkey
++ YETI core → LiteLLM + OmniRoute
++ LiteLLM + OmniRoute → llama-swap
+
 Every request lands in YETI core on the K8 Plus. It reads and writes the vault and its database there, calls tools through MCP servers, and asks LiteLLM for a model role; LiteLLM sends that to the AI box's llama-swap, or to free and then capped cloud models until the AI box arrives.
 
 ## Deployment: which box runs what
@@ -121,7 +146,7 @@ YETI only ever asks LiteLLM for a role, so switching to local models, or to a ne
 | `yeti-writer` | Long-form writing; no tools | OpenRouter free models | Mistral Small 3.2; an abliterated build is allowed here only, because this role has no tools |
 | `yeti-backup` | When a model fails or hits its limits | Gemini free tier, OmniRoute providers | Groq `gpt-oss-120b`, then capped paid cloud (DeepSeek V4-Flash via OpenRouter) |
 | `yeti-private` | Anything with health, money, private notes or personal household notes | Qwen3 4B on the K8 Plus processor | Qwen4-35B-A3B on the AI box (the same model as yeti-fast); never falls back to cloud |
-| `yeti-vision` | Wardrobe tagging, browser screenshots, laptop screen awareness | Gemini free, test images only | Qwen4-35B-A3B itself (it reads images and video); Qwen3-VL 8B only if wardrobe tagging is worse |
+| `yeti-vision` | Browser screenshots, laptop screen awareness (wardrobe tagging is not YETI’s: the Wardrobe Engine does it on its own local route) | Gemini free, test images only | Qwen4-35B-A3B itself (it reads images and video); Qwen3-VL 8B only if reading images is worse |
 | `yeti-embed` | Memory and notes search | Qwen3-Embedding-0.6B on the K8 Plus | Same model, so no re-indexing |
 
 **Memory on the AI box.** The always-loaded set (Qwen4-35B-A3B at 4-bit with its n-gram table and vision file, about 37GB; embeddings; Immich ML; the context caches) takes about 55GB of the 128GB. A separate vision model is no longer loaded. Writer, FLUX.1-dev and Wan 2.2, plus gpt-oss-120b or a dense coder if they win their test sets, share the one remaining large slot and take turns; llama-swap and the ComfyUI queue unload one before loading the next. gpt-oss-120b (about 63GB) still fits there, with less room to spare. Images take tens of seconds to minutes; video clips take many minutes, so video runs overnight.
@@ -131,7 +156,7 @@ YETI only ever asks LiteLLM for a role, so switching to local models, or to a ne
 | Role | Model | Generation | Prompt reading | Good for |
 | --- | --- | --- | --- | --- |
 | `yeti-fast`, `yeti-private` | Qwen4-35B-A3B (about 4B active); Qwen3.6-35B-A3B as the fallback | estimated 40–65 tokens/s; one early report of 45 tokens/s at 6-bit on Strix Halo (Qwen3.6: about 70–100) | not yet measured on this chip; expect slower than Qwen3.6's 600–2,100 tokens/s | Conversation: a spoken sentence takes a quarter of a second |
-| `yeti-vision` | Qwen4-35B-A3B itself; Qwen3-VL 8B only as the fallback | same as yeti-fast |  | Wardrobe, screens, pages |
+| `yeti-vision` | Qwen4-35B-A3B itself; Qwen3-VL 8B only as the fallback | same as yeti-fast |  | Screens, pages |
 | `yeti-deep` | Qwen4-35B-A3B with thinking on | same as yeti-fast; thinking adds seconds before the answer |  | Planning; spoken only as a short summary |
 | `yeti-deep` fallback | gpt-oss-120b (5B active) | 31–55 tokens/s, measured | 340–1,150 tokens/s | Same |
 | `yeti-writer` | Mistral Small 3.2 24B (dense) | about 12–15 tokens/s |  | Background writing |
@@ -195,7 +220,14 @@ Home Assistant's Assist pipeline carries the audio; YETI only sees text plus who
 
 **Testing before the Voice PE arrives.** The Home Assistant Companion app's Assist button on the iPhone uses the same pipeline (push-to-talk, no wake word), so speech, speaker handling, YETI and the voice reply can all be tested from day one. For wake-word tests without the Voice PE, Linux Voice Assistant (the Open Home Foundation's Linux satellite, which Home Assistant finds through the ESPHome integration) can run on any Linux machine with a mic and a speaker, the AI box's built-in mics included. It uses the same Home Assistant pipeline, so YETI needs no change for it, and it's removed once the Voice PE is in.
 
-**Voice in the apps.** Every app has hold-to-talk: it sends the audio to `POST /v1/voice/turn`, `yeti-stt` transcribes it (no speaker ID needed, since the person is signed in), and YETI replies with text and Kokoro audio. Through the tunnel this works from anywhere.
+**Voice in the apps.** Every app has hold-to-talk (as built in 12b session 6):
+
+- `GET /v1/voice` says whether voice is set up.
+- `POST /v1/voice/transcribe` takes the audio: at most 60 seconds, enforced as 560,768 bytes because both apps record at 64 kbps mono, read in memory, never stored or logged. `yeti-stt` transcribes it. No speaker ID is needed, since the person is signed in.
+- The words then go through `POST /v1/chat` like typed text, with `surface: "voice"`. A voice turn never approves anything.
+- `POST /v1/voice/speak` (at most 600 characters) turns the reply into speech through `yeti-tts` (Kokoro), with the voice from YETI\_TTS\_VOICE (empty by default, so LiteLLM’s mapping picks it). A private reply is shown, never played.
+
+`yeti-stt` and `yeti-tts` are local only, with no cloud fallback. Unmapped, the apps say “Voice isn’t set up here”. Through the tunnel this works from anywhere. In production, core refuses to start without `YETI_WEB_URL`.
 
 **Latency budget for a simple command:** wake and end-of-speech detection \~300 ms, speech to text \~200 ms, YETI with `yeti-fast` \~600 ms, first audio from Kokoro \~200 ms: about 1.3 s.
 
@@ -243,7 +275,7 @@ Notes link with `[[wikilinks]]` and carry front matter: `type` (person, project,
 A skill is a folder in `YETI/Skills/<name>/` with a `SKILL.md` (front matter `name`, `description`, `tools`, `data_class`, then instructions) and optional `scripts/`. It's the same format Claude Code reads, so skills work in both.
 
 - **Loading.** Only each active skill's name and one-line description go in the prompt. The agent calls `load_skill(name)` to read the full instructions when it needs them, which keeps prompts small for local models and Groq's token limits.
-- **Built-in skills at launch:** morning brief, office-day planner, shopping lists, spending summary, birthdays, news brief, gym plan, wardrobe (from the Wardrobe Engine prompt), homelab triage, coding brief.
+- **Built-in skills at launch:** morning brief, office-day planner, shopping lists, spending summary, birthdays, news brief, gym plan, wardrobe (through the Wardrobe Engine service, Arnav only), homelab triage, coding brief.
 - **Skills YETI writes.**
   1. The `eval` worker spots a repeated multi-step procedure in the command log, or a task that took many attempts.
   2. YETI drafts a skill in `YETI/Skills/_drafts/`.
@@ -323,6 +355,8 @@ Every `sensitive` tool call names what it touches (whose data, the shared house,
 
 ## Connecting services
 
+**Decided in 12b (Q69): no key is ever typed into the apps.** Credentials come only from the Vaultwarden YETI collection, which YETI reads and never writes. Arnav adds a service’s key there, and the Services screen shows each connector’s state with “Check again”, which reloads the collection. Where this section says a key is entered in the app, read it as “added to Vaultwarden”.
+
 - **Where settings live.** Each connector's address and credentials come from YETI's `.env` (`YETI_<APP>_URL`, `YETI_<APP>_KEY`) or from the Services screen in Arnav's app. Values saved in the app are stored encrypted in `connector_configs` and win over `.env`; the screen shows which one is in use.
 - **Discovery.** On request, YETI connects to every TCP port on the K8 Plus and the AI box (nothing else on the network) and recognises apps by their replies, using a catalogue of every app in the HomeLab repo. For each match it suggests connecting it, leaving it, or shows it's already connected.
 - **Setup guide.** For each app the catalogue says where the key is (the steps from ENV-SETUP.md), the narrowest credential that works and what YETI will do with it. YETI tests the key with one read-only call, then saves it. Apps whose keys give full control (the \*arr apps) are connected the safe way instead, through Sherpa or the read-only proxy, and the guide says why.
@@ -353,7 +387,7 @@ Every `sensitive` tool call names what it touches (whose data, the shared house,
 | `private.md` | `yeti-private` | handling health, money and private notes |
 | `coder.md` | `yeti-coder` in OpenCode | repo rules, tests, when to stop and ask |
 | `writer.md` | `yeti-writer` | long-form writing, no tools |
-| `vision.md` | `yeti-vision` | wardrobe tagging, reading screens and pages |
+| `vision.md` | `yeti-vision` | reading screens and pages |
 | `summariser.md` | `summarise` worker | conversation summaries, memory facts per person |
 | `memory-check.md` | `index` worker | spotting contradictions, writing proposals |
 | `skill-drafter.md` | `eval` worker | drafting new skills |
@@ -370,10 +404,26 @@ Every `sensitive` tool call names what it touches (whose data, the shared house,
 | Tool tokens | Each connector gets its own narrowest token (see Connectors). No Docker socket, no Portainer, Authentik admin, Cloudflare or torrent client access. |
 | Discord | Two bots with separate tokens, neither with Administrator. The YETI bot reads the server's channels and members are told so; private answers go only by DM; approvals never happen in Discord, only on the approver's own device. Sherpa reads no messages and has no delete code. |
 | Prompt injection | Web pages, emails, notes and tool output are wrapped as untrusted data. Browsing runs as a separate helper with no home or vault tools. Sensitive actions always need an approval, whatever the model was told. |
-| Approvals | Signed, single-use, expire after 10 minutes. Routed to whoever owns what the action touches and accepted only from that person's registered device (see Approvals). |
+| Approvals | Signed, single-use, expire after 10 minutes (a saved routine waiting for another person’s approval waits 24 hours, because it changes nothing until it runs). Routed to whoever owns what the action touches and accepted only from that person's registered device (see Approvals). |
 | Network | Tailscale access rules: the AI box can reach only LiteLLM, Postgres and Valkey on the K8 Plus; the browser and sandbox containers can't reach the home network at all. |
 | Audit | The command log records every tool call with who asked; it can't be edited from the apps. |
 | Backups | Backrest (restic) nightly: a dump of each database on the shared Postgres and of Immich's, the vault folder, Home Assistant and YETI config, to Google Drive plus a USB SSD; test restore monthly. |
+
+**Decided for milestone 13 (Q75 to Q89, 24 Dec).** These override anything above that disagrees.
+
+- **The dev login** (`YETI_DEV_LOGIN`) set in production stops core from starting. The other dev settings are ignored.
+- **The first owner:** `YETI_OWNER_EMAIL`. While YETI has no owner, the first sign-in with that email becomes the owner, but only if Authentik marks the email verified and the request comes from a Tailscale address. YETI then binds the person to their Authentik `sub`, and only the `sub` counts from then on.
+- **Adding someone:** Arnav makes the Authentik account, with 2FA. YETI’s invite (one use, 24 hours, approved on Arnav’s device) gives a join link. The person signs in there, and YETI binds that sign-in to the invite. YETI has no Authentik admin access.
+- **Removing someone:** YETI refuses their token at once, except on the export route. For 7 days their sign-in works for their export only, and gets 401 everywhere else. Arnav disables the Authentik account after the export or the 7 days.
+- **Addresses:** one name, `yeti.<domain>`. AdGuard resolves it to the box’s Tailscale address for the tailnet, and public DNS sends it to the Cloudflare Tunnel. Passkeys are tied to this name, so it is fixed before any passkey is made.
+- **The tunnel** serves the household API, plus the web app’s join page, its call and the Google Calendar callback, and nothing else of the web app.
+- **Tailscale-only routes:** people, invites (but not join), services, system, usage, budget, wardrobe, `/metrics` and `/healthz`. Only addresses in `100.64.0.0/10` and Tailscale’s IPv6 range count, not the home network, and core believes `X-Forwarded-For` only from Caddy.
+- **Rate limits,** in core with Valkey: 120 requests a minute per person, and 10 a minute per address for anything unsigned.
+- **Published ports:** core on `127.0.0.1:8000` only. Caddy and the Discord bot use the container name.
+- **Secrets:** the Vaultwarden sign-in, `YETI_SECRET_KEY`, the database passwords, the bot’s service token and the APNs `.p8` file stay in the box’s `.env` or a mounted file. Everything else comes from the YETI collection. A copy of `YETI_SECRET_KEY` is kept outside the box, in Arnav’s own password manager.
+- **Tokens:** access tokens last 10 minutes. Refresh tokens last 30 days and are replaced at each use. The web keeps its refresh token in the tab’s session storage, behind a strict Content Security Policy.
+- **No fallback for local roles:** checked by a home step that stops the local model and expects a refusal, plus an example LiteLLM file in `deploy/` with a test.
+- **The home tests** run once, on the box, in production.
 
 ## Observability and testing
 

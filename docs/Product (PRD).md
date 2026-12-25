@@ -35,7 +35,7 @@ Everyone in the flat can use YETI by voice and through the apps. Each person sig
 - **Consent first.** Nobody's voice is enrolled without their agreement, and every user is told that commands are logged.
 - **Private replies stay private.** YETI only speaks Arnav's private information aloud when the room sensors say he's alone. Otherwise it says "Sent to your phone, sir." And sends the data to the app and the app shows a notification which when opened shows the details.
 - **Quiet mode** when Arnav's girlfriend stays over: no morning brief out loud, and alerts go to the app only.
-- **Each person sees only their own command history.** Arnav, as owner, can see everyone's.
+- **Each person sees only their own command history.** Arnav, as owner, can see everyone's, except the words of another person’s private request. For those he sees who asked, when, from where and the outcome, with “Private request” in place of the request, the reply and any tool output. Core masks it, so both apps and the conversations API show the same.
 
 **Who approves what.** Approval goes to whoever owns what the action touches, never automatically to the person who asked.
 
@@ -61,7 +61,7 @@ P0 is the first usable release: text chat, permissions and approvals, memory, re
 | Talking to YETI | Text chat in the iOS app, web app and the YETI Discord bot | P0 – first release |
 | Talking to YETI | YETI Discord bot: reads the whole homelab server, answers when mentioned or when it can clearly help, and does what the app can. Used to test YETI before the apps exist, then kept as a fallback | P0 – first release |
 | Talking to YETI | Live request status in the apps: a thinking orb per request and per sub-agent | P0 – first release |
-| Talking to YETI | Voice in everyone's app: hold to talk, the reply is spoken back; works away from home through the Cloudflare Tunnel | P1 – next |
+| Talking to YETI | Voice in everyone's app: hold to talk, the reply is spoken back; works away from home through the Cloudflare Tunnel. Hold to talk is built in Phase 0 (12b session 6), transcribed by a local yeti-stt model only, with the audio thrown away after transcription. The reply is spoken once a local yeti-tts voice is mapped. Voice never approves anything | P1 – next |
 | Talking to YETI | Conversation list per person; continue any conversation where it left off, on any device | P2 – later |
 | Talking to YETI | Laptop app, built last and never on the IBM work laptop: menu-bar chat, approvals, quick capture to the vault | P2 – later |
 | Talking to YETI | Voice in Arnav's room with a custom "Hey Yeti" wake word ("Yeti" works too); interrupt it mid-reply; "Yeti, stay with me" for a back-and-forth, "Yeti, stay away" and "Yeti, come back" to mute and unmute it | P1 – next |
@@ -94,7 +94,7 @@ P0 is the first usable release: text chat, permissions and approvals, memory, re
 | Daily life | Bills and spending summaries from Firefly (read-only) | P1 – next |
 | Daily life | Birthdays and important dates | P1 – next |
 | Daily life | Daily gym and HYROX plan from Fitbit sleep, HRV and workouts | P1 – next |
-| Daily life | Wardrobe through Arnav's Wardrobe Engine on the K8 Plus (photos in the Immich album "Clothes"): an outfit whenever he asks, and on its own in the morning brief on office days and before calendar events that call for one; buy-or-skip verdicts from a photo | P1 – next |
+| Daily life | Wardrobe through Arnav's Wardrobe Engine on the K8 Plus (photos in the Immich album "Clothes"), for Arnav alone: nobody else sees the Wardrobe screen, its connector, its tools or an outfit, in any app or on Discord. An outfit whenever he asks, and on its own in the morning brief on office days and before calendar events that call for one; buy-or-skip verdicts from a link or a photo, judged locally, with a cloud second opinion only when he taps for one. Each outfit comes as a styled flat-lay collage of cut-outs made in the house, with Another set for different suggestions. Every outfit set, the one he wore, every verdict and every second opinion is kept as history | P1 – next |
 | Daily life | Documents in Paperless-ngx: find bills, letters, contracts and warranties ("when does my laptop warranty end?"), and file a photo of a letter ("Yeti, file this"); each person sees only their own | P1 – next |
 | Daily life | Recipes and meals in Mealie: find a recipe, plan the week's meals, import a recipe from a link, send its ingredients to the shopping list | P1 – next |
 | Media | Requests for films, series, anime, albums, books (ebook or audiobook), comics and manga through Sherpa, with no approval for the household | P0 – first release |

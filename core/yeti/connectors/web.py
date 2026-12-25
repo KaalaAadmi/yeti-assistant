@@ -193,6 +193,12 @@ def urls_in(text: str) -> set[str]:
     return {_clean_url(u) for u in _URL.findall(html.unescape(text))}
 
 
+def typed_links(text: str) -> set[str]:
+    """The addresses exactly as written, without the punctuation that ends a sentence: for where
+    the address is used, not only compared."""
+    return {u.rstrip(".,;:!?)") for u in _URL.findall(text)}
+
+
 def strip_links(text: str, allowed: set[str]) -> str:
     """Replaces each address not in `allowed`. Run on a turn's answer after it used the web."""
 
@@ -342,8 +348,11 @@ class Web:
                 f'  <result title="{title}" url="{r_url}"{date_attr}>\n    {snippet}\n  </result>'
             )
         lines.append("</search_results>")
+        found = tuple(
+            (str(r.get("title") or "").strip(), str(r.get("url") or "").strip()) for r in results
+        )
 
-        return ToolResult(text="\n".join(lines), fake=self.fake)
+        return ToolResult(text="\n".join(lines), fake=self.fake, sources=found)
 
     async def fetch(self, url: str) -> ToolResult:
         """Fetch and extract readable text from a public page. One deadline covers every hop."""
@@ -429,4 +438,4 @@ class Web:
             f'<web_page url="{attr(current_url)}" title="{attr(title)}">\n'
             f"{escape_fence(text)}\n</web_page>"
         )
-        return ToolResult(text=output, fake=self.fake)
+        return ToolResult(text=output, fake=self.fake, sources=((title, current_url),))

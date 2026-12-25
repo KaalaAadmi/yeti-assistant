@@ -26,6 +26,7 @@ from yeti.device_keys import parse as phone_parse
 from yeti.discord_links import MemoryDiscordLinks
 from yeti.google_store import MemoryGoogleStore
 from yeti.home import MemoryRooms
+from yeti.home_routines import MemoryHomeRoutines
 from yeti.lists import MemoryLists
 from yeti.live import MemoryBus
 from yeti.location import MemoryLocation
@@ -49,6 +50,7 @@ class MemoryAccess:
         self.users = users
         self.approvals: dict[UUID, Approval] = {}
         self.calls: list[dict] = []
+        self.invite_rows: dict[UUID, dict] = {}
         self.grants: dict[UUID, set[str]] = {}
         self.keys: dict[UUID, list[Passkey]] = {}
         self.owner_of_key: dict[UUID, UUID] = {}
@@ -65,6 +67,7 @@ class MemoryAccess:
         self.turns: dict[UUID, dict] = {}  # filled by MemoryChat in the route tests
         self.reminder_rows, self.list_rows = MemoryReminders(), MemoryLists()
         self.timer_rows = MemoryTimers()
+        self.links = MemoryDiscordLinks()
 
     # approvals
     async def create_approval(self, a):
@@ -125,6 +128,16 @@ class MemoryAccess:
             if a.status == "pending"
             and a.expires_at > now
             and (a.approver_id == user.id or (a.category == "shared_house" and a.area in grants))
+        ]
+
+    async def asked_by(self, user_id, server, now):
+        return [
+            a
+            for a in self.approvals.values()
+            if a.status == "pending"
+            and a.expires_at > now
+            and a.requested_by == user_id
+            and a.action["server"] == server
         ]
 
     async def grantees_of(self, area):
@@ -315,6 +328,17 @@ class MemoryAccess:
                 "role": u.role,
                 "email": self.emails.get(u.id),
                 "discord_linked": any(v.id == u.id for v in self.users.linked.values()),
+                "discord_name": next(
+                    (
+                        r.discord_name
+                        for r in sorted(self.links.rows.values(), key=lambda r: r.created_at)[::-1]
+                        if r.user_id == u.id
+                        and r.status == "approved"
+                        and self.users.linked.get(r.discord_id, None) is not None
+                        and self.users.linked[r.discord_id].id == u.id
+                    ),
+                    None,
+                ),
                 "grants": sorted(self.grants.get(u.id, set())),
             }
             for u in await self.users.all()
@@ -326,6 +350,56 @@ class MemoryAccess:
     async def add_person(self, user, email):
         self.users.users[user.id] = user
         self.emails[user.id] = email
+
+    async def ping(self):
+        return None
+
+    async def turn_counts(self, since):
+        seen: dict = {}
+        for t in self.turns.values():
+            if t["created_at"] >= since:
+                k = (t.get("model_role"), t["data_class"])
+                seen[k] = seen.get(k, 0) + 1
+        return [(*k, n) for k, n in seen.items()]
+
+    async def add_invite(self, name, role, grants, expires_at, by):
+        invite_id = uuid4()
+        self.invite_rows[invite_id] = dict(
+            id=invite_id, display_name=name, role=role, grants=grants, expires_at=expires_at,
+            token_hash=None, done=False,
+        )  # fmt: skip
+        return invite_id
+
+    def _open(self, row, now):
+        return not row["done"] and row["expires_at"] > now
+
+    async def open_invites(self, now):
+        keys = ("id", "display_name", "role", "grants", "expires_at")
+        return [{k: r[k] for k in keys} for r in self.invite_rows.values() if self._open(r, now)]
+
+    async def set_invite_token(self, invite_id, token_hash, now):
+        row = self.invite_rows.get(invite_id)
+        if row is None or not self._open(row, now):
+            return False
+        row["token_hash"] = token_hash
+        return True
+
+    async def cancel_invite(self, invite_id, now):
+        row = self.invite_rows.get(invite_id)
+        if row is None or not self._open(row, now):
+            return False
+        row["done"] = True
+        return True
+
+    async def redeem_invite(self, token_hash, personality, now):
+        for row in self.invite_rows.values():
+            if row["token_hash"] == token_hash and self._open(row, now):
+                row["done"] = True
+                person = User(uuid4(), row["display_name"], row["role"], personality)
+                await self.add_person(person, None)
+                self.grants[person.id] = set(row["grants"])
+                return {"display_name": row["display_name"], "role": row["role"]}
+        return None
 
     async def update_person(self, person_id, fields, grants, by):
         u = self.users.users[person_id]
@@ -519,10 +593,12 @@ def boot(make_settings, monkeypatch, chat=None, models=None, **overrides):
     monkeypatch.setattr("yeti.main.PgOffice", lambda p: MemoryOffice())
     monkeypatch.setattr("yeti.main.PgRuns", lambda p: MemoryRuns())
     monkeypatch.setattr("yeti.main.PgOutbox", lambda p: MemoryOutbox())
-    monkeypatch.setattr("yeti.main.PgDiscordLinks", lambda p: MemoryDiscordLinks())
+    monkeypatch.setattr("yeti.main.PgDiscordLinks", lambda p: access.links)
     monkeypatch.setattr("yeti.main.PgGoogleStore", lambda p: MemoryGoogleStore())
     access.transitions = MemoryTransitions()
     monkeypatch.setattr("yeti.main.PgTransitions", lambda p: access.transitions)
+    routines = MemoryHomeRoutines()
+    monkeypatch.setattr("yeti.main.PgHomeRoutines", lambda p: routines)
     monkeypatch.setattr("yeti.main.refresh", refresh)
     access.where = where
     access.backend = backend
@@ -545,3 +621,15 @@ class MemoryEmail:
 
     async def record(self, to_user, subject, turn_id, approval_id, dev_redirected):
         self.log.append(dict(subject=subject, approval_id=approval_id))
+
+
+# Setup only: a change to a person as if already approved. The approval itself is tested in
+# test_permissions.py.
+def set_person(client, person_id, fields: dict | None = None, grants: list[str] | None = None):
+    person_id = UUID(str(person_id))
+    access = client.app.state.access
+    client.portal.call(access.update_person, person_id, fields or {}, grants, person_id)
+
+
+def remove_person(client, person_id):
+    client.portal.call(client.app.state.access.remove_person, UUID(str(person_id)))

@@ -67,6 +67,7 @@ class Gate:
         after_read: bool = False,
         after_web: bool = False,
         precheck: Callable[[], Awaitable[None]] | None = None,
+        said_links: set[str] | frozenset[str] = frozenset(),
     ) -> ToolResult:
         """`precheck` raises Refused for a call the connector would never run. It is used only
         when the web taint rule holds a call, so a forbidden call stays refused."""
@@ -84,7 +85,12 @@ class Gate:
 
         # The taint rule: once a turn has read web content, every tool call after it that isn't
         # a read becomes an approval, even ones that are normally just write.
-        if after_web and risk != Risk.READ:
+        # One exception (Q67): a buy check of a link they typed themselves this turn. It only asks
+        # the Engine for an opinion; a link from a page, a tool result or memory stays held.
+        own_link = (call.server, call.tool) == ("wardrobe", "BuyCheck") and call.input.get(
+            "url"
+        ) in said_links
+        if after_web and risk != Risk.READ and not own_link:
             if call.server not in REPLAYABLE and (call.server, call.tool) not in (
                 policy.REPLAYABLE_TOOLS
             ):

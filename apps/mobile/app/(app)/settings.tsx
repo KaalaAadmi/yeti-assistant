@@ -1,14 +1,16 @@
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { ChevronLeft } from "lucide-react-native";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 
 import { thisDeviceId } from "../../src/approvals";
 import { notificationsAllowed } from "../../src/push";
+import { refused } from "../../src/refused";
 import { useSession } from "../../src/session";
 import { color, family, radius, space, ty } from "../../src/theme";
-import { Calendars, LocationSharing, Mornings } from "../../src/personalSettings";
+import { Calendars, LocationSharing, Mornings, TapToTalk } from "../../src/personalSettings";
 import { Button, IconButton, Screen, Section } from "../../src/ui";
+import type { components } from "@yeti/api-client";
 
 type Style = "composed" | "tired";
 const BLURB: Record<Style, { text: string; example: string }> = {
@@ -18,9 +20,9 @@ const BLURB: Record<Style, { text: string; example: string }> = {
 
 const KIND_NAME: Record<string, string> = { reminder: "Reminders", brief: "Morning brief", night_before: "Office or home tomorrow", running_late: "Running late" };
 
-type DeviceItem = { id: string; platform: string; person: string; yours: boolean; status?: string };
+type DeviceItem = components["schemas"]["PhoneOut"];
 const PHONE_STATUS: Record<string, string> = { active: "Active", pending: "Waiting for approval from your web app" };
-type NoticeSetting = { kind: string; channel: "phone" | "discord" | "both" };
+type NoticeSetting = components["schemas"]["NoticeSettingOut"];
 
 export default function Settings() {
   const { api, me, signOut } = useSession();
@@ -48,16 +50,19 @@ export default function Settings() {
     void thisDeviceId().then(setDeviceId);
     void notificationsAllowed().then(setNoticesOn).catch(() => {});
     void api.GET("/v1/devices").then(({ data }) => {
-      if (data) setDevices(data as DeviceItem[]);
+      if (data) setDevices(data);
     });
     void api.GET("/v1/notices/settings").then(({ data }) => {
-      if (data) setNoticeSettings(data as NoticeSetting[]);
+      if (data) setNoticeSettings(data);
     });
   };
 
-  useEffect(() => {
+  // a hidden tab stays mounted: read again each time it is opened
+  useFocusEffect(
+    useCallback(() => {
     void load();
-  }, [api]);
+  }, [api]),
+  );
 
   async function save() {
     const { data } = await api.PATCH("/v1/me/settings", { body: { personality: style, address } });
@@ -77,24 +82,20 @@ export default function Settings() {
   async function setChannel(kind: string, channel: "phone" | "discord" | "both") {
     const updated = noticeSettings.map((s) => (s.kind === kind ? { ...s, channel } : s));
     setNoticeSettings(updated);
-    await api.PATCH("/v1/notices/settings", { body: { settings: [{ kind, channel }] } });
+    const problem = await refused(api.PATCH("/v1/notices/settings", { body: { settings: [{ kind, channel }] } }), "That didn't save. Please try again.");
+    if (problem) {
+      setNote(problem);
+      void load(); // put the switch back to what core holds
+    }
   }
 
   async function sendTestNotice() {
     const res = await api.POST("/v1/notices/test", { params: { query: { kind: "reminder" } } });
     if (res.response.ok) {
-      setNote("Test notice sent.");
+      setNote("Test notice sent. It shows when the app is closed.");
     } else {
       setNote("Failed to send test notice.");
     }
-  }
-
-  async function unlink() {
-    const { response } = await api.DELETE("/v1/me/discord");
-    if (response.ok) {
-      setLinked(false);
-      setNote("Unlinked. Discord treats you as a guest until you link again with /link.");
-    } else setNote("That didn't work. Please try again.");
   }
 
   return (
@@ -141,6 +142,7 @@ export default function Settings() {
           <Text style={[ty.muted, { fontStyle: "italic" }]}>“{BLURB[style].example}”</Text>
           <Button title="Save" onPress={() => void save()} />
         </Section>
+        <TapToTalk />
         <Section title="This iPhone & Devices">
           <Text style={ty.body}>Approvals with Face ID</Text>
           <Text style={ty.muted}>{PHONE_STATUS[devices.find((d) => d.id === deviceId)?.status ?? ""] ?? "Not registered"}</Text>
@@ -186,9 +188,15 @@ export default function Settings() {
           <Button title="Send test notice" tone="secondary" onPress={() => void sendTestNotice()} />
         </Section>
         <Section title="Accounts">
-          <Text style={ty.body}>Discord</Text>
-          <Text style={ty.muted}>{linked ? "Linked." : "Not linked. Type /link in the house server."}</Text>
-          {linked && <Button title="Unlink Discord" tone="danger" onPress={() => void unlink()} />}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Discord account"
+            onPress={() => router.push("/discord-link" as never)}
+            style={{ minHeight: 44, justifyContent: "center" }}
+          >
+            <Text style={ty.body}>Discord</Text>
+            <Text style={ty.muted}>{linked ? "Linked" : "Not linked"}</Text>
+          </Pressable>
         </Section>
         <Button
           title={`Sign out ${me?.name.split(" ")[0] ?? ""}`.trim()}

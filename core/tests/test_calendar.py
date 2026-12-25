@@ -7,6 +7,7 @@ from urllib.parse import parse_qs, urlparse
 
 from pydantic_ai.messages import ToolReturnPart
 
+from tests.memory import remove_person
 from tests.test_chat import (
     FLATMATE,
     OWNER,
@@ -374,7 +375,7 @@ def test_purging_a_person_revokes_their_google_sign_in(world):  # noqa: F811
     st.removal.google = google
     run_(lambda: connect(fake, google, marco.id))
     refresh = next(iter(fake.refresh))
-    assert c.delete(f"/v1/people/{marco.id}", headers=ARNAV).status_code == 200
+    remove_person(c, marco.id)
     assert refresh not in fake.revoked  # waiting: nothing yet
     st.removal.clock = lambda: datetime.now(UTC) + WAIT + timedelta(minutes=1)
     assert run_(lambda: st.removal.purge_due()) == 1
@@ -388,7 +389,7 @@ def test_a_purge_waits_and_tries_again_if_google_cannot_be_reached(world):  # no
     fake, google = google_for(st.clock, st.live.bus)
     st.removal.google = google
     run_(lambda: connect(fake, google, marco.id))
-    c.delete(f"/v1/people/{marco.id}", headers=ARNAV)
+    remove_person(c, marco.id)
     st.removal.clock = lambda: datetime.now(UTC) + WAIT + timedelta(minutes=1)
     fake.reachable = False
     assert run_(lambda: st.removal.purge_due()) == 0

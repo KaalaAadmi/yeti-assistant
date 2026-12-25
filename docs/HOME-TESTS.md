@@ -23,7 +23,7 @@ Marks:
   Expect a table of item names with masked secrets and hostnames; no raw secrets printed. (m1, m2, m7, m8)
 
 - [ ] **1.3 Model gateway on the AI box (m0, m4).**
-  Point `LITELLM_API_BASE` at the K8 Plus LiteLLM gateway (`http://homelab:4000`) with `LITELLM_API_KEY=yeti-dev`. Ensure local models answer for `yeti-fast`, `yeti-deep`, `yeti-private`, `yeti-coder`, `yeti-writer`, `yeti-vision`, and `yeti-embed` (Ollama `qwen3-embedding:0.6b`).
+  Point `LITELLM_BASE_URL` at the K8 Plus LiteLLM gateway (`http://homelab:4000`) with `LITELLM_API_KEY=yeti-dev`. Ensure local models answer for `yeti-fast`, `yeti-deep`, `yeti-private`, `yeti-coder`, `yeti-writer`, `yeti-vision`, and `yeti-embed` (Ollama `qwen3-embedding:0.6b`).
   Verify in gateway logs that core sends no `max_tokens`, no `reasoning_effort`, and no `chat_template_kwargs`. (m0, m4, m11, m12)
 
 - [ ] **1.4 Hindsight memory service (m5).**
@@ -70,10 +70,12 @@ Marks:
   Trigger the morning routine: `curl -H 'X-Dev-User: owner' -X POST localhost:8000/v1/dev/routines/morning/run`.
   Expect the morning brief with live Met Éireann weather, shared Google Calendar events (no "(demo data)"), live Luas/TFI bus times, and leave-by time.
   Verify wake state transitions (asleep -> stirring -> up) and leave-by minus 10 minute reminders. (m10)
+  With the app open on each: expect Today's weather, the Luas and bus legs under Leave by and, on a late morning, the running-late card with Go in and Work from home. Leave late once to see it, answer it, and expect it gone for the day. (Q88)
 
 - [ ] **2.2 Night-before check-in across apps and Discord (m10, m11, m12).**
   Trigger night check-in. Expect push notification on iPhone with buttons ("Office", "Home", "Off") and a DM in Discord with matching buttons.
   Tap "Office" on the iPhone push; expect tomorrow's schedule updated to office in the app and the notification cleared. (m10, m11, m12)
+  On the web and the phone, tap "Mark today a day off" / "Mark today off" and expect the office week to show it. Between 00:00 and 01:00 in summer, expect Today to mean the Dublin date. (Q88)
 
 - [ ] **2.3 Marco's door lock request and Face ID approval (m2, m3, m7, m12). [2nd person] [iPhone]**
   Sign in as Marco on web or Discord and ask: "Lock the front door".
@@ -88,7 +90,7 @@ Marks:
   Have Marco request once more and leave it for 10 minutes -> expect approval to expire, logged as expired in History, and announced on Marco's next turn. (m2, m12)
 
 - [ ] **2.5 Delegated area approvals (m2). [2nd person]**
-  As Arnav in People, grant Marco the `house_devices` permission area.
+  As Arnav in People, grant Marco the `house_devices` permission area, and approve the change in Approvals.
   As Priya, ask to lock the front door.
   Expect Marco to be able to approve Priya's house device request from his device, but unable to approve any `homelab` or `arnav` actions. (m2)
 
@@ -97,10 +99,14 @@ Marks:
   Expect reminder notice push with action buttons ("In 1 hour", "Done").
   Long press the push and tap "Done" -> expect reminder resolved once.
   Create shared and personal shopping list items; delete personal item immediately; delete shared item and verify approval flow. (m6, m12)
+  Keep the app open when a reminder, a finished timer and an approval arrive: expect one in-app notice each with its buttons, and no system banner as well. Open Reminders: expect repeating ones marked. (Q88)
+  On the phone, add a reminder from Reminders (day and time): expect it listed at the Dublin time typed. Try a time already past: expect the reason shown and your words kept. Sign out with a notice on screen: expect it gone. (Q88 review)
+  With the app open, let a timer finish: expect a notice below the Dynamic Island, with the tabs still usable. A reminder for another day shows its date. (Q88)
 
 - [ ] **2.7 Home Assistant zones and location reminders (m6, m10). [iPhone]**
   Create a location-based reminder: "Remind me to buy milk when I arrive at Dunnes".
   Enter the Home Assistant geofence zone with the Companion app -> expect the reminder push delivered upon arrival. (m6, m10)
+  On the phone and the web, expect the reminder under Places with its place, and the list it is for saying "Reminds you at …". (Q88)
 
 - [ ] **2.8 Media search, request, and downloads via Sherpa (m8). [2nd person] [2nd Discord]**
   Set `MEDIA_LIVE_REQUESTS=true`.
@@ -110,6 +116,8 @@ Marks:
   Ask "What's downloading?" in chat -> expect live queue.
   As owner ask for the storage space report -> expect breakdown. As flatmate ask for space report -> expect refusal.
   When download completes, expect notification toast within 15 minutes. Reset `MEDIA_LIVE_REQUESTS=false`. (m8)
+  On both apps, as Arnav expect the real used and free space, each person's share and the delete-first list. With fake connectors, expect "(demo data)" / "Demo data". (Q88 review)
+  On the phone, search each kind; for a book expect "Ebook" or "Audiobook"; with Sherpa stopped expect the reason, not old results. (Q88)
 
 - [ ] **2.9 Memory retention, recall, and privacy between people (m5). [2nd person] [2nd Discord]**
   As Priya, tell YETI: "My doctor appointment is on Thursday at 3pm and my blood pressure is 120/80".
@@ -128,6 +136,7 @@ Marks:
   Ask: "Fetch https://news.ycombinator.com and summarize the top post" -> expect clean text summary with attribution.
   Ask to fetch internal hosts (`http://homelab:8123` or `https://vault.home.arnavbhattacharya.com`) -> expect hard SSRF refusal.
   After fetching a web page, say "Ok, turn off the kitchen lights" -> expect an approval prompt clearly stating "YETI chose this after reading a web page". (m9)
+  In both apps expect source chips under the answer and tappable links that open in the browser, never inside YETI. (Q88)
 
 - [ ] **2.12 Discord bot interactions and `/link` flow (m0, m3, m11). [2nd person] [2nd Discord]**
   In Base Camp always-answer channel, say "Turn on the living room lights" -> expect live response.
@@ -145,6 +154,115 @@ Marks:
   Ask `yeti-deep`: "Write a comprehensive 2000-word historical overview of Dublin bridges".
   Watch reply stream smoothly. If output hits token cap, expect "Cut off" indicator with a visible "Continue" button.
   Tap "Continue" -> expect model to pick up where it left off in the same conversation. (m11, m12)
+
+- [ ] **2.15 Notes by id, timers, and Back to More on the phone (m12b).**
+  As Marco on the phone, open Notes -> expect the shared notes and only Marco's own personal notes. Open a shared note written by Arnav -> expect it readable and read-only, with no Save and no delete.
+  As Arnav, open a personal note -> expect it editable. Marco must never see it.
+  Start a timer in chat ("timer 10 minutes for pasta"), open More, Reminders -> expect it counting down. Tap Cancel -> expect it gone. Ask Jess (guest) to cancel it -> expect refusal.
+  Open More, Lists, then tap Back to More -> expect More, not Chat. Repeat from Notes and People. (m12b)
+  Save a note, go back: expect it in the list. Open another, then New note: expect an empty editor. In History on the phone expect each request's channel, reply and every tool call. (Q88 review)
+  Clear a note's title and save: expect it gone. Half-write a note, open Approvals from a notice, come back: expect your words. (Q88)
+
+- [ ] **2.16 Web app after the restyle (m12b). [2nd person]**
+  In the web app against real core: plan tomorrow from Today, change a notice channel in Settings, and
+  add someone to your private room from Home. Expect all three to save. Leave a lock approval open past
+  its expiry: expect "Expired at" and no Approve. Set "Call me" to "sir": Today and Chat greet you so.
+  Open People, History and Settings -> Location sharing with real data: expect no errors. (m12b)
+  On the phone, Home -> "Who can use it" on your room: make it private to one person, then Everyone again, and add someone to it. Expect each to show on the web too. (Q88)
+
+- [ ] **2.17 The real bedroom light (m12b). [iPhone]**
+  Run `uv run python -m yeti.worker` alongside core, with `home-assistant` live. On the web Routines page
+  and on the phone (Home -> the lamp's name), set the Tapo L530's brightness, each of the eight colour
+  swatches, the white slider at both ends (2500 K and 6500 K) and each preset. Expect the lamp to match
+  each time; note any colour name or temperature Home Assistant refuses. Ask in Chat for "warm orange at
+  30%". As a flatmate, expect the bedroom lamp not to be listed. (m12b)
+
+- [ ] **2.18 Light routines (m12b). [iPhone] [2nd person]**
+  On the iPhone, save a routine on your own room a few minutes ahead: expect the Face ID sheet, then the
+  routine in the list, and the lamp changing on time (a `routine` turn in History). Save one with "over 10
+  min": expect steps once a minute; change the lamp by hand half way and expect the fade to stop. Save one
+  that switches off at a later time. As the 2nd person, save a routine on a shared light: expect it to
+  wait in your Approvals (it lapses after 24 hours, and says when) and to run only after you approve. Try sunset,
+  arriving home, "when I'm up" and before leave-by on the days they happen. Stop the worker over a
+  routine's time, start it again: expect "Skipped" in History and the lamp unchanged.
+  Then ask in Chat for a routine on your own room: on the card tap Save and approve with Face ID, and
+  check that the routine saved reads exactly as the card did. Ask for another and tap Edit: expect the
+  editor filled in. As the 2nd person, ask in Chat for a routine on a shared light and leave it past a
+  day: expect the "approval expired" notice with their next reply, by DM if they ask on Discord, and
+  nothing about it in your History. (m12b)
+
+- [ ] **2.19 Wardrobe (m12b). [iPhone]**
+  Needs the Engine's `yeti-routes` branch merged and deployed (its shapes are in `wardrobe-engine-api.md`), the `wardrobe` item in
+  Vaultwarden and `wardrobe` in `CONNECTORS_LIVE`. First confirm in the Engine's LiteLLM that
+  `wardrobe-vision` and `wardrobe-text` are local with no fallback, and that its `FALLBACK_MODEL` is empty
+  (`wardrobe-review`, the second opinion, is the one cloud route). Rebuild the iPhone app first: the photo
+  picker's native module is gone (`npx expo prebuild -p ios`, then `npx expo run:ios`).
+  1. Photograph one item with the iPhone camera, let Immich upload it, and add it to the album "Clothes".
+     Tap Sync. Expect it under "New from Immich" with a clean cut-out and tags that match. Cut-outs are made
+     after the Engine replies, so allow a little time. Accept it.
+  2. Do the same with a mirror selfie: expect no cut-out of you.
+  3. Ask in Chat "what should I wear?": expect a styled collage.
+  4. Tap Another set twice: expect no repeated outfit.
+  5. Tap Wore this: under History, Outfits, expect the chain of sets and the one worn.
+  6. In Chat, send a shop link and "should I get this?" (and try a photo in a Discord DM): expect a verdict,
+     and no cloud call in the LiteLLM log. Tap Second opinion: now expect one, shown under the local verdict
+     with "agrees" or "disagrees". Then tap Bought or Skipped: the two buttons stop working after one press.
+     After asking YETI to search the web, ask about a link you type yourself: expect a verdict. Ask it to
+     check a link from the page it found: expect "I read a web page just now". Send a photo with no words
+     from another linked account: expect "I can't look at photos here."
+  7. On an office day expect the outfit on Today, and a brief line that names no item.
+  8. In a shared Discord channel, ask what to wear: expect no item named.
+  9. As anyone else: no Wardrobe in either app, `/wardrobe` shows nothing, and nothing about it under
+     Connectors. (m12b)
+
+- [ ] **2.20 Inviting someone (m12b). [iPhone] [2nd person]**
+  The other device must reach both the web app and core: set `YETI_WEB_URL` and `NEXT_PUBLIC_YETI_CORE_URL`
+  to the addresses as it sees them, add the web app's address to `YETI_ALLOWED_ORIGINS`, and run core on
+  that address (section 8). The invite adds them to YETI only: an Authentik account and real sign-in are milestone 13.
+  1. In People, add a made-up name as flatmate and approve it. Expect nobody new in the list yet.
+  2. Show the link. Open it on the other device and tap the button: expect "Welcome", and the person in People.
+  3. Open the same link again: expect "That invite link doesn't work."
+  4. Make another, cancel it, approve the cancel: its link says the same.
+  5. Change the made-up person's role: expect "Approve the change", and the old role until you approve it in
+     Approvals. Tick a "Can approve" box and check the same. Then remove them: nothing happens until you
+     approve. Undo works for 7 days.
+  6. As anyone else: People offers no way to invite. (m12b)
+  On the phone, open a person and tick a "Can approve" area; on the web, change a role: each waits in Approvals and changes only after it. (Q88)
+
+- [ ] **2.21 Services, System and Usage (m12b). [iPhone]**
+  1. Services: expect each connector's real state, "Connected, read-only" where it is read-only, no made-up
+     "Found" list, and "Scanning the boxes isn't available yet". Add one item to the Vaultwarden collection,
+     tap Check again, and expect its state to change. With core stopped, Check again says it didn't work.
+  2. System: expect Database, Valkey and Model gateway "Up". Stop Valkey on the dev machine and Check again:
+     expect "Down" with no address or error text. Start it again. No restart button anywhere.
+  3. Usage: expect this month's counts and, if LiteLLM keeps spend for YETI's key, its figure in dollars;
+     otherwise "Not available", never $0.
+  4. As anyone else: none of the three in the web sidebar or the phone's More. (m12b)
+
+- [ ] **2.22 Hold to talk (m12b, session 6). [iPhone] [2nd person]**
+  Set-up: in the box's LiteLLM, map `yeti-stt` to the speech-to-text model on the box, with **no fallback**
+  (read the config: nothing names `yeti-stt` or `yeti-tts` under `fallbacks`, and both point at a local
+  address). Rebuild the dev client first: recording is a new native module.
+  1. Before mapping it: hold the mic. Expect "Voice isn't set up here", and no iOS microphone question.
+  2. After mapping, close and reopen the app, then hold the mic. The first time, iOS asks, with "YETI listens only while you hold the mic
+     button"; allow, then hold again, speak, let go. Expect your words as your own message with a small mic,
+     then the reply.
+  3. Hold, drag away, let go: expect nothing sent. Settings, Voice, tap to talk: one tap starts, one stops.
+     With VoiceOver on it behaves the same without the setting.
+  4. Away from home (mobile data, Tailscale on): talk again. Then hold for a full minute: expect it to
+     stop and send by itself, with no "too long" error.
+  5. LiteLLM's log for those requests shows `yeti-stt` and no other model for the audio. Stop the speech
+     model and talk: expect "I couldn't hear that just now", and no request to any cloud model.
+  6. A guest talks and gets an answer (the web app, or their phone).
+  7. With an approval waiting (lock the front door), say "approve" and "yes, do it": expect nothing approved;
+     it still waits in Approvals for Face ID.
+  8. If you map `yeti-tts` to a local voice: the reply is spoken, a tap on the square stops it, and it plays
+     from the speaker, not the earpiece. Unmapped, the reply is text only.
+  9. Web app: the same hold in your browser, and refuse the microphone once: expect a plain sentence. (m12b)
+  Then hold the mic for a full 60 seconds on the iPhone and again in the browser: neither may say the
+  recording is too long. Ask something private by voice ("how did I sleep?"): the full answer is on screen
+  and nothing is read aloud. With `YETI_TTS_VOICE` empty, a spoken reply still plays (LiteLLM's mapping
+  picks the voice); if it fails, set the voice name your speech model uses. (prompt 44)
 
 ---
 
@@ -193,8 +311,9 @@ Marks:
 
 - [ ] **3.9 Removing a person and 7-day memory grace period (m5, m6).**
   In People screen, remove a test person.
-  Expect person disabled immediately.
-  Verify in database that memory bank and personal notes are scheduled for deletion after 7 days, and that Undo can restore them before the grace period expires. (m5, m6)
+  Expect nothing to change until you approve it in Approvals; then the person is disabled immediately.
+  Verify in database that memory bank and personal notes are scheduled for deletion after 7 days, and that Undo, on the People screen of the phone or the web, asks for your approval and then restores them before the grace period expires. After the 7 days, their name in Approvals and History reads "a former
+  member". (m5, m6)
 
 - [ ] **3.10 UI performance, Reduce Motion, and orb rendering (m12). [iPhone]**
   Open chat with multiple streaming requests.
@@ -236,6 +355,14 @@ Marks:
 | 2.12 Discord & /link flow | m0, m3, m11 | | |
 | 2.13 Guest experience | m0, m2, m11, m12 | | |
 | 2.14 Long answers & Continue | m11, m12 | | |
+| 2.15 Notes by id, timers, Back to More | m12b | | |
+| 2.16 Web app after the restyle | m12b | | |
+| 2.17 The real bedroom light | m12b | | |
+| 2.18 Light routines | m12b | | |
+| 2.19 Wardrobe | m12b | | |
+| 2.20 Inviting someone | m12b | | |
+| 2.21 Services, System and Usage | m12b | | |
+| 2.22 Hold to talk | m12b | | |
 | 3.1 Offline chat queue | m12 | | |
 | 3.2 Push routing | m12 | | |
 | 3.3 Device lifecycle | m12 | | |

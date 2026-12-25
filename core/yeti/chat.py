@@ -11,6 +11,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Protocol
+from urllib.parse import urlsplit
 from uuid import UUID, uuid4  # ponytail: uuid4, not the spec's UUIDv7 (3.13 has none)
 from zoneinfo import ZoneInfo
 
@@ -29,12 +30,13 @@ from pydantic_ai.messages import (
 from yeti import policy, voice
 from yeti.auth import User
 from yeti.calendar_tools import register as register_calendar
+from yeti.closing import BODY
 from yeti.connectors.base import ConnectorError, Risk, ToolResult, TurnContext
 from yeti.connectors.email import Email
-from yeti.connectors.home_assistant import HomeAssistant
+from yeti.connectors.home_assistant import COLOURS, HomeAssistant
 from yeti.connectors.registry import Registry
 from yeti.connectors.sherpa import Sherpa
-from yeti.connectors.web import Web, strip_links, urls_in
+from yeti.connectors.web import Web, strip_links, typed_links, urls_in
 from yeti.daily import Daily, register
 from yeti.gate import Gate, Pending
 from yeti.live import Live, MemoryBus, RequestStatus, StatusStore
@@ -44,6 +46,8 @@ from yeti.models import FAST, PRIVATE, failure_reply, role_for
 from yeti.office_tools import register as register_office
 from yeti.policy import Call
 from yeti.prompts import Prompts, allowed, default_prompts
+from yeti.routine_tools import register as register_routines
+from yeti.wardrobe import register as register_wardrobe
 from yeti.web import register as register_web
 
 if TYPE_CHECKING:  # notes imports db, and db imports this module
@@ -66,6 +70,7 @@ class StoredTurn:
     used_fake_data: bool
     created_at: datetime
     read_web: bool = False  # the turn read web content, so its reply may carry some
+    data_class: str | None = None  # of the finished turn
 
 
 class ChatStore(StatusStore, Protocol):
@@ -104,10 +109,35 @@ class Outcome:
     cut_off: bool = False  # the model hit its output limit mid-reply: what streamed is kept
     prompt_versions: dict[str, str] = field(default_factory=dict)  # prompt file -> short hash
     error: Exception | None = None  # why a turn failed, for the eval runner; never stored or shown
+    cards: list[dict] = field(default_factory=list)  # sent after the reply; never stored
+    found: list[tuple[str, str]] = field(default_factory=list)  # web pages the tools returned
+    sources: list[dict] = field(default_factory=list)  # {title, url}: the chips under the answer
+
+    def show(self, card: dict) -> None:
+        """A newer card for the same routine replaces the one it withdrew."""
+        rid = card.get("routine_id")
+        self.cards = [c for c in self.cards if rid is None or c.get("routine_id") != rid] + [card]
 
     def touch(self, data_class: str) -> None:
         if DATA_CLASSES.index(data_class) > DATA_CLASSES.index(self.data_class):
             self.data_class = data_class
+
+
+MAX_SOURCES = 5
+
+
+def sources_of(reply: str, found: list[tuple[str, str]]) -> list[dict]:
+    """The pages to show under an answer: the ones it cites, else the ones it read. http(s) only."""
+    pages = {}
+    for title, url in found:
+        if url.startswith(("http://", "https://")):
+            try:
+                pages[url] = title or urlsplit(url).netloc
+            except ValueError:  # search results are untrusted: an address may not even parse
+                pass
+    written = urls_in(reply)  # compared whole: a home page is not cited by a story under it
+    cited = [u for u in pages if urls_in(u) & written]
+    return [{"title": pages[u], "url": u} for u in (cited or list(pages))[:MAX_SOURCES]]
 
 
 class Escalate(Exception):
@@ -167,6 +197,8 @@ class ChatService:
         self, store: ChatStore, models: ModelSource | None, gate: Gate, live: Live | None = None
     ):
         self.store, self.models, self.gate = store, models, gate
+        self.home_routines = None  # set where the daily stores are built
+        self.wardrobe = None  # set there too
         self.prompts: Prompts = default_prompts()
         self.clock: Callable[[], datetime] = lambda: datetime.now(HOUSE_TIMEZONE)
         self.live = live or Live(MemoryBus())  # tests and tools that don't watch
@@ -194,7 +226,7 @@ class ChatService:
         return f"{summary} {voice.DEMO}" if marked and voice.DEMO not in summary else summary
 
     async def _spoken(self, out: Outcome, notice: str, approval: str) -> str:
-        answer = approval or await self._brief(out, out.reply.removeprefix(notice).strip())
+        answer = approval or await self._brief(out, out.reply.strip())
         if not notice:
             return answer
         both = f"{voice.NOTICE_SHORT} {answer}"
@@ -228,6 +260,9 @@ class ChatService:
         channel: str = "web",
         media: Sherpa | None = None,
         web: Web | None = None,
+        message: str = "",
+        dm: bool = False,
+        images: tuple[str, ...] = (),
     ) -> Agent:
         agent = Agent(self.models.model(role), instructions=instructions)  # type: ignore[union-attr]
 
@@ -248,6 +283,7 @@ class ChatService:
                     after_read=out.read_a_result,
                     after_web=out.read_web or out.web_in_input,
                     precheck=precheck,
+                    said_links=typed_links(message),
                 )
             except Pending as wait:
                 log.info("Turn %s stopped for approval", turn_id)  # the summary names people
@@ -272,6 +308,7 @@ class ChatService:
                 out.read_web |= result.outside  # an invite's words are as untrusted as a page's
             out.read_a_result = True
             out.links |= urls_in(result.text)
+            out.found += result.sources
             out.used_fake_data |= result.fake
             return result.render()  # the model sees "(demo data)" and the prompt says what to do
 
@@ -282,7 +319,9 @@ class ChatService:
                 description=(
                     "Control or read the home. `tool` is one of these, with its arguments: "
                     f"{'; '.join(home_tools)}. Pass `arguments` as an object with exactly those "
-                    'names. A device is named in words, for example {"name": "garage lights"}.'
+                    'names. A device is named in words, for example {"name": "garage lights"}. '
+                    "HassLightSet takes brightness 0 to 100, temperature 2500 to 6500 (kelvin) "
+                    f"or color, one of: {', '.join(sorted(COLOURS))}. It cannot fade."
                 ),
             )
             async def home_assistant(tool: str, arguments: dict | None = None) -> str:
@@ -346,6 +385,24 @@ class ChatService:
             )  # fmt: skip
         if daily and daily.office and policy.may_use(user.role, "office"):
             register_office(agent, daily, user, through, self.clock)
+        if self.home_routines and home and policy.may_use(user.role, "routines"):
+            register_routines(
+                agent, self.home_routines, user, through, turn_id,
+                lambda: out.read_a_result, out.show,
+            )  # fmt: skip
+        if self.wardrobe and policy.may_use(user.role, "wardrobe"):
+
+            def private() -> None:
+                """Before anything runs, so the Engine is asked once, on the private turn."""
+                out.touch("private")
+                if out.role != PRIVATE:
+                    raise Escalate
+
+            register_wardrobe(
+                agent, self.wardrobe, user, through, self.clock,
+                channel=channel, dm=dm, private=private, show=out.show,
+                message=message, images=images,
+            )  # fmt: skip
         if daily and daily.calendar and policy.may_use(user.role, "calendar"):
             register_calendar(agent, daily, user, through, self.clock)
         if media:
@@ -481,9 +538,16 @@ class ChatService:
         room: str = "unknown",
         alone: str = "unknown",
         memories: str = "none",
+        dm: bool = False,
+        images: tuple[str, ...] = (),
     ) -> AsyncIterator[str]:
         """Server-sent events: `text` chunks, then `done` or `error`. The turn is always stored."""
         turn_id = request_id or uuid4()
+        # The window the model sees, without this turn. A private reply in it is private data in
+        # this turn too, so the whole turn stays on yeti-private.
+        recent = await self.store.recent_turns(conversation_id, HISTORY_TURNS - 1)
+        private = private or any(t.reply_text and t.data_class == "private" for t in recent)
+        private = private or bool(BODY.search(message))  # sizes never reach a cloud model
         if brain and brain.memory:  # a cloud turn recalls `personal` facts only (Q30)
             memories = await brain.memory.recall_text(user, message, private=private)
         out = Outcome(role=role_for(FAST, private=private), links=urls_in(message))
@@ -505,14 +569,13 @@ class ChatService:
         failed = False
         notice, approval = "", ""
         try:
+            # Its own event and never part of the reply: it may sum up a private approval, and
+            # the reply is stored with this turn's class (Q56).
             if notice := await self.gate.approvals.notices(user):  # expired or didn't run
-                out.reply = notice
-                out.sent = len(notice)
-                yield sse("text", {"text": notice})
+                yield sse("notice", {"text": notice})
             if self.models is None:
                 out.reply, out.status, failed = NOT_SET_UP_REPLY, "error", True
             else:
-                recent = await self.store.recent_turns(conversation_id, HISTORY_TURNS)
                 # The replies in `history` may paraphrase a page, so the taint outlives the turn.
                 out.web_in_input = any(t.read_web for t in recent)
                 history = _history(recent)
@@ -542,6 +605,8 @@ class ChatService:
                     and (s != "office" or daily.office)
                     and (s != "calendar" or daily.calendar)
                 ]
+                if self.wardrobe and policy.may_use(user.role, "wardrobe"):
+                    offered.append("wardrobe")
                 if media and policy.may_use(user.role, "media"):
                     offered += ["media", "downloads"]
                     if policy.may_use(user.role, "media-admin"):
@@ -607,9 +672,13 @@ class ChatService:
                         channel,
                         media,
                         web,
+                        message,
+                        dm,
+                        images,
                     )
+                    said = f"{message}\n(A photo is attached.)" if images else message
                     try:
-                        async with agent.run_stream_events(message, message_history=history) as evs:
+                        async with agent.run_stream_events(said, message_history=history) as evs:
                             async for event in evs:
                                 chunk = ""
                                 if isinstance(event, PartStartEvent) and isinstance(
@@ -644,7 +713,7 @@ class ChatService:
                             brain and brain.memory
                         ):  # now on yeti-private, so private facts may come in
                             memories = await brain.memory.recall_text(user, message, private=True)
-                        out.reply, out.sent = "", 0
+                        out.reply, out.sent, out.cards, out.found = "", 0, [], []
                         await status.agent(status.main, role=PRIVATE, data_class="private")
                 out.status = "ok"
         except ApprovalStop as stop:
@@ -672,8 +741,11 @@ class ChatService:
             out.status = "refused" if out.role == PRIVATE else "error"
             failed = True
         out.timings_ms["agent"] = int((time.monotonic() - started) * 1000)
-        if channel == "voice" and out.reply:
+        # an app never plays a private reply, so nothing is summarised for it
+        unheard = room == "the app" and out.data_class == "private"
+        if channel == "voice" and out.reply and not unheard:
             out.spoken = await self._spoken(out, notice, approval)
+        out.sources = sources_of(out.reply, out.found)
         await self.store.finish_turn(turn_id, out)
         await status.finish(
             out.status,
@@ -682,6 +754,8 @@ class ChatService:
             tokens_in=out.tokens_in,
             tokens_out=out.tokens_out,
         )
+        for card in out.cards:
+            yield sse("card", card)
         if failed:
             yield sse("error", {"message": out.reply})
         else:
@@ -695,5 +769,6 @@ class ChatService:
                     "status": out.status,
                     "cut_off": out.cut_off,  # the reply stopped at the model's output limit
                     "spoken": out.spoken,  # voice only; `text` above is always the full reply
+                    "sources": out.sources,
                 },
             )

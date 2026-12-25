@@ -3,7 +3,7 @@ Each test names the deliberate break it was run against (its "Mutation:" line)."
 
 import asyncio
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
@@ -239,7 +239,9 @@ def test_the_night_before_buttons_set_tomorrow_and_running_late_sets_today(
     with client:
         st = client.app.state
         me = arnav_id(users)
-        tomorrow = st.clock().date() + timedelta(days=1)
+        st.clock = FixedClock(datetime(2026, 6, 14, 23, 30, tzinfo=UTC))  # 00:30 Dublin, the 15th
+        today = date(2026, 6, 15)
+        tomorrow = today + timedelta(days=1)
         night = uuid4()
         run(access.create_notice(night, me, "night_before", "x"))
         assert client.post(f"/v1/notices/{night}/actions/Home", headers=ARNAV).status_code == 200
@@ -248,7 +250,7 @@ def test_the_night_before_buttons_set_tomorrow_and_running_late_sets_today(
         run(access.create_notice(late, me, "running_late", "x"))
         res = client.post(f"/v1/notices/{late}/actions/go-in", headers=ARNAV)
         assert res.status_code == 200
-        assert run(st.office.planned(me, st.clock().date())) == "office"
+        assert run(st.office.planned(me, today)) == "office"
 
 
 # --- one channel per notice ------------------------------------------------------------------

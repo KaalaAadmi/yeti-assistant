@@ -45,11 +45,15 @@ def check(kind: str) -> str:
 
 
 class OfficeDays:
-    def __init__(self, store: OfficeStore):
+    def __init__(self, store: OfficeStore, on_plan=None):
         self.store = store
+        self._on_plan = on_plan  # any way of choosing (button, app, Chat) ends what was asking
 
     async def plan(self, user_id: UUID, day: date, kind: str) -> dict:
-        return await self.store.put(user_id, day, planned=check(kind))
+        row = await self.store.put(user_id, day, planned=check(kind))
+        if self._on_plan:
+            await self._on_plan(user_id, day)
+        return row
 
     async def record(self, user_id: UUID, day: date, kind: str) -> dict:
         return await self.store.put(user_id, day, actual=check(kind))

@@ -1,0 +1,97 @@
+appId: dev.yeti.assistant.dev
+---
+# Runs against e2e/fake_core.py (fake data only). Every assertion is text the screen takes from core's
+# real response shapes. Screenshots land in the test output dir; copy them to docs/design/built/.
+- runFlow: _open.yaml
+
+- tapOn: "Today, tab.*"
+- assertVisible: "08:24"
+- assertVisible: "Office or home tomorrow?"
+- takeScreenshot: m12b-today
+
+- tapOn: "Home, tab.*"
+- assertVisible: "LIVING ROOM"
+- assertVisible: "Floor Lamp"
+- assertVisible: ".*PRIVATE"
+- takeScreenshot: m12b-home
+
+- tapOn: "More, tab.*"
+- assertVisible: "Reminders"
+- takeScreenshot: m12b-more
+
+- tapOn: "Lists"
+- assertVisible: "Oat milk"
+- takeScreenshot: m12b-lists
+- tapOn: "Back to More"
+
+- tapOn: "Reminders"
+- assertVisible: "Call mechanic for service"
+- assertVisible: "Timer · Pasta timer"
+- takeScreenshot: m12b-reminders
+- tapOn: "Back to More"
+
+- tapOn: "Notes"
+- assertVisible: "Guest Wi-Fi Password"
+- takeScreenshot: m12b-notes
+- tapOn: "Guest Wi-Fi Password"
+- assertVisible: "Save Note"
+- takeScreenshot: m12b-note-detail
+- tapOn: "Back to Notes"
+- tapOn: "Back to More"
+
+- tapOn: "Memory"
+- assertVisible: "Prefers oat milk in coffee"
+- takeScreenshot: m12b-memory
+- tapOn: "Back to More"
+
+- tapOn: "Media"
+- assertVisible: "Dune: Part Two"
+- assertVisible: "Inception.*"
+- takeScreenshot: m12b-media
+- tapOn: "Back to More"
+
+- tapOn: "History"
+- assertVisible: "Turn off living room lights"
+- takeScreenshot: m12b-history
+- tapOn: "Back to More"
+
+- scrollUntilVisible:
+    element: "Connectors"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "Proposals"
+- assertVisible: "routines/bedtime.yaml"
+- takeScreenshot: m12b-proposals
+- tapOn: "Back to More"
+
+- scrollUntilVisible:
+    element: "Connectors"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "Connectors"
+- assertVisible: "home-assistant"
+- assertVisible: "Unreachable"
+- takeScreenshot: m12b-connectors
+- tapOn: "Back to More"
+
+- scrollUntilVisible:
+    element: "People"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "People"
+- assertVisible: "Marco.*"
+- takeScreenshot: m12b-people
+- tapOn: "Marco, flatmate"
+- assertVisible: "Marco"
+- takeScreenshot: m12b-person-detail
+- tapOn: "Back to People"
+- tapOn: "Back to More"
+
+# Discord link status is reached from Settings, under More.
+- tapOn: "More"
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element: "Discord account"
+- tapOn: "Discord account"
+- assertVisible: "(?i)how linking works"
+- takeScreenshot: m12b-discord-link

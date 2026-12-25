@@ -337,6 +337,17 @@ Each screen is drawn once, as the owner. A role variant is drawn only where the 
   that a private room exists.
 - The server decides what each person gets. The interface only reflects it.
 
+### Where the spec overrides the pictures
+
+The pictures are not redrawn. Where they disagree with the PRD, build what the PRD says.
+
+- **Media needs no approval**, so there is no flatmate caption, and the role matrix's "request +
+  approve" and "request; owner approves" do not apply.
+- **A removed person's private notes and memory are deleted after 7 days**, not the 30 on the People
+  picture.
+- **Settings** has the PRD's two styles, Composed and Tired, not three tones.
+- **Home** has no polling note.
+
 ## 9. Words
 
 - Short and plain.
@@ -396,7 +407,7 @@ appears.
 | Mornings | Morning brief (P0) | Today; the brief notice on the lock screen |
 | Mornings | Wake detection, re-wake (P1) | Notices; Running late |
 | Office days | Night-before check-in (P0) | Today "Office or home tomorrow?"; notice buttons |
-| Office days | Live Luas and bus, leave-by, late replanning (P0) | Today; Running late; Widgets |
+| Office days | Live Luas and bus, leave-by, late replanning (P0) | Today; Running late. The leave-by widget is waived until after Gate 0 |
 | Office days | Office-day tracking, days off (P0) | Today office week with "Mark a day off"; web Today |
 | Daily life | Shopping lists, reminder near the shop (P0) | Lists; Reminders → Places |
 | Daily life | Reminders and timers (P0) | Reminders; in-app notices; expanded notice with Done and snooze |

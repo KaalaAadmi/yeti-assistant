@@ -8,4 +8,6 @@ appId: dev.yeti.assistant.dev
       visible: "Who's this phone for?"
     commands:
       - tapOn: "Arnav.*owner"
-- assertVisible: "Chat, tab.*"
+- extendedWaitUntil:
+    visible: "Chat, tab.*"
+    timeout: 90000

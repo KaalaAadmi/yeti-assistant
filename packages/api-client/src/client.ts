@@ -4,6 +4,7 @@ import type { paths } from "./schema";
 import { type ChatEvent, readChatEvents } from "./stream";
 
 type Deps = { baseUrl: string; fetchImpl?: typeof fetch };
+type Sending = Deps & { surface?: "voice" };
 
 /** Typed client. `devUser` is the role sent as X-Dev-User until real sign-in replaces it. */
 export function createApi(devUser: string | undefined, { baseUrl, fetchImpl }: Deps) {
@@ -18,14 +19,14 @@ export async function* sendMessage(
   devUser: string,
   message: string,
   conversationId: string | null,
-  { baseUrl, fetchImpl = fetch }: Deps,
+  { baseUrl, fetchImpl = fetch, surface }: Sending,
 ): AsyncGenerator<ChatEvent> {
   let response: Response;
   try {
     response = await fetchImpl(`${baseUrl}/v1/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Dev-User": devUser },
-      body: JSON.stringify({ message, conversation_id: conversationId }),
+      body: JSON.stringify({ message, conversation_id: conversationId, ...(surface ? { surface } : {}) }),
     });
   } catch {
     yield { type: "error", message: UNREACHABLE };

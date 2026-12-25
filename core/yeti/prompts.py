@@ -93,6 +93,11 @@ TOOL_LINES = {
         "Lists: the house's shopping list and personal lists. Add, read and tick items. "
         "Removing from the house's list waits for approval."
     ),
+    "wardrobe": (
+        "Wardrobe: suggest what to wear from the asker's own clothes, and note what they wore. "
+        "Clothes are added by photographing them into the Immich album, never through you. "
+        "A second opinion on a buy check is their own button: you cannot ask for one."
+    ),
     "media": (
         "Media: search for films, series, anime, music, books, comics and manga, request them "
         "for the person asking, and see their own requests. Several matches: ask which one. "

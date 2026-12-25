@@ -1,19 +1,20 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { type OrbState, ThinkingOrb } from "thinking-orbs";
 
 import { type LiveEvent, type Request, type Requests, type Status, applyEvent, isOver, watchEvents } from "@/api/events";
 
+import { type OrbState, Orb } from "./Orb";
+
 const ORB: Record<Status, OrbState> = {
-  queued: "breathing",
-  thinking: "working",
-  searching: "searching",
-  using_tools: "connecting",
-  waiting_approval: "listening",
-  writing: "composing",
-  done: "solving",
-  failed: "breathing",
+  queued: "idle",
+  thinking: "thinking",
+  searching: "thinking",
+  using_tools: "tools",
+  waiting_approval: "waiting",
+  writing: "writing",
+  done: "done",
+  failed: "failed",
 };
 
 const WORDS: Record<Status, string> = {
@@ -63,7 +64,7 @@ export function Requests({ role, lingerMs = 2000 }: { role: string; lingerMs?: n
     <ul className="requests" aria-label="Requests in progress">
       {shown.map((r) => (
         <li key={r.turn_id} data-testid="request">
-          <ThinkingOrb state={ORB[r.status]} size={20} paused={r.status === "failed"} aria-label={label(r)} />
+          <Orb state={ORB[r.status]} size={24} label={label(r)} />
           <span>{label(r)}</span>
           <ul>
             {r.agents

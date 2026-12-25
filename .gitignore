@@ -6,6 +6,7 @@ __pycache__/
 node_modules/
 .cache/
 *.sqlite
+.vscode/
 
 # YETI writes here when running (dev vault: fake notes only)
 dev-data/vault/YETI/
@@ -14,3 +15,4 @@ dev-data/vault/YETI/
 dev/homeassistant/config/*
 !dev/homeassistant/config/configuration.yaml
 client_secret*.json
+graphify-out/

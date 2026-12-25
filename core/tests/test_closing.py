@@ -59,6 +59,13 @@ def facts(*items, tag="personal"):
     }
 
 
+async def test_a_routines_own_turns_are_never_summarised_into_memory():
+    closer, store, backend, _ = setup(facts("Likes a dim bedroom"))
+    cid = uuid4()
+    store.add(cid, PARTNER.id, "routine", NOW - timedelta(days=1), turns(("routine: x", "Done")))
+    assert await closer.run_once(NOW) == 0 and not store.convs[cid]["closed"]
+
+
 async def test_an_idle_text_conversation_is_closed_summarised_and_its_facts_kept():
     closer, store, backend, _ = setup(facts("Prefers the Luas when it rains"))
     cid = uuid4()
@@ -261,6 +268,22 @@ async def tags_after(reply, said="tea please"):
     store.add(uuid4(), PARTNER.id, "web", NOW - timedelta(hours=7), turns((said, "ok")))
     await closer.run_once(NOW)
     return list(backend.tags.values())
+
+
+async def test_a_fact_remembers_the_conversation_it_came_from():
+    closer, store, backend, _ = setup(facts("Likes tea"))
+    store.add(uuid4(), PARTNER.id, "web", NOW - timedelta(hours=7), turns(("tea please", "ok")))
+    await closer.run_once(NOW)
+    [fact] = await closer.memory.list_for(PARTNER)
+    assert (fact.source, fact.source_at) == ("Tea", NOW.date().isoformat())
+
+
+async def test_a_fact_from_a_private_conversation_is_private_whatever_its_tag():
+    closer, store, backend, _ = setup(facts("Wears the navy overshirt on dates", tag="personal"))
+    spoken = turns(("what should I wear", "The navy one"), data_class="private")
+    store.add(uuid4(), PARTNER.id, "web", NOW - timedelta(hours=7), spoken)
+    await closer.run_once(NOW)
+    assert list(backend.tags.values()) == ["private"]
 
 
 async def test_the_summarisers_tag_is_stored_with_the_fact():

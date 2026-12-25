@@ -64,6 +64,7 @@ class Sender(Protocol):
     async def reply(self, text: str) -> None: ...
     async def post(self, text: str) -> Posted: ...  # a reply that can be edited
     async def dm(self, text: str) -> None: ...  # raises DmClosed
+    async def offer(self, text: str, options: list[tuple[str, str]]) -> None: ...  # a DM
     async def leave_guild(self) -> None: ...
     def typing(self) -> AbstractAsyncContextManager: ...
 
@@ -205,7 +206,7 @@ class Handler:
                     return
                 self.rules.spoke(m.thread_id)
             async with self._following(m.author_id, request_id, status), send.typing():
-                text, data_class, waiting = await self._ask(m, request_id)
+                text, data_class, waiting, notice, verdict = await self._ask(m, request_id)
         except httpx2.HTTPError:
             log.warning("core unreachable or refused")  # no message text in the log
             if triaged:  # an unasked-for reply that failed stays silent
@@ -213,6 +214,17 @@ class Handler:
             else:
                 await status.finish(CORE_DOWN)
             return
+        if notice:  # it may sum up something private, so never in a channel
+            try:
+                for piece in pieces(notice):
+                    await send.dm(piece)
+            except Exception:  # noqa: BLE001  boundary: a lost notice must not lose the answer
+                log.warning("could not DM a notice")
+        if verdict and m.guild_id is None:  # the buttons exist only in a DM
+            try:
+                await send.offer(*verdict_offer(verdict))
+            except Exception:  # noqa: BLE001  boundary: lost buttons must not lose the answer
+                log.warning("could not DM a buy check")
         if waiting:
             text = f"{WAITING}\n{text}"
             await self._remember(m, request_id, private=data_class == "private")
@@ -267,20 +279,33 @@ class Handler:
         except httpx2.HTTPError:
             log.warning("could not tell core where the request was made")
 
-    async def _ask(self, m: Incoming, request_id: str) -> tuple[str, str, bool]:
+    async def _ask(self, m: Incoming, request_id: str) -> tuple[str, str, bool, str, dict | None]:
         key = m.thread_id or m.channel_id
-        text, data_class, waiting = "", "public", False
-        chat = self.core.chat(m.author_id, m.text, self.conversations.get(key), request_id)
+        text, data_class, waiting, notice = "", "public", False, ""
+        dm = m.guild_id is None
+        images = m.images if dm else ()
+        # only Arnav's photos are judged; anyone else's alone is never turned into a question
+        if images and not m.text and m.author_id != self.rules.config.owner_id:
+            return NO_PHOTOS, "public", False, "", None
+        asked = m.text or ("Should I buy this?" if images else m.text)
+        verdict = None
+        chat = self.core.chat(
+            m.author_id, asked, self.conversations.get(key), request_id, dm=dm, images=images
+        )
         async for event in chat:
             if event.name == "text":
                 text += event.data["text"]
             elif event.name == "error":
                 text = event.data["message"]
+            elif event.name == "card" and event.data.get("kind") == "verdict":
+                verdict = event.data
+            elif event.name == "notice":
+                notice = event.data["text"]
             elif event.name == "done":
                 data_class = event.data["data_class"]
                 waiting = event.data["status"] == "awaiting_approval"
                 self.conversations[key] = event.data["conversation_id"]
-        return text, data_class, waiting
+        return text, data_class, waiting, notice, verdict
 
     async def _by_dm(self, text: str, send: Sender, status: StatusMessage) -> None:
         try:
@@ -295,6 +320,7 @@ class Handler:
 
 BUTTON_PREFIX = "office"
 PRESSED = "Got it."
+PRESS_FAILED_HERE = "That didn't work. Try again from the app."
 PRESS_FAILED = "That didn't save. Reply with what you meant, like office or home."
 
 
@@ -320,6 +346,47 @@ async def press(core, presser_id: str, recipient_id: str | None, custom_id: str)
     except httpx2.HTTPError:
         return PRESS_FAILED
     return PRESSED if saved else PRESS_FAILED
+
+
+NO_PHOTOS = "I can't look at photos here."
+VERDICT_PREFIX = "verdict"
+SENDS = "Second opinion sends your profile and these photos to a cloud model."
+VERDICT_BUTTONS = (
+    ("bought", "Bought"),
+    ("skipped", "Skipped"),
+    ("second_opinion", "Second opinion"),
+)
+
+
+def verdict_offer(card: dict) -> tuple[str, list[tuple[str, str]]]:
+    """A buy check's words and buttons. `verdict:<action>:<id>` is all a press needs."""
+    text = f"{card['name']}: {card['verdict']}. {card['reason']}\n{SENDS}"
+    return text, [(f"{VERDICT_PREFIX}:{a}:{card['id']}", label) for a, label in VERDICT_BUTTONS]
+
+
+def decides(custom_id: str) -> bool:
+    """Bought or Skipped: the two that are pressed once."""
+    return custom_id.split(":")[:2] in (
+        [VERDICT_PREFIX, "bought"],
+        [VERDICT_PREFIX, "skipped"],
+    )
+
+
+async def press_verdict(
+    core, presser_id: str, recipient_id: str | None, custom_id: str
+) -> tuple[str, bool] | None:
+    """Like `press`: it counts only in a DM, from the person the DM is with. Core then lets only
+    Arnav's account through. (What to say, whether core did it), or None to ignore the press."""
+    parts = custom_id.split(":")
+    if recipient_id is None or presser_id != recipient_id or len(parts) != 3:
+        return None
+    if parts[0] != VERDICT_PREFIX or not parts[2].isdigit():
+        return None
+    try:
+        done, words = await core.buy_check_button(presser_id, int(parts[2]), parts[1])
+    except (httpx2.HTTPError, ValueError, KeyError):  # an unreadable answer is a failure too
+        return PRESS_FAILED_HERE, False
+    return words or PRESS_FAILED_HERE, done
 
 
 async def deliver_outbox(core, send_dm, send_reply=None) -> int:

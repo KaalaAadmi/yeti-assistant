@@ -2,6 +2,8 @@ import asyncio
 import json
 from contextlib import asynccontextmanager
 from dataclasses import replace
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import httpx2
 import pytest
@@ -35,6 +37,8 @@ def done(**kw):
 
 
 class FakeCore:
+    saved = True
+
     """Stands in for CoreClient. Every call is recorded."""
 
     def __init__(self, events=(), triage=True, boom=False, statuses=(), linked=()):
@@ -75,8 +79,15 @@ class FakeCore:
             await asyncio.sleep(0)
         await asyncio.Event().wait()  # an open stream stays open
 
-    async def chat(self, user_id, message, conversation_id=None, request_id=None):
+    async def buy_check_button(self, user_id, check_id, action):
+        self.calls.append(("buy_check_button", user_id, check_id, action))
+        return self.saved, "Second opinion: buy."
+
+    async def chat(
+        self, user_id, message, conversation_id=None, request_id=None, *, dm=False, images=()
+    ):
         self.calls.append(("chat", user_id, message, conversation_id))
+        self.asked = (message, dm, images)
         self.request_id = request_id
         self.chatting.set()
         if self.boom:
@@ -102,6 +113,7 @@ class FakePosted:
 class FakeSender:
     def __init__(self, dm_closed=False):
         self.said, self.dms, self.left, self.dm_closed = [], [], False, dm_closed
+        self.offered = None
         self.shown: list[str] = []  # everything ever shown in the status message, in order
         self.posted: FakePosted | None = None
 
@@ -116,6 +128,9 @@ class FakeSender:
         if self.dm_closed:
             raise DmClosed
         self.dms.append(text)
+
+    async def offer(self, text, options):
+        self.offered = (text, options)
 
     async def leave_guild(self):
         self.left = True
@@ -160,6 +175,21 @@ async def test_the_client_sends_the_service_token_and_the_user_and_reads_the_str
     assert seen == {"auth": "Bearer tok", "user": "42"}
     assert [e.name for e in events] == ["text", "text", "done"]
     assert events[0].data == {"text": "Hi "}
+
+
+@pytest.mark.parametrize(
+    "status,detail,said",
+    [(400, "That check is too old.", "That check is too old."), (404, "Not Found", None)],
+)
+async def test_a_refused_verdict_button_says_why_but_never_that_something_is_missing(
+    status, detail, said
+):
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(status, json={"detail": detail})
+
+    http = httpx2.AsyncClient(base_url="http://core", transport=httpx2.MockTransport(respond))
+    client = CoreClient("http://core", "tok", http)
+    assert (await client.buy_check_button("42", 1, "second_opinion"))[1] == said
 
 
 # --- the handler --------------------------------------------------------------------------
@@ -723,3 +753,118 @@ async def test_the_bot_has_no_way_to_decide_an_approval_or_a_link():
     # the client is the only door to core, and none of its calls decides anything
     names = {n for n in dir(CoreClient) if not n.startswith("_")}
     assert not {n for n in names if "approve" in n or "decision" in n or "decide" in n}
+
+
+async def test_a_notice_is_sent_by_dm_only():
+    said = "The approval for “a secret” expired, so I didn't do it."
+    core = FakeCore([("notice", {"text": said}), ("text", {"text": "Done."}), done()])
+    send = FakeSender()
+    await handler(core).handle(msg(), send)
+    assert send.dms == [said] and send.said == ["Done."]
+
+
+async def test_a_long_notice_is_split_and_never_loses_the_answer():
+    said = "expired. " * 600  # well past one Discord message
+    core = FakeCore([("notice", {"text": said}), ("text", {"text": "Done."}), done()])
+    send = FakeSender()
+    await handler(core).handle(msg(), send)
+    assert len(send.dms) > 1 and all(len(x) <= 2000 for x in send.dms)
+
+    class Broken(FakeSender):
+        async def dm(self, text):
+            raise RuntimeError("Discord said no")
+
+    send = Broken()
+    core = FakeCore([("notice", {"text": "x"}), ("text", {"text": "Done."}), done()])
+    await handler(core).handle(msg(), send)
+    assert send.said == ["Done."]
+
+
+# --- buy checks: photos and buttons only in a DM ------------------------------------------------
+
+PHOTO = "https://cdn.discordapp.com/attachments/1/2/a.jpg"
+CARD = ("card", {"kind": "verdict", "id": 7, "name": "Green shell", "verdict": "skip",
+                 "reason": "You have one."})  # fmt: skip
+
+
+async def test_a_photo_in_a_dm_reaches_core_and_a_channels_never_does():
+    core = FakeCore([("text", {"text": "ok"}), done()])
+    await handler(core).handle(
+        msg(guild_id=None, author_id="owner", text="", images=(PHOTO,)), FakeSender()
+    )
+    assert core.asked == ("Should I buy this?", True, (PHOTO,))
+    await handler(core).handle(msg(mentioned=True, images=(PHOTO,)), FakeSender())
+    assert core.asked[1:] == (False, ())
+
+
+async def test_the_second_opinion_button_exists_only_in_a_dm():
+    from yeti_discord.handler import SENDS
+
+    events = [("text", {"text": "ok"}), CARD, done(data_class="private")]
+    send = FakeSender()
+    await handler(FakeCore(events)).handle(msg(guild_id=None, author_id="owner"), send)
+    text, options = send.offered
+    assert SENDS in text and ("verdict:second_opinion:7", "Second opinion") in options
+    assert [label for _, label in options] == ["Bought", "Skipped", "Second opinion"]
+    in_channel = FakeSender()
+    await handler(FakeCore(events)).handle(msg(mentioned=True), in_channel)
+    assert in_channel.offered is None and "Green shell" not in str(in_channel.said)
+
+
+async def test_a_verdict_press_counts_only_from_the_person_the_dm_is_with():
+    from yeti_discord.handler import press_verdict
+
+    core = FakeCore()
+    custom = "verdict:second_opinion:7"
+    assert await press_verdict(core, "intruder", "u1", custom) is None
+    assert await press_verdict(core, "u1", None, custom) is None
+    assert await press_verdict(core, "u1", "u1", "verdict:second_opinion:x") is None
+    assert core.calls == []
+    assert await press_verdict(core, "u1", "u1", custom) == ("Second opinion: buy.", True)
+    assert core.calls == [("buy_check_button", "u1", 7, "second_opinion")]
+
+
+@pytest.mark.parametrize("saved", [True, False])
+async def test_bought_and_skipped_go_grey_after_one_press_and_return_if_it_failed(saved):
+    import discord
+
+    from yeti_discord.bot import answer_verdict
+
+    view = discord.ui.View(timeout=None)
+    for action in ("bought", "skipped", "second_opinion"):
+        view.add_item(discord.ui.Button(label=action, custom_id=f"verdict:{action}:7"))
+    shown: list[list[bool]] = []
+
+    def record(view):
+        shown.append([b.disabled for b in view.children])
+
+    class Response:
+        async def edit_message(self, view):
+            record(view)
+
+    class Message:
+        async def edit(self, view):
+            record(view)
+
+    class Followup:
+        async def send(self, words, ephemeral):
+            assert ephemeral
+
+    interaction = SimpleNamespace(response=Response(), message=Message(), followup=Followup())
+    core = FakeCore()
+    core.saved = saved
+    with patch.object(discord.ui.View, "from_message", return_value=view):
+        await answer_verdict(interaction, core, "u1", "verdict:bought:7")
+    grey, live = [True, True, False], [False, False, False]
+    assert shown == ([grey] if saved else [grey, live])
+
+
+@pytest.mark.parametrize("author, asked", [("owner", True), ("555", False)])
+async def test_a_photo_alone_is_a_question_only_from_arnav(author, asked):
+    core, send = FakeCore([("text", {"text": "x"}), done()], linked=("555",)), FakeSender()
+    h = handler(core)
+    photo = msg("", author_id=author, guild_id=None, images=("https://cdn/x.png",))
+    await h.handle(photo, send)
+    assert any(c[0] == "chat" for c in core.calls) is asked
+    if not asked:
+        assert "I can't look at photos here." in [*send.said, *send.dms, *send.shown]

@@ -12,12 +12,15 @@ import discord
 
 from yeti_discord import links
 from yeti_discord.handler import (
+    VERDICT_PREFIX,
     DmClosed,
     Handler,
     Undeliverable,
     button_id,
+    decides,
     deliver_outbox,
     press,
+    press_verdict,
 )
 from yeti_discord.rules import MUTE_REACTION, Incoming, Rules, Seen
 
@@ -65,6 +68,18 @@ class MessageSender:
                 raise DmClosed from exc
             raise
 
+    async def offer(self, text: str, options: list[tuple[str, str]]) -> None:
+        """A DM with buttons, each `(custom id, label)`."""
+        view = discord.ui.View(timeout=None)
+        for custom_id, label in options:
+            view.add_item(discord.ui.Button(label=label, custom_id=custom_id))
+        try:
+            await self.message.author.send(
+                text, view=view, allowed_mentions=discord.AllowedMentions.none()
+            )
+        except discord.Forbidden as exc:
+            raise DmClosed from exc
+
     async def leave_guild(self) -> None:
         if self.message.guild:
             await self.message.guild.leave()
@@ -104,6 +119,9 @@ def incoming(message: discord.Message, bot_user: discord.abc.User) -> Incoming:
         replied_to_bot=isinstance(ref, discord.Message) and ref.author == bot_user,
         channel_name=getattr(channel, "name", None) or "unknown",
         message_id=str(message.id),
+        images=tuple(
+            a.url for a in message.attachments if (a.content_type or "").startswith("image/")
+        )[:4],
         history=history if message.guild else None,
     )
 
@@ -177,6 +195,26 @@ def link_menu(owner_id: str, members: list[dict]) -> discord.ui.View:
     return view
 
 
+async def answer_verdict(interaction, core, me: str, custom_id: str) -> None:
+    """A press on a verdict. Bought and Skipped go grey at once, so they are pressed once; if core
+    didn't save it they come back."""
+    once = decides(custom_id)
+    if once:
+        view = discord.ui.View.from_message(interaction.message)
+        spent = [b for b in view.children if decides(b.custom_id)]
+        for button in spent:
+            button.disabled = True
+        await interaction.response.edit_message(view=view)
+    else:
+        await interaction.response.defer(ephemeral=True, thinking=True)  # it takes a while
+    words, done = await press_verdict(core, me, me, custom_id) or (links.NOT_FOR_YOU, False)
+    if once and not done:
+        for button in spent:
+            button.disabled = False
+        await interaction.message.edit(view=view)
+    await interaction.followup.send(words, ephemeral=True)
+
+
 def build(handler: Handler, rules: Rules) -> discord.Client:
     bot = discord.Client(intents=intents())
     tree = discord.app_commands.CommandTree(bot)
@@ -240,6 +278,11 @@ def build(handler: Handler, rules: Rules) -> discord.Client:
             await interaction.response.send_message(words or links.NOT_FOR_YOU, ephemeral=True)
             return
         # A DM has no guild, and only its two people can see it. Core acts as `me` either way.
+        if custom_id.startswith(f"{VERDICT_PREFIX}:"):
+            if interaction.guild_id is not None:
+                return
+            await answer_verdict(interaction, handler.core, me, custom_id)
+            return
         words = await press(
             handler.core,
             me,

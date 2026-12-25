@@ -295,3 +295,10 @@ def test_the_outbox_route_returns_replies_with_no_person_and_acks_them(world):
         "sent": True
     }
     assert client.get("/v1/discord/outbox", headers=bot("111")).json() == []
+
+
+def test_the_bot_cannot_call_a_message_spoken(world):
+    """A voice turn skips the shared-channel rules, so only an app may mark one."""
+    client, chat = world
+    client.post("/v1/chat", json={"message": "hi", "surface": "voice"}, headers=bot("222"))
+    assert [t["channel"] for t in chat.turns.values()] == ["discord"]

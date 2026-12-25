@@ -65,6 +65,50 @@ async def test_only_the_author_edits_and_a_deleted_note_disappears():
     assert await notes.visible_to(FLATMATE) == [] and await notes.search(FLATMATE, "bins") == []
 
 
+async def test_an_emptied_title_is_removed_and_an_unsent_one_is_kept():
+    notes = service()
+    n = await notes.add(PARTNER, "horse staple", title="Wifi code")
+    assert (await notes.edit(PARTNER, n["id"], body="battery"))["title"] == "Wifi code"
+    assert (await notes.edit(PARTNER, n["id"], title=""))["title"] is None
+
+
+class LeakyStore(MemoryNotes):
+    """A store that hides nothing, as a Postgres without row-level security would. It leaves the
+    wall in `Notes` as the only one standing."""
+
+    def _seen(self, user_id):
+        return [n for n in self.notes.values() if not n["deleted_at"]]
+
+
+async def test_the_notes_layer_alone_hides_a_personal_note_from_a_store_that_hides_nothing():
+    """Layer 1. Breaking the author check in `Notes.read`, `visible_to` or `search` fails this."""
+    notes = Notes(LeakyStore(), FakeEmbedder())
+    secret = await notes.add(PARTNER, "Surprise party for Arnav", scope="personal")
+    for person in (OWNER, FLATMATE):
+        assert await notes.read(person, secret["id"]) is None
+        assert await notes.visible_to(person) == []
+        assert await notes.search(person, "surprise party") == []
+        assert await notes.delete_shared(person, secret["id"]) is False
+    assert (await notes.read(PARTNER, secret["id"]))["body"].startswith("Surprise")
+
+
+async def test_the_store_layer_alone_hides_a_personal_note_from_anyone_who_asks_it_directly():
+    """Layer 2. `Notes` is not in the way: ask `MemoryNotes` for another person's note by id, in
+    a list, by keyword and by vector. Breaking `MemoryNotes._seen` fails this."""
+    store = MemoryNotes()
+    notes = Notes(store, FakeEmbedder())
+    secret = await notes.add(PARTNER, "Surprise party for Arnav", scope="personal")
+    house = await notes.add(PARTNER, "Bins on Tuesday", scope="shared")
+    vector = (await FakeEmbedder().embed(["Surprise party for Arnav"]))[0]
+    for person in (OWNER.id, FLATMATE.id):
+        assert await store.get(person, secret["id"]) is None
+        assert [n["id"] for n in await store.visible(person)] == [house["id"]]
+        assert await store.keyword(person, "surprise party", 10) == []
+        assert await store.nearest(person, vector, 10) == []
+        assert (await store.get(person, house["id"]))["id"] == house["id"]
+    assert (await store.get(PARTNER.id, secret["id"]))["id"] == secret["id"]
+
+
 async def test_making_a_shared_note_personal_hides_it_from_everyone_else():
     notes = service()
     note = await notes.add(PARTNER, "gift ideas", scope="shared")

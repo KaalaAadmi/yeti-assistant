@@ -378,6 +378,7 @@ def test_when_home_assistant_does_not_confirm_yeti_says_so_and_never_done(
 
     monkeypatch.setattr("yeti.connectors.home_assistant.make_fake_house", quiet)
     with client:
+        client.app.state.fake_house = quiet()  # the app keeps one house
         evs = ask(client, ARNAV, "turn on the kitchen lights")
         assert "Done" not in text_of(evs)
         assert seen and "didn't confirm" in seen[0] and "Done" not in seen[0]

@@ -92,3 +92,237 @@ Open questions for Arnav. Newest last.
 47. **Are the output caps right?** ANSWERED: keep the caps (option A): 16384 and 32768 in `dev/litellm.yaml`. At home the caps live in the K8 Plus LiteLLM config, not in YETI.
 48. **What does "Continue" send?** ANSWERED: keep Continue visible, so the history reads true.
 49. **Home results say only "Tests Pass."** ANSWERED: "Tests Pass." meant the work-laptop checks. No home test has been run, and none will be until the apps are complete (A3). Milestone 12 stays merged: it closed on what the work laptop proves.
+
+## Milestone 12b (phone parity)
+
+50. **Who may edit or delete a shared note?** ANSWERED: option B. Everyone in the house reads a shared note, and only its author edits it. Its author, Arnav, or someone with the `shared_notes` grant may delete it. A personal note is its author's alone (read, edit, delete). Built: `PATCH /v1/notes/{id}` with `deleted: true` answers 403 for a reader who may not delete, 404 for another person's personal note. `NoteOut.can_delete` tells the app whether to show Delete. Tests: `test_who_may_delete_a_shared_note`, and the mobile "Note detail: who may edit and delete (Q50)" tests. The original question follows. The PRD says a personal note is readable only by its author, and that deleting a shared note needs Arnav or a grantee. It does not say who edits one. `Connectors and API.md` lists `GET /v1/notes`, `POST /v1/notes` and `PATCH /v1/notes/{id}` only. Built: anyone in the household reads a shared note (`GET /v1/notes/{id}`), and only its author edits or deletes it (`test_a_shared_note_is_read_by_all_and_edited_only_by_its_author`). The phone's note detail is read-only when the note is not yours. Option A: keep author-only edit and delete. Option B: author edits, and Arnav or a `shared_notes` grantee also deletes, as the PRD says for deletion. Option C: anyone in the house edits a shared note. Recommend B, because it matches the PRD's one stated rule and keeps edits attributable.
+
+## Milestone 12b (web restyle)
+
+51. **Proposals have no Edit.** App flows, "Skill and memory proposals", shows Approve, Edit and Reject, where Edit opens the note in Obsidian. Neither app has Edit, and core does not know the vault's name for an `obsidian://` link. Option A: add Edit later with an `OBSIDIAN_VAULT_NAME` setting. Option B: drop Edit from the spec. Recommend A, with the skill proposals (P1). ANSWERED: option A. Edit comes with the skill proposals in P1, with an `OBSIDIAN_VAULT_NAME` setting. Nothing built now.
+
+52. **May Arnav read other people's private requests in History?** The PRD says "Each person sees only their own command history. Arnav, as owner, can see everyone's." DESIGN.md (History) and the web picture say a private request shows only "Private request" to anyone but its owner. Today core sends every person's request and reply text to the owner (`GET /v1/history`, no masking; `Connectors and API.md` says the same of conversations). Option A: core replaces the text and tool output of another person's `private` turn with "Private request", for History and conversations. Option B: keep it as the PRD reads and change the design. Recommend A: private data is the person's own, and masking in core covers both apps. ANSWERED: option A. Built: `GET /v1/history` and `GET /v1/conversations/{id}` answer "Private request" for another person's private turn, with no tool calls, and `masked: true`. A turn with no data class yet (running or crashed) is masked too, because the class is only written when a turn finishes. Tests: `core/tests/test_masking.py`.
+
+## Milestone 12b (lights and routines)
+
+53. **Home Assistant's light intent cannot fade.** `HassLightSet` takes `color` (a CSS colour name), `temperature` (kelvin) and `brightness` (0 to 100) and nothing else: no `transition` (read in Home Assistant's `light/intent.py`), and no RGB value. The designs show "over 5 min" and "over 10 min", and `31-m12b-plan.md` lists transition time and RGB. Option A: the routines engine fades by sending stepped brightness changes, one a minute, over the chosen time. Option B: drop the fade. Recommend A, unless the spec says otherwise, and building A this session on Arnav's "don't drop it". `light_set` itself takes no `transition`, and colours are named swatches. ANSWERED: A, the stepped fade, as built.
+
+54. **Who approves a routine on someone else's private room?** The PRD says a routine on your own room is yours to save and one on shared rooms goes to Approvals. A partner may control Arnav's room. Built to the PRD's rule that approval goes to whoever owns what the action touches: the room's person approves. A routine that mixes another person's private room with other rooms is refused, so each approver sees only their own. Recommend keeping it. ANSWERED: keep the rule as built.
+
+55. **A shared routine waits only 10 minutes for approval.** Saving a routine is an approval, and every
+approval lapses after 10 minutes, so a flatmate's routine is lost if Arnav doesn't look in time. Option A:
+keep it, and the screen says to save again. Option B: routine saves wait longer (say 7 days), which the
+TRD would need to allow. Built A. Recommend B. ANSWERED: B, with 24 hours. Built: a routine waiting for another person waits 24 hours, every other approval 10 minutes (`test_a_routine_waiting_on_someone_else_lasts_a_day`, `test_other_approvals_keep_ten_minutes`, `test_a_lapsed_routine_never_runs`).
+
+56. **An expired approval's summary is repeated in the asker's next reply.** "The approval for … expired"
+is put at the top of the next answer, and that turn keeps its own class, so Arnav's History can show the
+summary of another person's approval, including one from a private turn. Option A: deliver the notice
+outside the stored reply. Option B: store the class on the approval and mask the turn like it. Recommend
+A. Not changed in this session (found in review; it predates it). ANSWERED: A. Built: the notice is its own `notice` event, never part of a stored reply, and the Discord bot sends it by DM only (`test_history_never_holds_another_persons_approval_summary`, `test_the_asker_still_sees_the_notice`, `test_a_notice_is_sent_by_dm_only`).
+
+## Milestone 12b (wardrobe)
+
+57. **The Wardrobe Engine has no API contract.** Nothing in `docs/` gives its routes, so there is no
+live adapter: `wardrobe` set to live is off. Option A: Arnav adds the Engine's routes and auth to
+`Connectors and API.md`, and the adapter is written to them. Option B: the adapter guesses. Recommend A.
+Built: a fake Engine with the same methods core calls. ANSWERED: A. The routes are in `docs/wardrobe-engine-api.md` and the live adapter is written to them; `CONNECTORS_LIVE` stays empty until the Engine's branch is merged and deployed.
+
+58. **Connectors and API gives two tool lists for `wardrobe`.** One has `suggest_outfit`,
+`outfit_for_event`, `wore`, `list_items`, `add_item`, `verdict`; the other `add_item`, `outfit_today`,
+`log_worn`, `shop_verdict`. Built: chat has `get_outfit` (which covers events and "another option") and
+`log_worn`. Adding an item and judging a shop photo are screen only, because Chat takes no photo.
+Recommend: keep these two names and say so in the spec, until photo upload in Chat exists. ANSWERED: keep the two names (`get_outfit`, `log_worn`).
+
+59. **Is `yeti-vision` local?** It can fall back to a cloud model, so only `yeti-private` counts as
+local for wardrobe photos. Option A: keep. Option B: make `yeti-vision` local with no fallback and use
+it. Recommend A until B is true of the box. ANSWERED: A. Core now sends no wardrobe photo to any model at all.
+
+60. **The Engine's own model routes are outside core's guard.** App flows says the Engine tags photos
+through its own LiteLLM routes, so core cannot stop it using a cloud model. Recommend: confirm at home
+that those routes are local with no cloud fallback before the live adapter goes on (HOME-TESTS 2.19). ANSWERED: the second opinion runs only when Arnav taps the button. It sends his profile, the catalogue text and the shop images to the cloud reviewer, and he keeps it that way. Everything else in the Engine stays local: the vision and text routes are local with no fallback, and `FALLBACK_MODEL` is empty.
+
+61. **Where are shop verdicts kept?** The Data model has no table for them. Built: the Engine (here the
+fake) keeps them. Option A: keep. Option B: a YETI table. Recommend A. ANSWERED: A, the Engine keeps them.
+
+62. **"The evening before or that morning" for an event outfit.** Built: that morning (the brief and
+Today). Recommend adding the evening before to the night-before check-in only if the morning is too late. ANSWERED: the morning, as built.
+
+63. **`wardrobe_items` in the Data model is not built.** The Engine owns the catalogue, so only
+`outfit_log` exists, and its `item_ids` are text (the Engine's ids), not uuid. Recommend the spec says so. ANSWERED: the spec now says so (no `wardrobe_items` table). `outfit_log` is dropped too (migration 28): the Engine keeps the wear log.
+
+64. **Sizes and body words are recognised by a fixed pattern.** A message that matches it stays on
+`yeti-private`. It misses indirect wording ("I've got broader lately"), and a shopping item such as
+"jeans W32" read back in a later turn is not caught. Option A: keep the pattern and add words as they
+are missed. Option B: keep every wardrobe turn and everything it touches private. Recommend A. ANSWERED: A, plus one rule, built: a turn that calls `get_outfit` or `log_worn`, or shows a wardrobe item, is private, and a size read back from a list or reminder keeps the turn on `yeti-private`.
+
+## Milestone 12b (the Wardrobe Engine)
+
+65. **Two Engine shapes are not written down.** `wardrobe-engine-api.md` says "as before" for `POST /outfits`
+and doesn't give the fields of `candidate` or `first_pass` in `POST /buy-check`, or how an outfit names its
+collage. YETI reads `outfits[].{suggestion_id, rank, name, why, item_ids, collage, chosen_at}`,
+`candidate.name` and `first_pass.{verdict, reason}`, as its fake serves them. Recommend: add these shapes
+to the file from the Engine's `yeti-routes` branch before `wardrobe` goes live. ANSWERED: the shapes are in the file ("Exact shapes"), and the fake and adapter follow them (prompt 42).
+
+66. **How does production YETI reach the Engine? (milestone 13)** The Engine has no published port. Option A:
+core and worker join the K8 Plus's `homelab` network. Option B: the Engine gets a port bound to the
+Tailscale address only. Recommend A: nothing new is published. ANSWERED: A, in milestone 13 (prompt 42).
+
+67. **A buy check is refused after a web read.** `BuyCheck` counts as a write, so after a web search or fetch
+in the last ten turns "should I get this? <link>" is refused with "I read a web page just now" (`LogWorn`
+too). Option A: keep. Option B: let `BuyCheck` through: its link must be one in Arnav's own message, and
+it only asks the Engine for an opinion (it stores a verdict). Recommend B. Built A: it is a taint rule, so
+it stays until you decide. ANSWERED: B, for `BuyCheck` only, and only for a link in his own message this turn. Built.
+
+68. **The memory summariser may tag a wardrobe fact `personal`.** It runs on `yeti-private`, but its own tag
+decides the class (Q30), so "wears the navy overshirt on dates" could later reach a cloud model, which Q64
+rules out for the turn itself. Option A: keep. Option B: anything summarised from a private turn is
+`private`. Recommend B. ANSWERED: B. Built.
+
+## Milestone 12b (People, Services, System, Usage)
+
+69. **Typing a key into the app.** The technical spec's "Connecting services" has Arnav paste a key in the
+app; credentials otherwise come only from the Vaultwarden YETI collection, which YETI never writes to.
+Option A: no key entry; Services shows state and "Check again", and keys are added in Vaultwarden.
+Option B: YETI gets write access to the collection. Recommend A. Built A. ANSWERED: A. The technical spec says so.
+
+70. **Most people changes need no approval.** The spec counts every write to people as sensitive. Invites
+and cancelling one now wait for approval, but role changes, grants and removing someone (built in
+milestone 2) apply at once for Arnav. Option A: keep. Option B: put them behind the same approval.
+Recommend B, as its own small change. Built A (unchanged). ANSWERED: B. Built.
+
+## Milestone 12b (prompt 42)
+
+71. **Does undoing a removal need approval?** Removing someone now waits for approval (Q70), but Undo
+applies at once: it was not in the answer, and it gives a person their access back. Option A: keep.
+Option B: put it behind the same approval. Recommend B. Built A (unchanged). ANSWERED: B. Built: Undo waits for approval, in both apps.
+
+72. **Two Engine shapes are still unwritten:** the request body of `POST /outfits` (the file says "as
+before") and whether `request` in `GET /outfit-sets` is text or the resolved object. YETI sends
+`{request, weather, source}` as before and reads either form. Recommend: add both to the file before
+`wardrobe` goes live.
+ANSWERED: both are in the API file. Built: YETI sends the documented body, and History shows the
+occasion and window.
+
+73. **How far does "a former member" reach?** Built: approvals, History's turn and tool text, and invites,
+matching the name as a whole word and as written ("marco" in lower case stays). Notices too. A name that is also
+an ordinary word ("Will") changes that word, and approvals still waiting are left as they are.
+Conversation titles and summaries and other people's memories are not changed. Where someone else has the same name,
+only the removed person's own rows change. Recommend: keep, and add titles and summaries if you want them
+gone too.
+ANSWERED: keep as built. Other people's conversation titles and memories are theirs, and not changed.
+
+## Milestone 12b (hold to talk)
+
+74. **Private replies and voice.** The voice prompt says private details are spoken only when the person is
+alone, and an app can't know that. Built: the apps never play a private turn, they only show it. Still
+open: `prompts/private.md` tells a voice turn to say the answer was "sent to their phone", and in the apps
+that sentence is the reply on screen, so the answer may never appear. Recommend: an app voice turn writes the
+full private answer on screen (a prompt change, not made yet).
+ANSWERED: yes. Built: an app voice turn writes the full answer on screen. "Sent to your phone" stays
+for a speaker or Voice PE turn (Phase 2). Its eval case is added; not run, as `yeti-private` is
+unmapped in dev.
+
+## Milestone 13 (plan in `docs/m13-plan.md`)
+
+75. **Dev login set in production: refuse or ignore?** The connectors file says it is ignored, and core
+does that. Prompt 44 says core refuses to start with it on. Recommend: refuse, for `YETI_DEV_LOGIN`
+only; the other dev settings stay ignored.
+**ANSWERED (prompt 45): refuse to start, for `YETI_DEV_LOGIN` only.**
+
+76. **Who is the first owner?** Production has no people, and the spec doesn't say how Arnav becomes one.
+Option A: a `YETI_OWNER_EMAIL` setting; while there is no owner, the first sign-in with that email from
+our Authentik becomes the owner. Option B: a command run on the box. Option C: a `YETI_OWNER_SUB` setting,
+Arnav's Authentik user id. Recommend A (no id to look up), but only if people can't change their own
+email in Authentik; otherwise C.
+**ANSWERED (prompt 45): A, with three conditions: only `email_verified` true and from a Tailscale address makes the first owner; YETI then binds the `sub` and only it counts; all three tested.**
+
+77. **How is an Authentik account tied to a person?** YETI has no Authentik admin access, so it can't make
+the invite the technical spec describes. Option A: Arnav makes the account in Authentik, the person opens
+YETI's join link, signs in, and YETI binds that sign-in to the invite (one use, 24 hours). Option B: match
+by email. Recommend A.
+**ANSWERED (prompt 45): A.**
+
+78. **Removing someone.** The technical spec disables their Authentik account; `AGENTS.md` forbids admin
+access. Recommend: YETI refuses their token at once by itself (except for the export, Q89), and tells Arnav
+to disable the account in Authentik after the export or the 7 days.
+**ANSWERED (prompt 45): as recommended.**
+
+79. **Flatmates can't open the web app.** It is behind Caddy and reached over Tailscale, but the join link
+and the Google Calendar callback are web addresses. Option A: the tunnel also serves the join page, its
+call and the Google callback, and nothing else of the web app. Option B: joining happens only in the phone
+app. Recommend A, and say so in the technical spec, which says the tunnel serves only the household API.
+**ANSWERED (prompt 45): A.**
+
+80. **One address or two?** Owner routes need Arnav's Tailscale address; everyone else comes by the tunnel.
+Option A: one name, `yeti.<domain>`, which AdGuard resolves to the box's Tailscale address for Arnav's
+devices and public DNS sends to the tunnel. Option B: a server address setting in the app. Recommend A, if
+the tailnet uses AdGuard for DNS. Passkeys are tied to the name, so this must be settled before any are made.
+**ANSWERED (prompt 45): A. Arnav sets AdGuard as the tailnet's DNS for that name.**
+
+81. **Which routes are "Tailscale only", and what counts?** Recommend: people, invites (not join), services,
+system, usage, budget, wardrobe, `/metrics` and `/healthz`; only `100.64.0.0/10` and Tailscale's IPv6
+range, not the home network; and core believes `X-Forwarded-For` only from Caddy's address.
+**ANSWERED (prompt 45): as recommended.**
+
+82. **Where is the tunnel rate-limited, and how much?** The spec gives no number. Recommend: in core with
+Valkey (no Caddy plugin, testable here): 120 requests a minute per person, 10 a minute per address for
+anything unsigned, chat included in the person's limit.
+**ANSWERED (prompt 45): as recommended.**
+
+83. **Which ports are published?** The spec lists none for YETI. Home Assistant is on the host network and
+must reach core's webhooks. Recommend: core on `127.0.0.1:8000` only; Caddy and the Discord bot use the
+container name.
+**ANSWERED (prompt 45): as recommended.**
+
+84. **"Everything from Vaultwarden."** Some values can't be: the Vaultwarden sign-in itself,
+`YETI_SECRET_KEY`, the database passwords, the Discord bot's service token and the APNs `.p8` file
+(`APNS_KEY_PATH`). Recommend: those stay in
+the box's `.env` or a mounted file (the technical spec's Ansible Vault), everything else comes from the collection. Keep a
+copy of `YETI_SECRET_KEY` outside the box: without it a restored database's saved tokens can't be read.
+**ANSWERED (prompt 45): as recommended.**
+
+85. **How is "local roles never fall back" checked?** Core only sees role names. Recommend: a home step that
+stops the local model and expects a refusal, and an example LiteLLM file in `deploy/` with a test.
+**ANSWERED (prompt 45): as recommended.**
+
+86. **Where do the home tests run?** Several steps use the dev setup (`X-Dev-User`, `/v1/dev` routes, the
+four fake users), which production doesn't have. Recommend: run them once, on the box in production, and
+rewrite those steps in session 6.
+**ANSWERED (prompt 45): as recommended.**
+
+87. **Token lifetimes.** "Short-lived" has no number. Recommend: access 10 minutes; refresh 30 days,
+replaced at each use; the web keeps its refresh token in the tab's session storage.
+**ANSWERED (prompt 45): as recommended, plus a strict Content Security Policy on the web app.**
+
+## Closing milestone 12b (prompt 44)
+
+88. **What must be built before 12b merges?** The section 11 check in `PROGRESS.md` found:
+   a. both apps: the Today cards for weather, bus and Luas legs and running late are always empty, because
+      core never sends those fields (the fake core and the tests made them up);
+   b. phone: no in-app notice ever shows, so a reminder, timer or running-late notice arriving with the app
+      open is silent;
+   c. phone: Reminders shows no place (no Places group) and marks no repeating reminder;
+   d. both apps: no source chips on web answers, and links aren't tappable;
+   e. web: today can't be marked as a day off;
+   f. neither: no Widgets surface for leave-by (the product spec only names a widget for the vacuum).
+Also, outside section 11's rows, only the web can set a room "private to" someone. Recommend: one or two
+sessions build a to e and the room setting; first give `brief`, `office_week` and the media responses real
+response models in core and regenerate the client, so the apps and their tests can't invent fields; waive f
+until after Gate 0. Then 12b merges.
+**ANSWERED (prompt 45): build a to e and the phone's room "private to" setting; waive f (the leave-by widget) until after Gate 0.**
+
+89. **The export link for someone being removed.** The technical spec gives them one before their data is
+deleted, and `removal.py` leaves it empty until milestone 13. YETI refuses a removed person's token, so they
+can't sign in to fetch it. Option A: a one-use emailed link that downloads their notes and memories with no
+sign-in (but private data is never emailed, and anyone holding the link could read them). Option B: Arnav
+downloads it and hands it over (but personal notes are only their owner's, by any route). Option C: for the
+7 days their sign-in works for the export route only, and gets 401 everywhere else; the Authentik account is
+disabled after the export or the 7 days, not at once as the technical spec lists it. Recommend C.
+**ANSWERED (prompt 45): C.**
+
+
+90. **When is the disk "running low on space"?** DESIGN.md section 11 has Media → Running low on space, and
+neither the PRD nor the technical spec gives a figure. The phone warned "Low disk space" whenever anything
+was on the delete-first list, even with 952 GB free; it now shows the used and free figures and the
+delete-first list, as the web does, with no warning. Option A: leave it so. Option B: warn in both apps
+below 10% free. Option C: Sherpa says when it is low. Recommend B. Nothing depends on it.

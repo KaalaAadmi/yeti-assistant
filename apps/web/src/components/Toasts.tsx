@@ -1,11 +1,13 @@
 "use client";
 
+import { Check, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { api } from "@/api/client";
 import { watchEvents } from "@/api/events";
 import type { Me } from "@/session";
 
+import { Orb } from "./Orb";
 import { CHANGED } from "./Reminders";
 
 type Choice = { label: string; value: "office" | "home" | "off" };
@@ -47,6 +49,7 @@ export function Toasts({ me }: { me: Me }) {
     const { response } = await api(me.role).PUT("/v1/office-days/{day}", { params: { path: { day: t.day ?? "" } }, body: t.says === "evening_check" ? { actual: value } : { planned: value } });
     if (!response.ok) return setProblem("That didn't save. Please try again.");
     setProblem(null);
+    window.dispatchEvent(new Event(CHANGED));
     setToasts((all) => all.filter((x) => x.key !== t.key));
   }
   const dismiss = (t: Toast) => setToasts((all) => all.filter((x) => x.key !== t.key));
@@ -54,31 +57,36 @@ export function Toasts({ me }: { me: Me }) {
   if (toasts.length === 0 && !problem) return null;
   return (
     <aside className="toasts" aria-label="Reminders and notices">
-      {problem && <p role="alert">{problem}</p>}
+      {problem && <p role="alert" className="toast problem">{problem}</p>}
       {toasts.map((t) => (
-        <div key={t.key} role="status">
-          <strong>{{ timer: "Timer done", request: "Reminder request", media: "Media", due: "Reminder", notice: "YETI" }[t.kind]}</strong> {t.text}{" "}
-          {t.kind === "due" && (
-            <>
-              <button onClick={() => void act(t, { action: "snooze" })}>Snooze</button>
-              <button onClick={() => void act(t, { action: "done" })}>Done</button>
-            </>
+        <div key={t.key} role="status" className="toast">
+          <Orb state={t.kind === "due" || t.kind === "request" ? "waiting" : t.kind === "notice" ? "idle" : "done"} size={24} />
+          <div>
+            <strong>{t.text}</strong>
+            <div className="muted">{{ timer: "Timer done", request: "Reminder request", media: "Media", due: "Reminder", notice: "YETI" }[t.kind]}</div>
+          </div>
+          {t.kind === "timer" || t.kind === "media" || (t.kind === "notice" && (t.buttons ?? []).length === 0) ? (
+            <button className="x" onClick={() => dismiss(t)} aria-label="Dismiss"><X size={16} aria-hidden="true" /></button>
+          ) : (
+            <span />
           )}
-          {t.kind === "request" && (
-            <>
-              <button onClick={() => void act(t, { action: "accept" })}>Accept</button>
-              <button onClick={() => void act(t, { action: "decline" })}>Decline</button>
-            </>
-          )}
-          {t.kind === "notice" && (
-            <>
-              {(t.buttons ?? []).map((b) => (
-                <button key={b.value} onClick={() => void choose(t, b.value)}>{b.label}</button>
-              ))}
-              {(t.buttons ?? []).length === 0 && <button onClick={() => dismiss(t)}>Dismiss</button>}
-            </>
-          )}
-          {(t.kind === "timer" || t.kind === "media") && <button onClick={() => dismiss(t)}>Dismiss</button>}
+          <div className="acts">
+            {t.kind === "due" && (
+              <>
+                <button className="primary" onClick={() => void act(t, { action: "done" })}><Check size={16} aria-hidden="true" />Done</button>
+                <button onClick={() => void act(t, { action: "snooze" })}>Snooze</button>
+              </>
+            )}
+            {t.kind === "request" && (
+              <>
+                <button className="primary" onClick={() => void act(t, { action: "accept" })}>Accept</button>
+                <button onClick={() => void act(t, { action: "decline" })}>Decline</button>
+              </>
+            )}
+            {t.kind === "notice" && (t.buttons ?? []).map((b) => (
+              <button key={b.value} onClick={() => void choose(t, b.value)}>{b.label}</button>
+            ))}
+          </div>
         </div>
       ))}
     </aside>

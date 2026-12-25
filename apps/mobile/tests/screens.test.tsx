@@ -1,13 +1,17 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
 import * as SecureStore from "expo-secure-store";
+import { Linking } from "react-native";
+import type { components } from "@yeti/api-client";
 
 import DeviceKey from "../modules/device-key";
 import { fakeCore, json, me, sse, USERS } from "./fakeCore";
 
+type S = components["schemas"];
+
 jest.mock("../src/live", () => ({
   LiveProvider: ({ children }: { children: React.ReactNode }) => children,
-  useLive: () => ({ requests: {}, offline: false, pulse: 0 }),
+  useLive: () => ({ requests: {}, offline: false, pulse: 0, on: () => () => {} }),
 }));
 
 let core: ReturnType<typeof fakeCore>;
@@ -53,7 +57,7 @@ test("the picker says so when core is off", async () => {
 
 test("a streamed reply split across chunks reads whole, and shows (demo data)", async () => {
   await signedInAs("owner", "Arnav Bhattacharya");
-  const done = { turn_id: "t", conversation_id: "c", data_class: "personal", demo: true, status: "ok" };
+  const done: S["ChatDone"] = { turn_id: "t", conversation_id: "c", data_class: "personal", demo: true, status: "ok", cut_off: false, spoken: null, sources: [] };
   const whole = 'event: text\ndata: {"text": "Hel"}\n\nevent: text\ndata: {"text": "lo there"}\n\n';
   await start({
     ...NONE,
@@ -93,7 +97,7 @@ test("a reply that fails at once still shows the orb first, then the failed stat
 test("a cut-off reply keeps its text, says Cut off, and Continue asks for the rest in the same conversation", async () => {
   // Mutation: drop cutOff from useChat and Continue never appears.
   await signedInAs("owner", "Arnav Bhattacharya");
-  const done = (cut_off: boolean) => `event: done\ndata: ${JSON.stringify({ turn_id: "t", conversation_id: "c1", data_class: "public", demo: false, status: "ok", cut_off })}\n\n`;
+  const done = (cut_off: boolean) => `event: done\ndata: ${JSON.stringify({ turn_id: "t", conversation_id: "c1", data_class: "public", demo: false, status: "ok", cut_off, spoken: null, sources: [] } satisfies S["ChatDone"])}\n\n`;
   const bodies: { message: string; conversation_id: string | null }[] = [];
   await start({
     ...NONE,
@@ -157,7 +161,7 @@ test("the owner sees all three tabs", async () => {
 });
 
 const FRONT_DOOR = { server: "home-assistant", tool: "intent__HassTurnOn", input: { name: "front door" }, device: "front door lock" };
-const PENDING = {
+const PENDING: S["ApprovalOut"] = {
   id: "ap1", summary: "Lock front door", action: FRONT_DOOR, category: "house", area: "front door", status: "pending",
   expires_at: new Date(Date.now() + 8 * 60000).toISOString(), requested_by: "2", approver_id: null, outcome: null, result: null,
 };
@@ -172,12 +176,23 @@ async function openApprovalSheet() {
     "GET /v1/approvals/ap1/device-challenge": (u) => json({ device_id: "dev-1", nonce: "N1", message: `msg-${u.searchParams.get("decision")}`, expires_in: 120 }),
     "POST /v1/approvals/ap1/decision": (_u, body) => {
       proofs.push(body);
-      return json({ ran: true, approval: { ...PENDING, status: "approved", result: "The front door is locked." } });
+      return json({ ran: true, approval: { ...PENDING, status: (body as { decision: string }).decision === "reject" ? "rejected" : "approved", result: "The front door is locked." } });
     },
   }, "/approvals");
   await fireEvent.press(await screen.findByLabelText(/Lock front door/));
   return proofs;
 }
+
+test("an approval that has run out says when it expired and offers no Approve", async () => {
+  await signedInAs("owner", "Arnav Bhattacharya");
+  const gone = { ...PENDING, expires_at: new Date(Date.now() - 60000).toISOString() };
+  await start({ "GET /v1/approvals": () => json([gone]), "GET /v1/discord/link-requests": () => json([]) }, "/approvals");
+  await fireEvent.press(await screen.findByLabelText(/Lock front door.*Expired/));
+  expect(screen.getAllByText(/Expired at \d\d:\d\d/).length).toBeGreaterThan(1); // the card and the sheet
+  expect(screen.queryByText("Approve")).toBeNull();
+  expect(screen.queryByText("Reject")).toBeNull();
+  expect(screen.queryByText(/min left|Expires in/)).toBeNull();
+});
 
 test("the sheet says what it touches and what it does in plain words, with the raw lines folded", async () => {
   await openApprovalSheet();
@@ -241,7 +256,7 @@ test("the Simulator can't make an approval key and says so", async () => {
 
 test("registering sends the public key and keeps the device id", async () => {
   await signedInAs("owner", "Arnav Bhattacharya");
-  await start({ ...NONE, "POST /v1/devices/approval-key": () => json({ id: "dev-9", person: "Arnav", platform: "ios", last_seen: null, yours: true }) }, "/register");
+  await start({ ...NONE, "POST /v1/devices/approval-key": () => json({ id: "dev-9", person: "Arnav", platform: "ios", last_seen: null, yours: true, status: "active" } satisfies S["PhoneOut"]) }, "/register");
   await fireEvent.press(await screen.findByLabelText("Register with Face ID"));
   await waitFor(async () => expect(await SecureStore.getItemAsync("yeti.device-id")).toBe("dev-9"));
   expect(core.calls.find((c) => c.path === "/v1/devices/approval-key")?.body).toEqual({ platform: "ios", public_key: "PUBLICKEY" });
@@ -257,7 +272,7 @@ test("settings loads the person and saves a style", async () => {
   expect(core.calls.find((c) => c.method === "PATCH")?.body).toEqual({ personality: "tired", address: "sir" });
 });
 
-const ROUTINES = [
+const ROUTINES: S["RoutineOut"][] = [
   { name: "morning", enabled: true, config: {} },
   { name: "night_checkin", enabled: false, config: {} },
 ];
@@ -265,15 +280,15 @@ const ROUTINES = [
 test("settings has the web's rows: how it calls you, mornings, calendars and who sees where you are", async () => {
   await signedInAs("owner", "Arnav Bhattacharya");
   const patches: unknown[] = [];
-  const calendars = [{ id: "c1", summary: "Home", ticked: true }, { id: "c2", summary: "Work", ticked: false }];
+  const calendars: S["CalendarOut"][] = [{ id: "c1", summary: "Home", ticked: true }, { id: "c2", summary: "Work", ticked: false }];
   await start({
     ...NONE,
     "GET /v1/me": () => json(me()),
     "GET /v1/routines": () => json(ROUTINES),
     "PATCH /v1/routines/night_checkin": (_u, body) => (patches.push(body), json({ ...ROUTINES[1], enabled: true })),
-    "GET /v1/connect/google": () => json({ configured: true, connected: true, needs_reconnect: false, unreachable: false, calendars }),
+    "GET /v1/connect/google": () => json({ configured: true, connected: true, needs_reconnect: false, unreachable: false, calendars } satisfies S["ConnectionOut"]),
     "PATCH /v1/connect/google/calendars": (_u, body) => (patches.push(body), json(calendars.map((c) => ({ ...c, ticked: true })))),
-    "GET /v1/location/shares": () => json({ shared_with: [{ viewer_id: "9", viewer_name: "Priya", created_at: "x" }], could_share_with: [{ id: "3", display_name: "Marco" }] }),
+    "GET /v1/location/shares": () => json({ shared_with: [{ viewer_id: "9", viewer_name: "Priya", created_at: "x" }], could_share_with: [{ id: "3", display_name: "Marco" }] } satisfies S["Shares"]),
     "DELETE /v1/location/shares/9": () => new Response(null, { status: 204 }),
   }, "/settings");
   expect(await screen.findByLabelText("YETI calls you")).toBeTruthy(); // the address row
@@ -288,7 +303,7 @@ test("settings has the web's rows: how it calls you, mornings, calendars and who
 
 test("a server with no Google set up shows no calendar section", async () => {
   await signedInAs("owner", "Arnav Bhattacharya");
-  await start({ ...NONE, "GET /v1/me": () => json(me()), "GET /v1/connect/google": () => json({ configured: false, connected: false, needs_reconnect: false, unreachable: false, calendars: [] }) }, "/settings");
+  await start({ ...NONE, "GET /v1/me": () => json(me()), "GET /v1/connect/google": () => json({ configured: false, connected: false, needs_reconnect: false, unreachable: false, calendars: [] } satisfies S["ConnectionOut"]) }, "/settings");
   await screen.findByText("Arnav Bhattacharya");
   expect(screen.queryByText("CALENDAR")).toBeNull();
 });
@@ -302,12 +317,12 @@ test("signing out deletes the approval key and the saved sign-in", async () => {
   expect(await SecureStore.getItemAsync("yeti.dev-user")).toBeNull();
 });
 
-const PHONES = (status: string) => [
+const PHONES = (status: S["PhoneOut"]["status"]): S["PhoneOut"][] => [
   { id: "d-mine", person: "Arnav", platform: "ios", status, yours: true },
   { id: "d-other", person: "Arnav", platform: "ios", status: "active", yours: true },
 ];
 
-test.each([
+test.each<[S["PhoneOut"]["status"], string]>([
   ["active", "Active"],
   ["pending", "Waiting for approval from your web app"],
 ])("Settings says a %s phone is '%s' and lists the person's phones", async (status, words) => {
@@ -332,4 +347,19 @@ test("Settings says Not registered on a phone that has no key, and Remove asks c
   expect(await screen.findByText("Not registered")).toBeTruthy();
   await fireEvent.press(screen.getAllByText("Remove")[1]);
   await waitFor(() => expect(core.calls.some((c) => c.method === "DELETE" && c.path === "/v1/devices/d-other")).toBe(true));
+});
+
+test("a reply's sources are chips, and an address in it is a link; both open in the browser", async () => {
+  await signedInAs("owner", "Arnav Bhattacharya");
+  const opened = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+  const done: components["schemas"]["ChatDone"] = {
+    turn_id: "t", conversation_id: "c", data_class: "public", demo: false, status: "ok", cut_off: false, spoken: null,
+    sources: [{ title: "Luas service updates", url: "https://example.com/luas" }],
+  };
+  await start({ ...NONE, "POST /v1/chat": () => sse('event: text\ndata: {"text": "See https://example.org/a."}\n\n', `event: done\ndata: ${JSON.stringify(done)}\n\n`) }, "/chat");
+  await fireEvent.changeText(await screen.findByLabelText("Message"), "is the Luas running?");
+  await fireEvent.press(screen.getByLabelText("Send"));
+  await fireEvent.press(await screen.findByRole("link", { name: "Luas service updates" }));
+  await fireEvent.press(screen.getByRole("link", { name: "https://example.org/a" }));
+  expect(opened.mock.calls).toEqual([["https://example.com/luas"], ["https://example.org/a"]]);
 });

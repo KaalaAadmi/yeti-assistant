@@ -2,7 +2,7 @@
 from core's OpenAPI instead of written by hand. The chat stream is not here: OpenAPI cannot describe
 server-sent events, so `apps/web/src/api/stream.ts` documents `text`, `done` and `error`."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -22,6 +22,11 @@ class ConversationSummary(BaseModel):
     first_message: str | None
 
 
+class Source(BaseModel):
+    title: str
+    url: str  # http or https only
+
+
 class TurnRecord(BaseModel):
     id: UUID
     input_text: str
@@ -30,6 +35,9 @@ class TurnRecord(BaseModel):
     data_class: str | None
     used_fake_data: bool
     created_at: datetime
+    channel: str = "web"  # "voice": the words were spoken, so the app marks them with a mic
+    masked: bool = False  # another person's private request: its words are withheld
+    sources: list[Source] = []
 
 
 class ConnectorState(BaseModel):
@@ -89,6 +97,7 @@ class HistoryEntry(BaseModel):
     data_class: str | None
     used_fake_data: bool
     created_at: datetime
+    masked: bool = False  # another person's private request: its words are withheld
     tool_calls: list[ToolCallRecord]
 
 
@@ -184,6 +193,7 @@ class MeOut(BaseModel):
     personality: Literal["composed", "tired"]
     address: str | None  # null: YETI uses their first name
     discord_linked: bool  # false for Arnav too: his account is set in the config, not linked
+    discord_name: str | None = None  # the name the linked account asked with; null for Arnav
 
 
 class MeSettings(BaseModel):
@@ -206,6 +216,7 @@ class PersonOut(BaseModel):
     role: str
     email: str | None
     discord_linked: bool
+    discord_name: str | None = None  # the name the linked account asked with; null for Arnav
     grants: list[str]
 
 
@@ -262,6 +273,7 @@ class NoteOut(BaseModel):
     title: str | None
     body: str
     mine: bool  # only the author edits, a shared note included
+    can_delete: bool  # the author, Arnav, or a `shared_notes` grantee
     created_at: datetime
     updated_at: datetime
 
@@ -282,6 +294,9 @@ class NotePatch(BaseModel):
 class MemoryOut(BaseModel):
     id: str
     text: str
+    data_class: Literal["personal", "private"]
+    source: str | None = None  # the conversation it came from; null for an older fact
+    source_at: date | None = None
 
 
 class MemoryPatch(BaseModel):
@@ -340,6 +355,7 @@ class TimerOut(BaseModel):
     id: UUID
     label: str
     due_at: datetime
+    seconds: int  # the whole duration it was set for; 0 for a timer set before core kept it
 
 
 class ItemOut(BaseModel):
@@ -353,6 +369,7 @@ class ListOut(BaseModel):
     name: str
     shared: bool
     items: list[ItemOut]
+    place: str | None = None  # where this person is reminded of it
 
 
 class ItemIn(BaseModel):
@@ -397,3 +414,162 @@ class RemovedPerson(BaseModel):
 class DevZoneIn(BaseModel):
     zone: Annotated[str, Field(min_length=1, max_length=60)]
     event: Annotated[str, Field(min_length=1, max_length=20)]
+
+
+class DeviceOut(BaseModel):
+    name: str
+    domain: str
+    state: str
+    area: str
+    brightness: int | None = None  # percent, only while a light is on
+
+
+class RoomOut(BaseModel):
+    id: str  # a room's id, or "global" for devices Home Assistant has in no area
+    ha_area_id: str
+    name: str
+    private_to: UUID | None
+    access: list[UUID]
+    devices: list[DeviceOut]
+
+
+class Health(BaseModel):
+    status: str
+
+
+class WebAuthnOptions(BaseModel):
+    """The browser's own request shape, passed through whole: `extra` keeps every field."""
+
+    model_config = ConfigDict(extra="allow")
+    challenge: str
+
+
+class PersonName(BaseModel):
+    id: UUID
+    display_name: str
+    role: str
+
+
+class RoomRef(BaseModel):
+    id: UUID
+    ha_area_id: str
+    name: str
+    private_to: UUID | None
+    access: list[UUID]
+
+
+class HomeActionOut(BaseModel):
+    text: str
+    fake: bool
+    waiting_approval: bool
+    approval_id: UUID | None = None
+
+
+class Added(BaseModel):
+    added: bool
+
+
+class Ticked(BaseModel):
+    done: bool
+
+
+class Deleted(BaseModel):
+    deleted: bool
+    waiting_approval: bool
+    approval_id: UUID | None = None
+
+
+class Forgotten(BaseModel):
+    forgotten: bool
+
+
+class Done(BaseModel):
+    ok: bool
+
+
+class NoticeSent(BaseModel):
+    status: str
+    notice_id: UUID
+
+
+class PhoneSeen(BaseModel):
+    state: str | None
+
+
+# Sherpa's rows (`docs/sherpa-api.md`). Another service sends them, so little is required.
+class MediaResult(BaseModel):
+    kind: str
+    ref: str
+    title: str
+    year: int | None = None
+    subtitle: str | None = None
+    overview: str | None = None
+    image: str | None = None
+    in_library: bool = False
+    display: str | None = None
+
+
+class MediaRow(BaseModel):
+    id: int
+    kind: str
+    title: str
+    year: int | None = None
+    status: str
+    requested_by: int | str | None = None  # a Discord id, or null
+    requested_by_name: str | None = None
+    yeti_user_id: str | None = None
+    size_bytes: int | None = None
+    requested_at: str | None = None
+    available_at: str | None = None
+    is_owner: bool | None = None
+
+
+class Download(BaseModel):
+    app: str | None = None
+    title: str
+    progress: float = 0
+    eta: str | None = None
+    state: str | None = None
+
+
+class SpacePerson(BaseModel):
+    requested_by: int | str | None = None
+    requested_by_name: str | None = None
+    items: int = 0
+    bytes: int = 0
+
+
+class MediaSearch(BaseModel):
+    results: list[MediaResult]
+
+
+class MediaRequested(BaseModel):
+    request: MediaRow
+    fake: bool
+
+
+class MediaRequests(BaseModel):
+    requests: list[MediaRow]
+    fake: bool
+
+
+class MediaDownloads(BaseModel):
+    downloads: list[Download]
+    fake: bool
+
+
+class MediaSpace(BaseModel):
+    total_bytes: int
+    used_bytes: int
+    free_bytes: int
+    people: list[SpacePerson] = []
+    delete_first: list[MediaRow] = []
+    fake: bool
+
+
+class Acked(BaseModel):
+    sent: bool
+
+
+class Failed(BaseModel):
+    failed: bool

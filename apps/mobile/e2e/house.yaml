@@ -1,0 +1,41 @@
+appId: dev.yeti.assistant.dev
+---
+# already open and signed in or on the picker: wait for either, however slow the bundle is
+- launchApp:
+    clearState: false
+    stopApp: false
+- extendedWaitUntil:
+    visible: "Who's this phone for.*|Chat, tab.*"
+    timeout: 180000
+- runFlow:
+    when:
+      visible: "Who's this phone for?"
+    commands:
+      - tapOn: "Arnav.*owner"
+- extendedWaitUntil:
+    visible: "Chat, tab.*"
+    timeout: 180000
+- tapOn: "More, tab.*"
+- tapOn: "Services"
+- assertVisible: "Found, not connected"
+- takeScreenshot: m12b-services
+- tapOn: "Back to More"
+- tapOn: "System"
+- assertVisible: "Valkey.*"
+- takeScreenshot: m12b-system
+- tapOn: "Back to More"
+- tapOn: "Usage"
+- assertVisible: "Not available"
+- takeScreenshot: m12b-usage
+- tapOn: "Back to More"
+- tapOn: "People"
+- scrollUntilVisible:
+    element: "Show Priya's brother's link"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "Show Priya's brother's link"
+- scrollUntilVisible:
+    element: "Share link"
+    direction: DOWN
+    timeout: 20000
+- takeScreenshot: m12b-people-invite

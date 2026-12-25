@@ -70,6 +70,7 @@ class Incoming:
     replied_to_bot: bool = False
     channel_name: str = "unknown"
     message_id: str | None = None
+    images: tuple[str, ...] = ()  # addresses of the photos sent with it
     history: Callable[[], Awaitable[list[Seen]]] | None = None
 
 

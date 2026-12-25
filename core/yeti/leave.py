@@ -7,7 +7,9 @@ unique `(routine, day)` row the runner uses, so two workers or a restart send it
 transport feed is read only inside the window.
 """
 
+import json
 from datetime import date, datetime, timedelta
+from uuid import UUID
 
 from yeti import clock as clk
 from yeti.auth import User
@@ -19,7 +21,34 @@ from yeti.voice import DEMO
 WINDOW = timedelta(minutes=90)
 STALE = timedelta(minutes=10)  # a leave reminder sent by DM is dropped unsent after this long
 HELD_SECONDS = 20 * 3600
+LATE_SECONDS = 600  # the tick runs every two minutes, so a card nobody renews expires
 BUTTONS_LATE = [{"label": "Go in", "value": "office"}, {"label": "Work from home", "value": "home"}]
+
+
+def leg_of(mode: str, r) -> dict:
+    return {"mode": mode, "route": r.route, "board": hhmm(r.board), "alight": hhmm(r.alight),
+            "live": r.live}  # fmt: skip
+
+
+def legs_of(plan) -> list[dict]:
+    return [leg_of(m, r) for m, r in (("luas", plan.luas), ("bus", plan.bus)) if r]
+
+
+async def held_card(st, user_id: UUID, day: date) -> tuple[dict | None, dict | None]:
+    """The tick's latest legs ({legs, fake}) and running-late state, for Today. A late state the
+    person has
+    answered is left out."""
+    legs = await st.wake.held.get(f"legs:{user_id}:{day}")
+    late = await st.wake.held.get(f"late:{user_id}:{day}")
+    if await st.wake.held.get(f"late_ok:{user_id}:{day}"):
+        late = None
+    return (json.loads(legs) if legs else None, json.loads(late) if late else None)
+
+
+async def answered_late(st, user_id: UUID, day: date) -> None:
+    """The person chose while the running-late card was up: it does not come back today."""
+    if await st.wake.held.get(f"late:{user_id}:{day}"):
+        await st.wake.held.set(f"late_ok:{user_id}:{day}", "1", HELD_SECONDS)
 
 
 async def rides(st, cfg: dict, day: date, *, live: bool):
@@ -78,8 +107,13 @@ async def leave_tick(st, user: User, now: datetime) -> dict:
     target = clk.at_local(day, clk.parse_time(cfg["target_arrival"]))
     plan, luas, bus, fake = await plan_for(st, cfg, day, now)
     await st.wake.held.set(f"leave_by:{user.id}:{day}", plan.leave_by.isoformat(), HELD_SECONDS)
+    await st.wake.held.set(
+        f"legs:{user.id}:{day}", json.dumps({"legs": legs_of(plan), "fake": fake}), HELD_SECONDS
+    )
     out = {"leave_by": plan.leave_by.isoformat(), "sent": []}
+    late_key = f"late:{user.id}:{day}"
     if not (plan.leave_by - WINDOW <= now <= target and await at_home(st, user, now)):
+        await st.wake.held.set(late_key, "", LATE_SECONDS)
         return out
     tail = (f" {plan.label}" if plan.label else "") + (f" {DEMO}" if fake else "")
 
@@ -110,6 +144,7 @@ async def leave_tick(st, user: User, now: datetime) -> dict:
     ready = ready_at(state, now, cfg["get_ready_minutes"])
     got = arrive_if_leaving(ready, bus, luas, cfg["commute"])
     arrive = got.arrive if got else ready + timedelta(minutes=cfg["commute"]["typical_minutes"])
+    state_of_late = None
     if arrive and arrive > target:
         events = [e for e in (await events_of(st, user, day))[0] if not e.all_day]
         ask = (
@@ -117,5 +152,13 @@ async def leave_tick(st, user: User, now: datetime) -> dict:
             if events
             else "You will be late in. Go in anyway, or work from home?"
         )
+        state_of_late = {
+            "text": ask, "arrive": hhmm(arrive), "choices": BUTTONS_LATE,
+            "next": leg_of("bus", got.bus) if got and got.bus else None,
+        }  # fmt: skip
+    # one write, after it is known: a read or a tap in between still finds the card
+    held = json.dumps(state_of_late) if state_of_late else ""
+    await st.wake.held.set(late_key, held, LATE_SECONDS)
+    if state_of_late:
         await send("running_late", ask, BUTTONS_LATE, dm_ttl=STALE)
     return out

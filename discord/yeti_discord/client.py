@@ -102,6 +102,21 @@ class CoreClient:
         )
         return reply.is_success
 
+    async def buy_check_button(
+        self, discord_user_id: str, check_id: int, action: str
+    ) -> tuple[bool, str | None]:
+        """Bought, Skipped or Second opinion, as the person who pressed: (done, words). No words:
+        core refused it and gave no reason worth showing."""
+        reply = await self._http.post(
+            "/v1/discord/buy-check",
+            json={"id": check_id, "action": action},
+            headers=self._headers(discord_user_id),
+        )
+        if reply.is_success:
+            return True, reply.json()["text"]
+        # core's own plain reason, such as a check too old to ask about; a 404 stays unexplained
+        return False, reply.json()["detail"] if reply.status_code in (400, 503) else None
+
     async def triage(
         self,
         discord_user_id: str,
@@ -143,8 +158,17 @@ class CoreClient:
         message: str,
         conversation_id: str | None = None,
         request_id: str | None = None,
+        *,
+        dm: bool = False,
+        images: tuple[str, ...] = (),
     ) -> AsyncIterator[Event]:
-        body = {"message": message, "conversation_id": conversation_id, "request_id": request_id}
+        body = {
+            "message": message,
+            "conversation_id": conversation_id,
+            "request_id": request_id,
+            "dm": dm,
+            "image_urls": list(images),
+        }
         async with self._http.stream(
             "POST", "/v1/chat", json=body, headers=self._headers(discord_user_id)
         ) as reply:

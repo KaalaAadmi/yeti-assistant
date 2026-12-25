@@ -3,6 +3,42 @@
 A self-hosted household assistant. Python core in `core/`, the Discord bot in `discord/`, the web
 app in `apps/web/`. The spec lives in `docs/`; start with `AGENTS.md`.
 
+## Arnav's Mac (the dev machine now)
+
+What differs from the retired work laptop:
+
+- This Mac has 8 GB. Before a cold test run (the phone suite above all), stop the Simulator and the
+  dev servers: with swap nearly full, first-load tests time out. Jest is held to two workers.
+- Tools come from Homebrew: `uv`, `dbmate`, `postgresql@17`, `pgvector`, `valkey`, `gitleaks`,
+  `pre-commit`. Node comes from nvm (v24). Run `pre-commit install` once, for the secret scan.
+- JavaScript uses `npm ci` in `apps/web`, `apps/mobile` and `packages/api-client`. There is no pnpm
+  workspace.
+- This Mac can reach the homelab. Agents keep Tailscale off and never call it. A VS Code port forward
+  may be listening on 4000, so check who owns the port before starting LiteLLM there.
+- Settings use `env_ignore_empty`, so an empty shell variable does **not** override `.env`.
+  `apps/web/e2e/dev_core.py` skips `.env` altogether.
+- `yeti_dev` cannot create databases. The SQL tests and web screenshots use a scratch cluster:
+
+```bash
+B=/opt/homebrew/opt/postgresql@17/bin; D=$(mktemp -d)
+$B/initdb -D $D -U postgres --auth=trust && $B/pg_ctl -D $D -o "-p 5544 -k /tmp" -l $D/log start
+$B/psql -h localhost -p 5544 -U postgres -c "create role yeti_dev login" \
+  -c "create database yeti_scratch owner yeti_dev" -c "create database yeti_shots owner yeti_dev"
+for d in yeti_scratch yeti_shots; do $B/psql -h localhost -p 5544 -U postgres -d $d -c "create extension vector"; done
+DATABASE_URL="postgres://yeti_dev@localhost:5544/yeti_scratch?sslmode=disable" dbmate --no-dump-schema -d core/migrations up
+(cd core && DATABASE_TEST_URL=postgresql://yeti_dev@localhost:5544/yeti_scratch uv run pytest)
+```
+
+Web screenshots, against real core with seeded fake data:
+
+```bash
+SHOTS_DATABASE_URL=postgresql+asyncpg://yeti_dev@localhost:5544/yeti_shots core/.venv/bin/python apps/web/e2e/dev_core.py
+(cd apps/web && npm run dev)     # port 3000
+(cd apps/web && node e2e/shoot.mjs owner ../../docs/design/built web- 1440 Today Home)
+# the phone against the same core, on a booted Simulator with Metro running:
+maestro test apps/mobile/e2e/p0_real.yaml
+```
+
 ## Three setups
 
 Same setting names in `.env` everywhere, only the values change. Code that works only with the
@@ -71,7 +107,8 @@ npm run api                  # after changing core's routes: regenerates src/api
 
 Needs `YETI_DEV_LOGIN=true` and `YETI_ALLOWED_ORIGINS=http://localhost:3000` in `.env` (both are in
 `.env.example`). Pick one of the four fake people, then chat. Answers from fake data end with
-"(demo data)". Only the owner sees the Connectors page. Change core's address with
+"(demo data)". Only the owner sees the Connectors, Services, System and Usage pages. To invite someone,
+the owner uses People; the link opens `/join` on `YETI_WEB_URL`. Change core's address with
 `NEXT_PUBLIC_YETI_CORE_URL`. `typescript` is pinned to 5 because `openapi-typescript` 7 does not
 work with TypeScript 7.
 
@@ -343,7 +380,9 @@ Everything in `yeti_dev` is fake data and can be dropped at any time.
 Fake data only: this sends prompts to Groq. `yeti-fast` is `gpt-oss-20b`, `yeti-deep` is
 `gpt-oss-120b`. `yeti-private` is unmapped on purpose, so a private turn gets YETI's "can't do
 that" reply. `yeti-embed` is Qwen3-Embedding-0.6B in Ollama on the laptop, so notes are embedded
-locally and never sent to Groq. The gateway listens on 127.0.0.1 only.
+locally and never sent to Groq. The gateway listens on 127.0.0.1 only. `yeti-stt` and `yeti-tts` (hold
+to talk) are unmapped on purpose too: they must be local models with no fallback, so in development the
+mic button says "Voice isn't set up here".
 
 Embeddings (needed for vault and note search, otherwise search is keyword only with a warning):
 

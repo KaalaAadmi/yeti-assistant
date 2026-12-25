@@ -9,6 +9,13 @@ from fastapi import FastAPI
 from yeti.connectors import factory
 from yeti.connectors.base import ConnectorError, Refused, ToolResult, TurnContext
 from yeti.daily import set_reminder
+from yeti.invites_api import (
+    cancel_invite,
+    change_person,
+    create_invite,
+    remove_person,
+    restore_person,
+)
 from yeti.office_tools import day_of, plan_day
 from yeti.policy import NOT_ALLOWED, REPLAYABLE_TOOLS
 
@@ -62,6 +69,7 @@ def make_executor(app: FastAPI, email_store):
                     app.state.credentials,
                     app.state.settings.fake_tool_delay_ms,
                     room_store=getattr(app.state, "rooms", None),
+                    house=getattr(app.state, "fake_house", None),
                 )
                 if home is None:
                     raise ConnectorError("Home Assistant isn't connected.")
@@ -83,6 +91,18 @@ def make_executor(app: FastAPI, email_store):
                 )
             case _ if (server, tool) in REPLAYABLE_TOOLS:
                 return await replay_own(app, tool, given)
+            case "people" if tool == "create_invite":
+                return await create_invite(app, given)
+            case "people" if tool == "cancel_invite":
+                return await cancel_invite(app, given)
+            case "people" if tool == "change_person":
+                return await change_person(app, given)
+            case "people" if tool == "remove_person":
+                return await remove_person(app, given)
+            case "people" if tool == "restore_person":
+                return await restore_person(app, given)
+            case "routines" if tool == "save_routine":
+                return await app.state.home_routines.save_approved(given)
             case "lists":
                 return await app.state.lists.approved(tool, given)
             case "notes" if tool == "DeleteNote":

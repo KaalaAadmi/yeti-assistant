@@ -1,3 +1,4 @@
+import { clockTime } from "@yeti/api-client";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { LockKeyhole, ScanFace, ShieldCheck } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
@@ -6,7 +7,7 @@ import Animated from "react-native-reanimated";
 import { overlay } from "@yeti/design-tokens";
 import { SIGNED_BY_PHONE, detailsOf, deviceOf, verbOf } from "@yeti/api-client";
 
-import { type Decision, type Kind, NotRegistered, decide, failureCode, isRegistered } from "../../src/approvals";
+import { type Decision, type Kind, NotRegistered, decide, Settled, failureCode, isRegistered } from "../../src/approvals";
 import { success, warning } from "../../src/haptics";
 import { useLive } from "../../src/live";
 import { fade, rise, sheetIn, useReduceMotion } from "../../src/motion";
@@ -26,7 +27,6 @@ type Item = {
     server?: string;
     tool?: string;
     input?: Record<string, unknown>;
-    screenshot_url?: string;
   } | null;
 };
 type Outcome = { decision: Decision; line: string };
@@ -55,10 +55,10 @@ export default function Approvals() {
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
-    if (!open) return;
+    // the list too: a card that runs out while the screen is open must stop offering Approve
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
-  }, [open]);
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -120,7 +120,7 @@ export default function Approvals() {
         return void load();
       }
       // Reload first: a successful load clears the note, which would erase this message.
-      const why = code === "NotRegistered" || code === "KeyGone" ? "This iPhone's approval key isn't valid any more. Register it again." : "That didn't work. Please try again.";
+      const why = e instanceof Settled ? e.message : code === "NotRegistered" || code === "KeyGone" ? "This iPhone's approval key isn't valid any more. Register it again." : "That didn't work. Please try again.";
       void load().then(() => setNote(why));
     }
   }
@@ -137,6 +137,8 @@ export default function Approvals() {
       </Screen>
     );
   }
+
+  const late = (i: Item) => i.expires.getTime() <= now;
 
   return (
     <Screen>
@@ -155,7 +157,7 @@ export default function Approvals() {
           <Animated.View key={`${i.kind}-${i.id}`} entering={rise(reduce)}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`${i.title}. ${minutesLeft(i.expires)} minutes left.`}
+              accessibilityLabel={`${i.title}. ${late(i) ? "Expired." : `${minutesLeft(i.expires)} minutes left.`}`}
               onPress={() => { setDetails(false); setOpen(i); }}
               style={{ padding: space[4], gap: space[2], borderRadius: radius.bubble, borderWidth: 1, borderColor: color.state.warning, backgroundColor: color.surface.card }}
             >
@@ -163,7 +165,7 @@ export default function Approvals() {
                 {i.kind === "link" ? <ShieldCheck size={22} color={color.state.warning} strokeWidth={1.75} /> : <LockKeyhole size={22} color={color.state.warning} strokeWidth={1.75} />}
                 <Text style={[ty.h3, { flex: 1 }]}>{i.title}</Text>
               </View>
-              <Text style={ty.muted}>{i.meta} · {minutesLeft(i.expires)} min left</Text>
+              <Text style={ty.muted}>{i.meta} · {late(i) ? `Expired at ${clockTime(i.expires)}` : minutesLeft(i.expires) > 60 ? `Lapses ${clockTime(i.expires)}` : `${minutesLeft(i.expires)} min left`}</Text>
               {i.warning && (
                 <View style={{ backgroundColor: color.state.warningSubtle, borderRadius: radius.sm, padding: space[3] }}>
                   <Text style={[ty.small, { color: color.state.warning }]}>{i.warning}</Text>
@@ -181,7 +183,7 @@ export default function Approvals() {
               <View style={{ width: space[8], height: space[1], borderRadius: radius.full, backgroundColor: color.border.strong }} />
               <Orb state="waiting" size={52} />
               <Text style={[ty.h2, { textAlign: "center" }]} accessibilityRole="header">{open.title}</Text>
-              <Text style={[ty.small, { textAlign: "center" }]}>Expires in {formatCountdown(open.expires, now)}</Text>
+              <Text style={[ty.small, { textAlign: "center" }]}>{late(open) ? `Expired at ${clockTime(open.expires)}` : minutesLeft(open.expires) > 60 ? `Lapses ${clockTime(open.expires)}` : `Expires in ${formatCountdown(open.expires, now)}`}</Text>
               <ScrollView style={{ alignSelf: "stretch" }} contentContainerStyle={{ gap: space[3] }}>
                 {deviceOf(open.action) && (
                   <View style={{ backgroundColor: color.bg.raised, borderRadius: radius.bubble, padding: space[4], gap: space[2] }}>
@@ -207,12 +209,16 @@ export default function Approvals() {
                   </View>
                 )}
               </ScrollView>
-              <View style={{ flexDirection: "row", gap: space[3], alignSelf: "stretch" }}>
-                <Button title="Reject" tone="danger" style={{ flex: 1 }} disabled={scanning} onPress={() => void choose(open, "reject")} />
-                <Button title="Approve" icon={ScanFace} style={{ flex: 1 }} disabled={scanning} onPress={() => void choose(open, "approve")} />
-              </View>
-              <Text style={[ty.caption, { textAlign: "center" }]}>{SIGNED_BY_PHONE}</Text>
-              <Text style={[ty.caption, { textAlign: "center" }]}>Both buttons ask for Face ID. Reject is signed too.</Text>
+              {!late(open) && (
+                <>
+                  <View style={{ flexDirection: "row", gap: space[3], alignSelf: "stretch" }}>
+                    <Button title="Reject" tone="danger" style={{ flex: 1 }} disabled={scanning} onPress={() => void choose(open, "reject")} />
+                    <Button title="Approve" icon={ScanFace} style={{ flex: 1 }} disabled={scanning} onPress={() => void choose(open, "approve")} />
+                  </View>
+                  <Text style={[ty.caption, { textAlign: "center" }]}>{SIGNED_BY_PHONE}</Text>
+                  <Text style={[ty.caption, { textAlign: "center" }]}>Both buttons ask for Face ID. Reject is signed too.</Text>
+                </>
+              )}
             </Animated.View>
           )}
           {scanning && (

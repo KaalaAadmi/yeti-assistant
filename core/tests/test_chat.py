@@ -58,6 +58,7 @@ class MemoryChat:
     def __init__(self):
         self.owners: dict = {}
         self.turns: dict = {}
+        self.channels: dict = {}  # conversation id -> the surface it was opened on
         self.statuses: dict = {}  # turn id -> every live_status written, in order
         self.runs: dict = {}
 
@@ -66,7 +67,7 @@ class MemoryChat:
 
     async def new_conversation(self, user, channel):
         cid = uuid4()
-        self.owners[cid] = user.id
+        self.owners[cid], self.channels[cid] = user.id, channel
         return cid
 
     async def recent_turns(self, conversation_id, limit):
@@ -77,6 +78,7 @@ class MemoryChat:
                 t["used_fake_data"],
                 t["created_at"],
                 t["read_web"],
+                t.get("data_class"),
             )
             for t in self.turns.values()
             if t["conversation_id"] == conversation_id
@@ -105,6 +107,7 @@ class MemoryChat:
             data_class=outcome.data_class,
             used_fake_data=outcome.used_fake_data,
             read_web=outcome.read_web,
+            sources=outcome.sources,
             prompt_versions=outcome.prompt_versions,
         )
 
@@ -174,6 +177,9 @@ class Models:
     def model(self, role):
         self.roles.append(role)
         return FunctionModel(stream_function=self.stream)
+
+    async def mapped(self, role):
+        return False  # no speech model here
 
 
 async def _up(url):
@@ -311,8 +317,10 @@ async def test_a_lapsed_or_interrupted_approval_is_told_at_the_next_turn(registr
     await service.access.claim(stuck.id, "approved", OWNER.id, None, approvals.now())
     await approvals.sweep()
     first = await run(service, registry, "hi")
-    assert "That didn't run; ask again if you still want it." in text_of(first)
-    assert "Hello" in text_of(first)
+    (said,) = [d["text"] for name, d in first if name == "notice"]
+    assert "That didn't run; ask again if you still want it." in said
+    assert text_of(first) == "Hello"  # the notice is not part of the reply
+    assert "didn't run" not in only_turn(service)["reply_text"]
     assert "didn't run" not in text_of(await run(service, registry, "hi again"))
 
 
@@ -548,3 +556,21 @@ async def test_a_private_turn_says_so_in_done_so_discord_can_dm_it(registry):
     evs = await run(service, registry, "how did I sleep", private=True)
     assert evs[-1][0] == "done" and evs[-1][1]["data_class"] == "private"
     assert only_turn(service)["data_class"] == "private"
+
+
+async def test_a_follow_up_to_a_private_answer_stays_private(registry):
+    fake = FakeGateway()  # yeti-private is unmapped, as in the dev gateway
+    service = chat_service(fake.gateway())
+    cid = await service.open_conversation(OWNER, None, "web")
+    await service.store.begin_turn(uuid4(), cid, OWNER, "web", "what did my blood test say")
+    (turn,) = service.store.turns.values()
+    turn |= {"reply_text": "Your iron is low.", "data_class": "private"}
+    chunks = [
+        c
+        async for c in service.stream(
+            OWNER, cid, "web", "repeat that", registry=registry, home=None, email=None
+        )
+    ]
+    assert events("".join(chunks)) == [("error", {"message": CANT_DO_THAT})]
+    assert [r[2] for r in fake.requests] == [PRIVATE]  # the history never reaches a cloud role
+    assert list(service.store.turns.values())[-1]["data_class"] == "private"

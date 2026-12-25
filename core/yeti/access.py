@@ -16,15 +16,113 @@ from yeti.device_keys import PhoneKey
 from yeti.device_keys import parse as phone_parse
 from yeti.passkeys import Passkey
 from yeti.policy import Call
+from yeti.removal import without_name
 
 APPROVAL_COLUMNS = (
     "id, turn_id, requested_by, approver_id, category, area, summary, action, status, expires_at,"
     " decided_by, decided_at, decided_device, outcome, result, told_at"
 )
 
+# unused, not cancelled, and still in time (the clock follows)
+OPEN_INVITE = "used_at IS NULL AND cancelled_at IS NULL AND expires_at >"
+
 
 def _approval(row: asyncpg.Record) -> Approval:
     return Approval(**{**dict(row), "action": json.loads(row["action"])})
+
+
+async def _forget_name(conn, person_id: UUID) -> None:
+    """Their name in approvals, the command log, notices and invites becomes "a former member". If
+    someone else in the house, or invited to it, has a name with this one in it, only rows tied to
+    this person's id change: the name alone can't say which of the two is meant.
+
+    shortcut: whole words, as written. A name that is also an ordinary word ("Will") changes that
+    word too, and a lower-case mention stays (Q73)."""
+    name = await conn.fetchval(
+        "SELECT display_name FROM users WHERE id = $1 AND purged_at IS NULL", person_id
+    )
+    if not name:
+        return
+    # An Undo still waiting is tied to their id, and is rewritten even when a namesake means the
+    # name alone can't be trusted. It stays pending: running it says there is nothing to undo.
+    undos = await conn.fetch(
+        "UPDATE approvals SET summary = 'Undo removing a former member (their data is deleted)',"
+        " action = jsonb_set(action, '{input,display_name}', '\"a former member\"')"
+        " WHERE status = 'pending' AND action->>'tool' = 'restore_person'"
+        " AND action->'input'->>'person_id' = $1 RETURNING id, summary",
+        str(person_id),
+    )
+    for undo in undos:
+        await conn.execute(
+            "UPDATE tool_calls SET input = jsonb_set(input, '{display_name}',"
+            " '\"a former member\"'), output_summary = $2 WHERE approval_id = $1",
+            undo["id"],
+            undo["summary"],
+        )
+    others = await conn.fetch(
+        "SELECT display_name FROM users WHERE id <> $1 AND purged_at IS NULL"
+        " UNION ALL SELECT display_name FROM invites"
+        " WHERE used_at IS NULL AND cancelled_at IS NULL AND expires_at > now()",
+        person_id,
+    )
+    shared = any(without_name(o["display_name"], name) != o["display_name"] for o in others)
+    only = person_id if shared else None  # None: every row that has the name
+
+    async def rewrite(
+        table: str, columns: tuple[str, ...], where: str, only_if: str = "true"
+    ) -> None:
+        found = await conn.fetch(
+            f"SELECT id, {', '.join(columns)} FROM {table}"
+            f" WHERE ($1::uuid IS NULL OR {where}) AND {only_if}",
+            only,
+        )
+        for row in found:
+            old = {c: row[c] for c in columns}
+            new = {}
+            for column, value in old.items():
+                if column in ("action", "input", "sources") and value is not None:  # jsonb
+                    data = json.loads(value)
+                    if column == "sources":  # a rewritten address is a dead one: drop that link
+                        data = [
+                            {**s, "title": without_name(s["title"], name)}
+                            for s in data
+                            if without_name(s["url"], name) == s["url"]
+                        ]
+                    elif column == "action":  # the server and tool names stay as they are
+                        data["input"] = without_name(data.get("input"), name)
+                    else:
+                        data = without_name(data, name)
+                    if data != json.loads(value):
+                        new[column] = json.dumps(data)
+                elif (changed := without_name(value, name)) != value:
+                    new[column] = changed
+            if new:
+                sets = ", ".join(
+                    f"{c} = ${n}" + ("::jsonb" if c in ("action", "input", "sources") else "")
+                    for n, c in enumerate(new, 2)
+                )
+                await conn.execute(
+                    f"UPDATE {table} SET {sets} WHERE id = $1", row["id"], *new.values()
+                )
+
+    # one still waiting runs exactly what its card showed, so it is left as it is
+    await rewrite(
+        "approvals",
+        ("summary", "action", "result"),
+        "$1 IN (requested_by, approver_id)",
+        only_if="status <> 'pending'",
+    )
+    await rewrite("notices", ("summary",), "user_id = $1")
+    await conn.execute("UPDATE turns SET sources = '[]' WHERE user_id = $1", person_id)
+    await rewrite("turns", ("input_text", "reply_text", "sources"), "user_id = $1")
+    await rewrite(
+        "tool_calls",
+        ("input", "output_summary"),
+        "turn_id IN (SELECT id FROM turns WHERE user_id = $1)"
+        " OR approval_id IN (SELECT id FROM approvals WHERE $1 IN (requested_by, approver_id))",
+    )
+    if not shared:  # their own used invite is deleted by the caller
+        await rewrite("invites", ("display_name",), "false")
 
 
 class PgAccess:
@@ -129,6 +227,16 @@ class PgAccess:
         )
         return [_approval(r) for r in rows]
 
+    async def asked_by(self, user_id: UUID, server: str, now: datetime) -> list[Approval]:
+        rows = await self._pool.fetch(
+            f"SELECT {APPROVAL_COLUMNS} FROM approvals WHERE status = 'pending' AND expires_at > $1"
+            " AND requested_by = $2 AND action->>'server' = $3 ORDER BY expires_at",
+            now,
+            user_id,
+            server,
+        )
+        return [_approval(r) for r in rows]
+
     async def grants_of(self, user_id: UUID) -> set[str]:
         rows = await self._pool.fetch(
             "SELECT category FROM approval_grants WHERE user_id = $1", user_id
@@ -191,6 +299,18 @@ class PgAccess:
                 {k: v for k, v in dict(c).items() if k != "turn_id"}
             )
         return turns
+
+    async def ping(self) -> None:
+        await self._pool.fetchval("SELECT 1")
+
+    async def turn_counts(self, since: datetime) -> list[tuple[str | None, str | None, int]]:
+        """Counts only: no words leave this query."""
+        rows = await self._pool.fetch(
+            "SELECT model_role, data_class, count(*) AS n FROM turns WHERE created_at >= $1"
+            " GROUP BY model_role, data_class",
+            since,
+        )
+        return [(r["model_role"], r["data_class"], r["n"]) for r in rows]
 
     # passkeys ------------------------------------------------------------------------------
     async def passkeys_of(self, user_id: UUID) -> list[Passkey]:
@@ -388,6 +508,9 @@ class PgAccess:
         rows = await self._pool.fetch(
             "SELECT u.id, u.display_name, u.role, u.email,"
             " u.discord_id IS NOT NULL AS discord_linked,"
+            " (SELECT r.discord_name FROM discord_link_requests r WHERE r.user_id = u.id"
+            "   AND r.discord_id = u.discord_id AND r.status = 'approved'"
+            "   ORDER BY r.decided_at DESC LIMIT 1) AS discord_name,"
             " COALESCE(array_agg(g.category ORDER BY g.category)"
             "          FILTER (WHERE g.category IS NOT NULL), '{}') AS grants"
             " FROM users u LEFT JOIN approval_grants g ON g.user_id = u.id"
@@ -408,6 +531,76 @@ class PgAccess:
             email,
             user.personality,
         )
+
+    # invites -------------------------------------------------------------------------------
+    async def add_invite(
+        self, name: str, role: str, grants: list[str], expires_at: datetime, by: UUID
+    ) -> UUID:
+        return await self._pool.fetchval(
+            "INSERT INTO invites (id, display_name, role, grants, expires_at, created_by)"
+            " VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+            uuid4(),
+            name,
+            role,
+            grants,
+            expires_at,
+            by,
+        )
+
+    async def open_invites(self, now: datetime) -> list[dict]:
+        rows = await self._pool.fetch(
+            "SELECT id, display_name, role, grants, expires_at FROM invites"
+            f" WHERE {OPEN_INVITE} $1 ORDER BY created_at",
+            now,
+        )
+        return [dict(r) for r in rows]
+
+    async def set_invite_token(self, invite_id: UUID, token_hash: str, now: datetime) -> bool:
+        """A new link replaces the old one. It never moves `expires_at`."""
+        done = await self._pool.execute(
+            f"UPDATE invites SET token_hash = $2 WHERE id = $1 AND {OPEN_INVITE} $3",
+            invite_id,
+            token_hash,
+            now,
+        )
+        return done == "UPDATE 1"
+
+    async def cancel_invite(self, invite_id: UUID, now: datetime) -> bool:
+        done = await self._pool.execute(
+            f"UPDATE invites SET cancelled_at = $2 WHERE id = $1 AND {OPEN_INVITE} $2",
+            invite_id,
+            now,
+        )
+        return done == "UPDATE 1"
+
+    async def redeem_invite(self, token_hash: str, personality: str, now: datetime) -> dict | None:
+        """One UPDATE takes the invite, so of two joins at once one gets the row. The person is
+        made in the same transaction: if that fails, the invite is still unused."""
+        async with self._pool.acquire() as conn, conn.transaction():
+            row = await conn.fetchrow(
+                "UPDATE invites SET used_at = $2 WHERE token_hash = $1"
+                f" AND {OPEN_INVITE} $2 RETURNING id, display_name, role, grants, created_by",
+                token_hash,
+                now,
+            )
+            if row is None:
+                return None
+            person_id = uuid4()
+            await conn.execute(
+                "INSERT INTO users (id, display_name, role, personality) VALUES ($1, $2, $3, $4)",
+                person_id,
+                row["display_name"],
+                row["role"],
+                personality,
+            )
+            await conn.executemany(
+                "INSERT INTO approval_grants (user_id, category, granted_by) VALUES ($1, $2, $3)",
+                [(person_id, c, row["created_by"]) for c in row["grants"]],
+            )
+            await conn.execute(
+                "UPDATE invites SET person_id = $2 WHERE id = $1", row["id"], person_id
+            )
+            return {"display_name": row["display_name"], "role": row["role"]}
 
     async def update_person(
         self, person_id: UUID, fields: dict, grants: list[str] | None, by: UUID
@@ -456,8 +649,10 @@ class PgAccess:
         """The last step of the deletion: devices and grants go, the name is anonymised, and
         `purged_at` says it is done. Repeating it changes nothing."""
         async with self._pool.acquire() as conn, conn.transaction():
+            await _forget_name(conn, person_id)  # before the row below loses it
             await conn.execute("DELETE FROM devices WHERE user_id = $1", person_id)
             await conn.execute("DELETE FROM approval_grants WHERE user_id = $1", person_id)
+            await conn.execute("DELETE FROM invites WHERE person_id = $1", person_id)  # their name
             await conn.execute(
                 "UPDATE users SET purged_at = now(), display_name = 'Former member', email = NULL,"
                 " discord_id = NULL, authentik_sub = NULL WHERE id = $1 AND purged_at IS NULL",

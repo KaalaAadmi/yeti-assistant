@@ -28,7 +28,7 @@ from yeti.approvals import Approval
 
 log = logging.getLogger("yeti.discord_out")
 
-KEEP = timedelta(days=1)  # an approval lives 10 minutes; a day is generous
+KEEP = timedelta(days=2)  # an approval lives 24 hours at most (a waiting routine)
 WORDS = 1500  # a DM is 2000 characters; leave room for the summary
 
 PHRASES = {

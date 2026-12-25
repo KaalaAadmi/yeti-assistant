@@ -1,0 +1,55 @@
+appId: dev.yeti.assistant.dev
+---
+# Runs against e2e/fake_core.py (made-up items with plain-colour pictures).
+- runFlow: _open.yaml
+
+- tapOn: "Today, tab.*"
+- scrollUntilVisible:
+    element: "Wore this"
+- takeScreenshot: m12b-today-outfit
+
+- tapOn: "More, tab.*"
+- tapOn: "Wardrobe"
+- assertVisible: "Items · 12"
+- takeScreenshot: m12b-wardrobe
+
+- tapOn: "Outfits"
+- tapOn: "Suggest an outfit"
+- scrollUntilVisible:
+    element: "Another set"
+- takeScreenshot: m12b-wardrobe-outfits
+
+- scrollUntilVisible:
+    element: "History"
+    direction: UP
+- tapOn: "History"
+- assertVisible: "Worn: Navy overshirt.*"
+- takeScreenshot: m12b-wardrobe-history
+
+- tapOn: "Chat, tab.*"
+- tapOn: "Message Ask YETI.*"
+- inputText: "what should I wear"
+- tapOn: "Send"
+- extendedWaitUntil:
+    visible: "Another set"
+    timeout: 30000
+- hideKeyboard
+- takeScreenshot: m12b-chat-outfit
+
+- tapOn: "Message Ask YETI.*"
+- inputText: "should I buy this"
+- tapOn: "Send"
+- extendedWaitUntil:
+    visible: "Second opinion"
+    timeout: 30000
+- hideKeyboard
+- takeScreenshot: m12b-chat-verdict
+
+- tapOn: "Message Ask YETI.*"
+- inputText: "lamp off every night"
+- tapOn: "Send"
+- extendedWaitUntil:
+    visible: "Edit"
+    timeout: 30000
+- hideKeyboard
+- takeScreenshot: m12b-chat-routine

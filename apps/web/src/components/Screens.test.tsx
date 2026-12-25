@@ -1,8 +1,12 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import type { Body } from "@yeti/api-client";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach } from "vitest";
 
 import { Shell } from "./Shell";
+import type { components } from "@yeti/api-client";
+
+type S = components["schemas"];
 
 vi.mock("@/passkey", () => ({
   passkeysSupported: () => true,
@@ -10,13 +14,13 @@ vi.mock("@/passkey", () => ({
   signWithPasskey: async () => ({ id: "signed" }),
 }));
 
-const USERS = [
+const USERS: S["DevUser"][] = [
   { id: "1", display_name: "Arnav", role: "owner" },
   { id: "3", display_name: "Marco", role: "flatmate" },
   { id: "4", display_name: "Jess", role: "guest" },
 ];
-const APPROVAL = { id: "a1", category: "shared_house", area: "house_devices", result: null, summary: "Turn on garage lights", status: "pending", outcome: null, expires_at: "2030-01-01T00:00:00Z" };
-const PERSON = { id: "p1", display_name: "Marco", email: null, role: "flatmate", grants: [] as string[], discord_linked: false };
+const APPROVAL: S["ApprovalOut"] = { requested_by: null, approver_id: null, id: "a1", category: "shared_house", area: "house_devices", result: null, summary: "Turn on garage lights", status: "pending", outcome: null, expires_at: "2030-01-01T00:00:00Z" };
+const PERSON: S["PersonOut"] = { id: "p1", display_name: "Marco", email: null, role: "flatmate", grants: [] as string[], discord_linked: false };
 
 type Call = { url: string; method: string; headers: Record<string, string>; body: unknown };
 let calls: Call[];
@@ -24,48 +28,48 @@ let passkeys = 1;
 let sharing = false;
 let google = false;
 let discordLinked = false;
-let linkRequests: object[] = [];
-let blocks: object[] = [];
-let phones: object[] = [];
-let noticeRows: object[] = [];
-const CALENDARS = [
+let linkRequests: S["LinkRequestOut"][] = [];
+let blocks: S["DiscordBlock"][] = [];
+let phones: S["PhoneOut"][] = [];
+let noticeRows: S["NoticeSettingOut"][] = [];
+const CALENDARS: S["CalendarOut"][] = [
   { id: "primary", summary: "Marco", ticked: false },
   { id: "house", summary: "House", ticked: false },
 ];
 
 async function respond(request: Request): Promise<Response> {
-  const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
+  const json = (body: Body) => new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
   const { pathname } = new URL(request.url);
   const m = request.method;
   if (pathname === "/v1/dev/users") return json(USERS);
   if (pathname === "/v1/approvals") return json([APPROVAL]);
-  if (pathname === "/v1/passkeys" && m === "GET") return json({ count: passkeys });
+  if (pathname === "/v1/passkeys" && m === "GET") return json({ count: passkeys } satisfies S["PasskeyCount"]);
   if (pathname === "/v1/passkeys/options") return json({ challenge: "c" });
   if (pathname === "/v1/passkeys") return json({ count: 1 });
   if (pathname === "/v1/approvals/a1/challenge") return json({ challenge: "c" });
   if (pathname === "/v1/approvals/a1/decision")
-    return json({ approval: { ...APPROVAL, status: "approved", outcome: "ran", result: "Garage lights are on." }, ran: true });
+    return json({ approval: { ...APPROVAL, status: "approved", outcome: "ran", result: "Garage lights are on." }, ran: true } satisfies S["DecisionOut"]);
   if (pathname === "/v1/history")
-    return json([{ id: "h1", channel: "web", created_at: "2030-01-01T00:00:00Z", data_class: null, input_text: "garage lights", reply_text: null, status: "awaiting_approval", used_fake_data: true, user_id: "3", user_name: "Marco", tool_calls: [{ server: "home-assistant", tool: "HassTurnOn", risk: "sensitive", result: "awaiting_approval", approval_id: "a1", approval_status: "pending", created_at: "2030-01-01T00:00:00Z", duration_ms: 1, output_summary: null }] }]);
-  if (pathname === "/v1/me") return json({ id: "3", display_name: "Marco", role: "flatmate", personality: "composed", address: null, discord_linked: discordLinked });
+    return json([{ id: "h1", channel: "web", created_at: "2030-01-01T00:00:00Z", data_class: null, input_text: "garage lights", reply_text: null, status: "awaiting_approval", masked: false, used_fake_data: true, user_id: "3", user_name: "Marco", tool_calls: [{ server: "home-assistant", tool: "HassTurnOn", risk: "sensitive", result: "awaiting_approval", approval_id: "a1", approval_status: "pending", created_at: "2030-01-01T00:00:00Z", duration_ms: 1, output_summary: null }] }]);
+  if (pathname === "/v1/me") return json({ id: "3", display_name: "Marco", role: "flatmate", personality: "composed", address: null, discord_linked: discordLinked } satisfies S["MeOut"]);
   if (pathname === "/v1/me/discord" && m === "DELETE") return (discordLinked = false), new Response(null, { status: 204 });
   if (pathname === "/v1/discord/link-requests") return json(linkRequests);
   if (pathname === "/v1/discord/link-requests/r1/challenge") return json({ challenge: "c" });
-  if (pathname === "/v1/discord/link-requests/r1/decision") return (linkRequests = []), json({ id: "r1", status: "approved" });
+  if (pathname === "/v1/discord/link-requests/r1/decision") return (linkRequests = []), json({ id: "r1", discord_name: "marco", expires_at: "2030-01-01T00:00:00Z" });
   if (pathname === "/v1/devices" && m === "GET") return json(phones);
   if (pathname.startsWith("/v1/devices/") && m === "DELETE") return (phones = phones.filter((p) => (p as { id: string }).id !== pathname.split("/").pop())), new Response(null, { status: 204 });
   if (pathname === "/v1/notices/settings") return json(noticeRows);
   if (pathname === "/v1/people/discord-blocks") return json(blocks);
   if (pathname === "/v1/people/discord-blocks/d9" && m === "DELETE") return (blocks = []), new Response(null, { status: 204 });
   if (pathname === "/v1/people/p1/discord" && m === "DELETE") return (discordLinked = false), new Response(null, { status: 204 });
-  if (pathname === "/v1/me/settings") return json({ id: "3", display_name: "Marco", role: "flatmate", personality: "tired", address: "Mr Marco" });
+  if (pathname === "/v1/me/settings") return json({ id: "3", display_name: "Marco", role: "flatmate", personality: "tired", address: "Mr Marco", discord_linked: false } satisfies S["MeOut"]);
   if (pathname === "/v1/location/shares" || pathname === "/v1/location/shares/p2") {
     if (m === "POST") sharing = true;
     if (m === "DELETE") sharing = false;
     const priya = { viewer_id: "p2", viewer_name: "Priya", created_at: "2030-01-01T00:00:00Z" };
-    return json(sharing ? { shared_with: [priya], could_share_with: [] } : { shared_with: [], could_share_with: [{ id: "p2", display_name: "Priya" }] });
+    return json((sharing ? { shared_with: [priya], could_share_with: [] } : { shared_with: [], could_share_with: [{ id: "p2", display_name: "Priya" }] }) satisfies S["Shares"]);
   }
-  if (pathname === "/v1/location/people") return json([{ person_id: "p3", person: "Arnav", zone: "Office", since: null, changes: [{ zone: "Office", event: "arrive", at: "2030-01-01T09:52:00Z" }] }]);
+  if (pathname === "/v1/location/people") return json([{ person_id: "p3", person: "Arnav", zone: "Office", since: null, changes: [{ zone: "Office", event: "arrive", at: "2030-01-01T09:52:00Z" }] }] satisfies S["SharedLocation"][]);
   if (pathname === "/v1/connect/google/start") return json({ url: "https://accounts.example/auth?state=s1" });
   if (pathname === "/v1/connect/google/calendars") {
     const ids = (JSON.parse(await request.clone().text()) as { ids: string[] }).ids;
@@ -77,12 +81,13 @@ async function respond(request: Request): Promise<Response> {
   }
   if (pathname === "/v1/connect/google")
     return json({ configured: true, connected: google, needs_reconnect: false, unreachable: false, calendars: google ? CALENDARS : [] });
+  if (pathname === "/v1/people/invites") return json([]);
   if (pathname === "/v1/people/removed") return json([]);
   if (pathname === "/v1/people") return json(m === "POST" ? { ...PERSON, display_name: "Sam" } : [{ ...PERSON, discord_linked: discordLinked }]);
-  if (pathname === "/v1/notes") return json([{ id: "n1", scope: "personal", title: null, body: "Buy oat milk", mine: true, created_at: "2030-01-01T00:00:00Z", updated_at: "2030-01-01T00:00:00Z" }]);
+  if (pathname === "/v1/notes") return json([{ id: "n1", scope: "personal", title: null, body: "Buy oat milk", mine: true, can_delete: true, created_at: "2030-01-01T00:00:00Z", updated_at: "2030-01-01T00:00:00Z" }]);
   if (pathname === "/v1/notes/n1") return json({});
-  if (pathname === "/v1/memories") return json([{ id: "d1", text: "Marco likes whole milk" }]);
-  if (pathname === "/v1/memories/d1") return json({ id: "d1", text: "Marco likes semi-skimmed milk" });
+  if (pathname === "/v1/memories") return json([{ id: "d1", text: "Marco likes whole milk", data_class: "personal" }]);
+  if (pathname === "/v1/memories/d1") return json({ id: "d1", text: "Marco likes semi-skimmed milk", data_class: "personal" });
   if (pathname === "/v1/proposals") return json([{ id: "q1", kind: "memory", target_path: "Home/Wifi.md", diff: "+new", reason: "The password changed", status: "open", created_at: "2030-01-01T00:00:00Z", decided_at: null }]);
   if (pathname === "/v1/proposals/q1/decision") return json({});
   if (pathname === "/v1/people/p1") return json(PERSON);
@@ -118,7 +123,7 @@ async function signInAs(name: RegExp) {
 
 test("approving asks for a challenge, signs it, then sends the decision", async () => {
   await signInAs(/Marco/);
-  await userEvent.click(await screen.findByRole("button", { name: "Approvals" }));
+  await userEvent.click(await screen.findByRole("button", { name: /^Approvals/ }));
   await userEvent.click(await screen.findByRole("button", { name: "Approve" }));
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Garage lights are on."));
   const paths = calls.map((c) => `${c.method} ${c.url}`);
@@ -129,7 +134,7 @@ test("approving asks for a challenge, signs it, then sends the decision", async 
 test("a browser with no passkey is asked to register one", async () => {
   passkeys = 0;
   await signInAs(/Marco/);
-  await userEvent.click(await screen.findByRole("button", { name: "Approvals" }));
+  await userEvent.click(await screen.findByRole("button", { name: /^Approvals/ }));
   await userEvent.click(await screen.findByRole("button", { name: "Register this browser" }));
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("This browser is registered."));
 });
@@ -137,7 +142,7 @@ test("a browser with no passkey is asked to register one", async () => {
 test("guests have no Approvals page", async () => {
   await signInAs(/Jess/);
   await screen.findByLabelText("Message");
-  expect(screen.queryByRole("button", { name: "Approvals" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^Approvals/ })).not.toBeInTheDocument();
 });
 
 test("history shows a request with its tool call", async () => {
@@ -146,7 +151,7 @@ test("history shows a request with its tool call", async () => {
   expect(await screen.findByText(/home-assistant\.HassTurnOn \(sensitive\)/)).toBeInTheDocument();
 });
 
-test("only the owner has People; adding sends an Idempotency-Key and a grant is a PATCH", async () => {
+test("only the owner has People; a grant is a PATCH", async () => {
   await signInAs(/Marco/);
   await screen.findByLabelText("Message");
   expect(screen.queryByRole("button", { name: "People" })).not.toBeInTheDocument();
@@ -155,13 +160,7 @@ test("only the owner has People; adding sends an Idempotency-Key and a grant is 
 
   await signInAs(/Arnav/);
   await userEvent.click(await screen.findByRole("button", { name: "People" }));
-  await userEvent.type(await screen.findByLabelText("Name"), "Sam");
-  await userEvent.click(screen.getByRole("button", { name: "Add person" }));
-  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Added Sam."));
-  const add = calls.find((c) => c.method === "POST" && c.url === "/v1/people")!;
-  expect(add.headers["idempotency-key"]).toBeTruthy();
-
-  await userEvent.click(await screen.findByRole("checkbox", { name: /house_devices/ }));
+  await userEvent.click(await within(await screen.findByRole("table")).findByRole("checkbox", { name: "Devices" }));
   await waitFor(() => expect(calls.some((c) => c.method === "PATCH")).toBe(true));
   expect(calls.find((c) => c.method === "PATCH")!.body).toEqual({ grants: ["house_devices"] });
 });
@@ -258,7 +257,7 @@ test("calendar: connect sends you to Google, then you tick calendars and can dis
 test("a Discord link request is approved with a passkey", async () => {
   linkRequests = [{ id: "r1", discord_name: "marco#1", expires_at: "2030-01-01T00:00:00Z" }];
   await signInAs(/Marco/);
-  await userEvent.click(await screen.findByRole("button", { name: "Approvals" }));
+  await userEvent.click(await screen.findByRole("button", { name: /^Approvals/ }));
   expect(await screen.findByText("Link Discord account marco#1 to you?")).toBeInTheDocument();
   await userEvent.click(screen.getAllByRole("button", { name: "Approve" })[0]);
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Linked."));
@@ -308,8 +307,8 @@ test("Settings lists your phones in plain words with Remove, and People lets Arn
   ];
   await signInAs(/Arnav/);
   await userEvent.click(await screen.findByRole("button", { name: "People" }));
-  expect(await screen.findByText(/IOS \(waiting for approval\)/)).toBeInTheDocument();
-  expect(screen.getByText(/IOS \(active\)/)).toBeInTheDocument();
+  expect(await screen.findByText(/iPhone \(waiting for approval\)/)).toBeInTheDocument();
+  expect(screen.getByText(/iPhone \(active\)/)).toBeInTheDocument();
   await userEvent.click((await screen.findAllByRole("button", { name: "Remove phone for Marco" }))[0]);
   await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.url === "/v1/devices/d3")).toBe(true));
 });
@@ -319,7 +318,7 @@ test("Settings, Notices lets you pick the channel for a kind and send a test not
   noticeRows = [{ kind: "reminder", channel: "phone" }];
   await signInAs(/Marco/);
   await userEvent.click(await screen.findByRole("button", { name: "Settings" }));
-  await userEvent.selectOptions(await screen.findByLabelText("reminder channel"), "discord");
+  await userEvent.selectOptions(await screen.findByLabelText("Reminders channel"), "discord");
   await waitFor(() => expect(calls.find((c) => c.method === "PATCH" && c.url === "/v1/notices/settings")?.body).toEqual({ settings: [{ kind: "reminder", channel: "discord" }] }));
   await userEvent.click(screen.getByRole("button", { name: "Send test notice" }));
   await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.url === "/v1/notices/test")).toBe(true));

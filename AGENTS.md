@@ -40,19 +40,16 @@ Read the last entry of `docs/PROGRESS.md` for the details. In short:
 - Done: milestones 0 and 2 to 12. Milestone 1 and every home test run once, end to end, when the apps are complete (milestone 13). `docs/HOME-TESTS.md` is that run, in order.
 - The AI box serves the roles at home. LiteLLM sets thinking per role and YETI sends no thinking
   setting and no `max_tokens`. Output caps live in `dev/litellm.yaml`. Phone approval keys are built (milestone 12). Android, 60 fps and the household install are still open.
-- The home laptop's LiteLLM is the box's gateway at `http://homelab:4000`, using the `yeti-dev` key.
-- Development happens on **two machines**, through the same GitHub repo:
-  - **Work laptop (where you run):** no Tailscale, no homelab access, and no homelab credential,
-    ever. `BW_*` point at a **local test Vaultwarden** on this laptop (`dev/vaultwarden/`) holding
-    only test items: the `discord` item is a separate "YETI Dev" bot that lives in a test Discord
-    server with only Arnav in it, plus fake service items. `CONNECTORS_LIVE` stays empty, so every
-    connector is fake. Models go through a LiteLLM gateway on the laptop (`dev/litellm.yaml`, Groq
-    for `yeti-fast` and `yeti-deep`, fake data only; `yeti-private` unmapped). Its own Postgres
-    (with pgvector) and Valkey. YETI must also start cleanly with `BW_*` empty.
-  - **Personal laptop (Arnav, at home):** pulls the latest code and tests end to end: Tailscale,
-    the real Vaultwarden collection and the real YETI bot in Base Camp, `CONNECTORS_LIVE`, LiteLLM
-    on the box at `http://homelab:4000`
-    (see "Addresses" in the connectors spec). Same commands, a different `.env`.
+- In Arnav's end-to-end run, LiteLLM is the box's gateway at `http://homelab:4000`, using the `yeti-dev` key.
+  Agent sessions never call it.
+- Development happens on **Arnav's personal Mac**, in Claude Code (the earlier work laptop is retired).
+  - **This Mac can reach the homelab over Tailscale.** Never call a homelab host, read `.env` or any
+    credential, or run `tailscale` or `ssh`. Tailscale is off during agent sessions.
+  - Development runs only against the dev stack on localhost: Postgres on 5433 with pgvector, Valkey,
+    and a local LiteLLM (`dev/litellm.yaml`, Groq, fake data only; `yeti-private` unmapped). The dev
+    `.env` holds dev values only.
+  - **Arnav** runs the end-to-end test with real services and local models (`docs/HOME-TESTS.md`),
+    once the apps are complete. "Work laptop" elsewhere in this file and in `docs/` means the dev setup.
   - So everything must run with homelab access and without it, chosen only by `.env`. Code that
     only works with the homelab is a bug.
 - Production comes later, as a compose project on the box using YETI's own database (`yeti`) in
@@ -63,7 +60,7 @@ Read the last entry of `docs/PROGRESS.md` for the details. In short:
 Milestones 0 to 12, one at a time, in this order, each on its own branch and merged only when its "done
 when" holds. A milestone may span several sessions. The feature list and its exact wording are in
 the product spec; the line under each milestone is how you know it's finished.
-A milestone closes on what the work laptop can prove. Steps that need the house, real devices or the local models go into `docs/HOME-TESTS.md`, in their place in the end-to-end run.
+A milestone closes on what the dev setup can prove. Steps that need the house, real devices or the local models go into `docs/HOME-TESTS.md`, in their place in the end-to-end run.
 
 0. **Foundations** (`docs/03-foundations.md`): prompt 2 committed and clean; LiteLLM roles; the dev
    login picker with four seeded users; the chat API; the web app with text chat; the real Discord
@@ -136,6 +133,31 @@ tickets and the rest) wait for Gate 0, even when they look quick.
 
 ## 4. How to work
 
+- **Branch:** stay on the branch the session prompt names. No git worktrees, new branches or PRs,
+  even if a skill suggests one. Commit small, then push as a separate command.
+- **Commits carry no AI attribution:** no `Co-Authored-By`, no `Claude-Session`, no "Generated with"
+  line. Arnav is the only author. Add files by name, never `git add .` or `git add -A`.
+- **Agent files:** Claude Code reads this `AGENTS.md` directly. Don't create a `CLAUDE.md`. If one is
+  ever added, it must start with `@AGENTS.md`.
+
+- **Superpowers and Ponytail** (both installed) shape the work.
+  - brainstorming: only where the spec is silent or contradicts itself. Never re-open what the spec,
+    `docs/QUESTIONS.md` or this file decides. If Arnav isn't answering, add the question to
+    `QUESTIONS.md` with a recommendation instead of blocking.
+  - writing-plans: write the session's plan into `docs/` before code, short, with checkable steps.
+  - test-driven-development: every behaviour change gets a failing test first. Mutation checks stay.
+  - systematic-debugging: for any failing or flaky test. Find the cause; don't retry until green.
+  - verification-before-completion: before any "done", "passes" or "fixed", in a commit message,
+    `PROGRESS.md` or the report.
+  - requesting-code-review: once per part, on its diff, before the report.
+  - Never use using-git-worktrees, or finishing-a-development-branch's merge and PR steps. The
+    branch rule above wins.
+  - Ponytail: the smallest diff that meets the step, reuse what exists, no speculative abstraction.
+    Validation, error handling, security, privacy and accessibility are never cut. Review it per part, as below.
+- **Never trust a piped test result.** Run test commands with `set -o pipefail`, or with no pipe at
+  all. A commit is made only after a run whose exit code is 0.
+- **Ponytail, per part.** Run the `ponytail:ponytail-review` skill on each part's whole diff before
+  that part's report, and act on it or say why not. Reading the diff yourself doesn't count.
 - **Start of a session:** `git pull` first (Arnav may have pushed fixes from home), then read this
   file, `docs/QUESTIONS.md` and the last entry of `docs/PROGRESS.md`, including any home-test
   results Arnav wrote there. Say which milestone you're on and what you'll do this session.

@@ -123,9 +123,9 @@ Each server lives in `mcp/<name>/`, declares a risk level and data class per too
 
 | Server | Example tools | Risk levels |
 | --- | --- | --- |
-| `home` | `list_rooms`, `get_state`, `lights_on`, `lights_off`, `light_set` (brightness, colour name or white temperature, transition, through Home Assistant's light intent), `set_scene`, `vacuum_clean` | read, write |
+| `home` | `list_rooms`, `get_state`, `lights_on`, `lights_off`, `light_set` (brightness, colour name or white temperature, through Home Assistant's light intent, which has no transition; a fade is YETI sending one brightness step a minute), `set_scene`, `vacuum_clean` | read, write |
 | routines | list\_routines, propose\_routine, save\_routine (signed by the owner's device), pause\_routine, run\_routine, delete\_routine | read, write (sensitive when it touches shared rooms) |
-| wardrobe | suggest\_outfit(date, occasion), outfit\_for\_event(event), wore(outfit), list\_items, add\_item(photo), verdict(photo) | read, write (Arnav only) |
+| wardrobe | Chat tools: get\_outfit (the Engine’s POST /outfits; today, an occasion or an event, and “another option”), log\_worn (POST /wears), buy\_check (POST /buy-check from a link, or from a photo sent to YETI on Discord; then Bought or Skipped). Routes, Arnav only: /v1/wardrobe (items, item photos, retag, worn, verdicts, settings) and the outfit on /v1/today. YETI takes no photos: items and photos come from the Engine, which reads the Immich album “Clothes”. The adapter follows the Engine’s own API (docs/wardrobe-engine-api) | read, write (Arnav only) |
 | people | list\_people, create\_invite, cancel\_invite, set\_role, set\_grants, remove\_person | read, write (Arnav only; every write sensitive) |
 | services | scan, connect\_service(key), test\_service, list\_services, system\_status, restart\_allowlisted | read, write (Arnav only; connect and restart sensitive) |
 | `vault` | `search`, `read_note`, `write_memory`, `propose_change` | read, write (YETI/ only) |
@@ -152,7 +152,7 @@ Each server lives in `mcp/<name>/`, declares a risk level and data class per too
 | `notes` | `add_note, search_notes, list_shared` | read, write (own and shared notes only) |
 | `downloads` | `queue_status` (all seven kinds, through Sherpa) | read |
 | `tesla` | `car_status, climate_on, start_charging` | read, write; answers "not connected" until the car is added |
-| `wardrobe` | `add_item, outfit_today, log_worn, shop_verdict` | read, write |
+| `wardrobe` | `get_outfit, log_worn, buy_check (Arnav only)` | read, write |
 | `image` | `generate_image, generate_video, job_status` | write (queued jobs, Arnav only) |
 | habits | list\_habits, mark\_done, mark\_undone, add\_note, streak | read, write (the asker's own habits) |
 | gym | todays\_workout, log\_set, log\_workout, log\_body\_weight, recent\_prs | read, write (the asker's own; private) |
@@ -200,12 +200,12 @@ Service callers (`yeti-discord`, Home Assistant, the alert sources) each have th
 | `POST /v1/webhooks/ha`, `/alerts`, `/shortcuts` | Home Assistant events (including zone changes), alerts from Grafana, Uptime Kuma, Diun and Scrutiny at /alerts/{source}, iOS Shortcuts | Signed callers only. Home Assistant sends a bearer secret (`HA_WEBHOOK_SECRET`), because its `rest_command` can't compute a signature; the route is off (404) until the secret is set |
 | `GET /metrics`, `GET /healthz` | Prometheus metrics, health check | Tailscale only |
 | `GET /v1/requests/{id}` | A request's status and its sub-agents | Own; Arnav all |
-| `GET /v1/notes, POST /v1/notes, PATCH /v1/notes/{id}` | Personal and shared house notes | Everyone (own personal notes; shared for all) |
+| `GET /v1/notes, POST /v1/notes, GET /v1/notes/{id}, PATCH /v1/notes/{id}` | Personal and shared house notes | Everyone (own personal notes; shared for all) |
 | `POST /v1/usage/budget` | Raise this month's cap or change the monthly cap; needs a fresh Face ID check | Arnav, Tailscale only |
 | `GET /v1/wardrobe, POST /v1/wardrobe/items` | Items, today's outfit, add a photographed item | Arnav |
 | `GET /v1/tesla` | Car card data, or not\_connected | Arnav |
-| POST /v1/voice/turn | Hold-to-talk from an app: audio in, text and spoken reply out | Everyone |
-| GET /v1/reminders, POST /v1/reminders, PATCH /v1/reminders/{id}, DELETE /v1/reminders/{id}, POST /v1/timers | Reminders and timers | Everyone (own; shared reminders for all) |
+| GET /v1/voice, POST /v1/voice/transcribe (audio, 60 s, 2 MB, never stored), POST /v1/voice/speak (600 characters); the words go through POST /v1/chat with surface “voice” | Hold-to-talk from an app: audio in, text and spoken reply out | Everyone |
+| GET /v1/reminders, POST /v1/reminders, PATCH /v1/reminders/{id}, DELETE /v1/reminders/{id}, POST /v1/timers, GET /v1/timers, DELETE /v1/timers/{id} (a person cancels only their own timers). Home routines: GET, POST, PATCH and DELETE /v1/home/routines, and POST /v1/home/routines/{id}/run; saving one is an approval signed on the person’s own device | Reminders and timers | Everyone (own; shared reminders for all) |
 | GET /v1/memories, PATCH /v1/memories/{id}, DELETE /v1/memories/{id} | What YETI remembers about you | Everyone (own) |
 | GET /v1/location/shares, POST /v1/location/shares, DELETE /v1/location/shares/{viewer\_id}, GET /v1/location/people | Who can see your location (grant: your own approval; withdraw: one tap, at once); the people who share with you, with their current zone and today's changes since the grant | Everyone except guests (own grants only) |
 | POST /v1/approvals/{id}/decision body | The approval ID signed by the device key (phone apps) or a passkey assertion (web app); anything else is refused | The approver's registered device |
