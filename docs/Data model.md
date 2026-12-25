@@ -648,6 +648,8 @@ CREATE TABLE discord_origins (
 -- Job expire_approvals (every minute) expires approvals and link requests (1 hour) and posts the outcome
 ```
 
+**Web sources on turns (12b, migration 30):** `turns.sources` keeps the title and URL of each page a web-research answer cites, so both apps show source chips. A purge removes a removed person’s sources with their turns.
+
 **As built in milestone 12b** (lights and routines), accepted: migrations 25 and 26 add `home_routines` (a person’s routine: when, the light steps, the rooms it touches, active or paused, and the approval that activated it) and `home_routine_runs` (each run with its outcome, including Skipped when the worker was down at the time). A routine is active only after the approval it was saved with is signed, and each run re-checks room access. A removed person’s routines are deleted with their other data. A conversation turn of another person that is private, or has no class yet, is returned as “Private request” with `masked: true`.
 
 **Wardrobe, as built in 12b:** YETI keeps no `wardrobe_items` table. The Wardrobe Engine owns the catalogue (read from the Immich album “Clothes”), the wear log and the shop verdicts. YETI stores none of it; the `outfit_log` table from migration 27 duplicates the Engine’s wear log and is removed (prompt 40); its `item_ids` are the Engine’s own ids, stored as text. All of it is Arnav’s alone.
