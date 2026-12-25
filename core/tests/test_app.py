@@ -2,6 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tests.conftest import PRODUCTION, FakeBw, MemoryCache, MemoryUsers, login_item
+from tests.memory import with_sign_in
 from yeti.connectors.registry import build_registry
 from yeti.credentials import Credentials
 from yeti.main import create_app
@@ -98,9 +99,10 @@ def client(make_settings, monkeypatch):
 
     monkeypatch.setattr("yeti.main.run_migrations", lambda s: _done())
     monkeypatch.setattr("yeti.main.connect", lambda s: _pool())
-    monkeypatch.setattr("yeti.main.PgUserStore", lambda pool: MemoryUsers())
+    users = MemoryUsers()
+    monkeypatch.setattr("yeti.main.PgUserStore", lambda pool: users)
     monkeypatch.setattr("yeti.main.refresh", noop_lifespan_setup)
-    with TestClient(app) as test_client:
+    with with_sign_in(TestClient(app), users) as test_client:
         yield test_client
 
 
@@ -119,6 +121,7 @@ async def _pool():
     return Pool()
 
 
+@pytest.mark.parametrize("sign_in", ["dev", "token"], indirect=True)
 def test_connectors_endpoint_is_owner_only_and_never_shows_values(client):
     assert client.get("/v1/health/connectors").status_code == 401
     assert client.get("/v1/health/connectors", headers={"X-Dev-User": "nobody"}).status_code == 401
@@ -131,6 +134,7 @@ def test_connectors_endpoint_is_owner_only_and_never_shows_values(client):
     assert "t" * 20 not in response.text
 
 
+@pytest.mark.parametrize("sign_in", ["dev", "token"], indirect=True)
 def test_reload_is_owner_only(client):
     assert (
         client.post("/v1/admin/credentials/reload", headers={"X-Dev-User": "partner"}).status_code
