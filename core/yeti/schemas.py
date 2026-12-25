@@ -133,6 +133,12 @@ class DecisionOut(BaseModel):
     ran: bool  # true only on the one call that ran the action
 
 
+class AuthConfig(BaseModel):
+    dev_login: bool
+    issuer: str | None
+    client_id: str | None
+
+
 class PasskeyRow(BaseModel):
     id: UUID
     status: Literal["active", "pending"]

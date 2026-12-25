@@ -208,6 +208,7 @@ async def test_the_test_issuers_pkce_flow_ends_in_a_token_core_accepts():
             "redirect_uri": "http://app.test/cb",
             "code_challenge": challenge.decode(),
             "login_hint": "s9",
+            "scope": "openid offline_access",
             "state": "st",
         }
         sent = await http.get(f"{base}/authorize", params=query)

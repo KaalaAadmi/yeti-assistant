@@ -109,6 +109,7 @@ from yeti.runner import PgRuns, Runner
 from yeti.schemas import (
     Added,
     ApprovalOut,
+    AuthConfig,
     Candidate,
     ConnectorState,
     ConversationSummary,
@@ -446,7 +447,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_origins=app.state.settings.yeti_allowed_origins,
         allow_headers=["Authorization", "Content-Type", "X-Dev-User", "Idempotency-Key"],
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-        expose_headers=["X-YETI-Sign-In-Again"],
+        expose_headers=["X-YETI-Sign-In-Again", "X-YETI-Account"],
     )
 
     @app.exception_handler(Refused)
@@ -473,6 +474,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         so this is where the login time for the 10 minute first-phone window comes from. Does not
         exist unless development login is on (the check runs before the sign-in)."""
         await app.state.device_keys.signed_in(user)
+
+    @app.get("/v1/auth/config")
+    async def auth_config() -> AuthConfig:
+        """How the apps sign in. Unsigned, and nothing in it is secret."""
+        s = app.state.settings
+        on = app.state.verifier is not None
+        return AuthConfig(
+            dev_login=s.dev_login_enabled,
+            issuer=s.oidc_issuer_url if on else None,
+            client_id=s.oidc_client_id if on else None,
+        )
 
     @app.get("/v1/dev/users")
     async def dev_users() -> list[DevUser]:

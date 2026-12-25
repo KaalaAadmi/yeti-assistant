@@ -3,8 +3,8 @@ and token with PKCE, and access tokens shaped like Authentik's (`azp`, `uid`, `s
 `auth_time`). It can also mint every token core must refuse.
 
 As a script, for the apps' sign-in (S2): `uv run python -m tests.idp` serves it on
-127.0.0.1:9100. `/authorize?login_hint=<sub>` signs that person in with no password. Never
-anywhere but a developer's machine."""
+127.0.0.1:9100. `/authorize?login_hint=<sub>` signs that person in with no password; with no hint
+it lists them. Never anywhere but a developer's machine."""
 
 import base64
 import hashlib
@@ -12,6 +12,7 @@ import hmac
 import json
 import secrets
 import time
+from html import escape
 from typing import Annotated
 from urllib.parse import urlencode
 
@@ -19,8 +20,9 @@ import httpx2
 import jwt
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
-from fastapi import FastAPI, Form, HTTPException
-from fastapi.responses import RedirectResponse
+from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 ISSUER = "https://auth.test/application/o/yeti/"  # Authentik's shape, trailing slash and all
 CLIENT_ID = "yeti-test-client"
@@ -42,6 +44,7 @@ class Idp:
         self.extra_keys: list[dict] = []
         self.codes: dict[str, dict] = {}
         self.refresh_tokens: dict[str, tuple[str, int]] = {}  # token -> (sub, auth_time)
+        self.people = ("owner-sub", "partner-sub", "flatmate-sub", "guest-sub")  # the picker's
 
     @property
     def alg(self) -> str:
@@ -95,6 +98,10 @@ class Idp:
 
     def app(self) -> FastAPI:
         app = FastAPI()
+        # a browser reads discovery and the token answer from another origin
+        app.add_middleware(
+            CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"]
+        )
         base = self.issuer.rstrip("/")
         path = "/" + base.split("/", 3)[3] if base.count("/") > 2 else ""
 
@@ -110,6 +117,7 @@ class Idp:
                 "jwks_uri": f"{base}/jwks/",
                 "authorization_endpoint": f"{base}/authorize",
                 "token_endpoint": f"{base}/token",
+                "revocation_endpoint": f"{base}/revoke",
                 "code_challenge_methods_supported": ["S256"],
                 "id_token_signing_alg_values_supported": [self.alg],
             }
@@ -120,31 +128,42 @@ class Idp:
             up()
             return {"keys": [self.jwk(), *self.extra_keys]}
 
-        @app.get(f"{path}/authorize")
+        @app.get(f"{path}/authorize", response_model=None)
         def authorize(
+            request: Request,
             client_id: str,
             redirect_uri: str,
             code_challenge: str,
-            login_hint: str,
+            login_hint: str = "",
             code_challenge_method: str = "S256",
             response_type: str = "code",
+            scope: str = "",
             state: str = "",
-        ) -> RedirectResponse:
+            nonce: str = "",
+        ) -> RedirectResponse | HTMLResponse:
             if client_id != self.client_id or response_type != "code":
                 raise HTTPException(400, "bad request")
             if code_challenge_method != "S256":
                 raise HTTPException(400, "S256 only")
+            if not login_hint:  # a person at a browser: who are you?
+                links = "".join(
+                    f'<p><a href="{escape(str(request.url))}&amp;login_hint={who}">{who}</a></p>'
+                    for who in self.people
+                )
+                return HTMLResponse(f"<h1>Test sign-in</h1>{links}")
             code = secrets.token_urlsafe(24)
             self.codes[code] = {
                 "sub": login_hint,
                 "challenge": code_challenge,
                 "redirect_uri": redirect_uri,
+                "nonce": nonce,
+                "offline": "offline_access" in scope.split(),
             }
             sep = "&" if "?" in redirect_uri else "?"
             query = urlencode({"code": code, "state": state})
             return RedirectResponse(f"{redirect_uri}{sep}{query}", status_code=302)
 
-        @app.post(f"{path}/token")
+        @app.post(f"{path}/token", response_model=None)
         def token(
             grant_type: Annotated[str, Form()],
             client_id: Annotated[str, Form()],
@@ -152,30 +171,43 @@ class Idp:
             code_verifier: Annotated[str, Form()] = "",
             redirect_uri: Annotated[str, Form()] = "",
             refresh_token: Annotated[str, Form()] = "",
-        ) -> dict:
-            refused = HTTPException(400, "invalid_grant")
+        ) -> dict | JSONResponse:
+            refused = JSONResponse({"error": "invalid_grant"}, status_code=400)
             if client_id != self.client_id:
-                raise refused
+                return refused
+            nonce, offline = "", True
             if grant_type == "authorization_code":
                 got = self.codes.pop(code, None)  # one use
                 if got is None or got["redirect_uri"] != redirect_uri:
-                    raise refused
+                    return refused
                 if b64(hashlib.sha256(code_verifier.encode()).digest()) != got["challenge"]:
-                    raise refused
+                    return refused
                 sub, auth_time = got["sub"], int(time.time())
+                nonce, offline = got["nonce"], got["offline"]
             elif grant_type == "refresh_token" and refresh_token in self.refresh_tokens:
                 # replaced at each use, and `auth_time` stays the original sign-in's
                 sub, auth_time = self.refresh_tokens.pop(refresh_token)
             else:
-                raise refused
-            new = secrets.token_urlsafe(32)
-            self.refresh_tokens[new] = (sub, auth_time)
-            return {
+                return refused
+            answer = {
                 "access_token": self.mint(sub, auth_time=auth_time),
-                "refresh_token": new,
+                # an ID token says who signed in, to the app. No `azp`: core refuses it
+                "id_token": self.mint(
+                    sub, auth_time=auth_time, azp=None, uid=None, scope=None, nonce=nonce or None
+                ),
                 "token_type": "Bearer",
                 "expires_in": ACCESS_SECONDS,
             }
+            if offline:
+                new = secrets.token_urlsafe(32)
+                self.refresh_tokens[new] = (sub, auth_time)
+                answer["refresh_token"] = new
+            return answer
+
+        @app.post(f"{path}/revoke")
+        def revoke(token: Annotated[str, Form()]) -> dict:
+            self.refresh_tokens.pop(token, None)
+            return {}
 
         return app
 

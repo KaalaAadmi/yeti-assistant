@@ -65,9 +65,10 @@ class UserStore(Protocol):
     async def set_discord(self, user_id: UUID, discord_id: str | None) -> None: ...
 
 
-class Removed(HTTPException):
-    def __init__(self):
-        super().__init__(401, "Sign in first")
+def not_in_the_house(why: str) -> HTTPException:
+    """401 for a good token whose person may not come in. Only its own holder can read `why`
+    ("unknown" or "removed"), so the apps don't ask them to sign in again for ever."""
+    return HTTPException(401, "Sign in first", headers={"X-YETI-Account": why})
 
 
 def _refused(request: Request) -> HTTPException:
@@ -125,10 +126,10 @@ async def _signed_in(request: Request) -> User:
     request.state.claims = claims
     account = await request.app.state.users.by_sub(claims.sub)
     if account and account.removed_at:
-        raise Removed
+        raise not_in_the_house("removed")
     user = account.user if account else await _first_owner(request, claims)
     if user is None:
-        raise HTTPException(401, "Sign in first")
+        raise not_in_the_house("unknown")
     return user
 
 

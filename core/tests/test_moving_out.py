@@ -166,6 +166,7 @@ def test_a_memory_service_that_is_down_gives_no_half_export(leaver, monkeypatch)
 
 OPEN = {  # no person's sign-in: a webhook secret, a single-use state, the bot's token, or nothing
     "/healthz",
+    "/v1/auth/config",
     "/v1/connect/google/callback",
     "/v1/webhooks/ha",
     "/v1/webhooks/ha/phone",

@@ -231,6 +231,43 @@
         "title": "Asked",
         "type": "object"
       },
+      "AuthConfig": {
+        "properties": {
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
+          },
+          "dev_login": {
+            "title": "Dev Login",
+            "type": "boolean"
+          },
+          "issuer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issuer"
+          }
+        },
+        "required": [
+          "dev_login",
+          "issuer",
+          "client_id"
+        ],
+        "title": "AuthConfig",
+        "type": "object"
+      },
       "BriefOut": {
         "description": "The stored brief, with the latest legs and running-late state. `text` is null when the\nbrief has not been written yet but there is already something to show.",
         "properties": {
@@ -6271,6 +6308,25 @@
           }
         },
         "summary": "Approval Device Challenge"
+      }
+    },
+    "/v1/auth/config": {
+      "get": {
+        "description": "How the apps sign in. Unsigned, and nothing in it is secret.",
+        "operationId": "auth_config_v1_auth_config_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthConfig"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Auth Config"
       }
     },
     "/v1/chat": {
