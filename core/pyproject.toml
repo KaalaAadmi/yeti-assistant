@@ -21,7 +21,7 @@ dependencies = [
   "python-dateutil>=4.0.0",
   "holidays>=0.110",
   "gtfs-realtime-bindings>=3.0.0",
-  "pyjwt[crypto]>=2.15.1",  # signs the APNs provider token (ES256 over the .p8 key)
+  "pyjwt[crypto]==2.15.1",  # APNs provider token and Authentik sign-in; pinned: it guards sign-in
   "segno>=1.6.6",
 ]
 
