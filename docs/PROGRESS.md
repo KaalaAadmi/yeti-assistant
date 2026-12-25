@@ -1330,61 +1330,77 @@ brings them back.
 
 ## Prompt 45: close 12b's P0 gaps (Q88), then merge (branch `m12b-parity`)
 
-**Done.** Every JSON route the apps call has a response model; the phone's fake and both apps' test fixtures
-are typed from core's schema, so a made-up field fails `tsc`. Today's weather, legs, running late and day off;
-in-app notices with their buttons; reminders by kind with their place; web sources and links; the phone's
-room setting; one approval for a double Undo; Dublin dates. Plan: `docs/45-close-12b-plan.md`.
+**Done.** Every JSON route the apps call has a response model. The phone's fake and both apps' test fixtures
+are typed from core's schema, and one model can no longer borrow another's field, so a made-up field fails
+`tsc`. Today's weather, legs, running late and day off; in-app notices with their buttons; reminders by kind
+with their place; web sources and links; the phone's room setting; one approval for a double Undo; Dublin
+dates. Plan: `docs/45-close-12b-plan.md`.
 
-**Found by review and by running the phone against real core, and fixed** (the fakes hid all of these): the
-phone could not create a reminder; nine screens ignored a refusal; most screens loaded once and stayed
-stale; the note editor kept the last note's text; notices survived sign-out; the Media screen warned of low
-disk space with 952 GB free and never said demo data; History lacked the reply and tool calls; Today lacked
-the shopping count; fake bus times were unmarked before the brief; a purge left names in web sources; a tick
-could blank the running-late card; "Go in" said in Chat did not end it.
+**Found after the first pass, and fixed.** The fakes hid most of these.
+- By running the phone on real core, and by comparing what each app *sends*: the phone could not create a
+  reminder, search anything but films, pick a book's format or change someone's approval grants; the web
+  could not change a role or edit a note; History, Today and Media lacked fields the other app showed; many
+  screens ignored a refusal or stayed stale; a low-disk warning with 952 GB free; a notice under the
+  Dynamic Island; Enter could send the text as it was one redraw earlier; a half-written note was lost.
+- By review: the weather "now" could show the last hour's sky; bracketed links broke; chips named pages
+  the reply had not cited; live times could be marked demo; a note title could not be cleared; a later
+  reminder showed only a time; notices survived sign-out; a purge left names, or dead links, in sources.
 
-**Section 11, field level.** Fields are those both apps read from the response; "Test" fixtures are all typed
-from `packages/api-client`. Shots are `docs/design/built/p0-web-*` and `p0-phone-*`, real `dev_core.py`.
+**Section 11, field by field.** Fields are those both apps read from the response. Tests are in
+`apps/web/src/components` (W) and `apps/mobile/tests` (M); their fixtures are typed. Shots are
+`docs/design/built/p0-web-*` and `p0-phone-*`, against the real `dev_core.py`.
 
-| P0 row | Status | Response fields both show | Shot | Home |
-|---|---|---|---|---|
-| Text chat | both | `TurnRecord.sources`, `Source.title/url`, `data_class` (web also the stored text; phone has no conversation list, P2) | chat | 2.14, 3.1 |
-| Discord bot | Discord; link page in both | `MeOut.discord_linked/discord_name` | none | 2.12 |
-| Live request status | both | `request.status`, `agent.status` events (`task`, `status`); phone `statusCard` test | chat | 2.3, 3.10 |
-| Permissions, approvals | both | `ApprovalOut.summary/category/action/status/expires_at/result` | approvals | 2.3 to 2.5 |
-| People | both | `PersonOut.display_name/role/grants/discord_linked`, `RemovedPerson.deletes_at`, `InviteOut.expires_at` | people | 2.20, 3.9 |
-| Command log, suggestions | both | `HistoryEntry.input_text/reply_text/channel/status/masked/user_name`, `ToolCallRecord.server/tool/risk/result` | history | 2.4, 2.15 |
-| Vault memory with proposals | both | `ProposalOut.target_path/reason/diff/status` | proposals, memory | 2.10 |
-| Notes | both | `NoteOut.title/body/scope/mine/can_delete` | notes | 2.15 |
-| Lights, plugs, scenes | both | `RoomOut.name/private_to/access`, `DeviceOut.name/domain/state/brightness` | home (web), light (phone) | 2.17 |
-| Routines | both | `HomeRoutineOut.definition/enabled/summary`, `RoutineWaiting.summary/expires_at` | routines | 2.18 |
-| Morning brief | both | `BriefOut.text/fake`, `WeatherCard` (all) | today | 2.1 |
-| Night-before check-in | both | `OfficeDayOut.day/planned` | today | 2.2 |
-| Luas and bus, leave-by, late replanning | both; the leave-by widget waived until after Gate 0 | `TodayOut.leave_by`, `Leg` (all), `RunningLate.text/arrive/next/choices` | today | 2.1 |
-| Office days, days off | both | `OfficeWeek.days/done/target`, `OfficeDayOut.actual` | today | 2.2 |
-| Shopping lists, near the shop | both | `ListOut.name/shared/place/items`, `TodayOut.shopping_open` | lists | 2.6, 2.7 |
-| Reminders and timers | both | `ReminderOut.text/status/due_at/repeats/place/event/delivered_at`, `TimerOut.label/due_at/seconds` | reminders | 2.6 |
-| Media requests | both | `MediaRow.title/status/requested_by_name`, `Download.title/progress`, `fake` | media | 2.8 |
-| Low space, delete-first | both (Q90: no warning threshold) | `MediaSpace.used_bytes/free_bytes/total_bytes/people/delete_first` | media | 2.8 |
-| Web research | both | `TurnRecord.sources` / the stream's `sources` | chat | 2.11 |
+| P0 row | Status | Response fields both show | Test | Shot | Home |
+|---|---|---|---|---|---|
+| Text chat | both | `Source.title/url`, `data_class` (web also lists conversations; the phone's list is P2) | W Chat "a web answer shows its sources"; M screens "a reply's sources are chips" | chat | 2.14, 3.1 |
+| Discord bot | Discord; link page in both | `MeOut.discord_linked/discord_name` | W Screens "a linked person can unlink"; M "Settings, Accounts opens the status page" | phone discord-link, web settings | 2.12 |
+| Live request status | both | `request.status`, `agent.status` events (`task`, `status`) | M statusCard "each step of a request is a row"; W Requests | web chat-live | 2.3, 3.10 |
+| Permissions, approvals | both | `ApprovalOut.summary/category/status/expires_at/result` | W Approvals; M screens "approving signs the challenge" | approvals, phone notice-approval | 2.3 to 2.5 |
+| People | both | `PersonOut.display_name/role/grants/discord_linked`, `InviteOut.expires_at` | W PeopleRole, Invites "changing a grant"; M writes "approval grants can be changed", people "change a role" | people, phone person | 2.20, 3.9 |
+| Command log, suggestions | both | `HistoryEntry.input_text/reply_text/channel/status`, `ToolCallRecord.server/tool/risk/result` | W History; M writes "the channel, the reply and every tool call" | history | 2.4, 2.15 |
+| Vault memory with proposals | both | `ProposalOut.target_path/reason/diff/status` | W Screens "proposals"; M p0-screens "proposals shows diff" | proposals, memory | 2.10 |
+| Notes | both | `NoteOut.title/body/scope/mine/can_delete` | W Notes; M p0-screens "notes sit under Personal and Shared" | notes | 2.15 |
+| Lights, plugs, scenes | both | `RoomOut.name/private_to/access`, `DeviceOut.name/domain/state/brightness` | W Home, Lights; M light, room | home, phone light | 2.17 |
+| Routines | both | `HomeRoutineOut.definition/enabled/summary` | W Routines; M routines | routines | 2.18 |
+| Morning brief | both | `BriefOut.text/fake`, `WeatherCard` | W Today "cards"; M p0-screens Today | today | 2.1 |
+| Night-before check-in | both | `OfficeDayOut.planned` | W Today "the Tonight card"; M p0-screens "at 00:30" | today | 2.2 |
+| Luas and bus, leave-by, late replanning | both; the leave-by widget waived until after Gate 0 | `TodayOut.leave_by`, `Leg`, `RunningLate.text/arrive/next/choices` | W Today "running late"; M "running late shows the next bus" | today | 2.1 |
+| Office days, days off | both | `OfficeWeek.days/done/target` | W and M "marked a day off" | today | 2.2 |
+| Shopping lists, near the shop | both | `ListOut.name/shared/place/items`, `TodayOut.shopping_open` | W Lists; M p0-screens "renders lists" | lists | 2.6, 2.7 |
+| Reminders and timers, in-app notices | both | `ReminderOut.text/status/due_at/repeats/place/event`, `TimerOut.label/seconds` | W Reminders, Daily; M writes "Reminders", notices | reminders, phone notice | 2.6 |
+| Media requests | both | `MediaResult.display`, `MediaRow.title/status/requested_by_name`, `Download.progress`, `fake` | W Screens media; M writes "every kind can be searched" | media | 2.8 |
+| Low space, delete-first | both (Q90: no warning threshold) | `MediaSpace.used_bytes/free_bytes/total_bytes/people/delete_first` | W "space report"; M p0-screens "the space used" | media | 2.8 |
+| Web research | both | `Source.title/url` | as Text chat | chat | 2.11 |
 
-Typed routes: `/healthz`, the three WebAuthn/passkey option routes, `/v1/home/people`, `/v1/home/rooms/{id}`
-and its `access`, `/v1/home/actions`, list items, `/v1/memories/{id}`, push token, test notice, the HA phone
-webhook, the media routes, office days (and the Discord one), the Discord outbox ack and fail, `/v1/today`,
-`/v1/today/brief`, the `/v1/chat` stream payloads. Left open: `POST /v1/dev/routines/{name}/run` (dev only).
+No P0 row is missing from an app.
 
-**Not proved here.** Approving with the phone's key (the Simulator refuses); push; an in-app notice on a
-real device with VoiceOver; Discord. All are in `HOME-TESTS.md`. One "Back to More" tap in the Maestro run
-missed once and passed on the rerun; cause not found.
+**Typed routes:** `/healthz`; the approval, Discord-link and passkey option routes; `/v1/home/people`,
+`/v1/home/rooms/{id}` and its `access`; `/v1/home/actions`; list items; `/v1/memories/{id}`; push token;
+test notice; the HA phone webhook; the media routes; office days (and the Discord one); the Discord outbox
+`ack` and `fail`; `/v1/today` and `/v1/today/brief`; the `/v1/chat` stream payloads. Left open:
+`POST /v1/dev/routines/{name}/run` (dev only).
 
-**Checks.** Core 1428 passed, 13 skipped (Postgres tests on); Discord 87; api-client 35; web 153; phone 190;
-typechecks and ruff clean. `apps/mobile/e2e/p0_real.yaml` passes end to end against real core.
+**Only in one app, none of it P0 in section 11:** editing a memory fact (web; "Memory for everyone" is P1);
+seeing where someone who shares their location is (web Settings).
 
-**Reviews.** Two reviewers (core; apps). Ponytail: one finding (the same error-reading lines in four phone
-files), fixed. Left: a link ending in `)` loses it; with two people of one name, the owner's old "Approval
-needed" notice keeps the removed one's name.
+**Left as it is.**
+- A People page left open can ask to drop a grant given since; the approval names the removal.
+- History and some other timestamps, and the web chat greeting, use the device's zone, not Dublin's.
+- With two people of one name, the owner's old "Approval needed" notice keeps the removed one's name.
+- On Android, leaving a note with the system back button keeps the draft for the next "New note".
+- Two failures seen once and not reproduced: a "Back to More" tap in Maestro (10 looped rounds since), and
+  the two room-sharing tests in one phone run with the Simulator and servers up (14 runs since; the error
+  was not captured).
 
-**Roadmap.** Phase 0: milestones 0 and 2 to 12b built. Next: milestone 13 (`docs/m13-plan.md`), with
-milestone 1 and the end-to-end home run.
+**Not proved here.** Approving with the phone's key (the Simulator refuses); push; a notice on a real device
+with VoiceOver; Discord. All are in `HOME-TESTS.md`.
+
+**Checks.** Core 1431 passed, 13 skipped (Postgres tests on); Discord 87; api-client 35; web 157; phone 199;
+typechecks and ruff clean; the generated client matches core. `apps/mobile/e2e/p0_real.yaml` passes end to
+end against real core, and a timer and an approval raised from outside showed as notices.
+
+**Reviews.** Two reviewers on the first pass, then `ponytail:ponytail-review` by two reviewers on the whole
+diff (core and client; the apps). All their findings are fixed or listed under "Left as it is".
 
 **Try it.** Start core, worker and web as in `README.md`, or the seeded core there for Today's late state.
-On the phone: Reminders, + , add one; Today on an office day; ask "search the web for Dublin transit".
+On the phone: Reminders, +; Media, Book; People, a person; ask "search the web for Dublin transit".
