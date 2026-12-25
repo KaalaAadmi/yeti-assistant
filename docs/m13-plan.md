@@ -46,7 +46,7 @@ Each is one branch review. All of it is built and tested here against fakes.
   token in SecureStore. Both are new dependencies.
 - Sign out clears tokens and the push token. A refused refresh shows "Signed out".
 - After the first sign-in, both apps offer to register the passkey or the phone key.
-- From S1: the web `/export` page (core's `GET /v1/export` and the logged link exist); the web join page
+- From S1: a way to remove a passkey (there is none). The web `/export` page (core's `GET /v1/export` and the logged link exist); the web join page
   signs in before `POST /v1/join`; registering a passkey or phone needs a sign-in under 10 minutes old by
   `auth_time`, which is Authentik's own login, so ask for `prompt=login` or `max_age` first.
 - **Done when:** web and Jest tests sign in, refresh and sign out against the test issuer; the

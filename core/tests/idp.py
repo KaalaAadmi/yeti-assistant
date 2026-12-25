@@ -41,7 +41,7 @@ class Idp:
         self.down = False
         self.extra_keys: list[dict] = []
         self.codes: dict[str, dict] = {}
-        self.refresh_tokens: dict[str, str] = {}  # token -> sub
+        self.refresh_tokens: dict[str, tuple[str, int]] = {}  # token -> (sub, auth_time)
 
     @property
     def alg(self) -> str:

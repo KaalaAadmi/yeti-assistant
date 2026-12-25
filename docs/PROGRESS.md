@@ -1429,13 +1429,20 @@ location answers printed UTC.
 **Review.** A reviewer told to break sign-in found: a stolen token could delete a phone and enrol its own
 (Critical); a waiting device could be swapped under an identical card; two first phones at once were both
 active; old signing keys could stay trusted; weak start-up checks; guests could register passkeys. All fixed,
-each with a test. Left open: the Google Calendar callback (Q92); an open event socket outlives its token
-(it closes when the person is removed).
+each with a test. The first version of the code on the card could be matched by the swapped-in key too,
+because the device lists built it from core's rows; a device now shows only the code of the id it kept.
+Left open:
+- The Google Calendar callback is not tied to who started it (Q92).
+- A stolen token of any age can still delete a phone. Its owner then signs in again to add one.
+- An open event socket outlives its token (it closes when the person is removed).
+- `--no-proxy-headers` is only a launch convention until S4's compose file. Without it, a caller on the
+  same machine as core can forge the address the first-owner rule reads.
+- A passkey can't be removed by any screen or route. Phones can.
 
 **Not done here.** The apps don't sign in with tokens yet, and there is no web `/export` page (S2).
 Tailscale-only routes and rate limits (S3). Nothing was tried against a real Authentik.
 
-**Checks.** Core 2347 passed, 13 skipped (Postgres tests on); Discord 87; api-client 40; web 163; phone 204;
+**Checks.** Core 2353 passed, 13 skipped (Postgres tests on); Discord 87; api-client 40; web 163; phone 204;
 typechecks and ruff clean.
 
 **Try it.** The dev login works as before. For tokens, see "Sign-in with tokens" in `README.md`.

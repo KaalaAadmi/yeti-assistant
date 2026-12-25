@@ -352,7 +352,8 @@ Marks:
   4. Remove that person: they are refused at once, `GET /v1/export` still gives their notes and memories for
      7 days, and the approval's result tells you to disable their Authentik account afterwards (Q78).
   5. Register a passkey or phone more than 10 minutes after signing in: expect "Sign out and in again".
-     Register a second one: it waits for an approval on the first.
+     Register a second one: it waits for an approval on the first, and the card ends with the code the new
+     device shows. Reject a card whose code does not match.
   6. Set `YETI_DEV_LOGIN=true` and restart: expect core not to start, naming the setting. Unset it. (m13)
 
 ---

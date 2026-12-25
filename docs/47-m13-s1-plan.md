@@ -35,8 +35,8 @@ Branch `m13-production`, starting commit `6fd6a32`. Spec: `46-m13-s1-sign-in-cor
       with a token, a passkey is first-and-fresh or else pending behind an `add_device` approval.
 - [x] Production start-up refuses: dev login, no issuer or client id, no owner and no
       `YETI_OWNER_EMAIL`, WebAuthn on localhost.
-- [x] Permission tests run twice through a fixture parameter: dev login, and real tokens with the
-      dev login off.
+- [x] Permission tests run twice through a fixture parameter: dev login, and real tokens, where the
+      `X-Dev-User` header is taken off the request before core sees it.
 - [x] Attacking review, `ponytail-review`, HOME-TESTS, PROGRESS, QUESTIONS (Q91 JWKS address).
 
 Left for later sessions: app sign-in and the export page (S2), Tailscale-only routes and rate
