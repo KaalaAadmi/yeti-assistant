@@ -353,7 +353,7 @@ in from outside also needs the web pages `/auth`, `/connect/google` and `/export
 `/_next/static` files, and core's `/v1/auth/config`, `/v1/connect/google/finish` and `/v1/export`. Option A:
 add exactly those to the tunnel. Option B: the pages and files only work over Tailscale, so only Arnav can
 join, export or connect a calendar. Recommend A; S3 and S4 need the answer.
-**Waiting for Arnav.**
+**ANSWERED (prompt 48): A. The tunnel serves exactly the paths in the technical spec.**
 
 94. **Signing out of YETI leaves Authentik signed in.** The spec says sign out clears tokens, the push
 token and notices, and it does. Built as well: the next sign-in asks Authentik for the password again
@@ -361,5 +361,26 @@ token and notices, and it does. Built as well: the next sign-in asks Authentik f
 leave it. Option B: sign out also ends the Authentik session (its end-session page), which signs the person
 out of their other house apps in that browser too and needs a redirect address in the provider. Recommend
 A, and say "sign out of Authentik too" on a shared computer.
+**ANSWERED (prompt 48): A. After sign-out the web says "On a shared computer, sign out of Authentik too."**
+
+95. **Pictures against 120 a minute.** The wardrobe asks core for one picture per item, all at once, and
+posters now come through core too, so a wardrobe of 100 items would hit Q82's limit in normal use.
+Option A: picture GETs (wardrobe photo, collage, poster) of a signed-in person count in their own
+bucket of 600 a minute; everything else stays 120. Option B: one bucket of 120, and both apps load
+pictures slowly. Recommend A; it is built, and is one number to change.
+**Waiting for Arnav.**
+
+96. **Callers on the box that are neither Tailscale nor the tunnel.** The Discord bot and Home
+Assistant call core directly. Option A: a third list in core for their routes, open only to a request
+that didn't come through Caddy or the tunnel. Option B: put them on the tunnel list, where the
+internet can try the bot's token. Recommend A; it is built.
+**Waiting for Arnav.**
+
+97. **Telling tunnel visitors apart.** cloudflared sits on the `homelab` network and Caddy trusts no
+proxy, so core sees cloudflared's one address for everyone outside, and one stranger could use up
+the unsigned limit for the whole household. Option A: `YETI_TUNNEL_ADDRESS`, cloudflared's fixed
+address; only then is Cloudflare's `CF-Connecting-IP` believed, for rate limits only. Option B: the
+Caddy block rewrites `X-Forwarded-For` from that header. Recommend A; it is built, and empty means
+one shared bucket. S4 pins both addresses.
 **Waiting for Arnav.**
 
