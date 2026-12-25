@@ -1,13 +1,11 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { finishSignIn, localPath } from "@/auth";
 
 /** Where the issuer sends the browser back. */
 export default function Auth() {
-  const router = useRouter();
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -17,14 +15,14 @@ export default function Auth() {
         // the invite token travelled in this tab's storage, never in an address
         if (after.invite) window.sessionStorage.setItem("yeti.invite", after.invite);
         if (after.page) window.sessionStorage.setItem("yeti.after", JSON.stringify({ page: after.page, note: after.note }));
-        router.replace(localPath(after.to));
+        window.location.replace(localPath(after.to));
       },
       () => {
         window.history.replaceState(null, "", "/auth");
         setFailed(true);
       },
     );
-  }, [router]);
+  }, []);
 
   return (
     <main className="signin">

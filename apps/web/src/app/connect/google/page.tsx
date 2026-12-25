@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { api } from "@/api/client";
@@ -31,7 +30,6 @@ const sent = new Set<string>(); // a state works once, so it is sent once
 /** Google's sign-in comes back here (Q92). Only a signed-in call finishes it, so core can refuse a
  * link that someone else started. */
 export default function ConnectGoogle() {
-  const router = useRouter();
   const [app, setApp] = useState<string | null>(null);
   const [signIn, setSignIn] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
@@ -54,7 +52,7 @@ export default function ConnectGoogle() {
       window.sessionStorage.removeItem(WAITING);
       try {
         const { response, error } = await api(dev?.role).POST("/v1/connect/google/finish", { body: { state, code } });
-        if (response.ok) return router.replace("/?google=connected");
+        if (response.ok) return window.location.replace("/?google=connected");
         if (!(await signedIn()) && account) {
           window.sessionStorage.setItem(WAITING, JSON.stringify(back));
           sent.delete(state);
@@ -66,7 +64,7 @@ export default function ConnectGoogle() {
         setSaid("I can't reach YETI right now.");
       }
     })();
-  }, [router]);
+  }, []);
 
   return (
     <main className="signin">

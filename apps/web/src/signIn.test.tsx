@@ -5,11 +5,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentType } from "react";
 
-const nav = vi.hoisted(() => ({ replaced: [] as string[] }));
-vi.mock("next/navigation", () => {
-  const router = { replace: (to: string) => void nav.replaced.push(to), push: () => {} };
-  return { useRouter: () => router };
-});
+const nav = { replaced: [] as string[] };
 
 const CORE = "http://127.0.0.1:8000";
 const ISSUER = "https://auth.test/application/o/yeti/";
@@ -99,7 +95,7 @@ beforeEach(() => {
   leaving = [];
   const real = window.location;
   // jsdom's `assign` can't be replaced on the real object, so the page sees a copy that reads through
-  const copy = { assign: (to: string) => void leaving.push(to) };
+  const copy = { assign: (to: string) => void leaving.push(to), replace: (to: string) => void nav.replaced.push(to) };
   for (const key of ["href", "origin", "pathname", "search", "hash"] as const) Object.defineProperty(copy, key, { get: () => real[key], set: (v) => Reflect.set(real, key, v) });
   vi.stubGlobal("location", copy);
 });
