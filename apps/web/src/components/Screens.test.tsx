@@ -41,6 +41,7 @@ async function respond(request: Request): Promise<Response> {
   const json = (body: Body) => new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
   const { pathname } = new URL(request.url);
   const m = request.method;
+  if (pathname === "/v1/auth/config") return json({ dev_login: true, issuer: null, client_id: null });
   if (pathname === "/v1/dev/users") return json(USERS);
   if (pathname === "/v1/approvals") return json([APPROVAL]);
   if (pathname === "/v1/passkeys" && m === "GET") return json({ count: passkeys } satisfies S["PasskeyCount"]);

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { api } from "@/api/client";
 import { watchEvents } from "@/api/events";
+import { askedAgain, staleSignIn } from "@/auth";
 import { createPasskey, passkeysSupported, signWithPasskey } from "@/passkey";
 import { SIGNED_BY_WEB, detailsOf, deviceOf, verbOf } from "@yeti/api-client";
 import type { Me } from "@/session";
@@ -52,11 +53,13 @@ export function Approvals({ me }: { me: Me }) {
   );
 
   async function register() {
+    if (staleSignIn("approvals", setNote)) return;
     try {
       const opts = await api(me.role).POST("/v1/passkeys/options");
       if (!opts.data) throw new Error();
       const credential = await createPasskey(opts.data);
       const done = await api(me.role).POST("/v1/passkeys", { body: { credential } });
+      if (askedAgain(done.response, "approvals", setNote)) return;
       const why = (done.error as { detail?: unknown } | undefined)?.detail; // e.g. sign in again
       setNote(
         !done.data ? (typeof why === "string" ? why : "That didn't work. Please try again.")

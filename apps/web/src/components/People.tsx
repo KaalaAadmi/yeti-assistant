@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { api } from "@/api/client";
+import { askedAgain } from "@/auth";
 import type { components } from "@yeti/api-client";
 import type { Me } from "@/session";
 
@@ -117,6 +118,7 @@ export function People({ me }: { me: Me }) {
 
   async function removeDevice(id: string) {
     const { response } = await api(me.role).DELETE("/v1/devices/{device_id}", { params: { path: { device_id: id } } });
+    if (askedAgain(response, "people", setNote)) return;
     if (response.ok) {
       setNote("Phone removed.");
       await load();

@@ -1,11 +1,12 @@
-// Dev login only: the picked user's role is kept in sessionStorage and sent as X-Dev-User.
-// Real sign-in (Authentik OIDC) replaces this file.
+// Who is using this tab, when it is the dev login: the picked role, sent as X-Dev-User. A production
+// build has none; sign-in with the house account is auth.ts.
 export type Me = { role: string; name: string };
 
 const KEY = "yeti.dev-user";
 
 export function getMe(): Me | null {
-  const raw = typeof window === "undefined" ? null : window.sessionStorage.getItem(KEY);
+  if (typeof window === "undefined" || process.env.NODE_ENV === "production") return null;
+  const raw = window.sessionStorage.getItem(KEY);
   return raw ? (JSON.parse(raw) as Me) : null;
 }
 
