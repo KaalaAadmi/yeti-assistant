@@ -63,6 +63,8 @@ def make_jobs(st, connector) -> App:
     async def scan_vault(timestamp: int):
         try:
             result = await st.vault.scan()
+            if link_owner := getattr(st, "link_owner", None):
+                await link_owner()  # the first owner may have signed in since this started
             if st.vault_memory:
                 await st.vault_memory.sync(result)
         except Exception:  # boundary: an unreadable vault never stops the worker

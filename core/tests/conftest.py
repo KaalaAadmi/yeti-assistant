@@ -1,10 +1,11 @@
 import os
 from dataclasses import replace
 from datetime import datetime
+from uuid import uuid4
 
 import pytest
 
-from yeti.auth import ROLES, User
+from yeti.auth import ROLES, Account, User
 from yeti.credentials import CachedRow
 from yeti.settings import Settings
 
@@ -30,6 +31,8 @@ def clean_env(monkeypatch):
                 "CONNECTORS_",
                 "DEV_",
                 "HINDSIGHT_",
+                "OIDC_",
+                "WEBAUTHN_",
             )
         ):
             monkeypatch.delenv(key)
@@ -113,6 +116,27 @@ class MemoryUsers:
     def __init__(self):
         self.users: dict = {}
         self.linked: dict = {}  # discord id -> User
+        self.subs: dict = {}  # sub -> user id
+        self.gone: dict = {}  # user id -> (User, removed_at): moving out
+
+    async def by_sub(self, sub):
+        if (uid := self.subs.get(sub)) is None:
+            return None
+        if uid in self.gone:
+            return Account(*self.gone[uid])
+        return Account(self.users[uid]) if uid in self.users else None
+
+    async def has_owner(self):
+        return any(u.role == "owner" for u in self.users.values())
+
+    async def claim_owner(self, sub, email, name, personality):
+        if found := await self.by_sub(sub):
+            return found.user
+        if await self.has_owner():
+            return None
+        user = User(uuid4(), name, "owner", personality)
+        self.users[user.id], self.subs[sub] = user, user.id
+        return user
 
     async def add_missing(self, users):
         for u in users:
@@ -144,8 +168,6 @@ class MemoryUsers:
 
 def users_in(*roles):
     """A MemoryUsers already holding one fake user per role named."""
-    from uuid import uuid4
-
     store = MemoryUsers()
     for role in roles:
         user = User(uuid4(), role.title(), role)

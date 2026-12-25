@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 
 import asyncpg
 
-from yeti.auth import ROLES, User
+from yeti.auth import ROLES, Account, User
 from yeti.chat import Outcome, StoredTurn
 from yeti.connectors.email import Person
 from yeti.credentials import CachedRow
@@ -141,6 +141,41 @@ class PgUserStore:
             " ON CONFLICT (id) DO NOTHING",
             [(u.id, u.display_name, u.role, u.personality) for u in users],
         )
+
+    async def by_sub(self, sub: str) -> Account | None:
+        row = await self._pool.fetchrow(
+            f"SELECT {USER_COLUMNS}, removed_at FROM users"
+            " WHERE authentik_sub = $1 AND purged_at IS NULL",
+            sub,
+        )
+        return Account(_user(row), row["removed_at"]) if row else None
+
+    async def has_owner(self) -> bool:
+        return bool(await self._pool.fetchval("SELECT 1 FROM users WHERE role = 'owner'"))
+
+    async def claim_owner(self, sub: str, email: str, name: str, personality: str) -> User | None:
+        """Make the first owner, once. The lock is its own statement, so what follows sees what
+        whoever held it before wrote."""
+        async with self._pool.acquire() as conn, conn.transaction():
+            await conn.execute("SELECT pg_advisory_xact_lock(hashtext('yeti.first_owner'))")
+            row = await conn.fetchrow(
+                f"SELECT {USER_COLUMNS} FROM users WHERE authentik_sub = $1 AND removed_at IS NULL",
+                sub,
+            )
+            if row:  # the app's other requests, sent at the same moment
+                return _user(row)
+            if await conn.fetchval("SELECT 1 FROM users WHERE role = 'owner'"):
+                return None
+            row = await conn.fetchrow(
+                "INSERT INTO users (id, display_name, role, personality, email, authentik_sub)"
+                f" VALUES ($1, $2, 'owner', $3, $4, $5) RETURNING {USER_COLUMNS}",
+                uuid4(),
+                name,
+                personality,
+                email,
+                sub,
+            )
+            return _user(row)
 
     async def by_role(self, role: str) -> User | None:
         row = await self._pool.fetchrow(

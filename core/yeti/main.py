@@ -92,6 +92,7 @@ from yeti.mornings import Mornings
 from yeti.mornings_api import make_router
 from yeti.notes import Notes, PgNotes
 from yeti.office_days import OfficeDays, PgOffice
+from yeti.oidc import Verifier
 from yeti.outbox import Outbox, PgOutbox
 from yeti.owner_only import owner_only
 from yeti.passkeys import Passkeys
@@ -222,9 +223,9 @@ async def build_brain(app: FastAPI, pool, live: Live) -> None:
     """The vault, household notes and memory. Memory is off without HINDSIGHT_URL."""
     s = app.state.settings
     app.state.embedder = embedder = LateEmbedder()
-    owner = await app.state.users.by_role("owner")
 
     async def proposed(row: dict) -> None:
+        owner = await app.state.users.by_role("owner")
         await live.emit(
             [owner.id if owner else None],
             {"type": "proposal.created", "proposal_id": str(row["id"]), "path": row["target_path"]},
@@ -241,10 +242,19 @@ async def build_brain(app: FastAPI, pool, live: Live) -> None:
         app.state.memory = memory = Memory(
             backend, production=not s.is_dev, llm_role=s.hindsight_role
         )
-        if owner:  # the owner's memories are also notes in YETI/Memory, and the vault wins
-            memory.link = app.state.vault_memory = VaultMemory(
-                vault, PgLinks(pool), memory, owner.id
+
+    async def link_owner() -> None:
+        """The owner's memories are also notes in YETI/Memory, and the vault wins. Production has
+        no owner until the first sign-in, so this runs again then."""
+        if app.state.memory is None or app.state.vault_memory is not None:
+            return
+        if owner := await app.state.users.by_role("owner"):
+            app.state.memory.link = app.state.vault_memory = VaultMemory(
+                vault, PgLinks(pool), app.state.memory, owner.id
             )
+
+    app.state.link_owner = link_owner
+    await link_owner()
     app.state.closer = Closer(
         PgClosing(pool), app.state.users, memory, default_prompts(), lambda: app.state.chat.models
     )
@@ -408,6 +418,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     hidden = {} if settings.dev_login_enabled else {"openapi_url": None}  # takes /docs with it
     app = FastAPI(title="YETI core", lifespan=lifespan, **hidden)
     app.state.settings = settings
+    app.state.verifier = None
+    if settings.oidc_issuer_url and settings.oidc_client_id:
+        app.state.verifier = Verifier(
+            settings.oidc_issuer_url, settings.oidc_client_id, settings.oidc_jwks_url
+        )
     app.state.registry = None
     app.state.fake_sherpa = FakeSherpa(factory.FAKE_SHERPA_TOKEN)  # one, so state survives
     app.state.fake_wardrobe = FakeWardrobe()  # one, so what was done stays done
@@ -417,7 +432,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(  # the web app calls core from its own origin
         CORSMiddleware,
         allow_origins=app.state.settings.yeti_allowed_origins,
-        allow_headers=["Content-Type", "X-Dev-User", "Idempotency-Key"],
+        allow_headers=["Authorization", "Content-Type", "X-Dev-User", "Idempotency-Key"],
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     )
 

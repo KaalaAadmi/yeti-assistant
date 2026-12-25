@@ -62,7 +62,8 @@ class MemoryAccess:
         self.settings: dict[str, object] = {}
         self.idem: dict[tuple, tuple] = {}
         self.emails: dict[UUID, str | None] = {}
-        self.waiting: dict[UUID, tuple[User, datetime]] = {}  # removed, inside the 7 days
+        # removed, inside the 7 days; the user store reads it too, as both read `users` in Postgres
+        self.waiting: dict[UUID, tuple[User, datetime]] = users.gone if users else {}
         self.purged: list[UUID] = []
         self.turns: dict[UUID, dict] = {}  # filled by MemoryChat in the route tests
         self.reminder_rows, self.list_rows = MemoryReminders(), MemoryLists()
@@ -532,7 +533,9 @@ class Clock:
         self.now += timedelta(**kw)
 
 
-def boot(make_settings, monkeypatch, chat=None, models=None, **overrides):
+def boot(
+    make_settings, monkeypatch, chat=None, models=None, idp=None, peer="100.64.0.1", **overrides
+):
     """The real app and routes with in-memory stores. Returns (client, users, access)."""
     import tempfile
 
@@ -544,7 +547,11 @@ def boot(make_settings, monkeypatch, chat=None, models=None, **overrides):
     from yeti.vault import MemoryIndex, MemoryProposals
 
     overrides.setdefault("obsidian_vault_path", tempfile.mkdtemp())
-    settings = make_settings(yeti_dev_login=True, **overrides)
+    overrides.setdefault("yeti_dev_login", True)
+    if idp:  # real tokens, from the test issuer
+        overrides.setdefault("oidc_issuer_url", idp.issuer)
+        overrides.setdefault("oidc_client_id", idp.client_id)
+    settings = make_settings(**overrides)
     users = MemoryUsers()
     chat = chat or MemoryChat()
     access = MemoryAccess(users)
@@ -602,7 +609,11 @@ def boot(make_settings, monkeypatch, chat=None, models=None, **overrides):
     monkeypatch.setattr("yeti.main.refresh", refresh)
     access.where = where
     access.backend = backend
-    return TestClient(create_app(settings)), users, access
+    app = create_app(settings)
+    if idp:
+        app.state.verifier.client = idp.client()
+    # the default caller is on the tailnet
+    return TestClient(app, client=(peer, 50000)), users, access
 
 
 class MemoryEmail:

@@ -4,7 +4,7 @@ decided before routing, so a wrong method or a bad body can't answer differently
 from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse
 
-from yeti.auth import current_user
+from yeti.auth import Removed, current_user
 
 PATHS = ("/v1/wardrobe", "/v1/services", "/v1/system", "/v1/usage")
 
@@ -15,7 +15,10 @@ async def owner_only(request: Request, call_next):
     if any(path == p or path.startswith(f"{p}/") for p in PATHS):
         try:
             user = await current_user(request, request.headers.get("x-dev-user"))
-        except HTTPException:
+        except HTTPException as err:
+            # someone removed, or keys that can't be read, are said as they are
+            if isinstance(err, Removed) or err.status_code == 503:
+                return JSONResponse({"detail": err.detail}, status_code=err.status_code)
             user = None
         if user is None or user.role != "owner":
             return JSONResponse({"detail": "Not Found"}, status_code=404)

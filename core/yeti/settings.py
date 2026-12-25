@@ -1,5 +1,6 @@
 """YETI's own settings, loaded from `.env` in the repo root whatever the working folder."""
 
+from ipaddress import IPv4Address, IPv6Address
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -56,8 +57,13 @@ class Settings(BaseSettings):
     model_timeout_writer: Annotated[float, Field(gt=0)] = 300
     model_timeout_vision: Annotated[float, Field(gt=0)] = 120
 
-    oidc_issuer_url: str | None = None
+    oidc_issuer_url: str | None = None  # exactly as the token's `iss`, trailing slash and all
     oidc_client_id: str | None = None
+    # Where core reads the signing keys, when not through the issuer's discovery (an inside name).
+    oidc_jwks_url: str | None = None
+    yeti_owner_email: str | None = None  # who becomes the first owner; unused once there is one
+    # Caddy's one address. Only its X-Forwarded-For is believed.
+    yeti_trusted_proxy: IPv4Address | IPv6Address | None = None
 
     webauthn_rp_id: str = "localhost"
     webauthn_rp_name: str = "YETI"
