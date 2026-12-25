@@ -92,15 +92,16 @@ export default function Media() {
     void load();
   };
 
-  const doSearch = async () => {
-    if (!searchQuery.trim()) return;
+  const doSearch = async (typed = searchQuery) => {
+    const words = typed.trim();
+    if (!words) return;
     setSearching(true);
     try {
       const res = await api.GET("/v1/media/search", {
-        params: { query: { kind, q: searchQuery.trim() } },
+        params: { query: { kind, q: words } },
       });
       setSearchResults(res.data?.results ?? []);
-      setSearched(searchQuery.trim());
+      setSearched(words);
       setNote(res.data ? null : detailOf(res.error, "Search failed."));
     } catch {
       setNote("Search failed.");
@@ -163,7 +164,7 @@ export default function Media() {
             placeholderTextColor={color.text.muted}
             value={searchQuery}
             onChangeText={setSearchQuery}
-            onSubmitEditing={() => void doSearch()}
+            onSubmitEditing={(e) => void doSearch(e?.nativeEvent?.text)}
             returnKeyType="search"
             style={[ty.body, { flex: 1, color: color.text.primary }]}
           />

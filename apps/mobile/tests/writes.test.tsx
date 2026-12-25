@@ -287,3 +287,14 @@ test("Today reads again when the live connection comes back", async () => {
   await act(async () => mockEmit({ type: "ready" }));
   await waitFor(() => expect(core.calls.filter((c) => c.path === "/v1/today")).toHaveLength(2));
 });
+
+test("Lists: Enter adds what the keyboard holds, even if the screen has not caught up", async () => {
+  const core = await start(
+    { "GET /v1/lists": () => json([{ id: "g", name: "Groceries", shared: true, items: [] }]), "POST /v1/lists/:id/items": () => json({ id: "i1", text: "Eggs 12", done: false }, 201) },
+    "/lists",
+  );
+  const box = await screen.findByLabelText("Add an item");
+  await fireEvent.changeText(box, "Eggs ");
+  await fireEvent(box, "submitEditing", { nativeEvent: { text: "Eggs 12" } });
+  await waitFor(() => expect(writes(core)).toEqual([["POST", "/v1/lists/g/items", { text: "Eggs 12" }]]));
+});

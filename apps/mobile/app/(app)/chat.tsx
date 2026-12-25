@@ -197,7 +197,7 @@ export default function Chat() {
             accessibilityLabel="Message"
             value={draft}
             onChangeText={setDraft}
-            onSubmitEditing={() => void submit(draft)}
+            onSubmitEditing={(e) => void submit(e?.nativeEvent?.text ?? draft)}
             placeholder="Ask YETI…"
             placeholderTextColor={color.text.muted}
             returnKeyType="send"

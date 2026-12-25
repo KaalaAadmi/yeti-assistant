@@ -80,9 +80,10 @@ export default function Lists() {
 
   const currentList = lists[selectedListIndex] ?? lists[0];
 
-  const addItem = async () => {
-    if (!newItemText.trim() || !currentList) return;
-    const text = newItemText.trim();
+  // `typed` is what the keyboard holds at Enter; state can be a redraw behind it
+  const addItem = async (typed = newItemText) => {
+    const text = typed.trim();
+    if (!text || !currentList) return;
     const problem = await refused(api.POST("/v1/lists/{list_id}/items", { params: { path: { list_id: currentList.id } }, body: { text } }), "Could not add item.");
     setNote(problem);
     if (!problem) setNewItemText("");
@@ -182,7 +183,7 @@ export default function Lists() {
             placeholderTextColor={color.text.muted}
             value={newItemText}
             onChangeText={setNewItemText}
-            onSubmitEditing={() => void addItem()}
+            onSubmitEditing={(e) => void addItem(e?.nativeEvent?.text)}
             returnKeyType="done"
             style={[ty.body, { flex: 1, color: color.text.primary }]}
           />
