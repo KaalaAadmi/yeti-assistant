@@ -338,3 +338,12 @@ test("when someone else signs in, nothing on screen from before is kept", async 
   await waitFor(() => expect(screen.queryByText(/your last way to approve/)).toBeNull());
   await inTheApp();
 });
+
+test("the Google link says so when core can't be reached, rather than connecting for ever", async () => {
+  store.set("yeti.session", JSON.stringify({ refresh: "r0", sub: "arnav" }));
+  global.fetch = jest.fn(async () => {
+    throw new TypeError("offline");
+  }) as never;
+  await open("/connect-google?state=st&code=cd");
+  await screen.findByText(/can't reach/i);
+});

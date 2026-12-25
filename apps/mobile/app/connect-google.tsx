@@ -13,12 +13,12 @@ const tried = new Set<string>(); // a state works once, so it is sent once
 
 export default function ConnectGoogle() {
   const { state, code } = useLocalSearchParams<{ state?: string; code?: string }>();
-  const { me, api } = useSession();
+  const { me, api, problem } = useSession();
   const router = useRouter();
   const [said, setSaid] = useState("Connecting your calendar…");
 
   useEffect(() => {
-    if (me === undefined) return;
+    if (me === undefined) return problem ? setSaid(problem) : undefined;
     if (!me) return setSaid("Sign in to the app first, then press Connect again.");
     if (!state || !code) return setSaid("That link isn't complete. Press Connect again.");
     if (tried.has(state)) return;
@@ -27,7 +27,7 @@ export default function ConnectGoogle() {
       ({ response, error }) => setSaid(response.ok ? "Your calendar is connected." : why(error)),
       () => setSaid("I can't reach YETI right now."),
     );
-  }, [me, api, state, code]);
+  }, [me, api, problem, state, code]);
 
   return (
     <Screen>
