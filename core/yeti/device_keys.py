@@ -86,6 +86,12 @@ def parse(device_id: UUID, platform: str, text: str, status: str = "active") -> 
 SIGN_IN_DAYS = 7
 
 
+class StaleSignIn(Exception):
+    """A first approval method with no sign-in in the last ten minutes."""
+
+    words = "Sign out and in again, then add this within 10 minutes of signing in."
+
+
 class DeviceKeys:
     def __init__(self, store, bus: Bus, approvals=None, outbox=None, live=None, clock=None):
         self._store = store
@@ -110,16 +116,41 @@ class DeviceKeys:
             self._sign_in_slot(user.id), self.clock().isoformat(), SIGN_IN_DAYS * 86400
         )
 
+    def _fresh(self, auth_time: datetime | None) -> bool:
+        if auth_time is None:
+            return False
+        age = self.clock() - auth_time
+        return -timedelta(seconds=60) <= age <= timedelta(minutes=FIRST_METHOD_MINUTES)
+
+    async def status_for(self, user: User, *, auth_time: datetime | None, token: bool) -> str:
+        """What a new approval method starts as. The person's first is `active` if they signed in
+        within the last 10 minutes; anything after it is `pending` until an approval. With a real
+        token, a first one that is not fresh is refused: nothing could ever approve it. The dev
+        login keeps no session, so its sign-in time is the one `signed_in` noted."""
+        if not token and auth_time is None:
+            if raw := await self._bus.get(self._sign_in_slot(user.id)):
+                auth_time = datetime.fromisoformat(raw)
+        first = not (
+            await self._store.passkeys_of(user.id) or await self._store.phone_keys_of(user.id)
+        )
+        if first and self._fresh(auth_time):
+            return "active"
+        if first and token:
+            raise StaleSignIn
+        return "pending"
+
     async def register(
-        self, user: User, platform: str, public_key: str, *, auth_time: datetime | None = None
+        self,
+        user: User,
+        platform: str,
+        public_key: str,
+        *,
+        auth_time: datetime | None = None,
+        token: bool = False,
     ) -> tuple[UUID, str]:
-        """Register a phone key.
-        - First method: no passkey and no active phone, and the person signed in within the last 10
-          minutes -> active at once. With no sign-in on record the window counts as closed.
-        - Otherwise it starts `pending` and an `add_device` approval is made. Only the person's
-          passkey or another active phone of theirs can decide it.
-        A pending key of the same platform that was never approved is dropped: one at a time.
-        Returns (device_id, status).
+        """Register a phone key. `token`: signed in with an access token, whose `auth_time` is
+        then the only sign-in time there is. A pending key of the same platform that was never
+        approved is dropped: one at a time. Returns (device_id, status).
         """
         if user.id is None or user.role == "guest" or platform not in PLATFORMS:
             raise BadProof
@@ -128,22 +159,19 @@ class DeviceKeys:
         except (ValueError, TypeError):
             raise BadProof from None
 
-        if auth_time is None and (raw := await self._bus.get(self._sign_in_slot(user.id))):
-            auth_time = datetime.fromisoformat(raw)
-        recent = auth_time is not None and (self.clock() - auth_time) <= timedelta(
-            minutes=FIRST_METHOD_MINUTES
-        )
-        first = not (
-            await self._store.passkeys_of(user.id) or await self._store.phone_keys_of(user.id)
-        )
-        status = "active" if first and recent else "pending"
+        status = await self.status_for(user, auth_time=auth_time, token=token)
 
         for p in await self._store.phones(user.id):
             if p["status"] == "pending" and p["platform"] == platform:
                 await self._store.remove_phone(p["id"])
         device_id = await self._store.add_phone_key(user.id, platform, stored(point), status=status)
 
-        dev_name = "iPhone" if platform == "ios" else "Android phone"
+        await self.added(user, device_id, platform, status)
+        return device_id, status
+
+    async def added(self, user: User, device_id: UUID, platform: str, status: str) -> None:
+        """Ask for the approval a pending method needs, and tell the person either way."""
+        dev_name = {"ios": "iPhone", "android": "Android phone", "web": "browser"}[platform]
         if status == "pending" and self.approvals:
             summary = f"Use a new {dev_name} for approvals?"
             need = SimpleNamespace(
@@ -175,7 +203,6 @@ class DeviceKeys:
         await self._announce(
             user.id, f"A new {dev_name} was added for approvals. Not you? Remove it in Settings."
         )
-        return device_id, status
 
     async def _announce(self, user_id: UUID, text: str) -> None:
         """Every add and removal is told on the web (a notice toast), to the person's other phones
@@ -239,10 +266,11 @@ class DeviceKeys:
     async def activate(self, device_id: UUID, user_id: UUID) -> None:
         """Activate a pending key, which then replaces the person's old active phone of that
         platform. A key that is not pending, or is someone else's, is left alone."""
-        mine = await self._store.phones(user_id)
-        if not any(p["id"] == device_id and p["status"] == "pending" for p in mine):
-            return
-        await self._store.activate_phone_key(device_id, user_id)
+        if not await self._store.activate_passkey(device_id, user_id):
+            mine = await self._store.phones(user_id)
+            if not any(p["id"] == device_id and p["status"] == "pending" for p in mine):
+                return
+            await self._store.activate_phone_key(device_id, user_id)
         if self.live:
             await self.live.emit(
                 [user_id],

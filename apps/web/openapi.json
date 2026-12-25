@@ -2939,6 +2939,17 @@
           "count": {
             "title": "Count",
             "type": "integer"
+          },
+          "pending": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending"
           }
         },
         "required": [

@@ -57,7 +57,12 @@ export function Approvals({ me }: { me: Me }) {
       if (!opts.data) throw new Error();
       const credential = await createPasskey(opts.data);
       const done = await api(me.role).POST("/v1/passkeys", { body: { credential } });
-      setNote(done.data ? "This browser is registered." : "That didn't work. Please try again.");
+      const why = (done.error as { detail?: unknown } | undefined)?.detail; // e.g. sign in again
+      setNote(
+        !done.data ? (typeof why === "string" ? why : "That didn't work. Please try again.")
+        : done.data.pending ? "Approve this browser with a device you already use, then it can approve too."
+        : "This browser is registered.",
+      );
     } catch {
       setNote("That didn't work. Please try again.");
     }

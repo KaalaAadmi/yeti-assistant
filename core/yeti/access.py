@@ -316,19 +316,37 @@ class PgAccess:
     async def passkeys_of(self, user_id: UUID) -> list[Passkey]:
         rows = await self._pool.fetch(
             "SELECT id, approval_pubkey FROM devices"
-            " WHERE user_id = $1 AND platform = 'web' AND approval_pubkey IS NOT NULL",
+            " WHERE user_id = $1 AND platform = 'web' AND approval_pubkey IS NOT NULL"
+            " AND COALESCE(status, 'active') = 'active'",
             user_id,
         )
         return [Passkey.parse(r["id"], r["approval_pubkey"]) for r in rows]
 
-    async def add_passkey(self, user_id: UUID, stored: str) -> UUID:
+    async def add_passkey(self, user_id: UUID, stored: str, status: str = "active") -> UUID:
+        if status == "pending":  # one waiting at a time, as with phones
+            await self._pool.execute(
+                "DELETE FROM devices WHERE user_id = $1 AND platform = 'web'"
+                " AND status = 'pending'",
+                user_id,
+            )
         return await self._pool.fetchval(
-            "INSERT INTO devices (id, user_id, platform, approval_pubkey, last_seen)"
-            " VALUES ($1, $2, 'web', $3, now()) RETURNING id",
+            "INSERT INTO devices (id, user_id, platform, approval_pubkey, status, last_seen)"
+            " VALUES ($1, $2, 'web', $3, $4, now()) RETURNING id",
             uuid4(),
             user_id,
             stored,
+            status,
         )
+
+    async def activate_passkey(self, device_id: UUID, user_id: UUID) -> bool:
+        """This one browser, leaving the person's others as they are."""
+        done = await self._pool.execute(
+            "UPDATE devices SET status = 'active', last_seen = now()"
+            " WHERE id = $1 AND user_id = $2 AND platform = 'web' AND status = 'pending'",
+            device_id,
+            user_id,
+        )
+        return done == "UPDATE 1"
 
     async def set_sign_count(self, device_id: UUID, count: int) -> None:
         await self._pool.execute(

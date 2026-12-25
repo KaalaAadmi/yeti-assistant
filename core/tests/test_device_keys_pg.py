@@ -97,3 +97,16 @@ async def test_remove_phone_only_removes_phones(world):
     await access.remove_phone(passkey)
     assert len(await access.passkeys_of(me)) == 1
     assert await access.phone_owner(passkey) is None
+
+
+async def test_a_pending_passkey_cannot_approve_and_activating_it_keeps_the_others(world):
+    access, _, (me, other) = world
+    stored = '{"credential_id":"%s","public_key":"AA","sign_count":0}'
+    first = await access.add_passkey(me, stored % "a")
+    await access.add_passkey(me, stored % "old", "pending")
+    second = await access.add_passkey(me, stored % "b", "pending")  # replaces the one waiting
+    assert [p.device_id for p in await access.passkeys_of(me)] == [first]
+    assert await access.activate_passkey(second, other) is False  # not theirs
+    assert await access.activate_passkey(second, me) is True
+    assert {p.device_id for p in await access.passkeys_of(me)} == {first, second}
+    assert await access.activate_passkey(second, me) is False

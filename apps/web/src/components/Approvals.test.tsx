@@ -105,3 +105,20 @@ test("a link request arrives live on link.requested", async () => {
   act(() => FakeSocket.all[0].send({ type: "link.requested" }));
   expect(await screen.findByText("Link Discord account marco#1 to you?")).toBeInTheDocument();
 });
+
+test("a browser added after the first says it waits for an approval", async () => {
+  vi.stubGlobal("navigator", { ...navigator, credentials: { create: vi.fn() } });
+  const passkey = await import("@/passkey");
+  vi.spyOn(passkey, "passkeysSupported").mockReturnValue(true);
+  vi.spyOn(passkey, "createPasskey").mockResolvedValue({});
+  vi.stubGlobal("fetch", async (input: Request) => {
+    const { pathname } = new URL(input.url);
+    const json = (body: Body) => new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
+    if (pathname === "/v1/passkeys/options") return json({ challenge: "c" });
+    if (pathname === "/v1/passkeys") return json(input.method === "GET" ? { count: 0 } : { count: 1, pending: true });
+    return json([]);
+  });
+  render(<Approvals me={{ role: "owner", name: "Arnav" }} />);
+  await userEvent.click(await screen.findByRole("button", { name: /register/i }));
+  expect(await screen.findByText(/Approve this browser with a device you already use/)).toBeInTheDocument();
+});

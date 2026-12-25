@@ -118,7 +118,7 @@ def make_executor(app: FastAPI, email_store):
                 await app.state.device_keys.activate(
                     UUID(given["device_id"]), UUID(given["user_id"])
                 )
-                return ToolResult("Phone approved and activated for approvals.", False)
+                return ToolResult("Approved: it can now approve for you.", False)
             case _:
                 raise Refused(NOT_ALLOWED)
 

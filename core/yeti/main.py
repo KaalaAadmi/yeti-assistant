@@ -66,7 +66,7 @@ from yeti.db import (
 )
 from yeti.delivery import Delivery
 from yeti.dev_seed import seed_dev_users
-from yeti.device_keys import DeviceKeys
+from yeti.device_keys import DeviceKeys, StaleSignIn
 from yeti.discord_links import NOT_LINKED, DiscordLinks, PgDiscordLinks
 from yeti.discord_out import Outcomes, PgOrigins
 from yeti.embed import GatewayEmbedder, LateEmbedder
@@ -948,7 +948,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise refuse(err) from None
         return DecisionOut(approval=approval_out(decided.approval), ran=decided.ran)
 
-    @app.get("/v1/passkeys")
+    @app.get("/v1/passkeys", response_model_exclude_none=True)
     async def passkey_count(user: Annotated[User, Depends(current_user)]) -> PasskeyCount:
         return PasskeyCount(count=len(await app.state.access.passkeys_of(user.id)))
 
@@ -959,35 +959,53 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     class PasskeyIn(BaseModel):
         credential: dict
 
-    @app.post("/v1/passkeys")
+    @app.post("/v1/passkeys", response_model_exclude_none=True)
     async def passkey_register(
-        body: PasskeyIn, user: Annotated[User, Depends(current_user)]
+        body: PasskeyIn, request: Request, user: Annotated[User, Depends(current_user)]
     ) -> PasskeyCount:
         from yeti.approvals import BadProof
 
+        claims = getattr(request.state, "claims", None)  # set when a token signed them in
+        status = "active"  # the dev login's passkey is its sign-in
         try:
-            await app.state.passkeys.register(user, body.credential)
+            if claims:
+                status = await app.state.device_keys.status_for(
+                    user, auth_time=claims.auth_time, token=True
+                )
+            device = await app.state.passkeys.register(user, body.credential, status)
         except BadProof:
             raise HTTPException(400, "That passkey didn't check out. Try again.") from None
-        return PasskeyCount(count=len(await app.state.access.passkeys_of(user.id)))
+        except StaleSignIn as err:
+            raise HTTPException(400, err.words) from None
+        if claims:
+            await app.state.device_keys.added(user, device, "web", status)
+        count = len(await app.state.access.passkeys_of(user.id))
+        return PasskeyCount(count=count, pending=True if status == "pending" else None)
 
     # --- phones: the key that signs approvals ---
     @app.post("/v1/devices/approval-key")
     @app.post("/v1/devices")
     async def register_phone(
-        body: PhoneKeyIn, user: Annotated[User, Depends(current_user)]
+        body: PhoneKeyIn, request: Request, user: Annotated[User, Depends(current_user)]
     ) -> PhoneOut:
         """Keep this phone's public key for the signed-in person.
         A new or replacing key starts pending and becomes active only through an approval,
         unless it is the person's first approval method registered within 10 minutes of sign-in."""
         from yeti.approvals import BadProof
 
+        claims = getattr(request.state, "claims", None)
         try:
             device, status = await app.state.device_keys.register(
-                user, body.platform, body.public_key
+                user,
+                body.platform,
+                body.public_key,
+                auth_time=claims.auth_time if claims else None,
+                token=claims is not None,
             )
         except BadProof:
             raise HTTPException(400, "That key can't be used for approvals.") from None
+        except StaleSignIn as err:
+            raise HTTPException(400, err.words) from None
         mine = [p for p in await app.state.access.phones(user.id) if p["id"] == device]
         if not mine:
             return PhoneOut(

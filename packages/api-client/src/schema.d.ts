@@ -3224,6 +3224,8 @@ export interface components {
         PasskeyCount: {
             /** Count */
             count: number;
+            /** Pending */
+            pending?: boolean | null;
         };
         /** PasskeyIn */
         PasskeyIn: {

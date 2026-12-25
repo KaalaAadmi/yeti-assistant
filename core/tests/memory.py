@@ -53,6 +53,7 @@ class MemoryAccess:
         self.invite_rows: dict[UUID, dict] = {}
         self.grants: dict[UUID, set[str]] = {}
         self.keys: dict[UUID, list[Passkey]] = {}
+        self.unapproved: set[UUID] = set()  # passkeys with status `pending`
         self.owner_of_key: dict[UUID, UUID] = {}
         # device id -> user_id, platform, key, status, last_seen, created_at, push_token
         self.phone_rows: dict[UUID, dict] = {}
@@ -186,10 +187,23 @@ class MemoryAccess:
 
     # passkeys
     async def passkeys_of(self, user_id):
-        return list(self.keys.get(user_id, []))
+        return [k for k in self.keys.get(user_id, []) if k.device_id not in self.unapproved]
 
-    async def add_passkey(self, user_id, stored):
+    async def activate_passkey(self, device_id, user_id):
+        mine = any(k.device_id == device_id for k in self.keys.get(user_id, []))
+        if not mine or device_id not in self.unapproved:
+            return False
+        self.unapproved.discard(device_id)
+        return True
+
+    async def add_passkey(self, user_id, stored, status="active"):
         device = uuid4()
+        if status == "pending":
+            waiting = self.unapproved
+            self.keys[user_id] = [
+                k for k in self.keys.get(user_id, []) if k.device_id not in waiting
+            ]
+            self.unapproved.add(device)
         self.keys.setdefault(user_id, []).append(Passkey.parse(device, stored))
         return device
 
