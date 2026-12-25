@@ -298,3 +298,16 @@ test("Lists: Enter adds what the keyboard holds, even if the screen has not caug
   await fireEvent(box, "submitEditing", { nativeEvent: { text: "Eggs 12" } });
   await waitFor(() => expect(writes(core)).toEqual([["POST", "/v1/lists/g/items", { text: "Eggs 12" }]]));
 });
+
+test("Notes: a half-written note is still there after going to Approvals and back", async () => {
+  await start({ "GET /v1/notes": () => json([]), "GET /v1/approvals": () => json([]), "GET /v1/discord/link-requests": () => json([]) }, "/notes");
+  await fireEvent.press(await screen.findByRole("button", { name: "New note" }));
+  await fireEvent.changeText(screen.getByLabelText("Note content"), "half written");
+  await act(async () => router.push("/approvals")); // as a notice's "View approval" does
+  await act(async () => router.back());
+  expect(screen.getByLabelText("Note content").props.value).toBe("half written");
+  // leaving with the back arrow drops it, as before
+  await fireEvent.press(screen.getByRole("button", { name: "Back to Notes" }));
+  await fireEvent.press(await screen.findByRole("button", { name: "New note" }));
+  expect(screen.getByLabelText("Note content").props.value).toBe("");
+});

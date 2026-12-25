@@ -1,5 +1,5 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useState, useRef } from "react";
 import {
   ActivityIndicator,
   ScrollView,
@@ -30,6 +30,15 @@ export default function NoteDetail() {
   const [loading, setLoading] = useState(!!id);
   const [saving, setSaving] = useState(false);
   const [noteMsg, setNoteMsg] = useState<string | null>(null);
+  const draft = useRef<string | null>(null); // the note with unsaved typing in it
+  const typed = (set: (text: string) => void) => (text: string) => {
+    draft.current = id ?? "new";
+    set(text);
+  };
+  const leave = () => {
+    draft.current = null;
+    router.back();
+  };
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -54,6 +63,8 @@ export default function NoteDetail() {
   // one mounted screen serves every note: start clean each time it is opened
   useFocusEffect(
     useCallback(() => {
+      if (draft.current === (id ?? "new")) return; // back from somewhere else: keep what was typed
+      draft.current = null;
       setTitle("");
       setBody("");
       setScope("personal");
@@ -74,7 +85,7 @@ export default function NoteDetail() {
         : api.POST("/v1/notes", { body: { title: title.trim() || null, body: body.trim(), scope } });
       const problem = await refused(sent, "Could not save note.");
       if (problem) return setNoteMsg(problem);
-      router.back();
+      leave();
     } catch {
       setNoteMsg("Could not save note.");
     } finally {
@@ -87,7 +98,7 @@ export default function NoteDetail() {
     try {
       const problem = await refused(api.PATCH("/v1/notes/{note_id}", { params: { path: { note_id: id } }, body: { deleted: true } }), "Could not delete note.");
       if (problem) return setNoteMsg(problem);
-      router.back();
+      leave();
     } catch {
       setNoteMsg("Could not delete note.");
     }
@@ -96,7 +107,7 @@ export default function NoteDetail() {
   return (
     <Screen>
       <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: space[2], paddingTop: space[2] }}>
-        <IconButton icon={ChevronLeft} label="Back to Notes" onPress={() => router.back()} />
+        <IconButton icon={ChevronLeft} label="Back to Notes" onPress={leave} />
         <Text style={[ty.h3, { flex: 1, textAlign: "center" }]} accessibilityRole="header">
           {!id ? "New Note" : mine ? "Edit Note" : "Note"}
         </Text>
@@ -121,7 +132,7 @@ export default function NoteDetail() {
               placeholder="Title (optional)"
               placeholderTextColor={color.text.muted}
               value={title}
-              onChangeText={setTitle}
+              onChangeText={typed(setTitle)}
               editable={mine}
               style={[ty.h2, { color: color.text.primary, borderBottomWidth: 1, borderBottomColor: color.border.subtle, paddingBottom: space[2] }]}
             />
@@ -131,7 +142,7 @@ export default function NoteDetail() {
               placeholder="Start typing your note..."
               placeholderTextColor={color.text.muted}
               value={body}
-              onChangeText={setBody}
+              onChangeText={typed(setBody)}
               editable={mine}
               multiline
               style={[ty.body, { minHeight: 180, color: color.text.primary, textAlignVertical: "top" }]}
