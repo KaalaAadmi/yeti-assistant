@@ -22,6 +22,9 @@ const KIND_NAME: Record<string, string> = { reminder: "Reminders", brief: "Morni
 
 type DeviceItem = components["schemas"]["PhoneOut"];
 const PHONE_STATUS: Record<string, string> = { active: "Active", pending: "Waiting for approval from your web app" };
+/** A waiting phone's approval card ends with the same code (core: `code_of`). */
+const phoneStatus = (d: DeviceItem) =>
+  d.status === "pending" ? `${PHONE_STATUS.pending} · code ${d.id.slice(0, 4).toUpperCase()}` : PHONE_STATUS[d.status ?? "active"] ?? d.status;
 type NoticeSetting = components["schemas"]["NoticeSettingOut"];
 
 export default function Settings() {
@@ -145,7 +148,7 @@ export default function Settings() {
         <TapToTalk />
         <Section title="This iPhone & Devices">
           <Text style={ty.body}>Approvals with Face ID</Text>
-          <Text style={ty.muted}>{PHONE_STATUS[devices.find((d) => d.id === deviceId)?.status ?? ""] ?? "Not registered"}</Text>
+          <Text style={ty.muted}>{mine ? phoneStatus(devices.find((d) => d.id === deviceId)!) : "Not registered"}</Text>
           <Button title={mine ? "Register this iPhone again" : "Register this iPhone"} tone="secondary" onPress={() => router.push("/register")} />
           {devices.length > 0 && (
             <View style={{ gap: space[2], marginTop: space[2] }}>
@@ -154,7 +157,7 @@ export default function Settings() {
                 <View key={d.id} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: space[1] }}>
                   <View style={{ flex: 1 }}>
                     <Text style={ty.body}>{d.platform.toUpperCase()} · {d.yours ? "Your phone" : d.person}</Text>
-                    <Text style={ty.muted}>{PHONE_STATUS[d.status ?? "active"] ?? d.status}</Text>
+                    <Text style={ty.muted}>{phoneStatus(d)}</Text>
                   </View>
                   <Button title="Remove" tone="danger" onPress={() => void removeDevice(d.id)} />
                 </View>

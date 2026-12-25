@@ -66,7 +66,7 @@ from yeti.db import (
 )
 from yeti.delivery import Delivery
 from yeti.dev_seed import seed_dev_users
-from yeti.device_keys import DeviceKeys, StaleSignIn
+from yeti.device_keys import DeviceKeys, StaleSignIn, code_of
 from yeti.discord_links import NOT_LINKED, DiscordLinks, PgDiscordLinks
 from yeti.discord_out import Outcomes, PgOrigins
 from yeti.embed import GatewayEmbedder, LateEmbedder
@@ -969,12 +969,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         claims = getattr(request.state, "claims", None)  # set when a token signed them in
         status = "active"  # the dev login's passkey is its sign-in
+        keys = app.state.device_keys
         try:
-            if claims:
-                status = await app.state.device_keys.status_for(
-                    user, auth_time=claims.auth_time, token=True
-                )
-            device = await app.state.passkeys.register(user, body.credential, status)
+            async with keys.locks[user.id]:
+                if claims:
+                    status = await keys.status_for(user, auth_time=claims.auth_time, token=True)
+                device = await app.state.passkeys.register(user, body.credential, status)
         except BadProof:
             raise HTTPException(400, "That passkey didn't check out. Try again.") from None
         except StaleSignIn as err:
@@ -982,7 +982,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if claims:
             await app.state.device_keys.added(user, device, "web", status)
         count = len(await app.state.access.passkeys_of(user.id))
-        return PasskeyCount(count=count, pending=True if status == "pending" else None)
+        if status != "pending":
+            return PasskeyCount(count=count)
+        return PasskeyCount(count=count, pending=True, code=code_of(device))
 
     # --- phones: the key that signs approvals ---
     @app.post("/v1/devices/approval-key")

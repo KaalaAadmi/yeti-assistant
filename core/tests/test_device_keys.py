@@ -138,7 +138,9 @@ def test_registering_again_replaces_the_old_key(make_settings, monkeypatch):
 
         # An add_device approval was created
         waiting = client.get("/v1/approvals", headers=ARNAV).json()
-        add_appr = next(a for a in waiting if a["summary"] == "Use a new iPhone for approvals?")
+        add_appr = next(
+            a for a in waiting if a["summary"].startswith("Use a new iPhone for approvals?")
+        )
 
         # Old key is still active and approves the new key
         done = decide(client, ARNAV, add_appr["id"], old)
@@ -561,7 +563,9 @@ def test_another_persons_key_cannot_activate_it(make_settings, monkeypatch):
         )
         new_phone.device_id = made.json()["id"]
         waiting = client.get("/v1/approvals", headers=ARNAV).json()
-        add_appr = next(a for a in waiting if a["summary"] == "Use a new iPhone for approvals?")
+        add_appr = next(
+            a for a in waiting if a["summary"].startswith("Use a new iPhone for approvals?")
+        )
 
         # Priya tries to decide Arnav's approval -> 403
         assert challenge(client, PRIYA, add_appr["id"], priya_phone).status_code == 403

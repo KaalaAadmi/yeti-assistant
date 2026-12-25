@@ -36,14 +36,20 @@ def add_phone(client, headers, platform="ios") -> SoftwarePhone:
 
 def add_approval(client, headers):
     return next(
-        a for a in client.get("/v1/approvals", headers=headers).json() if a["summary"] == ADD
+        a
+        for a in client.get("/v1/approvals", headers=headers).json()
+        if a["summary"].startswith(ADD)
     )
 
 
 def marcos_request(client) -> str:
     """The approval Marco's chat request made, apart from any add-a-phone approval."""
     ask(client, MARCO)
-    (mine,) = [a for a in client.get("/v1/approvals", headers=ARNAV).json() if a["summary"] != ADD]
+    (mine,) = [
+        a
+        for a in client.get("/v1/approvals", headers=ARNAV).json()
+        if not a["summary"].startswith(ADD)
+    ]
     return mine["id"]
 
 

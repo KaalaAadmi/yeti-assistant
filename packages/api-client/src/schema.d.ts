@@ -3222,6 +3222,8 @@ export interface components {
         };
         /** PasskeyCount */
         PasskeyCount: {
+            /** Code */
+            code?: string | null;
             /** Count */
             count: number;
             /** Pending */

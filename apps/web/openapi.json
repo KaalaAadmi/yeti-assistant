@@ -2936,6 +2936,17 @@
       },
       "PasskeyCount": {
         "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
           "count": {
             "title": "Count",
             "type": "integer"

@@ -289,14 +289,14 @@ test("people: the owner unlinks someone and lets a blocked account ask again", a
 test("Settings lists your phones in plain words with Remove, and People lets Arnav remove anyone's", async () => {
   // Mutation: print the raw status, or drop the DELETE call from removeDevice.
   phones = [
-    { id: "d1", person: "Marco", platform: "ios", status: "pending", yours: true },
+    { id: "d1aa9f00-0000", person: "Marco", platform: "ios", status: "pending", yours: true },
     { id: "d2", person: "Marco", platform: "ios", status: "active", yours: true },
   ];
   await signInAs(/Marco/);
   await userEvent.click(await screen.findByRole("button", { name: "Settings" }));
-  expect(await screen.findByText(/Waiting for approval from your web app/)).toBeInTheDocument();
-  await userEvent.click(screen.getByRole("button", { name: "Remove device d1" }));
-  await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.url === "/v1/devices/d1")).toBe(true));
+  expect(await screen.findByText(/Waiting for approval from your web app · code D1AA/)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Remove device d1aa9f00-0000" }));
+  await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.url === "/v1/devices/d1aa9f00-0000")).toBe(true));
   await waitFor(() => expect(screen.queryByText(/Waiting for approval from your web app/)).not.toBeInTheDocument());
   cleanup();
   window.sessionStorage.clear();

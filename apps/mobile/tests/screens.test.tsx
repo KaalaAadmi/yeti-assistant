@@ -324,14 +324,17 @@ const PHONES = (status: S["PhoneOut"]["status"]): S["PhoneOut"][] => [
 
 test.each<[S["PhoneOut"]["status"], string]>([
   ["active", "Active"],
-  ["pending", "Waiting for approval from your web app"],
+  ["pending", "Waiting for approval from your web app · code D-MI"],
 ])("Settings says a %s phone is '%s' and lists the person's phones", async (status, words) => {
   // Mutation: print the raw status, or ignore which phone is this one.
   await signedInAs("owner", "Arnav Bhattacharya");
   await SecureStore.setItemAsync("yeti.device-id", "d-mine");
   await start({ ...NONE, "GET /v1/me": () => json(me()), "GET /v1/devices": () => json(PHONES(status)), "GET /v1/notices/settings": () => json([]) }, "/settings");
   // once under "Approvals with Face ID" (this phone) and once in the list
-  expect((await screen.findAllByText(words)).length).toBeGreaterThanOrEqual(2);
+  // each waiting row ends with its own code, so match the words before it
+  const said = words.split(" · code")[0];
+  expect((await screen.findAllByText(new RegExp(`^${said}`))).length).toBeGreaterThanOrEqual(2);
+  expect(screen.getAllByText(words).length).toBeGreaterThanOrEqual(1);
   expect(screen.getAllByText("Remove")).toHaveLength(2);
 });
 
@@ -362,4 +365,11 @@ test("a reply's sources are chips, and an address in it is a link; both open in 
   await fireEvent.press(await screen.findByRole("link", { name: "Luas service updates" }));
   await fireEvent.press(screen.getByRole("link", { name: "https://example.org/a" }));
   expect(opened.mock.calls).toEqual([["https://example.com/luas"], ["https://example.org/a"]]);
+});
+
+test("a waiting phone shows the code its approval card ends with", async () => {
+  const waiting = { id: "9f78979d-af2c", person: "Arnav", platform: "ios", status: "pending", yours: true, last_seen: null } satisfies S["PhoneOut"];
+  await signedInAs("owner", "Arnav Bhattacharya");
+  await start({ ...NONE, "GET /v1/me": () => json(me()), "GET /v1/devices": () => json([waiting]), "GET /v1/notices/settings": () => json([]) }, "/settings");
+  expect(await screen.findByText("Waiting for approval from your web app · code 9F78")).toBeTruthy();
 });

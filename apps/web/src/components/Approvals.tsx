@@ -60,7 +60,7 @@ export function Approvals({ me }: { me: Me }) {
       const why = (done.error as { detail?: unknown } | undefined)?.detail; // e.g. sign in again
       setNote(
         !done.data ? (typeof why === "string" ? why : "That didn't work. Please try again.")
-        : done.data.pending ? "Approve this browser with a device you already use, then it can approve too."
+        : done.data.pending ? `Approve this browser with a device you already use, then it can approve too. Approve only the card with code ${done.data.code}.`
         : "This browser is registered.",
       );
     } catch {

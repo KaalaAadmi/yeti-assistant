@@ -147,7 +147,7 @@ export function Settings({ me }: { me: Me }) {
           <div key={d.id} className="setting">
             <div>
               <strong>{PHONE[d.platform]}</strong> ({d.yours ? "Your phone" : d.person}){" "}
-              <span className="muted">· {d.status === "pending" ? "Waiting for approval from your web app" : "Active"}</span>
+              <span className="muted">· {d.status === "pending" ? `Waiting for approval from your web app · code ${d.id.slice(0, 4).toUpperCase()}` : "Active"}</span>
             </div>
             <button onClick={() => void removeDevice(d.id)} aria-label={`Remove device ${d.id}`}>Remove</button>
           </div>

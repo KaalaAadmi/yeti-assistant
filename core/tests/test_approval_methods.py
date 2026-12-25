@@ -82,9 +82,9 @@ def test_a_second_passkey_waits_for_the_first_and_cannot_approve_until_then(sign
     client, _, token = signed
     first, _ = passkey(client, token())
     second, got = passkey(client, token())  # fresh or not: there is a method already
-    assert got.json() == {"count": 1, "pending": True}
+    assert got.json() == {"count": 1, "pending": True, "code": got.json()["code"]}
     (card,) = pending(client, token())
-    assert card["summary"] == "Use a new browser for approvals?"
+    assert card["summary"] == f"Use a new browser for approvals? Code {got.json()['code']}."
     refused = decide(client, token(), card["id"], second)
     assert refused.status_code != 200 or refused.json()["ran"] is False
     done = decide(client, token(), card["id"], first)
@@ -108,3 +108,82 @@ def test_a_phone_after_a_passkey_waits_for_the_passkey(signed):
     assert phone(client, token(age=3600)).json()["status"] == "pending"
     (card,) = pending(client, token())
     assert decide(client, token(), card["id"], first).json()["ran"] is True
+
+
+def test_removing_a_phone_does_not_reopen_the_first_method_for_an_older_sign_in(signed):
+    """A stolen token would otherwise delete the owner's phone and add its own, active."""
+    client, _, token = signed
+    stolen = token(age=60)
+    mine = phone(client, stolen).json()["id"]
+    assert client.delete(f"/v1/devices/{mine}", headers=stolen).status_code == 204
+    again = phone(client, stolen)
+    assert again.status_code == 400, again.text
+    assert passkey(client, stolen)[1].status_code == 400
+    assert phone(client, token(age=-2)).json()["status"] == "active"  # signed in since
+
+
+@pytest.mark.parametrize("kind", ["phone", "browser"])
+def test_replacing_a_waiting_method_withdraws_its_card_and_the_code_tells_them_apart(signed, kind):
+    client, _, token = signed
+    first, _ = passkey(client, token())
+    add = (
+        (lambda: phone(client, token()))
+        if kind == "phone"
+        else (lambda: passkey(client, token())[1])
+    )
+    one = add().json()
+    (old,) = pending(client, token())
+    two = add().json()
+    (card,) = pending(client, token())  # one card, not two identical ones
+    assert card["id"] != old["id"]
+    code = two["id"][:4].upper() if kind == "phone" else two["code"]
+    assert card["summary"].endswith(f"Code {code}.")
+    assert one != two
+    late = decide(client, token(), old["id"], first)
+    assert late.status_code != 200 or late.json()["ran"] is False
+
+
+def test_an_approval_that_activates_nothing_does_not_say_it_did(signed):
+    client, access, token = signed
+    first, _ = passkey(client, token())
+    waiting = phone(client, token()).json()["id"]
+    (card,) = pending(client, token())
+    client.delete(f"/v1/devices/{waiting}", headers=token())
+    done = decide(client, token(), card["id"], first).json()
+    assert done["approval"]["outcome"] == "failed"
+    assert done["approval"]["result"] == "That device is no longer waiting. Add it again."
+
+
+def test_two_first_phones_at_once_leave_only_one_active(signed):
+    client, _, token = signed
+    headers = token()
+    me = client.get("/v1/me", headers=headers).json()
+    user = User(UUID(me["id"]), "Priya", "partner")
+    keys = client.app.state.device_keys
+    real = keys._store.phones
+
+    async def slow(user_id):
+        rows = await real(user_id)
+        await asyncio.sleep(0.01)  # a database answers later than memory does
+        return rows
+
+    keys._store.phones = slow
+
+    async def both():
+        now = keys.clock()
+        return await asyncio.gather(
+            *(
+                keys.register(user, p, SoftwarePhone(p).public_key(), auth_time=now, token=True)
+                for p in ("ios", "android")
+            )
+        )
+
+    assert sorted(status for _, status in client.portal.call(both)) == ["active", "pending"]
+
+
+def test_a_guest_registers_nothing(make_settings, monkeypatch):
+    client, users, _, idp = house(make_settings, monkeypatch)
+    with client:
+        bind(users, guest="g")
+        headers = bearer(idp.mint("g", auth_time=int(time.time())))
+        assert passkey(client, headers)[1].status_code == 400

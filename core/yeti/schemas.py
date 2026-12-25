@@ -136,6 +136,7 @@ class DecisionOut(BaseModel):
 class PasskeyCount(BaseModel):
     count: int  # the ones that can approve
     pending: bool | None = None  # true: the one just added waits for an approval
+    code: str | None = None  # and the code its approval card ends with
 
 
 class PhoneKeyIn(BaseModel):
