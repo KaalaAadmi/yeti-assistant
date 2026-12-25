@@ -3,7 +3,8 @@
 import { RefusedRefresh } from "./oidc";
 
 export type TokenAnswer = { access_token: string; refresh_token?: string; expires_in?: number; id_token?: string };
-export type Saved = { refresh: string; sub: string };
+/** `authTime`: when the person signed in at the issuer (seconds). A refresh keeps it. */
+export type Saved = { refresh: string; sub: string; authTime?: number };
 export type Store = {
   load: () => Promise<Saved | null>;
   save: (saved: Saved) => Promise<void>;
@@ -24,6 +25,7 @@ type Options = {
 };
 
 const EARLY = 60_000; // refresh this long before the access token expires
+const FRESH = 9.5 * 60_000; // core wants a sign-in under 10 minutes old to add or remove a device
 
 export function createSession({ store, refresh, revoke, onEnd, onAccount, awake = () => true, now = Date.now }: Options) {
   let held: Saved | null = null;
@@ -81,7 +83,7 @@ export function createSession({ store, refresh, revoke, onEnd, onAccount, awake 
           if (answer.refresh_token) drop(answer.refresh_token);
           return null;
         }
-        held = { sub: using.sub, refresh: answer.refresh_token ?? using.refresh };
+        held = { ...using, refresh: answer.refresh_token ?? using.refresh };
         await write(); // saved before anything waiting goes on
         if (mine !== generation) return null;
         keep(answer);
@@ -114,12 +116,13 @@ export function createSession({ store, refresh, revoke, onEnd, onAccount, awake 
     current: () => access?.token ?? null,
     end,
     /** After a sign-in. True when it brought a different person than the one signed in. */
-    async start(answer: TokenAnswer, sub: string): Promise<boolean> {
+    async start(answer: TokenAnswer, sub: string, authTime?: number): Promise<boolean> {
       if (!answer.refresh_token) throw new Error("The sign-in server gave no refresh token.");
-      const was = forget();
+      // a web sign-in comes back to a fresh page, so who was here is read from the store
+      const was = forget() ?? (await store.load().catch(() => null));
       if (was && was.refresh !== answer.refresh_token) drop(was.refresh);
       tokens = true;
-      held = { sub, refresh: answer.refresh_token };
+      held = { sub, refresh: answer.refresh_token, ...(authTime && { authTime }) };
       keep(answer);
       await write();
       return !!was && was.sub !== sub;
@@ -133,6 +136,8 @@ export function createSession({ store, refresh, revoke, onEnd, onAccount, awake 
       return true;
     },
     sub: () => held?.sub ?? null,
+    /** Signed in too long ago to add an approval device. Unknown counts as fresh: core decides. */
+    stale: () => !!held?.authTime && now() - held.authTime * 1000 > FRESH,
     /** `fetch` that signs requests to core, and only to core. */
     fetch(coreUrl: string, base?: typeof fetch): typeof fetch {
       const net: typeof fetch = (input, init) => (base ?? fetch)(input, init);

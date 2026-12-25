@@ -57,11 +57,11 @@ export async function revokeToken(
 export function checkIdToken(
   idToken: string | undefined,
   expected: { issuer: string; clientId: string; nonce: string; now?: number },
-): { sub: string } {
+): { sub: string; authTime?: number } {
   const bad = new Error("The sign-in server's answer didn't check out.");
   const part = idToken?.split(".")[1];
   if (!part || !expected.nonce) throw bad;
-  let claims: { iss?: string; aud?: string | string[]; sub?: string; exp?: number; nonce?: string };
+  let claims: { iss?: string; aud?: string | string[]; sub?: string; exp?: number; nonce?: string; auth_time?: number };
   try {
     claims = JSON.parse(atob(part.replace(/-/g, "+").replace(/_/g, "/")));
   } catch {
@@ -71,7 +71,7 @@ export function checkIdToken(
   const forUs = Array.isArray(claims.aud) ? claims.aud.includes(expected.clientId) : claims.aud === expected.clientId;
   if (claims.iss !== expected.issuer || !forUs || claims.nonce !== expected.nonce) throw bad;
   if (typeof claims.exp !== "number" || claims.exp < now - 60 || !claims.sub) throw bad;
-  return { sub: claims.sub };
+  return { sub: claims.sub, ...(typeof claims.auth_time === "number" && { authTime: claims.auth_time }) };
 }
 
 export type AuthConfig = { dev_login: boolean; issuer: string | null; client_id: string | null };

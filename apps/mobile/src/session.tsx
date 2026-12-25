@@ -42,6 +42,8 @@ type Ctx = {
   imageHeaders: () => Promise<Record<string, string>>;
   /** Runs a call core may refuse for an old sign-in: signs in again, then runs it once more. */
   fresh: <T extends Answer>(call: () => Promise<T>) => Promise<T>;
+  /** Signs in again if the sign-in is too old to add a device. False: don't go on. */
+  freshFirst: () => Promise<boolean>;
 };
 
 const SessionContext = createContext<Ctx | null>(null);
@@ -145,28 +147,34 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const got = await askIssuer();
     if (!got) return false;
     await SecureStore.deleteItemAsync(USER).catch(() => {});
-    await tokens.start(got.answer, got.sub);
+    await tokens.start(got.answer, got.sub, got.authTime);
     setRemoved(false);
     await whoAmI();
     return tokens.signedIn();
+  }, [tokens, whoAmI]);
+
+  /** Signs in again. False when it didn't happen, or brought someone else. */
+  const signInAgain = useCallback(async () => {
+    const got = await askIssuer(true);
+    if (!got) return false;
+    if (!(await tokens.start(got.answer, got.sub, got.authTime))) return true;
+    // someone else signed in: nothing of the first person's carries over, the action least of all
+    await forgetPerson();
+    await whoAmI();
+    return false;
   }, [tokens, whoAmI]);
 
   const fresh = useCallback(
     async <T extends Answer>(call: () => Promise<T>): Promise<T> => {
       const first = await call();
       if (!first.response.headers?.get("x-yeti-sign-in-again") || !tokens.signedIn()) return first;
-      const got = await askIssuer(true);
-      if (!got) return first;
-      if (await tokens.start(got.answer, got.sub)) {
-        // someone else signed in: nothing of the first person's carries over, the action least of all
-        await forgetPerson();
-        await whoAmI();
-        return first;
-      }
-      return call();
+      return (await signInAgain()) ? call() : first;
     },
-    [tokens, whoAmI],
+    [tokens, signInAgain],
   );
+
+  /** Before making a new key: an old sign-in is renewed first. */
+  const freshFirst = useCallback(async () => !tokens.stale() || signInAgain(), [tokens, signInAgain]);
 
   const imageHeaders = useCallback(async (): Promise<Record<string, string>> => {
     const token = await tokens.token().catch(() => null);
@@ -175,8 +183,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const api = useMemo(() => apiFor(me?.role), [apiFor, me?.role]);
   const value = useMemo(
-    () => ({ me, signIn, signInWithAccount, signOut, removed, problem, retry: () => setAttempt((n) => n + 1), api, authFetch, imageHeaders, fresh }),
-    [me, signIn, signInWithAccount, signOut, removed, problem, api, authFetch, imageHeaders, fresh],
+    () => ({ me, signIn, signInWithAccount, signOut, removed, problem, retry: () => setAttempt((n) => n + 1), api, authFetch, imageHeaders, fresh, freshFirst }),
+    [me, signIn, signInWithAccount, signOut, removed, problem, api, authFetch, imageHeaders, fresh, freshFirst],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

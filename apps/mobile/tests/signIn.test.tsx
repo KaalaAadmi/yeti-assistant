@@ -295,3 +295,12 @@ test("the link back from the web finishes Google Calendar with the app's own sig
   const [call] = w.calls("/v1/connect/google/finish");
   expect([call.body, call.auth?.startsWith("Bearer ")]).toEqual([{ state: "st", code: "cd" }, true]);
 });
+
+test("registering with a sign-in over ten minutes old signs in again first", async () => {
+  store.set("yeti.session", JSON.stringify({ refresh: "r0", sub: "arnav", authTime: now() - 3600 }));
+  const w = world({ routes: { "POST /v1/devices/approval-key": () => json({ id: "d9", status: "active" } as never) } });
+  await open("/register");
+  fireEvent.press(await screen.findByRole("button", { name: "Register with Face ID" }));
+  await waitFor(() => expect(store.get("yeti.device-id")).toBe("d9"));
+  expect(w.asked.map((u) => u.searchParams.get("prompt"))).toEqual(["login"]);
+});

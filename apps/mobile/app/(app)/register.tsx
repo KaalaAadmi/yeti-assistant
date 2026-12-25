@@ -11,7 +11,7 @@ import { color, radius, space, ty } from "../../src/theme";
 import { Button, Screen } from "../../src/ui";
 
 export default function Register() {
-  const { api, fresh } = useSession();
+  const { api, fresh, freshFirst } = useSession();
   const router = useRouter();
   const [simulator, setSimulator] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -23,6 +23,7 @@ export default function Register() {
   async function go() {
     setNote(null);
     try {
+      if (!(await freshFirst())) return;
       const phone = await registerThisPhone(api, fresh);
       success();
       if (phone.status === "pending") setWaiting(phone.id.slice(0, 4).toUpperCase());

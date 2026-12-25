@@ -226,6 +226,29 @@ describe("the token session", () => {
     expect(saved).toEqual({ refresh: "r2", sub: "me" });
   });
 
+  it("knows a sign-in too old to add a device, and keeps that through a refresh", async () => {
+    const w = world();
+    await w.session.start({ access_token: "a1", refresh_token: "r1", expires_in: 600 }, "me", 1000);
+    expect(w.session.stale()).toBe(false);
+    w.later(600);
+    await w.session.token();
+    expect([w.session.stale(), w.saved()?.authTime]).toEqual([true, 1000]);
+  });
+
+  it("after a page reload, still knows who was signed in and revokes their token", async () => {
+    let saved: Saved | null = { sub: "me", refresh: "r-old" };
+    const revoke = vi.fn(async () => {});
+    const session = createSession({
+      store: { load: async () => saved, save: async (s) => void (saved = s), clear: async () => void (saved = null) },
+      refresh: async () => ({ access_token: "a", refresh_token: "r9" }),
+      revoke,
+      onEnd: () => {},
+      onAccount: () => {},
+    });
+    expect(await session.start({ access_token: "a1", refresh_token: "r1" }, "someone-else")).toBe(true);
+    expect(revoke).toHaveBeenCalledWith("r-old");
+  });
+
   it("says when signing in again brought someone else, and revokes what was held", async () => {
     const w = world();
     expect(await w.signIn("me")).toBe(false);

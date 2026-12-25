@@ -23,7 +23,7 @@ export const store: Store = {
 
 /** Shows the issuer's sign-in page. Null when the person closed it. `again` makes them sign in even
  *  if the issuer still remembers them, so core sees a fresh sign-in. */
-export async function askIssuer(again = false): Promise<{ answer: TokenAnswer; sub: string } | null> {
+export async function askIssuer(again = false): Promise<{ answer: TokenAnswer; sub: string; authTime?: number } | null> {
   const { meta, clientId } = await server.server();
   const nonce = Crypto.randomUUID();
   const request = new AuthRequest({
@@ -43,6 +43,6 @@ export async function askIssuer(again = false): Promise<{ answer: TokenAnswer; s
     { clientId, code: result.params.code, redirectUri: REDIRECT, extraParams: { code_verifier: request.codeVerifier! } },
     discovery,
   );
-  const { sub } = checkIdToken(got.idToken, { issuer: meta.issuer, clientId, nonce });
-  return { answer: { access_token: got.accessToken, refresh_token: got.refreshToken, expires_in: got.expiresIn }, sub };
+  const { sub, authTime } = checkIdToken(got.idToken, { issuer: meta.issuer, clientId, nonce });
+  return { answer: { access_token: got.accessToken, refresh_token: got.refreshToken, expires_in: got.expiresIn }, sub, authTime };
 }
