@@ -2,32 +2,32 @@
 
 ## Architecture at a glance
 
-_Diagram: The K8 Plus runs the house and YETI; the AI box adds model power (YETI architecture · 2 boxes, 3 ways in)_
+*Diagram: The K8 Plus runs the house and YETI; the AI box adds model power (YETI architecture · 2 boxes, 3 ways in)*
 
-- Voice PE in the room · Hey Yeti, mic and speaker
-- YETI apps · iOS, Android, web, laptop
-- Discord, Open WebUI · chat fallbacks
-- K8 Plus · always on, runs the house
-  - Home Assistant · voice: STT, voice ID, TTS
-  - YETI core (highlighted) · agent, policy, routines, log
-  - Vault sync · CouchDB + LiveSync bridge
-  - Shared Postgres + Valkey · log, memory index, state
-  - MCP tool servers · home, notes, web, browser...
-  - LiteLLM + OmniRoute · local first, cloud fallback
-- MS-S1 Max · models and isolated work
-  - Immich ML · faces, photo search
-  - Coding sandbox · one container per job
-  - ComfyUI · image and video jobs
-  - llama-swap · all model roles
-- Voice PE in the room → Home Assistant
-- YETI apps → YETI core
-- Discord, Open WebUI → YETI core
-- Home Assistant → YETI core
-- YETI core → Vault sync
-- YETI core → MCP tool servers
-- YETI core → Shared Postgres + Valkey
-- YETI core → LiteLLM + OmniRoute
-- LiteLLM + OmniRoute → llama-swap
++ Voice PE in the room · Hey Yeti, mic and speaker
++ YETI apps · iOS, Android, web, laptop
++ Discord, Open WebUI · chat fallbacks
++ K8 Plus · always on, runs the house
+  + Home Assistant · voice: STT, voice ID, TTS
+  + YETI core (highlighted) · agent, policy, routines, log
+  + Vault sync · CouchDB + LiveSync bridge
+  + Shared Postgres + Valkey · log, memory index, state
+  + MCP tool servers · home, notes, web, browser...
+  + LiteLLM + OmniRoute · local first, cloud fallback
++ MS-S1 Max · models and isolated work
+  + Immich ML · faces, photo search
+  + Coding sandbox · one container per job
+  + ComfyUI · image and video jobs
+  + llama-swap · all model roles
++ Voice PE in the room → Home Assistant
++ YETI apps → YETI core
++ Discord, Open WebUI → YETI core
++ Home Assistant → YETI core
++ YETI core → Vault sync
++ YETI core → MCP tool servers
++ YETI core → Shared Postgres + Valkey
++ YETI core → LiteLLM + OmniRoute
++ LiteLLM + OmniRoute → llama-swap
 
 Every request lands in YETI core on the K8 Plus. It reads and writes the vault and its database there, calls tools through MCP servers, and asks LiteLLM for a model role; LiteLLM sends that to the AI box's llama-swap, or to free and then capped cloud models until the AI box arrives.
 
@@ -35,38 +35,38 @@ Every request lands in YETI core on the K8 Plus. It reads and writes the vault a
 
 The K8 Plus runs everything the house depends on, including YETI itself, speech and the embedding model, so lights, routines, voice and memory search keep working while the AI box reboots. The AI box runs only the heavy models and the isolated workloads.
 
-| Box                                            | Runs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Why there                                                            |
-| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| K8 Plus (Dublin, Ubuntu Server 26.04, 32GB)    | YETI core, its workers, Valkey; the shared Postgres 17 + pgvector (one database per app); LiteLLM and OmniRoute; speech-to-text (Parakeet), voiceprints (ECAPA), voice (Kokoro); embeddings (Qwen3-Embedding-0.6B) and the small private model while waiting for the AI box; Home Assistant stack; Caddy, AdGuard; media stack; monitoring; Glance; Authentik; cloudflared; Nextcloud; Firefly; Immich server with its own database; CouchDB + livesync-bridge; Miniflux; SearXNG; Backrest; YETI's browser (fenced network); SuggestArr, Boxarr, Blockbusterr, Chaptarr + Audiobookshelf, Tdarr; Sherpa and yeti-discord (the two Discord bots); Paperless-ngx; Mealie | Always on, low power, unaffected by GPU driver updates               |
-| MS-S1 Max (Dublin, Ubuntu Server 26.04, 128GB) | llama-swap: fast, deep, coder, writer, vision and private models; ComfyUI for image and video jobs; Immich machine learning (larger CLIP model); the coding sandbox and app previews; the models ShotListed uses (ShotListed itself runs on the K8 Plus, with photos from Immich)                                                                                                                                                                                                                                                                                                                                                                                       | GPU and memory; risky workloads kept off the box that runs the house |
-| Free cloud (until the AI box arrives)          | Groq (`yeti-fast`), OpenRouter free (`yeti-deep`), Gemini free (`yeti-backup`), and OmniRoute's API-key providers (Cerebras, NVIDIA NIM, Cloudflare) as extra free capacity                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Free; test data only                                                 |
-| Paid cloud (capped)                            | OpenRouter models (DeepSeek V4-Flash as the cheap default), Claude via OpenRouter                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Fallback when local models fail; €20 a month                         |
+| Box | Runs | Why there |
+| --- | --- | --- |
+| K8 Plus (Dublin, Ubuntu Server 26.04, 32GB) | YETI core, its workers, Valkey; the shared Postgres 17 + pgvector (one database per app); LiteLLM and OmniRoute; speech-to-text (Parakeet), voiceprints (ECAPA), voice (Kokoro); embeddings (Qwen3-Embedding-0.6B) and the small private model while waiting for the AI box; Home Assistant stack; Caddy, AdGuard; media stack; monitoring; Glance; Authentik; cloudflared; Nextcloud; Firefly; Immich server with its own database; CouchDB + livesync-bridge; Miniflux; SearXNG; Backrest; YETI's browser (fenced network); SuggestArr, Boxarr, Blockbusterr, Chaptarr + Audiobookshelf, Tdarr; Sherpa and yeti-discord (the two Discord bots); Paperless-ngx; Mealie | Always on, low power, unaffected by GPU driver updates |
+| MS-S1 Max (Dublin, Ubuntu Server 26.04, 128GB) | llama-swap: fast, deep, coder, writer, vision and private models; ComfyUI for image and video jobs; Immich machine learning (larger CLIP model); the coding sandbox and app previews; the models ShotListed uses (ShotListed itself runs on the K8 Plus, with photos from Immich) | GPU and memory; risky workloads kept off the box that runs the house |
+| Free cloud (until the AI box arrives) | Groq (`yeti-fast`), OpenRouter free (`yeti-deep`), Gemini free (`yeti-backup`), and OmniRoute's API-key providers (Cerebras, NVIDIA NIM, Cloudflare) as extra free capacity | Free; test data only |
+| Paid cloud (capped) | OpenRouter models (DeepSeek V4-Flash as the cheap default), Claude via OpenRouter | Fallback when local models fail; €20 a month |
 
 The K8 Plus also runs a small private model (Qwen3 4B) on its processor. Until the AI box is running, it handles health, money and private notes, so they never go to a free cloud model. Once the AI box is running, it stays as the private role's fallback when the AI box is down. The AI box arrived on 8 Dec 2026; its setup is in the separate "YETI AI Box Setup Runbook" doc. It talks to the K8 Plus only over Tailscale, with an access rule letting tag:k8plus reach llama-swap (8080) and Immich ML (3003), so nothing on it answers on the LAN.
 
 ## Tech stack
 
-| Layer                 | Choice                                                                                                                           |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Core service          | Python 3.13, FastAPI, Pydantic AI, uv                                                                                            |
-| Jobs and routines     | Procrastinate (job queue and scheduler on Postgres)                                                                              |
-| Database              | Shared Postgres 17 + pgvector on the K8 Plus; YETI uses its own database and login                                               |
-| Fast state and events | Valkey (presence, wake state, pub/sub to the apps)                                                                               |
-| Model gateway         | LiteLLM (official Docker image, pinned by digest), one virtual key per caller with its own budget                                |
-| Model server          | llama.cpp + llama-swap (Vulkan and ROCm builds)                                                                                  |
-| Tools                 | MCP servers (Python, FastMCP), called through YETI's policy layer                                                                |
-| Voice                 | Home Assistant Assist pipeline, Wyoming protocol, Parakeet TDT 0.6B v3 (ONNX), ECAPA-TDNN voiceprints, Kokoro 82M, microWakeWord |
-| Web                   | SearXNG, page reader, Chromium + Playwright MCP, noVNC live view                                                                 |
-| Mobile apps           | Expo (React Native), iOS and Android, Expo Router                                                                                |
-| Web app               | Next.js (standalone Docker build), served through Caddy                                                                          |
-| Laptop app            | Electron, menu-bar app                                                                                                           |
-| Shared client         | TypeScript client generated from YETI's OpenAPI spec                                                                             |
-| Sign-in               | Authentik (OpenID Connect) for every app user                                                                                    |
-| Push notifications    | Direct to Apple (APNs) and Google (FCM), content-free payloads                                                                   |
-| Monitoring            | Prometheus metrics from YETI, Grafana dashboards, LiteLLM spend reports                                                          |
-| CI                    | GitHub Actions: lint, tests, image builds; deploy over Tailscale                                                                 |
-| Request status UI     | thinking-orbs (React DOM, MIT) in the web and laptop apps; in the Expo app through DOM components ('use dom')                    |
-| Image and video       | ComfyUI on the AI box: FLUX.1-dev for images, Wan 2.2 for short clips, run as queued jobs                                        |
+| Layer | Choice |
+| --- | --- |
+| Core service | Python 3.13, FastAPI, Pydantic AI, uv |
+| Jobs and routines | Procrastinate (job queue and scheduler on Postgres) |
+| Database | Shared Postgres 17 + pgvector on the K8 Plus; YETI uses its own database and login |
+| Fast state and events | Valkey (presence, wake state, pub/sub to the apps) |
+| Model gateway | LiteLLM (official Docker image, pinned by digest), one virtual key per caller with its own budget |
+| Model server | llama.cpp + llama-swap (Vulkan and ROCm builds) |
+| Tools | MCP servers (Python, FastMCP), called through YETI's policy layer |
+| Voice | Home Assistant Assist pipeline, Wyoming protocol, Parakeet TDT 0.6B v3 (ONNX), ECAPA-TDNN voiceprints, Kokoro 82M, microWakeWord |
+| Web | SearXNG, page reader, Chromium + Playwright MCP, noVNC live view |
+| Mobile apps | Expo (React Native), iOS and Android, Expo Router |
+| Web app | Next.js (standalone Docker build), served through Caddy |
+| Laptop app | Electron, menu-bar app |
+| Shared client | TypeScript client generated from YETI's OpenAPI spec |
+| Sign-in | Authentik (OpenID Connect) for every app user |
+| Push notifications | Direct to Apple (APNs) and Google (FCM), content-free payloads |
+| Monitoring | Prometheus metrics from YETI, Grafana dashboards, LiteLLM spend reports |
+| CI | GitHub Actions: lint, tests, image builds; deploy over Tailscale |
+| Request status UI | thinking-orbs (React DOM, MIT) in the web and laptop apps; in the Expo app through DOM components ('use dom') |
+| Image and video | ComfyUI on the AI box: FLUX.1-dev for images, Wan 2.2 for short clips, run as queued jobs |
 
 ## YETI core
 
@@ -114,13 +114,13 @@ Every request has a live status that the apps show with a thinking-orbs indicato
 
 The homelab Discord server has two bots with separate tokens: Sherpa for media requests (built; `apps/sherpa` in the homelab repo) and the YETI bot, a full YETI channel that works before the apps exist and stays as a fallback after.
 
-|                     | Sherpa                                                                           | YETI bot                                                                                                                                                                                                     |
-| ------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Job                 | Search and request all seven media kinds, "it's ready" posts, who asked for what | Talk to YETI: anything the app can do; approvals only as below                                                                                                                                               |
-| Reads messages      | No: slash commands only, no Message Content intent                               | Yes: every channel it can see (Message Content intent)                                                                                                                                                       |
-| Discord permissions | View Channels, Send Messages, Embed Links                                        | View Channels, Read Message History, Send Messages, Send Messages in Threads, Create Public Threads, Embed Links, Attach Files, Add Reactions. Never Administrator, Manage Server, Manage Roles, Kick or Ban |
-| Talks to            | Seerr, Radarr, Sonarr, Lidarr, Chaptarr, Mylar3, Suwayomi                        | YETI core's app API only (REST + WebSocket), as an app would                                                                                                                                                 |
-| Runs as             | `sherpa` stack on the K8 Plus                                                    | `yeti-discord` container on the K8 Plus                                                                                                                                                                      |
+|  | Sherpa | YETI bot |
+| --- | --- | --- |
+| Job | Search and request all seven media kinds, "it's ready" posts, who asked for what | Talk to YETI: anything the app can do; approvals only as below |
+| Reads messages | No: slash commands only, no Message Content intent | Yes: every channel it can see (Message Content intent) |
+| Discord permissions | View Channels, Send Messages, Embed Links | View Channels, Read Message History, Send Messages, Send Messages in Threads, Create Public Threads, Embed Links, Attach Files, Add Reactions. Never Administrator, Manage Server, Manage Roles, Kick or Ban |
+| Talks to | Seerr, Radarr, Sonarr, Lidarr, Chaptarr, Mylar3, Suwayomi | YETI core's app API only (REST + WebSocket), as an app would |
+| Runs as | `sherpa` stack on the K8 Plus | `yeti-discord` container on the K8 Plus |
 
 **Same API as the apps.** `yeti-discord` is a thin client of core's app API with a service token, passing the Discord user it speaks for. Testing YETI through Discord therefore tests what the iOS, web and laptop apps will call: request status arrives as edits to one message (thinking, then sub-agent steps, then the answer).
 
@@ -138,29 +138,29 @@ The homelab Discord server has two bots with separate tokens: Sherpa for media r
 
 YETI only ever asks LiteLLM for a role, so switching to local models, or to a new model, is a LiteLLM config change. Qwen4-35B-A3B (open weights, Apache-2.0, 4 December 2026) is now the planned main model on the AI box: one always-loaded model covers fast, private, vision and, if it wins their test sets, deep and coder, with reasoning effort set per role. Once the AI box arrives, local is the first choice for every role and cloud is the fallback.
 
-| Role           | Used for                                                                                                                          | Now (free)                            | When the AI box arrives                                                                                                                                                      |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `yeti-fast`    | Everyday chat, home commands, routines, most sub-agents                                                                           | Groq `gpt-oss-120b`                   | Qwen4-35B-A3B (official build), always loaded, thinking off; Qwen3.6-35B-A3B stays in llama-swap as the fallback if Qwen4 misses the voice speed test on the box             |
-| `yeti-deep`    | Multi-step tasks and planning                                                                                                     | OpenRouter free models                | Qwen4-35B-A3B with thinking on (the same loaded model, so nothing to load); gpt-oss-120b on demand only if Qwen4 loses the planning test set                                 |
-| `yeti-coder`   | Coding jobs in the sandbox, background only                                                                                       | OpenRouter free models                | Qwen4-35B-A3B (the same loaded model, about 40–65 tokens/s), Nanbeige4.3-33B or Qwen3.8-27B (dense, loaded on demand, about 10 tokens/s), whichever wins the coding test set |
-| `yeti-writer`  | Long-form writing; no tools                                                                                                       | OpenRouter free models                | Mistral Small 3.2; an abliterated build is allowed here only, because this role has no tools                                                                                 |
-| `yeti-backup`  | When a model fails or hits its limits                                                                                             | Gemini free tier, OmniRoute providers | Groq `gpt-oss-120b`, then capped paid cloud (DeepSeek V4-Flash via OpenRouter)                                                                                               |
-| `yeti-private` | Anything with health, money, private notes or personal household notes                                                            | Qwen3 4B on the K8 Plus processor     | Qwen4-35B-A3B on the AI box (the same model as yeti-fast); never falls back to cloud                                                                                         |
-| `yeti-vision`  | Browser screenshots, laptop screen awareness (wardrobe tagging is not YETI’s: the Wardrobe Engine does it on its own local route) | Gemini free, test images only         | Qwen4-35B-A3B itself (it reads images and video); Qwen3-VL 8B only if reading images is worse                                                                                |
-| `yeti-embed`   | Memory and notes search                                                                                                           | Qwen3-Embedding-0.6B on the K8 Plus   | Same model, so no re-indexing                                                                                                                                                |
+| Role | Used for | Now (free) | When the AI box arrives |
+| --- | --- | --- | --- |
+| `yeti-fast` | Everyday chat, home commands, routines, most sub-agents | Groq `gpt-oss-120b` | Qwen4-35B-A3B (official build), always loaded, thinking off; Qwen3.6-35B-A3B stays in llama-swap as the fallback if Qwen4 misses the voice speed test on the box |
+| `yeti-deep` | Multi-step tasks and planning | OpenRouter free models | Qwen4-35B-A3B with thinking on (the same loaded model, so nothing to load); gpt-oss-120b on demand only if Qwen4 loses the planning test set |
+| `yeti-coder` | Coding jobs in the sandbox, background only | OpenRouter free models | Qwen4-35B-A3B (the same loaded model, about 40–65 tokens/s), Nanbeige4.3-33B or Qwen3.8-27B (dense, loaded on demand, about 10 tokens/s), whichever wins the coding test set |
+| `yeti-writer` | Long-form writing; no tools | OpenRouter free models | Mistral Small 3.2; an abliterated build is allowed here only, because this role has no tools |
+| `yeti-backup` | When a model fails or hits its limits | Gemini free tier, OmniRoute providers | Groq `gpt-oss-120b`, then capped paid cloud (DeepSeek V4-Flash via OpenRouter) |
+| `yeti-private` | Anything with health, money, private notes or personal household notes | Qwen3 4B on the K8 Plus processor | Qwen4-35B-A3B on the AI box (the same model as yeti-fast); never falls back to cloud |
+| `yeti-vision` | Browser screenshots, laptop screen awareness (wardrobe tagging is not YETI’s: the Wardrobe Engine does it on its own local route) | Gemini free, test images only | Qwen4-35B-A3B itself (it reads images and video); Qwen3-VL 8B only if reading images is worse |
+| `yeti-embed` | Memory and notes search | Qwen3-Embedding-0.6B on the K8 Plus | Same model, so no re-indexing |
 
 **Memory on the AI box.** The always-loaded set (Qwen4-35B-A3B at 4-bit with its n-gram table and vision file, about 37GB; embeddings; Immich ML; the context caches) takes about 55GB of the 128GB. A separate vision model is no longer loaded. Writer, FLUX.1-dev and Wan 2.2, plus gpt-oss-120b or a dense coder if they win their test sets, share the one remaining large slot and take turns; llama-swap and the ComfyUI queue unload one before loading the next. gpt-oss-120b (about 63GB) still fits there, with less room to spare. Images take tens of seconds to minutes; video clips take many minutes, so video runs overnight.
 
 **Speed on the AI box.** Estimates for the MS-S1 Max (Strix Halo, 128GB) with llama.cpp on Vulkan, at 4-bit, from published Strix Halo measurements. Generation is how fast the reply comes out; prompt reading is how fast new input is taken in. Mixture-of-experts models are fast because only a few billion parameters work per token; dense models are limited by memory bandwidth.
 
-| Role                        | Model                                                                        | Generation                                                                                               | Prompt reading                                                                 | Good for                                                    |
-| --------------------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------- |
-| `yeti-fast`, `yeti-private` | Qwen4-35B-A3B (about 4B active); Qwen3.6-35B-A3B as the fallback             | estimated 40–65 tokens/s; one early report of 45 tokens/s at 6-bit on Strix Halo (Qwen3.6: about 70–100) | not yet measured on this chip; expect slower than Qwen3.6's 600–2,100 tokens/s | Conversation: a spoken sentence takes a quarter of a second |
-| `yeti-vision`               | Qwen4-35B-A3B itself; Qwen3-VL 8B only as the fallback                       | same as yeti-fast                                                                                        |                                                                                | Screens, pages                                              |
-| `yeti-deep`                 | Qwen4-35B-A3B with thinking on                                               | same as yeti-fast; thinking adds seconds before the answer                                               |                                                                                | Planning; spoken only as a short summary                    |
-| `yeti-deep` fallback        | gpt-oss-120b (5B active)                                                     | 31–55 tokens/s, measured                                                                                 | 340–1,150 tokens/s                                                             | Same                                                        |
-| `yeti-writer`               | Mistral Small 3.2 24B (dense)                                                | about 12–15 tokens/s                                                                                     |                                                                                | Background writing                                          |
-| `yeti-coder`                | Qwen4-35B-A3B (mixture of experts), or Nanbeige4.3-33B / Qwen3.8-27B (dense) | about 40–65 tokens/s for Qwen4; about 10 tokens/s for the dense ones                                     |                                                                                | Background coding                                           |
+| Role | Model | Generation | Prompt reading | Good for |
+| --- | --- | --- | --- | --- |
+| `yeti-fast`, `yeti-private` | Qwen4-35B-A3B (about 4B active); Qwen3.6-35B-A3B as the fallback | estimated 40–65 tokens/s; one early report of 45 tokens/s at 6-bit on Strix Halo (Qwen3.6: about 70–100) | not yet measured on this chip; expect slower than Qwen3.6's 600–2,100 tokens/s | Conversation: a spoken sentence takes a quarter of a second |
+| `yeti-vision` | Qwen4-35B-A3B itself; Qwen3-VL 8B only as the fallback | same as yeti-fast |  | Screens, pages |
+| `yeti-deep` | Qwen4-35B-A3B with thinking on | same as yeti-fast; thinking adds seconds before the answer |  | Planning; spoken only as a short summary |
+| `yeti-deep` fallback | gpt-oss-120b (5B active) | 31–55 tokens/s, measured | 340–1,150 tokens/s | Same |
+| `yeti-writer` | Mistral Small 3.2 24B (dense) | about 12–15 tokens/s |  | Background writing |
+| `yeti-coder` | Qwen4-35B-A3B (mixture of experts), or Nanbeige4.3-33B / Qwen3.8-27B (dense) | about 40–65 tokens/s for Qwen4; about 10 tokens/s for the dense ones |  | Background coding |
 
 Sources: [strix-halo-llm-speeds](https://github.com/huppiflupp/strix-halo-llm-speeds), [Strix Halo guide](https://github.com/hogeheer499-commits/strix-halo-guide/blob/main/README.md), [datahardware.ai](https://datahardware.ai/blog/strix-halo-tokens-per-second-2026), [Qwen3.8-Flash-Next](https://raw.githubusercontent.com/QwenLM/Qwen3.8-Flash-Next/main/README.md).
 
@@ -179,8 +179,8 @@ Qwen4 sources: [Hugging Face announcement](https://huggingface.co/blog/qwen4), [
 
 - Build llama.cpp from mainline (Qwen4 support landed in PR #33626). Vulkan and ROCm on AMD were not covered at launch, and earlier Qwen hybrids had Vulkan bugs at first (including vision), so test both builds.
 - Thinking is on by default and is switched by `chat_template_kwargs`, which LiteLLM sets per route; YETI sends no thinking setting of its own. Off (yeti-fast, yeti-private, yeti-vision, voice): `{"enable_thinking": false}`. On (yeti-deep, yeti-coder): `{"enable_thinking": true, "reasoning_effort": "high"}`. Measured on the box, 10 Dec 2026: `reasoning_effort: off` on its own is refused by Qwen4's template (HTTP 500, "Conflicting thinking settings"), because thinking defaults to on. Not `/think` or `/no_think`.
-- Sampling: thinking off: temperature 0.7, top_p 0.8, top_k 20, presence_penalty 1.5; thinking on: temperature 1.0, top_p 0.95, top_k 20, presence_penalty 0.
-- Keep the n-gram table in memory, not read from the SSD, so voice stays quick. Use the BF16 vision file. Use 4-bit (UD-Q4_K_XL); quants below 3-bit sometimes loop.
+- Sampling: thinking off: temperature 0.7, top\_p 0.8, top\_k 20, presence\_penalty 1.5; thinking on: temperature 1.0, top\_p 0.95, top\_k 20, presence\_penalty 0.
+- Keep the n-gram table in memory, not read from the SSD, so voice stays quick. Use the BF16 vision file. Use 4-bit (UD-Q4\_K\_XL); quants below 3-bit sometimes loop.
 - Try the multi-token prediction drafter (`--spec-type draft-mtp`); it reported 1.2–1.3× faster generation.
 - Qwen3.6-35B-A3B stays in llama-swap as the fallback for yeti-fast and yeti-private. Embeddings stay on Qwen3-Embedding-0.6B (Qwen4 has no embedding model, and changing it means re-indexing).
 
@@ -225,7 +225,7 @@ Home Assistant's Assist pipeline carries the audio; YETI only sees text plus who
 - `GET /v1/voice` says whether voice is set up.
 - `POST /v1/voice/transcribe` takes the audio: at most 60 seconds, enforced as 560,768 bytes because both apps record at 64 kbps mono, read in memory, never stored or logged. `yeti-stt` transcribes it. No speaker ID is needed, since the person is signed in.
 - The words then go through `POST /v1/chat` like typed text, with `surface: "voice"`. A voice turn never approves anything.
-- `POST /v1/voice/speak` (at most 600 characters) turns the reply into speech through `yeti-tts` (Kokoro), with the voice from YETI_TTS_VOICE (empty by default, so LiteLLM’s mapping picks it). A private reply is shown, never played.
+- `POST /v1/voice/speak` (at most 600 characters) turns the reply into speech through `yeti-tts` (Kokoro), with the voice from YETI\_TTS\_VOICE (empty by default, so LiteLLM’s mapping picks it). A private reply is shown, never played.
 
 `yeti-stt` and `yeti-tts` are local only, with no cloud fallback. Unmapped, the apps say “Voice isn’t set up here”. Through the tunnel this works from anywhere. In production, core refuses to start without `YETI_WEB_URL`.
 
@@ -378,36 +378,36 @@ Every `sensitive` tool call names what it touches (whose data, the shared house,
 
 `prompts/` holds one versioned file per role and agent. All of them are written in Phase 0 and run against the test set on every change, so they're ready the day the AI box arrives; where a model needs something special (for example Qwen's thinking switch), the file has a short section for that model. Drafts of every file (v0.1) are written; prompts/README.md lists the variables core fills in.
 
-| Prompt                                                       | Used by                  | Covers                                           |
-| ------------------------------------------------------------ | ------------------------ | ------------------------------------------------ |
-| `personality/composed.md (default) and personality/tired.md` | everything that speaks   | voice, tone, "sir", reply length by channel      |
-| `main-agent.md`                                              | `yeti-fast`              | tool use, permissions, when to hand over to deep |
-| `planner.md`                                                 | `yeti-deep`              | splitting work into sub-agents, merging results  |
-| `sub-agent.md`                                               | sub-agents               | one scoped task, results returned as data        |
-| `private.md`                                                 | `yeti-private`           | handling health, money and private notes         |
-| `coder.md`                                                   | `yeti-coder` in OpenCode | repo rules, tests, when to stop and ask          |
-| `writer.md`                                                  | `yeti-writer`            | long-form writing, no tools                      |
-| `vision.md`                                                  | `yeti-vision`            | reading screens and pages                        |
-| `summariser.md`                                              | `summarise` worker       | conversation summaries, memory facts per person  |
-| `memory-check.md`                                            | `index` worker           | spotting contradictions, writing proposals       |
-| `skill-drafter.md`                                           | `eval` worker            | drafting new skills                              |
-| `discord-triage.md`                                          | Discord triage           | whether to speak up or stay quiet                |
-| `browser.md`                                                 | browser helper           | pages as data, actions become approvals          |
+| Prompt | Used by | Covers |
+| --- | --- | --- |
+| `personality/composed.md (default) and personality/tired.md` | everything that speaks | voice, tone, "sir", reply length by channel |
+| `main-agent.md` | `yeti-fast` | tool use, permissions, when to hand over to deep |
+| `planner.md` | `yeti-deep` | splitting work into sub-agents, merging results |
+| `sub-agent.md` | sub-agents | one scoped task, results returned as data |
+| `private.md` | `yeti-private` | handling health, money and private notes |
+| `coder.md` | `yeti-coder` in OpenCode | repo rules, tests, when to stop and ask |
+| `writer.md` | `yeti-writer` | long-form writing, no tools |
+| `vision.md` | `yeti-vision` | reading screens and pages |
+| `summariser.md` | `summarise` worker | conversation summaries, memory facts per person |
+| `memory-check.md` | `index` worker | spotting contradictions, writing proposals |
+| `skill-drafter.md` | `eval` worker | drafting new skills |
+| `discord-triage.md` | Discord triage | whether to speak up or stay quiet |
+| `browser.md` | browser helper | pages as data, actions become approvals |
 
 ## Security model
 
-| Area                    | Rule                                                                                                                                                                                                                                                                                                                                                                                          |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Area | Rule |
+| --- | --- |
 | How the apps reach YETI | Arnav's devices over Tailscale. The girlfriend's and flatmates' apps use `yeti.<domain>` through the Cloudflare Tunnel; YETI checks every request's Authentik token. Admin and owner-only endpoints accept Tailscale addresses only. Cloudflare decrypts tunnel traffic at its edge, so it can see the household's requests; the tunnel hostname serves only the household API, rate-limited. |
-| Sign-in                 | Authentik accounts with 2FA for everyone; no sign-up page. App tokens are short-lived, refreshed in the background.                                                                                                                                                                                                                                                                           |
-| Secrets                 | One `.env` per service, never in git; production values in Ansible Vault. Every secret that was in the old public repo gets replaced.                                                                                                                                                                                                                                                         |
-| Tool tokens             | Each connector gets its own narrowest token (see Connectors). No Docker socket, no Portainer, Authentik admin, Cloudflare or torrent client access.                                                                                                                                                                                                                                           |
-| Discord                 | Two bots with separate tokens, neither with Administrator. The YETI bot reads the server's channels and members are told so; private answers go only by DM; approvals never happen in Discord, only on the approver's own device. Sherpa reads no messages and has no delete code.                                                                                                            |
-| Prompt injection        | Web pages, emails, notes and tool output are wrapped as untrusted data. Browsing runs as a separate helper with no home or vault tools. Sensitive actions always need an approval, whatever the model was told.                                                                                                                                                                               |
-| Approvals               | Signed, single-use, expire after 10 minutes (a saved routine waiting for another person’s approval waits 24 hours, because it changes nothing until it runs). Routed to whoever owns what the action touches and accepted only from that person's registered device (see Approvals).                                                                                                          |
-| Network                 | Tailscale access rules: the AI box can reach only LiteLLM, Postgres and Valkey on the K8 Plus; the browser and sandbox containers can't reach the home network at all.                                                                                                                                                                                                                        |
-| Audit                   | The command log records every tool call with who asked; it can't be edited from the apps.                                                                                                                                                                                                                                                                                                     |
-| Backups                 | Backrest (restic) nightly: a dump of each database on the shared Postgres and of Immich's, the vault folder, Home Assistant and YETI config, to Google Drive plus a USB SSD; test restore monthly.                                                                                                                                                                                            |
+| Sign-in | Authentik accounts with 2FA for everyone; no sign-up page. App tokens are short-lived, refreshed in the background. |
+| Secrets | One `.env` per service, never in git; production values in Ansible Vault. Every secret that was in the old public repo gets replaced. |
+| Tool tokens | Each connector gets its own narrowest token (see Connectors). No Docker socket, no Portainer, Authentik admin, Cloudflare or torrent client access. |
+| Discord | Two bots with separate tokens, neither with Administrator. The YETI bot reads the server's channels and members are told so; private answers go only by DM; approvals never happen in Discord, only on the approver's own device. Sherpa reads no messages and has no delete code. |
+| Prompt injection | Web pages, emails, notes and tool output are wrapped as untrusted data. Browsing runs as a separate helper with no home or vault tools. Sensitive actions always need an approval, whatever the model was told. |
+| Approvals | Signed, single-use, expire after 10 minutes (a saved routine waiting for another person’s approval waits 24 hours, because it changes nothing until it runs). Routed to whoever owns what the action touches and accepted only from that person's registered device (see Approvals). |
+| Network | Tailscale access rules: the AI box can reach only LiteLLM, Postgres and Valkey on the K8 Plus; the browser and sandbox containers can't reach the home network at all. |
+| Audit | The command log records every tool call with who asked; it can't be edited from the apps. |
+| Backups | Backrest (restic) nightly: a dump of each database on the shared Postgres and of Immich's, the vault folder, Home Assistant and YETI config, to Google Drive plus a USB SSD; test restore monthly. |
 
 **Decided for milestone 13 (Q75 to Q89, 24 Dec).** These override anything above that disagrees.
 
@@ -432,6 +432,15 @@ Every `sensitive` tool call names what it touches (whose data, the shared house,
   - **Removed people:** `GET /v1/export` gives a removed person their own notes and memories, for 7 days.
   - **Joining and People changes:** `POST /v1/join` needs an access token. A person’s `PATCH` carries the version it was made from, and core answers 409 when it is stale.
 - **Google Calendar linking (Q92):** the callback passes `code` and `state` to a page of the app, which finishes through a signed-in call. Core refuses if the signed-in person isn’t the one who started it.
+- **Built in milestone 13 session 2:**
+  - **Signing in:** both apps sign in with PKCE. The web uses `oidc-client-ts`: the access token in memory, the refresh token in the tab’s session storage. The phone uses `expo-auth-session`, with the refresh token in the Keychain, readable only while unlocked.
+  - **Refresh and sign out:** one refresh at a time, with rotation. Sign out revokes the tokens and removes the push token.
+  - **Routes:** `GET /v1/auth/config`, `DELETE /v1/passkeys/{id}` and `POST /v1/connect/google/finish`. Removing a phone or passkey needs a sign-in less than 10 minutes old.
+  - **The live-event socket** closes with code 4402 when its token expires.
+  - **The web app’s security policy** lets the page talk to core and the issuer only. So the web container needs `OIDC_ISSUER_URL` when it runs, and `NEXT_PUBLIC_YETI_CORE_URL` when its image is built.
+  - **Authentik’s redirect addresses:** `yeti://auth` and `https://<web app>/auth`.
+- **The tunnel’s paths (Q93):** besides the household API, the tunnel serves the web pages `/join`, `/auth`, `/connect/google` and `/export`, the files under `/_next/static`, and core’s `/v1/join`, `/v1/auth/config`, `/v1/connect/google/callback`, `/v1/connect/google/finish` and `/v1/export`. Nothing else of the web app.
+- **Signing out (Q94):** signing out of YETI leaves Authentik’s own session alone. The next sign-in asks for the password again, and the sign-out screen reminds a shared computer to sign out of Authentik too.
 
 ## Observability and testing
 
