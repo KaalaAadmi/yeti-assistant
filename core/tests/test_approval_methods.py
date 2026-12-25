@@ -187,3 +187,18 @@ def test_a_guest_registers_nothing(make_settings, monkeypatch):
         bind(users, guest="g")
         headers = bearer(idp.mint("g", auth_time=int(time.time())))
         assert passkey(client, headers)[1].status_code == 400
+
+
+def test_a_phone_is_not_removed_if_the_removal_cannot_be_noted(signed):
+    """The note is what stops an older sign-in adding a new first phone."""
+    client, _, token = signed
+    mine = phone(client, token()).json()["id"]
+    keys = client.app.state.device_keys
+
+    async def down(*_):
+        raise ConnectionError
+
+    keys._bus.set = down
+    with pytest.raises(ConnectionError):
+        client.delete(f"/v1/devices/{mine}", headers=token())
+    assert [p["id"] for p in client.get("/v1/devices", headers=token()).json()] == [mine]

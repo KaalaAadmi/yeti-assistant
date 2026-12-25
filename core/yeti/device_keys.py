@@ -312,9 +312,10 @@ class DeviceKeys:
         owner = await self._store.phone_owner(device_id)
         if owner is None or (owner != by.id and by.role != "owner"):
             return
-        await self._store.remove_phone(device_id)
         ttl = (FIRST_METHOD_MINUTES + 2) * 60  # as long as an older sign-in could count as fresh
+        # noted first: if this fails, the phone stays
         await self._bus.set(self._removed_slot(owner), self.clock().isoformat(), ttl)
+        await self._store.remove_phone(device_id)
         if self.live:
             await self.live.emit(
                 [owner],
