@@ -48,7 +48,8 @@ test("the greeting, the date and a reminder's time are Dublin's, not the device'
   // a one-off on another day says which day; today's is the time alone
   expect(reminderWhen({ ...r, repeats: false, due_at: "2026-12-25T18:00:00Z" }, now)).toMatch(/^Fri.? 25 Dec 18:00$/);
   expect(reminderWhen({ ...r, repeats: false, due_at: "2026-12-24T23:00:00Z" }, now)).toBe("23:00");
-  process.env.TZ = was;
+  if (was === undefined) delete process.env.TZ;
+    else process.env.TZ = was;
 });
 
 // checked by tsc: a fixture cannot borrow another model's field
@@ -58,7 +59,8 @@ export const borrowed: Body = { id: "x", done: true };
 describe("times on the house's clock, seen from a device in India", () => {
   const was = process.env.TZ;
   beforeAll(() => { process.env.TZ = "Asia/Kolkata"; });
-  afterAll(() => { process.env.TZ = was; });
+  afterAll(() => { if (was === undefined) delete process.env.TZ;
+    else process.env.TZ = was; });
   // 21:30 UTC on 14 June: 22:30 in Dublin, 03:00 on the 15th in Kolkata
   const at = "2026-06-14T21:30:00Z";
 

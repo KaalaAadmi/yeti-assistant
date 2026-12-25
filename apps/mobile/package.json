@@ -50,7 +50,7 @@
     "ios": "expo run:ios",
     "android": "expo run:android",
     "typecheck": "tsc --noEmit",
-    "test": "jest",
+    "test": "TZ=Asia/Kolkata jest",
     "lint:tokens": "jest tests/no-raw-values.test.ts"
   },
   "private": true,

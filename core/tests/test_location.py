@@ -214,3 +214,14 @@ async def test_chat_withdrawing_is_at_once(registry):  # noqa: F811
     service = chat_service(Models(calls_tool("stop_sharing_location", {"person": "Marco"}, "Ok.")))
     await run(service, registry, "stop sharing", user=PARTNER, location=where)
     assert await store.grants_by(PARTNER.id) == [] and service.access.approvals == {}
+
+
+async def test_times_are_the_house_clocks_in_summer_too():
+    store = MemoryLocation()  # only the summer arrival
+    where = Location(store, world()[0].users)
+    summer = datetime(2026, 6, 10, 8, 52, tzinfo=UTC)  # 09:52 in Dublin
+    store.at(PARTNER.id, "Office", "arrive", summer)
+    await store.grant(PARTNER.id, FLATMATE.id)
+    store.shares[(PARTNER.id, FLATMATE.id)] = summer - timedelta(hours=1)
+    got = await where.ask(FLATMATE, "Priya", summer + timedelta(hours=2))
+    assert "Office since 09:52" in got.text and "arrived Office 09:52" in got.text

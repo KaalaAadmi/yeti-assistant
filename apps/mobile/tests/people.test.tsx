@@ -78,5 +78,5 @@ it("says why a stale change was refused, and reloads what core holds", async () 
   await fireEvent.press(await screen.findByLabelText("Role: Guest"));
   expect(await screen.findByText("Marco changed since this page was loaded.")).toBeTruthy();
   expect(screen.getByLabelText("Role: Partner").props.accessibilityState.selected).toBe(true);
-  expect(JSON.stringify(core.calls)).toContain("v1");
+  expect(core.calls.find((c) => c.method === "PATCH")?.body).toEqual({ role: "guest", version: "v1" });
 });

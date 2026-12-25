@@ -1,7 +1,7 @@
 import type { Body } from "@yeti/api-client";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, onTestFinished } from "vitest";
 
 import { Media } from "./Media";
 import type { components } from "@yeti/api-client";
@@ -111,8 +111,9 @@ describe("Media", () => {
     [1e11, false],
     [9.9e10, true],
   ])("warns of low space below a tenth free, %d bytes free of 1 TB: %s", async (free, warns) => {
-    SPACE.free_bytes = free;
-    SPACE.used_bytes = 1e12 - free;
+    const was = { free: SPACE.free_bytes, used: SPACE.used_bytes };
+    onTestFinished(() => void Object.assign(SPACE, { free_bytes: was.free, used_bytes: was.used }));
+    Object.assign(SPACE, { free_bytes: free, used_bytes: 1e12 - free });
     render(<Media me={arnav} />);
     await screen.findByLabelText("Space");
     expect(screen.queryByText(/Running low on space: \d+ GB used, \d+ GB free\./) !== null).toBe(warns);

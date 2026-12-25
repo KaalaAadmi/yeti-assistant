@@ -652,13 +652,11 @@ describe("History and Proposals screens", () => {
     expect(screen.getByText("Unlock garage")).toBeTruthy();
   });
 
+  // the whole suite runs in Asia/Kolkata (package.json): setting TZ inside a test does nothing here
   test("on a device in India a row's time is Dublin's, and says so", async () => {
-    const was = process.env.TZ;
-    process.env.TZ = "Asia/Kolkata";
     await signedInAs("owner", "Arnav Bhattacharya");
     await start({ ...NONE, "GET /v1/history": () => json(HISTORY_DATA) }, "/history");
     expect(await screen.findByText("12 Oct 11:00 Dublin")).toBeTruthy();
-    process.env.TZ = was;
   });
 
   test("each row shows its state, and the chips narrow the list", async () => {
