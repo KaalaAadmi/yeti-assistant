@@ -334,3 +334,13 @@ and the issuer is the address the apps use. AGENTS.md says API calls never use t
 Option A: the issuer's own address. Option B: an inside address for the keys alone, in `OIDC_JWKS_URL`, with
 the issuer still checked exactly as the token says it. Recommend B; it is built (empty means A). Arnav gives
 the address, and the connectors spec should list it.
+
+92. **The Google Calendar link isn't tied to who started it.** Older than sign-in, found by its review. The
+callback needs no sign-in and trusts `state`, so someone who starts "Connect calendar", sends the link to
+another person and gets them to consent on Google's screen then holds that person's calendar. With one dev
+login this meant little; with real accounts it matters. Option A: the callback hands `code` and `state` to a
+page of the web app, which finishes through a signed-in call, and core refuses if the signed-in person is not
+the one who started (core's `finish` already takes `signed_in`). Option B: a cookie set at start, which
+fails when the phone opens another browser. Recommend A, built with the web sign-in (S2), before anyone
+else moves in. Not built.
+**Waiting for Arnav.**

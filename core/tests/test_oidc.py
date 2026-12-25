@@ -231,3 +231,23 @@ async def test_the_test_issuers_pkce_flow_ends_in_a_token_core_accepts():
         )
         assert first["auth_time"] == second["auth_time"]
         assert (await http.post(f"{base}/token", data=refresh)).status_code == 400
+
+
+async def test_a_key_the_issuer_no_longer_offers_is_not_trusted_for_ever():
+    """Mutation: drop OLDEST. With the issuer down, a withdrawn key would verify for good."""
+    idp, now = Idp(), [0.0]
+    check = Verifier(idp.issuer, idp.client_id, client=idp.client(), clock=lambda: now[0])
+    assert await check.verify(idp.mint("a", exp=soon(3600)))
+    idp.down = True
+    now[0] = 3600 * 23
+    assert await check.verify(idp.mint("a", exp=soon(3600)))  # a short outage signs nobody out
+    now[0] = 3600 * 25
+    with pytest.raises(IssuerDown):
+        await check.verify(idp.mint("a", exp=soon(3600)))
+
+
+async def test_one_bad_key_in_the_list_does_not_spoil_the_others():
+    idp = Idp()
+    idp.extra_keys = [{"kty": "RSA", "kid": "broken", "use": "sig", "n": "!!", "e": "AQAB"}]
+    check = Verifier(idp.issuer, idp.client_id, client=idp.client())
+    assert (await check.verify(idp.mint("a", exp=soon(3600)))).sub == "a"

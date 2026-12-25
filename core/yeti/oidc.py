@@ -18,7 +18,8 @@ log = logging.getLogger("yeti.signin")
 
 LEEWAY = 60  # seconds of clock difference forgiven on exp, nbf and iat
 REFETCH = 30  # at most one JWKS read in this many seconds, whatever asks and however it ends
-KEEP = 3600  # a key taken out of Authentik stops working within this
+KEEP = 3600  # the keys are read again after this, so one taken out of Authentik stops working
+OLDEST = 86400  # and if they can't be read, the ones held are trusted no longer than this
 LONGEST = 8192  # characters
 
 
@@ -84,7 +85,10 @@ class Verifier:
         keys = {}
         for key in (await self._get(url))["keys"]:
             if (algorithm := _algorithm(key)) and isinstance(key.get("kid"), str):
-                keys[key["kid"]] = jwt.PyJWK(key, algorithm=algorithm)
+                try:
+                    keys[key["kid"]] = jwt.PyJWK(key, algorithm=algorithm)
+                except (jwt.PyJWTError, ValueError, TypeError, KeyError):
+                    log.warning("Skipped a sign-in key that can't be read")
         self._keys, self._read_at = keys, self.clock()
 
     async def _key(self, kid: str) -> jwt.PyJWK:
@@ -99,6 +103,8 @@ class Verifier:
                         await self._read()
                     except Exception:  # boundary: the keys already held stay in use
                         log.warning("Could not read the sign-in keys", exc_info=True)
+        if self.clock() - self._read_at >= OLDEST:
+            self._keys = {}
         if key := self._keys.get(kid):
             return key
         if not self._keys:

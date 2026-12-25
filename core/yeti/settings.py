@@ -3,6 +3,7 @@
 from ipaddress import IPv4Address, IPv6Address
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import urlsplit
 
 from pydantic import Field, PrivateAttr, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -154,15 +155,19 @@ class Settings(BaseSettings):
             ("OIDC_ISSUER_URL", self.oidc_issuer_url),
             ("OIDC_CLIENT_ID", self.oidc_client_id),
         ):
-            if not value:
+            if not (value or "").strip():
                 raise MissingSetting(name)
+        # the keys that check every sign-in are found through the issuer
+        if not self.oidc_issuer_url.startswith("https://"):
+            raise BadSetting("OIDC_ISSUER_URL must be an https address in production")
         # a passkey is tied to the name it was made on
-        for name, value in (
-            ("WEBAUTHN_RP_ID", self.webauthn_rp_id),
-            ("WEBAUTHN_ORIGIN", self.webauthn_origin),
-        ):
-            if not value or "localhost" in value.lower() or "127.0.0.1" in value:
-                raise BadSetting(f"{name} must be the house's own name in production")
+        name_ = (self.webauthn_rp_id or "").lower()
+        if "." not in name_ or name_.replace(".", "").isdigit():
+            raise BadSetting("WEBAUTHN_RP_ID must be the house's own name in production")
+        origin = urlsplit(self.webauthn_origin or "")
+        host = origin.hostname or ""
+        if origin.scheme != "https" or not (host == name_ or host.endswith(f".{name_}")):
+            raise BadSetting("WEBAUTHN_ORIGIN must be https on WEBAUTHN_RP_ID in production")
         for name, is_set in (
             ("CONNECTORS_LIVE", bool(self.connectors_live)),
             ("DEV_EMAIL_TO", bool(self.dev_email_to)),
