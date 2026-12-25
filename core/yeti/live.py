@@ -163,18 +163,22 @@ class Live:
             return None
         return json.loads(raw) if raw else None
 
-    async def issue_ticket(self, user_id: UUID) -> str:
-        """A socket can't send our sign-in header, so a signed-in call buys a one-use ticket."""
+    async def issue_ticket(self, user_id: UUID, until: float | None = None) -> str:
+        """A socket can't send our sign-in header, so a signed-in call buys a one-use ticket.
+        `until`: when the sign-in behind it ends, as a Unix time."""
         ticket = secrets.token_urlsafe(32)
-        await self.bus.set(f"ticket:{ticket}", str(user_id), TICKET_TTL)
+        await self.bus.set(f"ticket:{ticket}", f"{user_id} {until or ''}", TICKET_TTL)
         return ticket
 
-    async def redeem(self, ticket: str) -> UUID | None:
+    async def redeem(self, ticket: str) -> tuple[UUID | None, float | None]:
         try:
             raw = await self.bus.take(f"ticket:{ticket}")
         except Exception:  # boundary: no ticket, no socket
-            return None
-        return UUID(raw) if raw else None
+            return None, None
+        if not raw:
+            return None, None
+        user_id, _, until = raw.partition(" ")
+        return UUID(user_id), float(until) if until else None
 
 
 class StatusStore(Protocol):

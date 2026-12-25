@@ -15,7 +15,7 @@ from yeti import clock as clk
 from yeti.auth import User
 from yeti.commute import arrive_if_leaving
 from yeti.commute import plan as make_plan
-from yeti.day import events_of, hhmm, notify, once
+from yeti.day import events_of, hhmm, notify, once, said_time
 from yeti.voice import DEMO
 
 WINDOW = timedelta(minutes=90)
@@ -76,7 +76,7 @@ async def leave_answer(st, user: User, day: date) -> str:
     """The chat answer to "when should I leave?". Says how far to trust it."""
     cfg = (await st.routines.get(user, "morning"))["config"]
     plan, _, _, fake = await plan_for(st, cfg, day, st.clock())
-    text = f"Leave by {hhmm(plan.leave_by)} on {day:%A %d %B}."
+    text = f"Leave by {said_time(plan.leave_by)} on {day:%A %d %B}."
     return " ".join(x for x in (text, plan.label, DEMO if fake else "") if x)
 
 
@@ -131,7 +131,7 @@ async def leave_tick(st, user: User, now: datetime) -> dict:
 
     leave = plan.leave_by
     if leave - timedelta(minutes=10) <= now < leave:
-        await send("leave_in_10", f"Leave in 10 minutes, at {hhmm(leave)}.", dm_ttl=STALE)
+        await send("leave_in_10", f"Leave in 10 minutes, at {said_time(leave)}.", dm_ttl=STALE)
     if leave <= now < leave + timedelta(minutes=5):
         await send("leave_now", f"Time to leave, {user.called}.", dm_ttl=STALE)
     state = await st.mornings.state_of(user.id, now)
@@ -140,7 +140,7 @@ async def leave_tick(st, user: User, now: datetime) -> dict:
         and leave - timedelta(minutes=cfg["rewake_before_leave_by_minutes"]) <= now < leave
     ):
         await st.mornings.rewake_due(user, now)
-        await send("rewake", f"You are not up yet, {user.called}. Leave-by is {hhmm(leave)}.")
+        await send("rewake", f"You are not up yet, {user.called}. Leave-by is {said_time(leave)}.")
     ready = ready_at(state, now, cfg["get_ready_minutes"])
     got = arrive_if_leaving(ready, bus, luas, cfg["commute"])
     arrive = got.arrive if got else ready + timedelta(minutes=cfg["commute"]["typical_minutes"])
@@ -148,7 +148,7 @@ async def leave_tick(st, user: User, now: datetime) -> dict:
     if arrive and arrive > target:
         events = [e for e in (await events_of(st, user, day))[0] if not e.all_day]
         ask = (
-            f"Go in and join the {hhmm(events[0].start)} from the bus, or work from home?"
+            f"Go in and join the {said_time(events[0].start)} from the bus, or work from home?"
             if events
             else "You will be late in. Go in anyway, or work from home?"
         )

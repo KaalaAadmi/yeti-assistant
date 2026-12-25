@@ -110,3 +110,15 @@ async def test_a_pending_passkey_cannot_approve_and_activating_it_keeps_the_othe
     assert await access.activate_passkey(second, me) is True
     assert {p.device_id for p in await access.passkeys_of(me)} == {first, second}
     assert await access.activate_passkey(second, me) is False
+
+
+async def test_a_removed_passkey_is_kept_as_a_row_and_approves_nothing(world):
+    access, pool, (me, _) = world
+    device = await access.add_passkey(me, '{"credential_id":"x","public_key":"AA","sign_count":0}')
+    assert await access.passkey_owner(device) == me
+    assert [r["id"] for r in await access.passkey_rows(me)] == [device]
+    await access.remove_passkey(device)
+    assert await access.passkeys_of(me) == [] and await access.passkey_rows(me) == []
+    assert await access.passkey_owner(device) is None
+    status = await pool.fetchval("SELECT status FROM devices WHERE id = $1", device)
+    assert status == "removed"

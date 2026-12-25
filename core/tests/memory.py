@@ -209,6 +209,25 @@ class MemoryAccess:
         self.keys.setdefault(user_id, []).append(Passkey.parse(device, stored))
         return device
 
+    async def passkey_rows(self, user_id):
+        return [
+            {
+                "id": k.device_id,
+                "status": "pending" if k.device_id in self.unapproved else "active",
+                "created_at": datetime.now(UTC),
+            }
+            for k in self.keys.get(user_id, [])
+        ]
+
+    async def passkey_owner(self, device_id):
+        owners = (u for u, keys in self.keys.items() if any(k.device_id == device_id for k in keys))
+        return next(owners, None)
+
+    async def remove_passkey(self, device_id):
+        for user_id, keys in self.keys.items():
+            self.keys[user_id] = [k for k in keys if k.device_id != device_id]
+        self.unapproved.discard(device_id)
+
     async def set_sign_count(self, device_id, count):
         for keys in self.keys.values():
             for i, k in enumerate(keys):

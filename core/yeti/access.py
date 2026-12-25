@@ -348,6 +348,28 @@ class PgAccess:
         )
         return done == "UPDATE 1"
 
+    async def passkey_rows(self, user_id: UUID) -> list[dict]:
+        """This person's browsers, waiting ones too, for the list they remove from."""
+        rows = await self._pool.fetch(
+            "SELECT id, COALESCE(status, 'active') AS status, created_at FROM devices"
+            " WHERE user_id = $1 AND platform = 'web' AND approval_pubkey IS NOT NULL"
+            " AND COALESCE(status, 'active') != 'removed' ORDER BY created_at",
+            user_id,
+        )
+        return [dict(r) for r in rows]
+
+    async def passkey_owner(self, device_id: UUID) -> UUID | None:
+        return await self._pool.fetchval(
+            "SELECT user_id FROM devices WHERE id = $1 AND platform = 'web'"
+            " AND COALESCE(status, 'active') != 'removed'",
+            device_id,
+        )
+
+    async def remove_passkey(self, device_id: UUID) -> None:
+        await self._pool.execute(
+            "UPDATE devices SET status = 'removed' WHERE id = $1 AND platform = 'web'", device_id
+        )
+
     async def set_sign_count(self, device_id: UUID, count: int) -> None:
         await self._pool.execute(
             "UPDATE devices SET last_seen = now(),"

@@ -88,10 +88,16 @@ def parse(device_id: UUID, platform: str, text: str, status: str = "active") -> 
 SIGN_IN_DAYS = 7
 
 
-class StaleSignIn(Exception):
-    """A first approval method with no sign-in in the last ten minutes."""
+ADD_STALE = "Sign out and in again, then add this within 10 minutes of signing in."
+REMOVE_STALE = "Sign in again, then remove this within 10 minutes of signing in."
 
-    words = "Sign out and in again, then add this within 10 minutes of signing in."
+
+class StaleSignIn(Exception):
+    """A change to approval methods that needs a sign-in in the last ten minutes."""
+
+    def __init__(self, words: str = ADD_STALE):
+        super().__init__(words)
+        self.words = words
 
 
 def code_of(device_id: UUID) -> str:
@@ -229,11 +235,10 @@ class DeviceKeys:
                     "status": status,
                 },
             )
-        # only phones can be removed; there is no screen or route for a passkey yet
-        undo = "Remove it in Settings."
-        if platform == "web":
-            undo = "Reject its approval if one is waiting, and tell Arnav."
-        await self._announce(user.id, f"A new {dev_name} was added for approvals. Not you? {undo}")
+        await self._announce(
+            user.id,
+            f"A new {dev_name} was added for approvals. Not you? Remove it in Settings.",
+        )
 
     async def _announce(self, user_id: UUID, text: str) -> None:
         """Every add and removal is told on the web (a notice toast), to the person's other phones
@@ -309,18 +314,35 @@ class DeviceKeys:
             )
         return True
 
-    async def remove(self, device_id: UUID, by: User) -> None:
-        """Remove a phone key."""
-        owner = await self._store.phone_owner(device_id)
+    async def remove(
+        self,
+        device_id: UUID,
+        by: User,
+        *,
+        auth_time: datetime | None = None,
+        token: bool = False,
+        web: bool = False,
+    ) -> bool:
+        """Remove a phone key, or with `web` a passkey: your own, or anyone's for Arnav. With a
+        token it needs a fresh sign-in, so an old stolen one can't strip devices. False: no such
+        device for this person."""
+        find = self._store.passkey_owner if web else self._store.phone_owner
+        owner = await find(device_id)
         if owner is None or (owner != by.id and by.role != "owner"):
-            return
+            return False
+        if token and not self._fresh(auth_time):
+            raise StaleSignIn(REMOVE_STALE)
         ttl = (FIRST_METHOD_MINUTES + 2) * 60  # as long as an older sign-in could count as fresh
-        # noted first: if this fails, the phone stays
+        # noted first: if this fails, the device stays
         await self._bus.set(self._removed_slot(owner), self.clock().isoformat(), ttl)
-        await self._store.remove_phone(device_id)
+        await (self._store.remove_passkey if web else self._store.remove_phone)(device_id)
         if self.live:
             await self.live.emit(
                 [owner],
                 {"type": "device.removed", "device_id": str(device_id)},
             )
-        await self._announce(owner, "A phone was removed from approvals. Not you? Check Settings.")
+        what = "browser" if web else "phone"
+        await self._announce(
+            owner, f"A {what} was removed from approvals. Not you? Check Settings."
+        )
+        return True

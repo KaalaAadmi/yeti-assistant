@@ -459,7 +459,7 @@ def test_a_passkey_still_works_next_to_a_phone(make_settings, monkeypatch):
         proof = {"kind": "passkey", "credential": key.assert_(options)}
         done = send(client, ARNAV, approval, proof)
         assert done.json()["ran"] is True and len(ran(access)) == 1
-        assert client.get("/v1/passkeys", headers=ARNAV).json() == {"count": 1}
+        assert client.get("/v1/passkeys", headers=ARNAV).json()["count"] == 1
 
 
 def test_a_passkey_is_not_a_phone_key_and_the_other_way_round(make_settings, monkeypatch):
@@ -468,7 +468,7 @@ def test_a_passkey_is_not_a_phone_key_and_the_other_way_round(make_settings, mon
         register(client, ARNAV)
         assert client.get("/v1/devices", headers=ARNAV).json() == []  # a passkey is no phone
         phone_for(client, ARNAV)
-        assert client.get("/v1/passkeys", headers=ARNAV).json() == {"count": 1}  # nor the reverse
+        assert client.get("/v1/passkeys", headers=ARNAV).json()["count"] == 1  # nor the reverse
 
 
 def test_a_partner_with_a_grant_decides_from_her_own_phone(make_settings, monkeypatch):

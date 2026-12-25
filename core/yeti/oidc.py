@@ -38,6 +38,7 @@ class Claims:
     email_verified: bool
     name: str | None
     auth_time: datetime | None  # when they signed in to Authentik; a refresh keeps it
+    expires: datetime
 
 
 def _algorithm(key: dict) -> str | None:
@@ -143,4 +144,5 @@ class Verifier:
             email_verified=claims.get("email_verified") is True,
             name=_text(claims.get("name")) or _text(claims.get("preferred_username")),
             auth_time=auth_time,
+            expires=datetime.fromtimestamp(claims["exp"], UTC),
         )

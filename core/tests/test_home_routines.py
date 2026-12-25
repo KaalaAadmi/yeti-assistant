@@ -222,7 +222,7 @@ def test_a_time_missed_while_down_is_skipped_and_logged(house):
     tick(st, AT + timedelta(hours=1))
     assert lamp(client)[0] == "off"
     (turn,) = [t for t in access.turns.values() if t["channel"] == "routine"]
-    assert "YETI wasn't running at 22:30" in turn["reply_text"]
+    assert "YETI wasn't running at 22:30 Dublin" in turn["reply_text"]
     assert turn["data_class"] == "personal"
 
 
@@ -591,7 +591,7 @@ def test_a_late_trigger_that_is_not_a_clock_time_does_not_blame_downtime(house):
     woke(st, users, AT)
     tick(st, AT + timedelta(minutes=20))
     (turn,) = runs_of(access)
-    assert turn["reply_text"] == "Skipped: its time (22:30) had already passed."
+    assert turn["reply_text"] == "Skipped: its time (22:30 Dublin) had already passed."
 
 
 # --- how long a routine waits, and what is never stored or shown (Q55, Q56) ---------------

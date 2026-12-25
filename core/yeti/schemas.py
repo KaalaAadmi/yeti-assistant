@@ -133,8 +133,15 @@ class DecisionOut(BaseModel):
     ran: bool  # true only on the one call that ran the action
 
 
+class PasskeyRow(BaseModel):
+    id: UUID
+    status: Literal["active", "pending"]
+    created_at: datetime
+
+
 class PasskeyCount(BaseModel):
     count: int  # the ones that can approve
+    items: list[PasskeyRow] | None = None  # on the list only
     pending: bool | None = None  # true: the one just added waits for an approval
     code: str | None = None  # and the code its approval card ends with
 

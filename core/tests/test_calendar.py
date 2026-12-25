@@ -71,7 +71,7 @@ def test_a_brief_shows_todays_real_events_and_none_of_the_fake_ones(world):  # n
         )
     )  # fmt: skip
     text = c.post("/v1/today/brief", headers=ARNAV).json()["brief"]["text"]
-    assert "Dentist at 09:15" in text and "Bank holiday swap all day" in text
+    assert "Dentist at 09:15 Dublin" in text and "Bank holiday swap all day" in text
     assert "Team standup" not in text  # the fake calendar is not mixed in
 
 
@@ -128,7 +128,7 @@ def test_the_night_before_names_tomorrows_real_event(world):  # noqa: F811
     thursday = FRI - timedelta(days=1)
     run_(lambda: night_checkin(st, owner, {}, local(thursday, "21:30"), FRI))
     text = tape.events[-1]["text"]
-    assert "Tomorrow has Flight to Cork at 07:05." in text and "(demo data)" not in text
+    assert "Tomorrow has Flight to Cork at 07:05 Dublin." in text and "(demo data)" not in text
 
 
 def test_the_night_before_says_all_day_for_an_all_day_event(world):  # noqa: F811

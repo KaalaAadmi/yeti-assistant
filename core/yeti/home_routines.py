@@ -423,7 +423,7 @@ class HomeRoutines:
                 runs.append(Run(r.id, key, i, due))
             skip = None
             if now - start > LATE:
-                at = f"{clk.local(start):%H:%M}"
+                at = f"{clk.local(start):%H:%M} Dublin"
                 skip = (
                     f"Skipped: YETI wasn't running at {at}."
                     if d.trigger.type in ("time", "sun")

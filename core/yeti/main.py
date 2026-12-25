@@ -2,6 +2,7 @@ import asyncio
 import hmac
 import json
 import logging
+import time
 from contextlib import asynccontextmanager
 from dataclasses import asdict, replace
 from datetime import UTC, date, datetime
@@ -445,6 +446,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_origins=app.state.settings.yeti_allowed_origins,
         allow_headers=["Authorization", "Content-Type", "X-Dev-User", "Idempotency-Key"],
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+        expose_headers=["X-YETI-Sign-In-Again"],
     )
 
     @app.exception_handler(Refused)
@@ -605,14 +607,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # --- live status ---
     @app.post("/v1/events/ticket")
-    async def events_ticket(caller: Annotated[Caller, Depends(chat_caller)]) -> Ticket:
+    async def events_ticket(
+        request: Request, caller: Annotated[Caller, Depends(chat_caller)]
+    ) -> Ticket:
         """A one-use ticket (30 s) to open `WS /v1/events`. A socket can't send our sign-in header,
         so the sign-in happens here. The bot asks with its service token, for the person it speaks
         for."""
         if caller.user.id is None:
             raise HTTPException(403, "Guests have no live stream")
         try:
-            return Ticket(ticket=await app.state.live.issue_ticket(caller.user.id))
+            claims = getattr(request.state, "claims", None)
+            until = claims.expires.timestamp() if claims else None
+            return Ticket(ticket=await app.state.live.issue_ticket(caller.user.id, until))
         except Exception:  # boundary: Valkey down
             raise HTTPException(503, "Live updates are off right now") from None
 
@@ -621,7 +627,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """One stream per signed-in person: only their own events. First `ready`, then what is
         still running, then live."""
         live: Live = app.state.live
-        user_id = await live.redeem(ticket)
+        user_id, until = await live.redeem(ticket)
         user = await app.state.users.by_id(user_id) if user_id else None
         if user is None:
             await ws.close(code=4401)
@@ -642,7 +648,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     if visible_to(now, json.loads(raw)):
                         await ws.send_text(raw)
 
+            async def expire() -> None:
+                # the socket lives no longer than the token that opened it
+                await asyncio.sleep(max(0.0, until - time.time()))
+                await ws.close(code=4402)
+
             sender = asyncio.create_task(forward())
+            expirer = asyncio.create_task(expire()) if until else None
             try:
                 while True:
                     await ws.receive_text()  # we expect nothing; this notices a closed socket
@@ -650,6 +662,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 pass
             finally:
                 sender.cancel()
+                if expirer:
+                    expirer.cancel()
 
     @app.get("/v1/requests/{request_id}")
     async def request_status(
@@ -956,7 +970,35 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/v1/passkeys", response_model_exclude_none=True)
     async def passkey_count(user: Annotated[User, Depends(current_user)]) -> PasskeyCount:
-        return PasskeyCount(count=len(await app.state.access.passkeys_of(user.id)))
+        rows = await app.state.access.passkey_rows(user.id)
+        count = sum(r["status"] == "active" for r in rows)
+        return PasskeyCount(count=count, items=rows)
+
+    async def remove_device(request: Request, user: User, device_id: UUID, web: bool) -> None:
+        claims = getattr(request.state, "claims", None)
+        try:
+            found = await app.state.device_keys.remove(
+                device_id,
+                user,
+                auth_time=claims.auth_time if claims else None,
+                token=claims is not None,
+                web=web,
+            )
+        except StaleSignIn as err:
+            raise stale_sign_in(err) from None
+        if not found:
+            raise HTTPException(404, "No such browser" if web else "No such phone")
+
+    def stale_sign_in(err: StaleSignIn) -> HTTPException:
+        """The header is how the apps know to sign the person in again."""
+        return HTTPException(400, err.words, headers={"X-YETI-Sign-In-Again": "1"})
+
+    @app.delete("/v1/passkeys/{device_id}", status_code=204)
+    async def remove_passkey(
+        device_id: UUID, request: Request, user: Annotated[User, Depends(current_user)]
+    ) -> None:
+        """A person removes their own passkey. Arnav can remove anyone's."""
+        await remove_device(request, user, device_id, web=True)
 
     @app.post("/v1/passkeys/options")
     async def passkey_options(user: Annotated[User, Depends(current_user)]) -> WebAuthnOptions:
@@ -982,7 +1024,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except BadProof:
             raise HTTPException(400, "That passkey didn't check out. Try again.") from None
         except StaleSignIn as err:
-            raise HTTPException(400, err.words) from None
+            raise stale_sign_in(err) from None
         if claims:
             await app.state.device_keys.added(user, device, "web", status)
         count = len(await app.state.access.passkeys_of(user.id))
@@ -1013,7 +1055,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except BadProof:
             raise HTTPException(400, "That key can't be used for approvals.") from None
         except StaleSignIn as err:
-            raise HTTPException(400, err.words) from None
+            raise stale_sign_in(err) from None
         mine = [p for p in await app.state.access.phones(user.id) if p["id"] == device]
         if not mine:
             return PhoneOut(
@@ -1059,12 +1101,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return [PhoneOut(**r, yours=r["user_id"] == user.id) for r in rows]
 
     @app.delete("/v1/devices/{device_id}", status_code=204)
-    async def remove_phone(device_id: UUID, user: Annotated[User, Depends(current_user)]) -> None:
+    async def remove_phone(
+        device_id: UUID, request: Request, user: Annotated[User, Depends(current_user)]
+    ) -> None:
         """A person removes their own phone. Arnav can remove anyone's."""
-        owner = await app.state.access.phone_owner(device_id)
-        if owner is None or (owner != user.id and user.role != "owner"):
-            raise HTTPException(404, "No such phone")
-        await app.state.device_keys.remove(device_id, user)
+        await remove_device(request, user, device_id, web=False)
 
     # --- notices and notification actions ---
     @app.post("/v1/notices/{notice_id}/actions/{action}")
@@ -1225,7 +1266,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(400, "Nothing to change")
         summary = f"Change {found['display_name']}: {'; '.join(parts)}"
         given = {"person_id": str(person_id), "fields": fields, "add": add, "remove": remove}
-        return await ask(app, owner, "change_person", summary, given | {"user_id": str(owner.id)})
+        given |= {"user_id": str(owner.id), "version": PersonOut(**found).version}
+        return await ask(app, owner, "change_person", summary, given)
 
     @app.delete("/v1/people/{person_id}", dependencies=[Depends(require_owner)])
     async def remove_person(

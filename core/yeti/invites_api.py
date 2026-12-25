@@ -3,6 +3,7 @@ when he asks to see it, and only its hash is kept. A person exists only once the
 
 The sign-in itself is Authentik's. Joining binds the signed-in account to the invited person."""
 
+import asyncio
 import base64
 import hashlib
 import io
@@ -21,7 +22,7 @@ from yeti.auth import User, current_user, require_owner, token_claims
 from yeti.connectors.base import NeedsApproval, Refused, Risk, ToolResult
 from yeti.policy import Call
 from yeti.removal import export_link
-from yeti.schemas import Area
+from yeti.schemas import Area, PersonOut
 
 log = logging.getLogger("yeti.people")
 LASTS = timedelta(hours=24)
@@ -120,13 +121,26 @@ async def changeable(app, person_id: UUID) -> dict:
     return found
 
 
+# one at a time, or two approvals both pass the check before either writes.
+# shortcut: within one core process; a second process would need it in the UPDATE itself
+_changing = asyncio.Lock()
+
+
 async def change_person(app, given: dict) -> ToolResult:
     person_id = UUID(given["person_id"])
-    found = await changeable(app, person_id)
-    grants = None
-    if given["add"] or given["remove"]:  # applied to what they have now, not when it was asked
-        grants = sorted((set(found["grants"]) - set(given["remove"])) | set(given["add"]))
-    await app.state.access.update_person(person_id, given["fields"], grants, UUID(given["user_id"]))
+    async with _changing:
+        found = await changeable(app, person_id)
+        # a card asked before versions were stored has none, and is refused with the rest
+        if given.get("version") != PersonOut(**found).version:
+            raise Refused(
+                f"{found['display_name']} changed since this was asked, so nothing was changed."
+                " Ask again."
+            )
+        grants = None
+        if given["add"] or given["remove"]:
+            grants = sorted((set(found["grants"]) - set(given["remove"])) | set(given["add"]))
+        by = UUID(given["user_id"])
+        await app.state.access.update_person(person_id, given["fields"], grants, by)
     return ToolResult(f"Changed {found['display_name']}.", False)
 
 

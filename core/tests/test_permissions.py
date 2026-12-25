@@ -507,7 +507,7 @@ def test_a_change_to_a_person_does_nothing_without_his_signed_approval(
         assert seen() != before
 
 
-def test_two_waiting_grant_changes_do_not_undo_each_other(make_settings, monkeypatch):
+def test_of_two_waiting_grant_changes_the_second_cannot_undo_the_first(make_settings, monkeypatch):
     client, users, *_ = world(make_settings, monkeypatch)
     with client:
         arnav_key = register(client, ARNAV)
@@ -523,9 +523,11 @@ def test_two_waiting_grant_changes_do_not_undo_each_other(make_settings, monkeyp
             url, json={"grants": ["shared_lists"], "version": seen}, headers=ARNAV
         )
         approved(client, first, arnav_key)
-        approved(client, second, arnav_key)
+        (card,) = pending(client, ARNAV)
+        late = decide(client, ARNAV, second.json()["approval_id"], arnav_key).json()
+        assert late["approval"]["outcome"] == "failed" and card["id"] == late["approval"]["id"]
         rows = client.get("/v1/people", headers=ARNAV).json()
-        assert next(p["grants"] for p in rows if p["id"] == str(marco.id)) == []
+        assert next(p["grants"] for p in rows if p["id"] == str(marco.id)) == ["house_devices"]
 
 
 # --- passkeys ----------------------------------------------------------------------------
@@ -541,7 +543,7 @@ def test_registering_a_passkey_needs_the_challenge_it_was_given(make_settings, m
             "/v1/passkeys", json={"credential": passkey.register(options)}, headers=ARNAV
         )
         assert stale.status_code == 400
-        assert client.get("/v1/passkeys", headers=ARNAV).json() == {"count": 0}
+        assert client.get("/v1/passkeys", headers=ARNAV).json()["count"] == 0
         assert (
             client.post(  # a failed try uses the challenge up
                 "/v1/passkeys", json={"credential": passkey.register(other)}, headers=ARNAV
@@ -553,7 +555,7 @@ def test_registering_a_passkey_needs_the_challenge_it_was_given(make_settings, m
             "/v1/passkeys", json={"credential": passkey.register(again)}, headers=ARNAV
         )
         assert fresh.json() == {"count": 1}
-        assert client.get("/v1/passkeys", headers=MARCO).json() == {"count": 0}  # not shared
+        assert client.get("/v1/passkeys", headers=MARCO).json()["count"] == 0  # not shared
 
 
 def test_a_passkey_from_the_wrong_site_is_refused(make_settings, monkeypatch):

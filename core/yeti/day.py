@@ -177,6 +177,11 @@ def hhmm(moment: datetime) -> str:
     return f"{clk.local(moment):%H:%M}"
 
 
+def said_time(moment: datetime) -> str:
+    """A time inside a sentence a person reads: a notice may arrive on a phone elsewhere."""
+    return f"{hhmm(moment)} Dublin"
+
+
 def install(st) -> None:
     """Register what runs on the clock. Called by `main.build_daily`, which the worker calls too."""
     from yeti import brief, night

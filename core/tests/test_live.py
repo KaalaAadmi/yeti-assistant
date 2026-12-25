@@ -294,10 +294,10 @@ def test_a_ticket_lapses_after_thirty_seconds():
     async def go():
         t = await live.issue_ticket(OWNER.id)
         clock[0] = 31
-        assert await live.redeem(t) is None
+        assert await live.redeem(t) == (None, None)
         fresh = await live.issue_ticket(OWNER.id)
-        assert await live.redeem(fresh) == OWNER.id
-        assert await live.redeem(fresh) is None
+        assert await live.redeem(fresh) == (OWNER.id, None)
+        assert await live.redeem(fresh) == (None, None)
 
     asyncio.run(go())
 

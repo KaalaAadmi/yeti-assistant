@@ -204,7 +204,7 @@ def test_a_phone_is_not_removed_if_the_removal_cannot_be_noted(signed):
     assert [p["id"] for p in client.get("/v1/devices", headers=token()).json()] == [mine]
 
 
-def test_a_new_browser_notice_offers_no_remove_that_does_not_exist(signed):
+def test_a_new_browser_or_phone_notice_says_where_to_remove_it(signed):
     client, _, token = signed
     told = []
     keys = client.app.state.device_keys
@@ -215,5 +215,4 @@ def test_a_new_browser_notice_offers_no_remove_that_does_not_exist(signed):
     keys._announce = note
     passkey(client, token())
     phone(client, token())
-    assert "Remove it in Settings" not in told[0] and "tell Arnav" in told[0]
-    assert "Remove it in Settings" in told[1]  # phones have it
+    assert all("Remove it in Settings" in said for said in told) and len(told) == 2
