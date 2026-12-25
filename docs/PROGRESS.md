@@ -1465,6 +1465,8 @@ uvicorn's access line; routine approval notices lacked "Dublin". One told to ste
 remote way. It found: after sign-out a new tab could ride on the issuer's session; on the phone a second
 person saw the first one's loaded screens; a retried request could go out under the next person's token; the
 web's revocation could be cancelled by the redirect; a loose check on the return path. All fixed with tests.
+After that: the export, join and calendar pages now say "Signed out" on a refused refresh, and People warns
+before removing your own last way to approve.
 
 **Known limits, not fixed.**
 - A duplicated browser tab shares the refresh token, so the second of the two to use it is signed out.
@@ -1474,7 +1476,7 @@ web's revocation could be cancelled by the redirect; a loose check on the return
 - A live-event ticket bought just after a token expired closes at once and is retried until the refresh.
 - The web's policy allows images from any `https:` address (media posters come from wherever Sherpa says).
 
-**Checks.** Core 2380 passed, 13 skipped (Postgres tests on); Discord 87; api-client 74; web 199; phone 225;
+**Checks.** Core 2380 passed, 13 skipped (Postgres tests on); Discord 87; api-client 74; web 204; phone 230;
 typechecks and ruff clean. Real core and test issuer: `apps/web/e2e/signin.mjs` on a production build (no
 CSP violations; a spoken reply's audio was not exercised) and `apps/mobile/e2e/sign_in.yaml` on the Simulator.
 Nothing was tried against a real Authentik or a real iPhone.

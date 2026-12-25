@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { api } from "@/api/client";
+import { session } from "@/api/session";
 import { NO_ISSUER, signedIn, startSignIn } from "@/auth";
 import { getMe } from "@/session";
 
@@ -50,17 +51,20 @@ export default function ConnectGoogle() {
       if (sent.has(state)) return;
       sent.add(state);
       window.sessionStorage.removeItem(WAITING);
+      /** The sign-in ran out on the way: what Google sent is kept for after signing in. */
+      const signInAgain = () => {
+        window.sessionStorage.setItem(WAITING, JSON.stringify(back));
+        sent.delete(state);
+        setSignIn(true);
+      };
       try {
         const { response, error } = await api(dev?.role).POST("/v1/connect/google/finish", { body: { state, code } });
         if (response.ok) return window.location.replace("/?google=connected");
-        if (!(await signedIn()) && account) {
-          window.sessionStorage.setItem(WAITING, JSON.stringify(back));
-          sent.delete(state);
-          return setSignIn(true);
-        }
+        if (account && !session.signedIn()) return signInAgain();
         const detail = (error as { detail?: unknown } | undefined)?.detail;
         setSaid(typeof detail === "string" ? detail : "Google Calendar wasn't connected. Try again.");
       } catch {
+        if (account && !session.signedIn()) return signInAgain();
         setSaid("I can't reach YETI right now.");
       }
     })();

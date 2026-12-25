@@ -15,15 +15,17 @@ export default function Export() {
     void signedIn().then(setReady, () => setReady(false));
   }, []);
 
+  function out() {
+    setReady(false);
+    setSaid("Signed out. Sign in again.");
+  }
+
   async function download() {
     setSaid(null);
     try {
       const { data, response } = await api().GET("/v1/export", { parseAs: "blob" });
       if (!response.ok || !data) {
-        if (!session.signedIn()) {
-          setReady(false);
-          return setSaid("Signed out. Sign in again.");
-        }
+        if (!session.signedIn()) return out();
         return setSaid(response.status === 404 ? "There's nothing to export: you're not moving out." : "Your export isn't available. The 7 days may be over.");
       }
       const url = URL.createObjectURL(data as Blob);
@@ -32,6 +34,8 @@ export default function Export() {
       URL.revokeObjectURL(url);
       setSaid("Downloaded.");
     } catch {
+      // a refused refresh throws before anything is sent
+      if (!session.signedIn()) return out();
       setSaid("I can't reach YETI right now.");
     }
   }

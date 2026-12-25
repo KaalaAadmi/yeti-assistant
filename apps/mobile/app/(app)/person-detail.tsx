@@ -1,3 +1,4 @@
+import { isLastMethod, LAST_METHOD } from "@yeti/api-client";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import {
@@ -36,6 +37,7 @@ export default function PersonDetail() {
   const [phones, setPhones] = useState<Phone[]>([]);
   const [loading, setLoading] = useState(true);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [lastOne, setLastOne] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
 
   const isOwner = me?.role === "owner";
@@ -63,6 +65,7 @@ export default function PersonDetail() {
       setPerson(null);
       setPhones([]);
       setConfirmRemove(false);
+      setLastOne(null);
       setNote(null);
       setLoading(true);
       void load();
@@ -101,6 +104,12 @@ export default function PersonDetail() {
   };
 
   const removePhone = async (phone: Phone) => {
+    // your own last way to approve takes a second press
+    if (lastOne !== phone.id && phone.yours) {
+      const keys = await api.GET("/v1/passkeys");
+      if (isLastMethod(phone.id, phones, keys.data?.items ?? [])) return setLastOne(phone.id);
+    }
+    setLastOne(null);
     const problem = await refused(fresh(() => api.DELETE("/v1/devices/{device_id}", { params: { path: { device_id: phone.id } } })), "Could not remove that phone.");
     if (problem) return setNote(problem);
     setPhones((prev) => prev.filter((p) => p.id !== phone.id));
@@ -234,8 +243,8 @@ export default function PersonDetail() {
                     </View>
                     {isOwner && (
                       <Button
-                        title="Remove"
-                        accessibilityLabel={`Remove ${ph.platform === "ios" ? "iPhone" : "Android phone"}`}
+                        title={lastOne === ph.id ? "Remove anyway" : "Remove"}
+                        accessibilityLabel={lastOne === ph.id ? "Remove anyway" : `Remove ${ph.platform === "ios" ? "iPhone" : "Android phone"}`}
                         tone="ghost"
                         onPress={() => void removePhone(ph)}
                       />
@@ -243,6 +252,7 @@ export default function PersonDetail() {
                   </View>
                 ))
               )}
+              {lastOne && <Text accessibilityRole="alert" style={ty.small}>{LAST_METHOD}</Text>}
             </Section>
 
             <Section title="Accounts">

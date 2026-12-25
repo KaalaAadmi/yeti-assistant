@@ -347,3 +347,39 @@ test("the Google link says so when core can't be reached, rather than connecting
   await open("/connect-google?state=st&code=cd");
   await screen.findByText(/can't reach/i);
 });
+
+test("a development build shows no picker when core says dev login is off", async () => {
+  const w = world({ devLogin: false });
+  await open();
+  await screen.findByRole("button", { name: "Sign in" });
+  expect(w.calls("/v1/dev/users")).toHaveLength(0);
+  expect(screen.queryByText(/Development sign-in/)).toBeNull();
+});
+
+test.each(Object.keys(BAD))("finishing Google with a %s token ends signed out", async (kind) => {
+  store.set("yeti.session", JSON.stringify({ refresh: "r0", sub: "arnav" }));
+  const w = world({ access: BAD[kind], routes: { "POST /v1/connect/google/finish": () => new Response(null, { status: 204 }) } });
+  await open("/connect-google?state=st&code=cd");
+  await waitFor(() => expect(store.get("yeti.session")).toBeUndefined());
+  expect(screen.queryByText("Your calendar is connected.")).toBeNull();
+  await screen.findByRole("button", { name: /Sign in|Done/ });
+  expect(w.grants("refresh_token")).not.toHaveLength(0);
+});
+
+test("removing your own last phone from your People page warns first too", async () => {
+  store.set("yeti.session", JSON.stringify({ refresh: "r0", sub: "arnav" }));
+  const me = { id: "1", display_name: "Arnav B", role: "owner", grants: [], email: null, discord_linked: false, areas: [], version: "v" };
+  const w = world({
+    routes: {
+      "GET /v1/people": () => json([me] as never),
+      "GET /v1/people/1": () => json(me as never),
+      "DELETE /v1/devices/d1": () => new Response(null, { status: 204 }),
+    },
+  });
+  await open("/person-detail?id=1");
+  fireEvent.press(await screen.findByRole("button", { name: "Remove iPhone" }));
+  await screen.findByText(/your last way to approve/);
+  expect(w.calls("/v1/devices/d1")).toHaveLength(0);
+  fireEvent.press(screen.getByRole("button", { name: "Remove anyway" }));
+  await waitFor(() => expect(w.calls("/v1/devices/d1")).toHaveLength(1));
+});

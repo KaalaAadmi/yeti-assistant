@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { api } from "@/api/client";
-import { server } from "@/api/session";
+import { server, session } from "@/api/session";
 import { signedIn, signOut, startSignIn } from "@/auth";
 
 const INVITE = "yeti.invite";
@@ -21,6 +21,7 @@ export default function Join() {
   async function send(token: string, ours: boolean) {
     setBusy(true);
     invite.current = token;
+    const had = await signedIn().catch(() => false);
     try {
       const { data, error, response } = await api().POST("/v1/join", { body: { token } });
       if (data) {
@@ -33,7 +34,8 @@ export default function Join() {
       setSaid(typeof detail === "string" ? detail : "That didn't work. Try again.");
       if (ours && response.status < 500 && (await signedIn())) await signOut();
     } catch {
-      setSaid("I can't reach the server.");
+      // a refused refresh throws before anything is sent: the invite is kept, and Join signs in
+      setSaid(had && !session.signedIn() ? "Signed out. Press Join to sign in again." : "I can't reach the server.");
     } finally {
       setBusy(false);
     }

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import { isLastMethod, LAST_METHOD } from "@yeti/api-client";
 import { api } from "@/api/client";
 import { askedAgain } from "@/auth";
 import type { components } from "@yeti/api-client";
@@ -23,6 +24,7 @@ export function People({ me }: { me: Me }) {
   const [rows, setRows] = useState<Person[] | null>(null);
   const [removed, setRemoved] = useState<Removed[]>([]);
   const [blocks, setBlocks] = useState<Block[]>([]);
+  const [lastOne, setLastOne] = useState<string | null>(null);
   const [devices, setDevices] = useState<Device[]>([]);
   const [note, setNote] = useState<string | null>(null);
   const [name, setName] = useState("");
@@ -117,6 +119,12 @@ export function People({ me }: { me: Me }) {
   }
 
   async function removeDevice(id: string) {
+    // your own last way to approve takes a second press
+    if (lastOne !== id && devices.some((d) => d.id === id && d.yours)) {
+      const keys = await api(me.role).GET("/v1/passkeys");
+      if (isLastMethod(id, devices, keys.data?.items ?? [])) return setLastOne(id);
+    }
+    setLastOne(null);
     const { response } = await api(me.role).DELETE("/v1/devices/{device_id}", { params: { path: { device_id: id } } });
     if (askedAgain(response, "people", setNote)) return;
     if (response.ok) {
@@ -237,10 +245,11 @@ export function People({ me }: { me: Me }) {
             {devices.map((d) => (
               <div key={d.id} className="row">
                 <div className="grow"><strong>{d.person}</strong>: {PHONE[d.platform]} ({d.status === "pending" ? "waiting for approval" : "active"})</div>
-                <button onClick={() => void removeDevice(d.id)} aria-label={`Remove phone for ${d.person}`}>Remove phone</button>
+                <button onClick={() => void removeDevice(d.id)} aria-label={`Remove phone for ${d.person}`}>{lastOne === d.id ? "Remove anyway" : "Remove phone"}</button>
               </div>
             ))}
           </div>
+          {lastOne && <p role="alert">{LAST_METHOD}</p>}
         </div>
       )}
       {blocks.length > 0 && (

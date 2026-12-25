@@ -379,3 +379,73 @@ test("only a path on this site is followed after sign-in", async () => {
   for (const to of ["//evil.example", "/\\evil.example", "/\t/evil.example", "https://evil.example", undefined]) expect(localPath(to)).toBe("/");
   expect(localPath("/export")).toBe("/export");
 });
+
+const refusedRefresh = () => {
+  const w = world();
+  w.refuse = true;
+  window.sessionStorage.setItem("yeti.session", JSON.stringify({ refresh: "used", sub: "arnav" }));
+  return w;
+};
+
+test("a refused refresh on the export page says signed out and offers to sign in", async () => {
+  refusedRefresh();
+  await visit(exportPage, "/export");
+  await userEvent.click(await screen.findByRole("button", { name: "Download my data" }));
+  await screen.findByRole("button", { name: "Sign in" });
+  expect(screen.getByRole("status")).toHaveTextContent("Signed out");
+});
+
+test("a refused refresh on join says signed out, and Join then signs in with the same invite", async () => {
+  refusedRefresh();
+  await visit(join, "/join#t");
+  await userEvent.click(screen.getByRole("button", { name: "Join" }));
+  expect(await screen.findByRole("status")).toHaveTextContent("Signed out");
+  await userEvent.click(screen.getByRole("button", { name: "Join" }));
+  await waitFor(() => expect(leaving).toHaveLength(1));
+});
+
+test("a refused refresh while finishing Google asks to sign in and keeps the answer", async () => {
+  refusedRefresh();
+  await visit(google, "/connect/google#state=st&code=cd&to=web");
+  await screen.findByRole("button", { name: "Sign in" });
+  expect(window.sessionStorage.getItem("yeti.google")).toContain("cd");
+});
+
+test("adding a passkey with a sign-in over ten minutes old signs in again first, then comes back to it", async () => {
+  const w = world({ routes: { "GET /v1/passkeys": () => reply({ count: 0, items: [] }) } });
+  window.sessionStorage.setItem("yeti.session", JSON.stringify({ refresh: "r0", sub: "arnav", authTime: now() - 3600 }));
+  vi.stubGlobal("PublicKeyCredential", class {});
+  Object.defineProperty(navigator, "credentials", { value: {}, configurable: true });
+  await visit(shell);
+  // no way to approve yet, so the app offers one
+  await userEvent.click(await screen.findByRole("button", { name: "Add its passkey" }));
+  await userEvent.click(await screen.findByRole("button", { name: /Register this browser/ }));
+  await waitFor(() => expect(leaving).toHaveLength(1));
+  expect(new URL(leaving[0]).searchParams.get("prompt")).toBe("login");
+  expect(at(w, "/v1/passkeys/options")).toHaveLength(0);
+  await throughIssuer(w);
+  await waitFor(() => expect(nav.replaced).toEqual(["/"]));
+  await visit(shell);
+  expect(await screen.findByRole("heading", { name: "Approvals" })).toBeInTheDocument();
+  expect(screen.getByText(/signed in again/)).toBeInTheDocument();
+});
+
+test("removing your own last way to approve from People warns first too", async () => {
+  const phone = { id: "d1", person: "Arnav", platform: "ios", status: "active", yours: true, user_id: "1", last_seen: null, created_at: "2026-12-01T10:00:00Z" };
+  const w = world({
+    routes: {
+      "GET /v1/devices": () => reply([phone]),
+      "GET /v1/passkeys": () => reply({ count: 0, items: [] }),
+      "GET /v1/people": () => reply([]),
+      "DELETE /v1/devices/d1": () => new Response(null, { status: 204 }),
+    },
+  });
+  window.sessionStorage.setItem("yeti.session", JSON.stringify({ refresh: "r0", sub: "arnav" }));
+  await visit(shell);
+  await userEvent.click(await screen.findByRole("button", { name: /^People/ }));
+  await userEvent.click(await screen.findByRole("button", { name: "Remove phone for Arnav" }));
+  expect(await screen.findByText(/your last way to approve/)).toBeInTheDocument();
+  expect(w.calls.filter((c) => c.method === "DELETE")).toHaveLength(0);
+  await userEvent.click(screen.getByRole("button", { name: "Remove phone for Arnav" }));
+  await waitFor(() => expect(w.calls.filter((c) => c.method === "DELETE")).toHaveLength(1));
+});
