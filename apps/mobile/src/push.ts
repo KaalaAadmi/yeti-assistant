@@ -63,8 +63,8 @@ export async function syncPushToken(api: Api): Promise<void> {
 export async function clearPushToken(api: Api): Promise<void> {
   const deviceId = await SecureStore.getItemAsync(DEVICE_ID);
   await SecureStore.deleteItemAsync(PUSH_TOKEN).catch(() => {});
-  if (deviceId) await api.DELETE("/v1/devices/{device_id}/push-token", { params: { path: { device_id: deviceId } } }).catch(() => {});
   await Notifications.setBadgeCountAsync(0).catch(() => {});
+  if (deviceId) await api.DELETE("/v1/devices/{device_id}/push-token", { params: { path: { device_id: deviceId } } }).catch(() => {});
 }
 
 type Router = { push: (href: never) => void };

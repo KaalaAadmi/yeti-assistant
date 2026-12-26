@@ -189,3 +189,9 @@ test("Settings offers to turn notices on when iOS has not allowed them", async (
   await start({ "GET /v1/notices/settings": () => json([]) }, "/settings");
   expect(await screen.findByText("Turn on notices on this iPhone")).toBeTruthy();
 });
+
+test("signing out doesn't wait for a core that never answers", async () => {
+  await start({ "DELETE /v1/devices/dev-1/push-token": () => new Promise<Response>(() => {}), "GET /v1/dev/users": () => json([]) }, "/settings");
+  await fireEvent.press(await screen.findByLabelText("Sign out Arnav"));
+  await screen.findByText("Who's this phone for?", {}, { timeout: 6000 });
+}, 10_000);

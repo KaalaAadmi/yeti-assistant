@@ -92,7 +92,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       leaving.current = true;
       try {
         // core stops pushing here, while the sign-in still works
-        if (me && reason !== "removed") await clearPushToken(apiFor(me.role)).catch(() => {});
+        if (me && reason !== "removed") {
+          const cleared = clearPushToken(apiFor(me.role)).catch(() => {});
+          await Promise.race([cleared, new Promise((done) => setTimeout(done, 3000))]); // never held up by a dead network
+        }
         await forgetPerson();
         await tokens.end();
         // the next sign-in asks for the password, whatever the issuer remembers
