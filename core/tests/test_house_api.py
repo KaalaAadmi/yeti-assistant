@@ -1,5 +1,6 @@
 """Services, System and Usage: Arnav's alone, read only, and honest about what they can't know."""
 
+import asyncio
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from uuid import uuid4
@@ -10,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from tests.memory import boot, with_sign_in
 from tests.test_permissions import ARNAV, JESS, MARCO, PRIYA
-from yeti import house_api
+from yeti import backup, house_api
 from yeti.clock import FixedClock
 from yeti.connectors.registry import ConnectorStatus, Mode, Registry
 
@@ -74,6 +75,33 @@ def test_one_dead_service_is_a_down_row_that_says_nothing_about_why(house):
     rows = {r["name"]: r["up"] for r in got.json()["checks"]}
     assert rows == {"Database": True, "Valkey": False, "Model gateway": True}
     assert "hunter2" not in got.text and "refused" not in got.text
+
+
+@pytest.mark.parametrize(
+    "held, want",
+    [
+        (None, None),
+        ('{"at": "2026-12-22T02:30:00+00:00", "ok": true, "step": null,'
+         ' "ok_at": "2026-12-22T02:30:00+00:00"}',
+         {"ok": True, "step": None}),
+        ('{"at": "2026-12-22T02:30:00+00:00", "ok": false, "step": "vault", "ok_at": null}',
+         {"ok": False, "step": "vault"}),
+        # only a step the job can name is passed on
+        ('{"at": "2026-12-22T02:30:00+00:00", "ok": false, "step": "/srv/x", "ok_at": null}',
+         {"ok": False, "step": "unknown"}),
+        ("not json", None),
+    ],
+)  # fmt: skip
+def test_system_shows_the_last_backup_as_the_job_reported_it(house, held, want):
+    client, *_ = house
+    assert client.get("/v1/system", headers=ARNAV).json()["backup"] is None
+    if held:
+        asyncio.run(client.app.state.bus.set(backup.STATUS, held, 60))
+    got = client.get("/v1/system", headers=ARNAV).json()["backup"]
+    if want is None:
+        assert got is None
+    else:
+        assert got["at"].startswith("2026-12-22T02:30") and want.items() <= got.items()
 
 
 def turn(access, role, data_class, at, text="secret words"):

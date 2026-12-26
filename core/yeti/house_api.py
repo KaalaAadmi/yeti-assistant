@@ -7,6 +7,7 @@ restart: there is no ops proxy yet. Keys stay in Vaultwarden, so none is typed i
 import asyncio
 import logging
 from collections import Counter
+from datetime import datetime
 
 import httpx2
 import valkey.asyncio as valkey
@@ -15,6 +16,7 @@ from pydantic import BaseModel
 
 from yeti import clock as clk
 from yeti.auth import require_owner
+from yeti.backup import STATUS, STEPS
 from yeti.connectors.registry import Mode
 from yeti.credentials import litellm_api_key
 
@@ -51,9 +53,17 @@ class Check(BaseModel):
     up: bool
 
 
+class LastBackup(BaseModel):
+    at: datetime
+    ok: bool
+    step: str | None  # the one that failed
+    ok_at: datetime | None  # the last one that worked
+
+
 class System(BaseModel):
     checks: list[Check]
     connectors: list[ServiceRow]
+    backup: LastBackup | None  # null: none reported yet, or it couldn't be read
 
 
 class RoleTurns(BaseModel):
@@ -110,6 +120,17 @@ async def _up(name: str, check, st) -> Check:
     return Check(name=name, up=True)
 
 
+async def last_backup(st) -> LastBackup | None:
+    """What the backup job last reported (`yeti.backup.status`)."""
+    try:
+        got = LastBackup.model_validate_json(await asyncio.wait_for(st.bus.get(STATUS), TIMEOUT))
+    except Exception:  # boundary: none yet, or Valkey down
+        return None
+    if got.step and got.step not in STEPS:
+        got.step = "unknown"
+    return got
+
+
 def rows(st) -> list[ServiceRow]:
     return [ServiceRow(**c, connected=c["state"] in LIVE) for c in st.registry.public()]
 
@@ -132,7 +153,7 @@ def make_router(app) -> APIRouter:
             ("Model gateway", ping_litellm),
         )
         checks = await asyncio.gather(*(_up(name, check, st) for name, check in named))
-        return System(checks=checks, connectors=rows(st))
+        return System(checks=checks, connectors=rows(st), backup=await last_backup(st))
 
     @router.get("/v1/usage")
     async def usage() -> Usage:

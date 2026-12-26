@@ -10,6 +10,7 @@ import {
 import { Check, ChevronLeft, Cpu, Link } from "lucide-react-native";
 import type { components } from "@yeti/api-client";
 
+import { AwayScreen, useAway } from "../../src/Away";
 import { useSession } from "../../src/session";
 import { color, radius, space, ty } from "../../src/theme";
 import { IconButton, Screen } from "../../src/ui";
@@ -25,6 +26,7 @@ export default function Connectors() {
   const [note, setNote] = useState<string | null>(null);
 
   const isOwner = me?.role === "owner";
+  const away = useAway();
 
   const load = useCallback(async () => {
     try {
@@ -43,18 +45,20 @@ export default function Connectors() {
   // a hidden tab stays mounted: read again each time it is opened
   useFocusEffect(
     useCallback(() => {
-    if (isOwner) {
+    if (isOwner && !away) {
       void load();
     } else {
       setLoading(false);
     }
-  }, [isOwner, load]),
+  }, [isOwner, away, load]),
   );
 
   const onRefresh = () => {
     setRefreshing(true);
     void load();
   };
+
+  if (away) return <AwayScreen />;
 
   if (!isOwner) {
     return (

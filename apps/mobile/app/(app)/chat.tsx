@@ -132,7 +132,7 @@ export default function Chat() {
 
   return (
     <Screen>
-      {offline && <Banner text="Can't reach YETI. Is Tailscale on?" sub="Retrying shortly." />}
+      {offline && <Banner text="Can't reach YETI. Check your connection." sub="Retrying shortly." />}
       {guest && <Banner tone="info" text={`${me!.name} · guest. Chat only.`} />}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         {empty ? (

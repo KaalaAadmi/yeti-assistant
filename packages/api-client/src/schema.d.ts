@@ -2874,6 +2874,20 @@ export interface components {
             /** Role */
             role: string;
         };
+        /** LastBackup */
+        LastBackup: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Ok */
+            ok: boolean;
+            /** Ok At */
+            ok_at: string | null;
+            /** Step */
+            step: string | null;
+        };
         /** Leg */
         Leg: {
             /** Alight */
@@ -2958,6 +2972,8 @@ export interface components {
             personality: "composed" | "tired";
             /** Role */
             role: string;
+            /** Via Tailscale */
+            via_tailscale: boolean;
         };
         /** MeSettings */
         MeSettings: {
@@ -4020,6 +4036,7 @@ export interface components {
         };
         /** System */
         System: {
+            backup: components["schemas"]["LastBackup"] | null;
             /** Checks */
             checks: components["schemas"]["Check"][];
             /** Connectors */

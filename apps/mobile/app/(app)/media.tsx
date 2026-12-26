@@ -14,6 +14,7 @@ import { lowSpace, MEDIA_KIND_LABEL, MEDIA_KINDS } from "@yeti/api-client";
 import { Check, ChevronLeft, Download, Film, HardDrive, Plus, Search } from "lucide-react-native";
 
 import { detailOf, refused } from "../../src/refused";
+import { Shut, useAway } from "../../src/Away";
 import { useSession } from "../../src/session";
 import { color, radius, space, ty } from "../../src/theme";
 import { Button, IconButton, Screen } from "../../src/ui";
@@ -57,6 +58,7 @@ export default function Media() {
   const [demo, setDemo] = useState(false);
 
   const isOwner = me?.role === "owner";
+  const away = useAway();
 
   const load = useCallback(async () => {
     try {
@@ -69,7 +71,7 @@ export default function Media() {
         setDemo(reqRes.data.fake);
       }
       if (downRes.data) setDownloads((downRes.data.downloads ?? []));
-      if (isOwner) {
+      if (isOwner && !away) {
         try {
           const spRes = await api.GET("/v1/media/space");
           if (spRes.data) {
@@ -83,7 +85,7 @@ export default function Media() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [api, isOwner]);
+  }, [api, isOwner, away]);
 
   useFocusEffect(useCallback(() => void load(), [load])); // a hidden tab stays mounted: read again
 
@@ -317,7 +319,13 @@ export default function Media() {
         </View>
 
         {/* Disk space, the owner's: the same figures and delete-first list as the web */}
-        {isOwner && spaceInfo && (
+        {away && (
+          <View style={{ gap: space[2] }}>
+            <Text style={ty.h3} accessibilityRole="header">Space</Text>
+            <Shut />
+          </View>
+        )}
+        {!away && isOwner && spaceInfo && (
           <View style={{ backgroundColor: color.surface.card, borderRadius: radius.card, borderWidth: 1, borderColor: color.border.subtle, padding: space[4], gap: space[3] }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: space[2] }}>
               <HardDrive size={18} color={color.text.muted} strokeWidth={1.75} />

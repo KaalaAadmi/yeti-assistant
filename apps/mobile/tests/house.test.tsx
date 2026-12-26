@@ -23,7 +23,7 @@ async function open(url: string, role = "owner", name = "Arnav") {
     "GET /v1/approvals": () => json([]),
     "GET /v1/discord/link-requests": () => json([]),
     ...serve("/v1/services", { connectors: [row("wardrobe", "fake"), row("tfi", "live (read-only)")], found: [{ name: "Mealie", box: "K8 Plus", port: 9925 }], scan_available: true, demo: true } satisfies S["Services"]),
-    ...serve("/v1/system", { checks: [{ name: "Database", up: true }, { name: "Valkey", up: false }], connectors: [row("weather", "off (unreachable)")] } satisfies S["System"]),
+    ...serve("/v1/system", { checks: [{ name: "Database", up: true }, { name: "Valkey", up: false }], connectors: [row("weather", "off (unreachable)")], backup: { at: "2026-12-22T02:30:00Z", ok: false, step: "vault", ok_at: null } } satisfies S["System"]),
     ...serve("/v1/usage", { month: "2026-12", turns: 12, private_turns: 3, roles: [{ role: "yeti-fast", turns: 9 }], spend_usd: null, budget_usd: null } satisfies S["Usage"]),
   }).impl;
   await renderRouter("./app", { initialUrl: url });
@@ -48,6 +48,7 @@ test("System shows what is down and offers no restart", async () => {
   await open("/system");
   expect(await screen.findByLabelText("Valkey: Down")).toBeTruthy();
   expect(screen.getByLabelText("Database: Up")).toBeTruthy();
+  expect(screen.getByLabelText(/^Last backup: Failed at: vault/)).toBeTruthy();
   expect(screen.getByText("Unreachable")).toBeTruthy();
   expect(screen.queryByText(/restart$/i)).toBeNull();
 });

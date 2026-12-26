@@ -5,6 +5,7 @@ import type { components } from "@yeti/api-client";
 import { ChevronLeft } from "lucide-react-native";
 
 import { Garment, type OutfitData, OutfitView, opinionLine, verdictWord, why } from "../../src/OutfitView";
+import { AwayScreen, useAway } from "../../src/Away";
 import { useSession } from "../../src/session";
 import { color, radius, space, ty } from "../../src/theme";
 import { Button, IconButton, Screen, Section } from "../../src/ui";
@@ -64,6 +65,7 @@ export default function Wardrobe() {
   const [same, setSame] = useState<string | null>(null); // the pending item being matched
   const [redone, setRedone] = useState(0);
   const owner = me?.role === "owner";
+  const away = useAway();
   const [busy, setBusy] = useState(false);
   const running = useRef(false); // state alone lets a second tap through before the redraw
 
@@ -81,8 +83,8 @@ export default function Wardrobe() {
   // the tab stays mounted: read again each time it is opened
   useFocusEffect(
     useCallback(() => {
-      if (owner) void load();
-    }, [owner, load]),
+      if (owner && !away) void load();
+    }, [owner, away, load]),
   );
 
   // shortcut: the Engine cuts out after it replies, so read once more; a slower one shows next visit
@@ -94,6 +96,7 @@ export default function Wardrobe() {
   };
 
   if (!owner) return <Redirect href="/chat" />;
+  if (away) return <AwayScreen />;
 
   async function guard(run: () => Promise<void>) {
     if (running.current) return;

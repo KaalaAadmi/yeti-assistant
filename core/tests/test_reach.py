@@ -53,6 +53,15 @@ def test_another_persons_request_conversation_and_history(prod):
     assert away.get("/v1/history").json() == []  # arnav has none of their own
 
 
+def test_me_says_whether_this_request_came_over_tailscale(prod):
+    """The apps use it to say "turn on Tailscale" instead of failing. About the caller only."""
+    app, _, idp = prod
+    home, away = both(app, idp)
+    priya, priya_away = signed(app, idp, "priya", TAILNET), tunnelled(app, idp, "priya")
+    for client, want in ((home, True), (away, False), (priya, True), (priya_away, False)):
+        assert client.get("/v1/me").json()["via_tailscale"] is want
+
+
 def test_another_persons_phone_and_passkey(prod):
     app, users, idp = prod
     home, away = both(app, idp)

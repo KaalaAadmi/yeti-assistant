@@ -12,6 +12,7 @@ import { ChevronLeft, Lock } from "lucide-react-native";
 import type { components } from "@yeti/api-client";
 
 import { CHANNEL, clockTime } from "@yeti/api-client";
+import { OnlyYours } from "../../src/Away";
 import { useSession } from "../../src/session";
 import { color, radius, space, ty } from "../../src/theme";
 import { IconButton, Screen } from "../../src/ui";
@@ -81,6 +82,7 @@ export default function History() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={color.accent.primary} />}
       >
         <Text style={ty.h1} accessibilityRole="header">History</Text>
+        <OnlyYours />
 
         {note && <Text accessibilityRole="alert" style={ty.small}>{note}</Text>}
 

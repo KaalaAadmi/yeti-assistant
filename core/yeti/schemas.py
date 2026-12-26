@@ -211,6 +211,7 @@ class MeOut(BaseModel):
     address: str | None  # null: YETI uses their first name
     discord_linked: bool  # false for Arnav too: his account is set in the config, not linked
     discord_name: str | None = None  # the name the linked account asked with; null for Arnav
+    via_tailscale: bool  # this request came over Tailscale: false, and Arnav's screens are shut
 
 
 class MeSettings(BaseModel):

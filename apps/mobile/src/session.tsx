@@ -12,7 +12,8 @@ import contract from "../modules/device-key/contract.json";
 import { clearPushToken, PUSH_TOKEN } from "./push";
 import { askIssuer, server, store } from "./signIn";
 
-export type Me = { role: string; name: string };
+/** `away`: the owner, and core says this request did not come over Tailscale. */
+export type Me = { role: string; name: string; away?: boolean };
 
 const USER = "yeti.dev-user";
 export const DEVICE_ID = "yeti.device-id";
@@ -82,7 +83,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   /** Whose account this is, from core. Refusals are handled by the token session. */
   const whoAmI = useCallback(async () => {
     const { data } = await apiFor(undefined).GET("/v1/me");
-    if (data) setMe({ role: data.role, name: data.display_name });
+    if (data) setMe({ role: data.role, name: data.display_name, away: data.role === "owner" && data.via_tailscale === false });
     return data;
   }, [apiFor]);
 
@@ -136,6 +137,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       live = false;
     };
   }, [attempt, tokens, whoAmI]);
+
+  // Tailscale is switched on and off outside the app: ask again each time it comes back
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active" && tokens.signedIn()) void whoAmI().catch(() => {});
+    });
+    return () => sub?.remove();
+  }, [tokens, whoAmI]);
 
   const signIn = useCallback(
     async (next: Me) => {

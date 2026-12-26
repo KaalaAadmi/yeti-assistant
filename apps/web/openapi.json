@@ -1748,6 +1748,50 @@
         "title": "Joined",
         "type": "object"
       },
+      "LastBackup": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "ok_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ok At"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step"
+          }
+        },
+        "required": [
+          "at",
+          "ok",
+          "step",
+          "ok_at"
+        ],
+        "title": "LastBackup",
+        "type": "object"
+      },
       "Leg": {
         "properties": {
           "alight": {
@@ -1935,6 +1979,10 @@
           "role": {
             "title": "Role",
             "type": "string"
+          },
+          "via_tailscale": {
+            "title": "Via Tailscale",
+            "type": "boolean"
           }
         },
         "required": [
@@ -1943,7 +1991,8 @@
           "role",
           "personality",
           "address",
-          "discord_linked"
+          "discord_linked",
+          "via_tailscale"
         ],
         "title": "MeOut",
         "type": "object"
@@ -4952,6 +5001,16 @@
       },
       "System": {
         "properties": {
+          "backup": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastBackup"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "checks": {
             "items": {
               "$ref": "#/components/schemas/Check"
@@ -4969,7 +5028,8 @@
         },
         "required": [
           "checks",
-          "connectors"
+          "connectors",
+          "backup"
         ],
         "title": "System",
         "type": "object"

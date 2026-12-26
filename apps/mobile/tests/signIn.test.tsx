@@ -104,7 +104,7 @@ function world(over: { access?: Partial<Token>; idNonce?: string; routes?: Recor
       json({ issuer: ISSUER, authorization_endpoint: `${ISSUER}authorize`, token_endpoint: `${ISSUER}token`, revocation_endpoint: `${ISSUER}revoke` } as never),
     [`POST ${AT}/token`]: (_, body) => (refreshRefused && String(body).includes("refresh_token=") ? json({ error: "invalid_grant" } as never, 400) : answer()),
     [`POST ${AT}/revoke`]: () => json({} as never),
-    "GET /v1/me": signed(() => json({ id: "1", display_name: "Arnav B", role: "owner", personality: "composed", address: null, discord_linked: false })),
+    "GET /v1/me": signed(() => json({ id: "1", display_name: "Arnav B", role: "owner", personality: "composed", address: null, discord_linked: false, via_tailscale: true })),
     "GET /v1/devices": signed(() => json([{ id: "d1", person: "Arnav B", platform: "ios", status: "active", yours: true, user_id: "1", last_seen: null, created_at: "2026-12-01T10:00:00Z" } as never])),
     "GET /v1/passkeys": signed(() => json({ count: 0, items: [] })),
     "GET /v1/approvals": signed(() => json([])),
@@ -178,6 +178,14 @@ test("an ID token made for another sign-in is refused and nothing is kept", asyn
   await signIn();
   await screen.findByText("The sign-in server's answer didn't check out.");
   expect(store.get("yeti.session")).toBeUndefined();
+});
+
+test("core saying the request did not come over Tailscale shuts Arnav's screens", async () => {
+  store.set("yeti.session", JSON.stringify({ refresh: "r0", sub: "arnav" }));
+  const w = world({ routes: { "GET /v1/me": () => json({ id: "1", display_name: "Arnav B", role: "owner", personality: "composed", address: null, discord_linked: false, via_tailscale: false } as never) } });
+  await open("/usage");
+  await screen.findByText("Turn on Tailscale to open this");
+  expect(w.calls("/v1/usage")).toHaveLength(0);
 });
 
 test("closing the sign-in page changes nothing", async () => {

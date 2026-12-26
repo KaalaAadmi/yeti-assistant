@@ -7,6 +7,7 @@ import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { thisDeviceId } from "../../src/approvals";
 import { notificationsAllowed } from "../../src/push";
 import { refused } from "../../src/refused";
+import { OnlyYours } from "../../src/Away";
 import { useSession } from "../../src/session";
 import { color, family, radius, space, ty } from "../../src/theme";
 import { Calendars, LocationSharing, Mornings, TapToTalk } from "../../src/personalSettings";
@@ -166,6 +167,7 @@ export default function Settings() {
           {devices.length > 0 && (
             <View style={{ gap: space[2], marginTop: space[2] }}>
               <Text style={ty.caption}>REGISTERED PHONES</Text>
+              <OnlyYours />
               {devices.map((d) => (
                 <View key={d.id} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: space[1] }}>
                   <View style={{ flex: 1 }}>

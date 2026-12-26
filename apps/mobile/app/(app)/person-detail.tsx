@@ -14,6 +14,7 @@ import { ChevronLeft } from "lucide-react-native";
 
 import { refused } from "../../src/refused";
 import { GRANTS } from "../../src/Invites";
+import { AwayScreen, useAway } from "../../src/Away";
 import { useSession } from "../../src/session";
 import { color, overlay, radius, space, ty } from "../../src/theme";
 import { Button, IconButton, Screen, Section } from "../../src/ui";
@@ -41,6 +42,7 @@ export default function PersonDetail() {
   const [note, setNote] = useState<string | null>(null);
 
   const isOwner = me?.role === "owner";
+  const away = useAway();
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -68,8 +70,8 @@ export default function PersonDetail() {
       setLastOne(null);
       setNote(null);
       setLoading(true);
-      void load();
-    }, [id, load]),
+      if (!away) void load();
+    }, [id, away, load]),
   );
 
   // Nothing changes until it is approved (Q70), so the screen keeps what core holds. The change
@@ -122,6 +124,8 @@ export default function PersonDetail() {
     setPerson((prev) => (prev ? { ...prev, discord_linked: false } : null));
     setNote("Discord link removed.");
   };
+
+  if (away) return <AwayScreen />;
 
   return (
     <Screen>

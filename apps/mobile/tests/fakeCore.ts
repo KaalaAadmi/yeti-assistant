@@ -18,7 +18,7 @@ export const USERS: S["DevUser"][] = [
 ];
 
 export const me = (over: Partial<S["MeOut"]> = {}): S["MeOut"] => ({
-  id: "1", display_name: "Arnav Bhattacharya", role: "owner", personality: "composed", address: "sir", discord_linked: true, ...over,
+  id: "1", display_name: "Arnav Bhattacharya", role: "owner", personality: "composed", address: "sir", discord_linked: true, via_tailscale: true, ...over,
 });
 
 export function fakeCore(routes: Record<string, Route>) {

@@ -106,7 +106,7 @@ from yeti.policy import Call
 from yeti.posters import Posters
 from yeti.prompts import default_prompts
 from yeti.push import ACTIONS, make_sender
-from yeti.reach import DevelopmentReach, reaches_others
+from yeti.reach import DevelopmentReach, from_tailnet, reaches_others
 from yeti.reminders import PgReminders, Reminder, Reminders
 from yeti.removal import Removal, deletes_at
 from yeti.routines import PgRoutines, Routines
@@ -633,6 +633,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             **asdict(user),
             discord_linked=user.discord_id is not None,
             discord_name=mine["discord_name"] if mine else None,
+            via_tailscale=from_tailnet.get(),  # the same flag the guards read
         )
 
     @app.get("/v1/me")

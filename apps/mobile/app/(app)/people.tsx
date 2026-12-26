@@ -13,6 +13,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react-native";
 
 import { Invites } from "../../src/Invites";
 import { refused } from "../../src/refused";
+import { AwayScreen, useAway } from "../../src/Away";
 import { useSession } from "../../src/session";
 import { color, radius, space, ty } from "../../src/theme";
 import { Button, IconButton, Screen } from "../../src/ui";
@@ -48,6 +49,7 @@ export default function People() {
   const [note, setNote] = useState<string | null>(null);
 
   const isOwner = me?.role === "owner";
+  const away = useAway();
 
   const load = useCallback(async () => {
     try {
@@ -76,12 +78,12 @@ export default function People() {
   // a hidden tab stays mounted: read again each time it is opened
   useFocusEffect(
     useCallback(() => {
-    if (isOwner) {
+    if (isOwner && !away) {
       void load();
     } else {
       setLoading(false);
     }
-  }, [isOwner, load]),
+  }, [isOwner, away, load]),
   );
 
   const allow = async (b: Block) => {
@@ -104,6 +106,8 @@ export default function People() {
     setPulls((n) => n + 1);
     void load();
   };
+
+  if (away) return <AwayScreen />;
 
   if (!isOwner) {
     return (
