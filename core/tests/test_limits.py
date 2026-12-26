@@ -245,3 +245,10 @@ def test_development_is_not_limited(make_settings, monkeypatch):
     client, *_ = boot(make_settings, monkeypatch)
     with client:
         assert statuses(client, 30, "/v1/auth/config") == [200] * 30
+
+
+def test_the_bot_can_clear_a_backlog(prod):
+    """Its own calls, for nobody: a message sent but not acked is sent again."""
+    app, *_ = prod
+    got = statuses(bot(app), 601, "/v1/discord/linked")
+    assert 429 not in got[:600] and got[600] == 429

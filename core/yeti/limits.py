@@ -18,7 +18,7 @@ from yeti.net import address_of, client_ip, is_tailscale
 
 log = logging.getLogger("yeti.limits")
 
-PERSON, PICTURES, UNSIGNED = 120, 600, 10
+PERSON, BULK, UNSIGNED = 120, 600, 10  # BULK: pictures, and the bot speaking for nobody
 WINDOW = 60
 WAIT = 1.0  # seconds Valkey may take before it counts as down
 PICTURE_ROUTES = frozenset(
@@ -92,9 +92,9 @@ async def refusal(conn: HTTPConnection, route: str | None) -> JSONResponse | Non
     if person is None:
         key, limit = _address_key(conn), UNSIGNED
     elif route in PICTURE_ROUTES:
-        key, limit = f"pictures:{person}", PICTURES
-    else:
-        key, limit = person, PERSON
+        key, limit = f"pictures:{person}", BULK
+    else:  # the outbox acks each message it claimed: a backlog after an outage is many calls
+        key, limit = person, BULK if person == "bot" else PERSON
     try:
         count, left = await asyncio.wait_for(conn.app.state.bus.hit(f"rate:{key}", WINDOW), WAIT)
     except Exception as err:  # boundary: shut to strangers, open to the household
