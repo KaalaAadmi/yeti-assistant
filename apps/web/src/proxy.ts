@@ -13,7 +13,7 @@ export function proxy(request: NextRequest) {
   const dev = process.env.NODE_ENV === "development";
   const core = originOf(CORE_URL);
   const connect = [
-    ...(dev ? ["'self'"] : []),
+    ...(dev || !core.length ? ["'self'"] : []), // no address built in: core is this origin
     ...core,
     ...core.map((o) => o.replace(/^http/, "ws")),
     ...originOf(process.env.OIDC_ISSUER_URL), // read when the server runs, not when it's built

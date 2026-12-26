@@ -117,7 +117,7 @@ issuer, so it needs no setting of its own. The dev picker stays beside the butto
 on, in development builds only. Both sign-ins checked for real (core with `YETI_DEV_LOGIN=false`):
 
 ```bash
-(cd apps/web && npx next build && OIDC_ISSUER_URL=http://127.0.0.1:9100/application/o/yeti/ npx next start)
+(cd apps/web && NEXT_PUBLIC_YETI_CORE_URL=http://127.0.0.1:8000 npx next build && OIDC_ISSUER_URL=http://127.0.0.1:9100/application/o/yeti/ npx next start)
 (cd apps/web && node e2e/signin.mjs)                    # in the system Chrome; fails on any CSP violation
 maestro test apps/mobile/e2e/sign_in.yaml               # booted Simulator, Metro on 8081, core on localhost
 ```
