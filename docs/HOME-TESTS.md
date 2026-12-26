@@ -85,13 +85,40 @@ Marks:
   `email`, `email_verified: true`, `auth_time`, and `alg` RS256 or ES256. (m13)
 
 - [ ] **1.11 Network settings on the box (m13 S3).**
-  In the box's `.env`: `YETI_TRUSTED_PROXY` = Caddy's fixed address, `YETI_TUNNEL_ADDRESS` = cloudflared's
-  fixed address, both on the `homelab` network (production does not start without the first, and warns
-  without the second). The tunnel hostname must go **through Caddy**, not straight to core, unlike the
+  On the box this is `deploy/.env` (start from `deploy/.env.example`). `YETI_TRUSTED_PROXY` = Caddy's fixed
+  address, `YETI_TUNNEL_ADDRESS` = cloudflared's, `YETI_BOX_CALLERS` = the bot's (`YETI_BOT_ADDRESS`),
+  Prometheus's, and the address host callers arrive from (step 1.13). Production does not start without all
+  three. First make the homelab changes in `deploy/HOMELAB-CHANGES.md`. The tunnel hostname must go **through Caddy**, not straight to core, unlike the
   other tunnel hostnames. In the box's LiteLLM, compare with `deploy/litellm.yaml`: `yeti-private`,
   `yeti-stt`, `yeti-tts`, `yeti-vision` and `yeti-embed` are local, with no fallback of any kind and no
   `default_fallbacks`. Stop `yeti-private` from LiteLLM's list and start core: expect it not to start,
   naming the role. Put it back. (m13)
+
+- [ ] **1.12 Deploy the images, and roll one back (m13 S4).**
+  1. After `m13-production` is on `main`, open GitHub Actions: the `images` run for that commit is green,
+     including the smoke run and the scan. In GitHub, Packages: four `yeti-*` images, private.
+  2. On the box, as `deploy/README.md` says: log in to GHCR with a read-only token, fill `.env`
+     (`YETI_UID`/`YETI_GID` from `id` as the vault's owner), then `docker compose pull && docker compose up -d`.
+     Expect `yeti-migrate` exited 0 and the rest healthy (`docker compose ps`), including after five minutes.
+  3. `docker compose logs yeti`: the connector table with every connector's real state, and no `litellm`
+     or role error. The bot comes online in Discord. Write a note from the app: it appears in the vault,
+     owned by the vault's user.
+  4. Set a reminder two minutes ahead, then `docker compose restart yeti-worker`: it fires once.
+  5. Roll back: once a second release exists, put the previous SHA in `YETI_IMAGE_TAG`,
+     `docker compose pull && docker compose up -d`, and expect healthy containers and working chat. Put the
+     new one back. (m13)
+
+- [ ] **1.13 The addresses core sees from the box (m13 S4).**
+  Core's log (`docker compose logs yeti`) prints the address before each request line. Make each call,
+  and check the address shown is in `YETI_BOX_CALLERS`:
+  1. Home Assistant: fire its webhook (developer tools, call the `rest_command`), find
+     `POST /v1/webhooks/ha`. On stock Docker this is the gateway of the `db` network
+     (`docker network inspect db`), not `127.0.0.1` and not `homelab`'s. Add exactly what you see, then
+     `docker compose up -d`, and expect 200 (before that it is 404).
+  2. The bot: mention it in Discord, find `POST /v1/discord/triage`: `YETI_BOT_ADDRESS`.
+  3. Prometheus: `docker exec <prometheus> wget -qO- http://yeti-box:8000/healthz` answers, and
+     `GET /healthz` in the log shows its fixed address. (`/metrics` is not built yet.)
+  4. From any other container on `homelab`, the same `wget` gets 404. (m13)
 
 ---
 
@@ -145,7 +172,8 @@ Marks:
   As Priya (unlinked Discord), request a title -> expect it recorded under Priya's user ID in Sherpa.
   From Discord Base Camp, request a title as a linked user -> expect request tracked under their YETI user.
   Ask "What's downloading?" in chat -> expect live queue.
-  As owner ask for the storage space report -> expect breakdown. As flatmate ask for space report -> expect refusal.
+  As owner ask for the storage space report in an app (on the box, over Tailscale) -> expect breakdown. In
+  Discord, on the box, even the owner is now refused: the bot is not Tailscale (Q100). As flatmate ask for space report -> expect refusal.
   When download completes, expect notification toast within 15 minutes. Reset `MEDIA_LIVE_REQUESTS=false`. (m8)
   On both apps, as Arnav expect the real used and free space, each person's share and the delete-first list. With fake connectors, expect "(demo data)" / "Demo data". (Q88 review)
   On the phone, search each kind; for a book expect "Ebook" or "Audiobook"; with Sherpa stopped expect the reason, not old results. (Q88)
@@ -406,13 +434,21 @@ Marks:
      the same time: `200` (they are told apart).
   5. Use both apps normally for a few minutes, with the wardrobe open and a media search: expect no
      "Too many requests" anywhere. Core logs no "Rate limit off" line.
-  6. The Discord bot and Home Assistant's webhooks still work (they call `core:8000` or
-     `127.0.0.1:8000` directly, never through Caddy). (m13)
+  6. The Discord bot and Home Assistant's webhooks still work (they call `yeti-box:8000` or
+     `127.0.0.1:8000` directly, never through Caddy).
+  7. Through the tunnel, the web app serves only `/join`, `/auth`, `/connect/google` and `/export`: `/` and
+     `/people` give 404. If they load, `YETI_TUNNEL_ADDRESS` is not cloudflared's address.
+  8. As Arnav with Tailscale off: your own chat and lists work, but another person's history or devices,
+     and changing who may use a room, do not. With Tailscale on they do (Q100). (m13)
 
 - [ ] **3.15 Posters and reinstall (m13 S3). [iPhone]**
   1. Search each media kind on the web. Where a poster is missing, core's log names the refused host
      ("is not in POSTER_HOSTS"). Add the hosts you trust to `POSTER_HOSTS` with `image.tmdb.org`, restart,
-     and search again.
+     and search again. Likely ones, from what the *arr apps usually hand back (not checked against your
+     setup; add only what the log names): `artworks.thetvdb.com` (Sonarr), `assets.fanart.tv`,
+     `coverartarchive.org`, `archive.org` and `imagecache.lidarr.audio` (Lidarr), `images.gr-assets.com` and
+     `m.media-amazon.com` (books), `comicvine.gamespot.com` (comics), `uploads.mangadex.org`,
+     `cdn.myanimelist.net` and `s4.anilist.co` (manga).
   2. The first start of this build on an iPhone that already has YETI signs you out and drops its approval
      key, as a reinstall would: sign in, remove the old phone in Settings, and register again.
      Then, signed in on the iPhone, delete the app and install it again: expect the sign-in screen, and no
@@ -473,5 +509,7 @@ Marks:
 | 3.12 Sign-in refusals | m13 | | |
 | 3.13 One browser, two people | m13 | | |
 | 1.11 Network settings | m13 | | |
+| 1.12 Deploy and roll back | m13 | | |
+| 1.13 Box addresses | m13 | | |
 | 3.14 What answers from where | m13 | | |
 | 3.15 Posters and reinstall | m13 | | |

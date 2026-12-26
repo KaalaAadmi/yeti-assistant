@@ -369,7 +369,7 @@ Option A: picture GETs (wardrobe photo, collage, poster) of a signed-in person c
 bucket of 600 a minute; everything else stays 120. Option B: one bucket of 120, and both apps load
 pictures slowly. Recommend A; it is built, and is one number to change. The bot's calls for nobody
 (the outbox: claim up to 20, then ack each) have 600 too, so a backlog after an outage is not sent twice.
-**Waiting for Arnav.**
+**ANSWERED (prompt 49): A.** Picture GETs have their own bucket of 600 a minute; the bot's outbox 600.
 
 96. **Callers on the box that are neither Tailscale nor the tunnel.** The Discord bot and Home
 Assistant call core directly. Option A: a third list in core for their routes, open only to a request
@@ -377,7 +377,7 @@ that didn't come through Caddy or the tunnel. Option B: put them on the tunnel l
 internet can try the bot's token. Recommend A; it is built. "Didn't come through Caddy" also lets in a
 home-network caller if core's port were published on the LAN (the secrets still guard these routes), so
 it must stay on `127.0.0.1` as the TRD says.
-**Waiting for Arnav.**
+**ANSWERED (prompt 49): A, tightened; built in S4.** The box's routes answer only core's loopback and the exact addresses in `YETI_BOX_CALLERS` (the bot's, Prometheus's, and the one host callers arrive from: measured on stock Docker as the gateway of core's `db` network, HOME-TESTS 1.13). Production refuses to start if the list is empty, holds the proxy or tunnel address, or anything in Tailscale's ranges.
 
 97. **Telling tunnel visitors apart.** cloudflared sits on the `homelab` network and Caddy trusts no
 proxy, so core sees cloudflared's one address for everyone outside, and one stranger could use up
@@ -385,20 +385,20 @@ the unsigned limit for the whole household. Option A: `YETI_TUNNEL_ADDRESS`, clo
 address; only then is Cloudflare's `CF-Connecting-IP` believed, for rate limits only. Option B: the
 Caddy block rewrites `X-Forwarded-For` from that header. Recommend A; it is built, and empty means
 one shared bucket. S4 pins both addresses.
-**Waiting for Arnav.**
+**ANSWERED (prompt 49): A, and required.** Production does not start without `YETI_TUNNEL_ADDRESS`.
 
 98. **Which hosts posters come from.** Core fetches posters only from `POSTER_HOSTS`. Only
 `image.tmdb.org` is in Sherpa's code; music, book, comic and manga covers are whatever address the *arr
 apps hand back, so some may be blank at first. Option A: start with TMDB, and add each host core's log
 names once you trust it (HOME-TESTS 3.15). Option B: any public `https` host, which lets outside
 content choose where core connects. Recommend A; it is built.
-**Waiting for Arnav.**
+**ANSWERED (prompt 49): A.** `image.tmdb.org` to start; likely other hosts are listed in HOME-TESTS 3.15, not added.
 
 99. **A health check from the box.** `/healthz` answers Tailscale only, as Q81 says, so a Docker
 healthcheck inside core's container, or a monitor on the box, gets 404 in production. Option A: also
 answer a call that came straight from the box (move it to the box list). Option B: S4's healthcheck
 checks something else, such as the open port. Recommend A; not built, and S4 needs the answer.
-**Waiting for Arnav.**
+**ANSWERED (prompt 49): A; built in S4.** `/healthz` and `/metrics` answer Tailscale and the box, as a fourth list; `/healthz` only says it is up.
 
 100. **Arnav's extra reach on the household's routes, through the tunnel.** Some routes are everyone's
 but let Arnav do more: another person's history, devices and conversations, removing someone's device,
@@ -406,4 +406,23 @@ and any room's access list. With Arnav's own sign-in these work from anywhere. O
 sign-in is the guard, and approvals still need the device. Option B: those extra powers work only from
 Tailscale, checked in one place. Recommend B before the tunnel is opened; not built, as the spec lists
 only the owner screens.
+**ANSWERED (prompt 49): B; built in S4.** The owner's extra reach over other people's things works only from Tailscale, through `yeti.reach.reaches_others`; a test fails if a tunnel route asks for the owner's role anywhere else. One effect: the media space report over Discord is refused even to Arnav.
+
+101. **Which networks core joins.** The technical spec ("Addresses") has core on `homelab` and `db`, with
+Postgres reached on `db`; prompt 49 lists only `homelab` for Postgres. Built as the spec says
+(`homelab`, `db` and the internal one). A side effect on stock Docker: host callers arrive from `db`'s
+gateway. Option A: keep it. Option B: move Postgres to `homelab` and drop `db`. Recommend A.
 **Waiting for Arnav.**
+
+102. **`/metrics` is not built.** The spec names it and S3 listed it, shut; no milestone 13 session builds
+it, so the Prometheus job in `deploy/HOMELAB-CHANGES.md` would get 404. Option A: build it in S6.
+Option B: after milestone 13. Recommend B: `/healthz` is enough to alert on.
+**Waiting for Arnav.**
+
+103. **What counts as Arnav's extra reach (Q100).** Routes where the owner check guards Arnav's *own*
+things (his Google account, proposals, his wardrobe, buy checks, Discord's office day) or a choice
+everyone's data doesn't hang on were left on the plain role check; they are named one by one in
+`core/tests/test_reach.py`. Option A: that reading. Option B: every owner check needs Tailscale.
+Recommend A.
+**Waiting for Arnav.**
+

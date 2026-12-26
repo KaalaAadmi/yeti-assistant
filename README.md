@@ -645,6 +645,13 @@ and hosts only, then exits):
 cd core && uv run python -m yeti.credentials --check
 ```
 
+## Production: the box
+
+Images, the compose project and the steps to deploy and roll back are in [`deploy/`](deploy/README.md);
+what has to change in the homelab's repo first is in
+[`deploy/HOMELAB-CHANGES.md`](deploy/HOMELAB-CHANGES.md). `deploy/smoke.sh <registry> <tag>` runs the
+built images as production on any machine with Docker. None of the development setup above applies there.
+
 ## Real or fake connectors
 
 Development: a connector is live only if it is in `CONNECTORS_LIVE` and has an item in the Vaultwarden

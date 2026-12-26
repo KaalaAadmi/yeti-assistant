@@ -1527,3 +1527,25 @@ web 206; phone 239; typechecks and ruff clean. The browser and Simulator sign-in
 
 **Next.** S4: images and the compose project.
 
+
+## Milestone 13, session 4: images and the compose project (prompt 49, 2026-12-26)
+
+**Done.**
+- Part A: an expired but validly signed token answers 401 and counts in its person's bucket; logs keep
+  where something failed, not what it said; `/v1/dev/*` isn't mounted in production; the iPhone reports
+  an approval key it couldn't delete and never uses one whose wipe is pending.
+- Q95 to Q100 answers: box routes for loopback and `YETI_BOX_CALLERS` only; `/healthz` for the box;
+  Arnav's reach over others only from Tailscale.
+- Four images (`deploy/*.Dockerfile`), `deploy/compose.yaml`, two database logins, `deploy/.env.example`,
+  the Caddy block, `deploy/HOMELAB-CHANGES.md`, GitHub Actions, and `deploy/smoke.sh`, which passed here
+  with the images built for `linux/amd64`.
+- The smoke run found that the worker could not start in the image (no `libpq`); `psycopg[binary]` fixes it.
+- Host callers (Home Assistant) arrive as the gateway of core's `db` network, not `127.0.0.1`: measured on
+  stock Docker 29 and Docker Desktop (HOME-TESTS 1.13).
+
+**Left.** S5 (Hindsight and backups), S6 (the runbook). `/metrics` is not built (Q102). The smoke run has no
+Vaultwarden and does not start the bot. Nothing has run on the box.
+
+**Try it.** `cd core && uv run pytest`; build the four images (`deploy/python.Dockerfile --target core` and
+`--target discord`, `web.Dockerfile`, `migrate.Dockerfile`), tag them `<any>/yeti-*:<tag>`, and run
+`deploy/smoke.sh <any> <tag>`.

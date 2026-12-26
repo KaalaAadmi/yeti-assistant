@@ -85,6 +85,9 @@ Each is one branch review. All of it is built and tested here against fakes.
 - **Done when:** images build on the Mac; the project starts with `YETI_ENV=production` against a
   local Postgres, the test vault and the test issuer; a reminder fires once across a restart; a test
   reads the compose file and fails on a published port or mount not on the list.
+- **Done (prompt 49),** with two differences: Hindsight joins the compose file in S5, and the run here
+  has no test Vaultwarden (a made-up credential in the encrypted cache; HOME-TESTS 1.12 proves the
+  vault). `deploy/smoke.sh` is that run. Details in `docs/m13-s4-plan.md`.
 
 ### S5. Hindsight and backups
 - Hindsight on its own `hindsight` database, `yeti-private` only with its own `hindsight` key, local
