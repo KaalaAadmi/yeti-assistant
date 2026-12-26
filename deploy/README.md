@@ -31,6 +31,6 @@ something the old release reads, restore the dump taken before the upgrade inste
     deploy/smoke.sh <registry> <tag>
 
 Runs these images as production against a throwaway Postgres, a stand-in model gateway, the tests'
-sign-in server and the real Caddy block. It needs Docker and port 8000, creates networks named
-`homelab`, `db` and `tailnet` and removes them, and stops if one already exists. It has no
+sign-in server and the real Caddy block. It needs Docker and port 8000, and creates and removes its
+own networks and volumes, all named `yeti-smoke-` and labelled `yeti.agent=1`. It has no
 Vaultwarden (a made-up credential is put in the encrypted cache) and does not start the Discord bot.

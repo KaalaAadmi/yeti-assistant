@@ -1,7 +1,11 @@
 # Only for deploy/smoke.sh: the real images and the real Caddy block, with stand-ins for what the
 # house provides. Never used on the box.
+x-mine: &mine
+  labels: {yeti.agent: "1"}
+
 services:
   postgres:
+    <<: *mine
     image: pgvector/pgvector:pg17@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
     environment: {POSTGRES_PASSWORD: scratch, POSTGRES_DB: yeti}
     volumes: ["./db-logins.sql:/db-logins.sql:ro"]
@@ -9,12 +13,14 @@ services:
     healthcheck: {test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"], interval: 2s, retries: 30}
 
   litellm:
+    <<: *mine
     image: ${YETI_SMOKE_REGISTRY:?}/yeti-core:${YETI_IMAGE_TAG:?}
     command: ["python", "/smoke/gateway.py"]
     volumes: ["./smoke:/smoke:ro"]
     networks: {homelab: {}}
 
   idp:
+    <<: *mine
     image: ${YETI_SMOKE_REGISTRY:?}/yeti-core:${YETI_IMAGE_TAG:?}
     command: ["python", "/smoke/idp_serve.py"]
     environment: {PYTHONPATH: /yeti-tests}
@@ -22,6 +28,7 @@ services:
     networks: {homelab: {}}
 
   caddy:
+    <<: *mine
     image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     environment: {YETI_DOMAIN: example.test, YETI_TUNNEL_ADDRESS: 172.30.0.9}
     volumes:
@@ -32,7 +39,19 @@ services:
       tailnet: {aliases: [yeti.example.test]}
 
   yeti:
+    <<: *mine
     volumes: ["./smoke:/smoke:ro"]
+  yeti-migrate: *mine
+  yeti-worker: *mine
+  yeti-valkey: *mine
+  yeti-web: *mine
+  yeti-discord: *mine
 
 networks:
-  tailnet: {external: true}
+  homelab: {name: yeti-smoke-homelab}
+  db: {name: yeti-smoke-db}
+  yeti-internal: {labels: {yeti.agent: "1"}}
+  tailnet: {external: true, name: yeti-smoke-tailnet}
+
+volumes:
+  yeti-valkey: {labels: {yeti.agent: "1"}}

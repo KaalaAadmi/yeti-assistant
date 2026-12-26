@@ -5,6 +5,11 @@ on: [push]
 permissions:
   contents: read
 
+# a stack of pushes to a branch builds only the newest: each run is many Actions minutes
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   CADDY: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
   TRIVY: ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36

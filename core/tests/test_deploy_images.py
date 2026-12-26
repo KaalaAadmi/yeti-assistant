@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).parents[2]
 DEPLOY = ROOT / "deploy"
@@ -105,3 +106,13 @@ def test_only_core_carries_the_vaults_client():
         copies = [rest for s in chain(dockerfile, stage) for word, rest in s["lines"]
                   if word == "COPY" and "--from=bw" in rest]  # fmt: skip
         assert bool(copies) == (image == "core"), image
+
+
+def test_a_stack_of_pushes_builds_once_per_branch():
+    workflow = yaml.safe_load((ROOT / ".github/workflows/images.yml").read_text())
+    assert workflow["concurrency"] == {
+        "group": "images-${{ github.ref }}",
+        "cancel-in-progress": True,
+    }
+    run = [step.get("run", "") for step in workflow["jobs"]["images"]["steps"]]
+    assert any("deploy/smoke.sh" in r for r in run)  # on every push, not only main's

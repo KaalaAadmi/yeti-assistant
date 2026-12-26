@@ -7,6 +7,7 @@ import os
 import ssl
 import sys
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlsplit
 
 HOST = "yeti.example.test"
 failed = []
@@ -61,8 +62,18 @@ elif who == "tunnel":
     check("the owner's screens don't answer through the tunnel", status in (403, 404), status)
     status, _, got = call("/v1/me", token=token)
     check("the household's routes do", status == 200, f"{status} {got}")
-    status, _, _ = call("/join")
-    check("a tunnel page is served", status == 200, status)
+    for path in ("/join", "/auth?code=c&state=s", "/connect/google", "/export"):
+        status, _, _ = call(path)
+        check(f"the tunnel flow's page {path.split('?')[0]} is served", status == 200, status)
+    status, _, got = call("/v1/auth/config")
+    check("the pages can ask how to sign in", status == 200, f"{status} {got}")
+    for back in ("error=access_denied&state=s", "code=c&state=s"):
+        status, headers, _ = call(f"/v1/connect/google/callback?{back}")
+        to = urlsplit(headers.get("location", ""))
+        check(f"Google's callback ({back.split('=')[0]}) sends the browser to a page",
+              status == 303 and to.path == "/connect/google", f"{status} {to.path}")  # fmt: skip
+        status, _, _ = call(to.path)
+        check("and the tunnel serves that page", status == 200, status)
     for path in ("/", "/people", "/system", "/healthz", "/docs", "/openapi.json"):
         status, _, _ = call(path)
         check(f"{path} is not there through the tunnel", status == 404, status)

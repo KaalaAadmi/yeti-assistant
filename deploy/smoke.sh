@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # A production-like run of the built images: deploy/compose.yaml with compose.smoke.yaml's stand-ins.
 # Usage: deploy/smoke.sh <registry> <tag>. Needs Docker; uses port 8000 and throwaway networks, and
-# removes them all again. Nothing here reaches outside the machine once the images are pulled.
+# removes them all again. Everything it creates is named `yeti-smoke-` and labelled `yeti.agent=1`,
+# so it can share a machine with other projects. Nothing here reaches outside it once the images are
+# pulled.
 set -euo pipefail
 cd "$(dirname "$0")"
 registry=$1 tag=$2
 work=$(mktemp -d) && chmod 755 "$work" && mkdir -m 777 "$work/vault"
 made=()
 
+label=yeti.agent=1
 compose() { docker compose -p yeti-smoke --env-file "$work/env" -f "$work/compose.yaml" -f compose.smoke.yaml --project-directory . "$@"; }
 cleanup() {
   code=$?
@@ -19,11 +22,11 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# never touch a network that is already there: on the box these names are the real ones
+# the box's networks are `homelab` and `db`: compose.smoke.yaml points at these stand-ins instead
 for net in homelab:172.30.0.0/24:172.30.0.128/25 db:172.31.0.0/24: tailnet:100.100.0.0/24:; do
   IFS=: read -r name subnet range <<<"$net"
-  docker network create --subnet "$subnet" ${range:+--ip-range "$range"} "$name" >/dev/null
-  made+=("$name")
+  docker network create --label $label --subnet "$subnet" ${range:+--ip-range "$range"} "yeti-smoke-$name" >/dev/null
+  made+=("yeti-smoke-$name")
 done
 
 sed "s|ghcr.io/kaalaaadmi|$registry|" compose.yaml >"$work/compose.yaml"
@@ -48,6 +51,8 @@ YETI_MIGRATE_DATABASE_URL=postgres://yeti@postgres:5432/yeti?sslmode=disable
 YETI_MIGRATE_DB_PASSWORD=ownerpw
 YETI_VALKEY_PASSWORD=$(openssl rand -hex 32)
 YETI_DISCORD_SERVICE_TOKEN=$secret
+YETI_DISCORD_BOT_TOKEN=$secret
+DISCORD_GUILD_ID=1
 BW_SERVER=https://vault.invalid
 BW_CLIENTID=user.smoke
 BW_CLIENTSECRET=smoke
@@ -77,12 +82,15 @@ done
 compose exec -T yeti sh -c '[ "$(id -u)" != 0 ] && ! touch /app/x 2>/dev/null' || fail "core can write its code"
 compose exec -T yeti-web /nodejs/bin/node -e 'try{require("fs").writeFileSync("/app/x","");process.exit(1)}catch{}' || fail "the web app can write its code"
 echo "ok    containers are read-only and not root"
-compose run --rm --no-deps -T yeti-discord python -c 'import yeti_discord.client, yeti_discord.__main__' || fail "the bot does not load"
+compose run --rm --no-deps -T yeti-discord python -c '
+from yeti_discord.settings import load_settings
+import yeti_discord.__main__
+load_settings()' || fail "the bot does not load on its own settings"
 echo "ok    the bot's image loads under its restrictions (it isn't started: no Discord from here)"
 
 token=$(compose logs --no-log-prefix idp | awk '/^TOKEN /{print $2; exit}')
 client() { # who, network, address
-  docker run --rm --platform linux/amd64 --network "$2" ${3:+--ip "$3"} -e TOKEN="$token" -e SERVICE_TOKEN="$secret" -e CORE_HOST="${CORE_HOST:-yeti-box}" \
+  docker run --rm --label $label --name "yeti-smoke-client-$1" --platform linux/amd64 --network "yeti-smoke-$2" ${3:+--ip "$3"} -e TOKEN="$token" -e SERVICE_TOKEN="$secret" -e CORE_HOST="${CORE_HOST:-yeti-box}" \
     -v "$PWD/smoke:/smoke:ro" "$registry/yeti-core:$tag" python /smoke/client.py "$1"
 }
 client tailnet tailnet
