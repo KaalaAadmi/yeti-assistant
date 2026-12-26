@@ -433,3 +433,15 @@ def test_a_purge_waits_and_tries_again_if_google_cannot_be_reached(world):  # no
     fake.reachable = True
     assert run_(lambda: st.removal.purge_due()) == 1
     assert next(iter(fake.refresh)) in fake.revoked
+
+
+@pytest.mark.parametrize("surface", [None, "app"])
+def test_cancelling_at_google_leads_back_to_where_it_began(linking, surface):
+    c, st, fake, owner, run_ = linking
+    code, state = started(c, fake, surface)
+    url, got = came_back(c, state=state, error="access_denied")
+    if surface == "app":  # the web app has no sign-in of the phone's: it offers the way back
+        assert url.path == "/connect/google" and got == {"cancelled": "1", "to": "app"}
+    else:
+        assert (url.path, url.query) == ("/", "google=cancelled")
+    assert finish(c, code, state).status_code == 400  # the state is used up either way

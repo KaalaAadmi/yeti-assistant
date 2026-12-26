@@ -32,10 +32,16 @@ const sent = new Set<string>(); // a state works once, so it is sent once
  * link that someone else started. */
 export default function ConnectGoogle() {
   const [app, setApp] = useState<string | null>(null);
+  const [cancelled, setCancelled] = useState(false);
   const [signIn, setSignIn] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
 
   useEffect(() => {
+    if (new URLSearchParams(window.location.hash.slice(1)).get("cancelled")) {
+      // nothing to finish: whatever an earlier try left behind goes too
+      window.sessionStorage.removeItem(WAITING);
+      return setCancelled(true);
+    }
     const back = arrived();
     if (!back) return setSaid("Open Settings and press Connect again.");
     const { state, code } = back;
@@ -79,6 +85,12 @@ export default function ConnectGoogle() {
           <a className="primary" href={app}>Finish in the YETI app</a>
         </>
       )}
+      {cancelled && (
+        <>
+          <p className="muted">Nothing was connected.</p>
+          <a className="primary" href="yeti://connect-google?cancelled=1">Back to the YETI app</a>
+        </>
+      )}
       {signIn && (
         <>
           <p className="muted">Sign in to finish connecting your calendar.</p>
@@ -86,7 +98,7 @@ export default function ConnectGoogle() {
         </>
       )}
       {said && <p role="alert">{said}</p>}
-      {!app && !signIn && !said && <p className="muted">Connecting…</p>}
+      {!app && !cancelled && !signIn && !said && <p className="muted">Connecting…</p>}
       {said && <a href="/">Back to YETI</a>}
     </main>
   );

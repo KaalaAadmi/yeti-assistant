@@ -478,3 +478,11 @@ test("a Keychain that can't be cleared leaves no mark and reads nothing", async 
   await screen.findByRole("button", { name: "Sign in" });
   expect(store.size).toBe(0);
 });
+
+test("back from a cancelled Google sign-in, the app says so and sends nothing", async () => {
+  store.set("yeti.session", JSON.stringify({ refresh: "r0", sub: "arnav" }));
+  const w = world();
+  await open("/connect-google?cancelled=1");
+  await screen.findByText("Nothing was connected.");
+  expect(w.calls("/v1/connect/google/finish")).toHaveLength(0);
+});

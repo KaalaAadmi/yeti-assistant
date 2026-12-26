@@ -3,7 +3,7 @@
 import type { AuthConfig } from "@yeti/api-client";
 import { useEffect, useState } from "react";
 
-import { server } from "@/api/session";
+import { server, SIGNED_OUT } from "@/api/session";
 import { startSignIn } from "@/auth";
 import type { Me } from "@/session";
 
@@ -38,6 +38,8 @@ export function SignIn({ note, onPick }: { note: string | null; onPick: (me: Me)
             Sign in
           </button>
         )}
+        {/* YETI's sign-out leaves the issuer's own session alone (Q94) */}
+        {config?.issuer && window.localStorage.getItem(SIGNED_OUT) && <p className="muted">On a shared computer, sign out of Authentik too.</p>}
         {config && !config.issuer && <p className="muted">Sign-in isn&apos;t set up on this server yet.</p>}
       </main>
       {dev && <LoginPicker onPick={onPick} />}

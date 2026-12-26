@@ -196,6 +196,7 @@ test("sign out revokes, clears the tab and signs nothing after", async () => {
   await visit(shell);
   await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));
   await screen.findByRole("button", { name: "Sign in" });
+  expect(await screen.findByText("On a shared computer, sign out of Authentik too.")).toBeInTheDocument();
   expect(stored()).toBeNull();
   await waitFor(() => expect(at(w, "/revoke")).toHaveLength(1));
   const before = w.calls.length;
@@ -448,4 +449,12 @@ test("removing your own last way to approve from People warns first too", async 
   expect(w.calls.filter((c) => c.method === "DELETE")).toHaveLength(0);
   await userEvent.click(screen.getByRole("button", { name: "Remove phone for Arnav" }));
   await waitFor(() => expect(w.calls.filter((c) => c.method === "DELETE")).toHaveLength(1));
+});
+
+test("cancelled at Google after starting on the phone, the page offers the way back and calls nothing", async () => {
+  const w = world();
+  await visit(google, "/connect/google#cancelled=1&to=app");
+  expect(await screen.findByRole("link", { name: "Back to the YETI app" })).toHaveAttribute("href", "yeti://connect-google?cancelled=1");
+  expect(screen.getByText("Nothing was connected.")).toBeInTheDocument();
+  expect(w.calls.filter((c) => c.path.includes("/connect/google"))).toEqual([]);
 });
