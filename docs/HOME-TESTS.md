@@ -87,15 +87,15 @@ Marks:
 - [ ] **1.11 Network settings on the box (m13 S3).**
   On the box this is `deploy/.env` (start from `deploy/.env.example`). `YETI_TRUSTED_PROXY` = Caddy's fixed
   address, `YETI_TUNNEL_ADDRESS` = cloudflared's, `YETI_BOX_CALLERS` = the bot's (`YETI_BOT_ADDRESS`),
-  and the address host callers arrive from (step 1.13).
+  and the address host callers arrive from (step 1.13). Production does not start without all three.
   Also before the first `up` (the stack refuses to start without them; `deploy/HOMELAB-CHANGES.md` has
   each): the `yeti-memory` network with Postgres and LiteLLM on it, `db-logins.sql` with all four
   passwords, `YETI_HINDSIGHT_DB_PASSWORD`, `HINDSIGHT_API_KEY`, Hindsight's LiteLLM key
   (`YETI_HINDSIGHT_LITELLM_KEY`), the `yeti-backup` user and folder (`YETI_BACKUP_DIR`, `_UID`, `_GID`,
   `YETI_BACKUP_DB_PASSWORD`), and a group-readable vault.
   Put the bot's token in `YETI_DISCORD_BOT_TOKEN`: the whole stack stops without it. Delete any `discord`
-  item from the YETI collection; nothing reads it now. Production does not start without all
-  three. First make the homelab changes in `deploy/HOMELAB-CHANGES.md`. The tunnel hostname must go **through Caddy**, not straight to core, unlike the
+  item from the YETI collection; nothing reads it now.
+  First make the homelab changes in `deploy/HOMELAB-CHANGES.md`. The tunnel hostname must go **through Caddy**, not straight to core, unlike the
   other tunnel hostnames. In the box's LiteLLM, compare with `deploy/litellm.yaml`: `yeti-private`,
   `yeti-stt`, `yeti-tts`, `yeti-vision` and `yeti-embed` are local, with no fallback of any kind and no
   `default_fallbacks`. Stop `yeti-private` from LiteLLM's list and start core: expect it not to start,
