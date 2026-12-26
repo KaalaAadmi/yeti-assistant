@@ -187,6 +187,10 @@ services:
       HINDSIGHT_API_RERANKER_PROVIDER: local
       HINDSIGHT_API_TENANT_EXTENSION: hindsight_api.extensions.builtin.tenant:ApiKeyTenantExtension
       HINDSIGHT_API_TENANT_API_KEY: "${HINDSIGHT_API_KEY:?}"  # core sends this
+      # Memory Defense: core sets the block rule on each bank (Hindsight has no setting for that).
+      # Pinned here: the screener it runs, and the config API core sets the rule through.
+      HINDSIGHT_API_MEMORY_DEFENSE_EXTENSION: "hindsight_api.extensions.builtin.memory_defense_regex:MemoryDefenseRegexExtension"
+      HINDSIGHT_API_ENABLE_BANK_CONFIG_API: "true"
       HINDSIGHT_ENABLE_CP: "false"
       HINDSIGHT_API_LOG_LEVEL: warning  # at info it logs the start of each question
       HINDSIGHT_API_MCP_ENABLED: "false"

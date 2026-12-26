@@ -228,6 +228,19 @@ HINDSIGHT_OFF = {
     "FASTMCP_SHOW_SERVER_BANNER": "false",
     "DO_NOT_TRACK": "1",
 }
+# Memory Defense: the policy is per bank (core sets it; Hindsight has no setting for that), so what
+# the box can pin is the screener and the door core sets it through.
+HINDSIGHT_ON = {
+    "HINDSIGHT_API_MEMORY_DEFENSE_EXTENSION": (
+        "hindsight_api.extensions.builtin.memory_defense_regex:MemoryDefenseRegexExtension"
+    ),
+    "HINDSIGHT_API_ENABLE_BANK_CONFIG_API": "true",
+}
+
+
+def test_memory_defense_is_on_by_our_choice_not_hindsights_default():
+    got = env("yeti-hindsight")
+    assert {k: got.get(k) for k in HINDSIGHT_ON} == HINDSIGHT_ON
 
 
 def test_every_outward_option_of_hindsight_is_off():

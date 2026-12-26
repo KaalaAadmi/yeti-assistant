@@ -295,6 +295,7 @@ class HindsightBackend:
             meta["source"] = source
         if source_at:
             meta["source_at"] = source_at
+        await self.ensure_bank(bank)  # here, so no caller can write to a bank with no defense
         await self._client.aretain(
             bank, text, document_id=document_id, metadata=meta, update_mode="replace",
             tags=[tag], observation_scopes="per_tag",
