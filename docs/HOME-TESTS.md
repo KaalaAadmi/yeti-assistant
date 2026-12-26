@@ -484,7 +484,7 @@ Marks:
   3. Press Connect Google on the phone, then Cancel at Google: the web page offers "Back to the YETI app",
      which opens the app and says nothing was connected. (m13)
 
-- [ ] **3.13 Monthly restore drill (m13).** Once a month: restore last night's folder from Backrest into a
+- [ ] **3.14 Monthly restore drill (m13).** Once a month: restore last night's folder from Backrest into a
   temporary folder, copy it into `YETI_BACKUP_DIR`, and do step 1.15.3 with it, so the copy that left the
   box is what gets proved. Into the scratch databases only, never over the real ones.
 
