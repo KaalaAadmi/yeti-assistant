@@ -352,6 +352,12 @@ async def test_a_dump_and_restore_gives_the_same_rows(tmp_path):
             LATERAL (SELECT x::text AS acl FROM unnest(coalesce(a.attacl, c.relacl)) x) y
             WHERE c.relnamespace = 'public'::regnamespace ORDER BY 1"""
         assert psql(superuser(target), "-c", rights) == psql(superuser(source), "-c", rights)
+        # and what the next migration's tables will get, or core couldn't read them
+        later = """SELECT pg_get_userbyid(d.defaclrole) || ' ' || d.defaclobjtype::text || ' ' || x::text
+            FROM pg_default_acl d, unnest(d.defaclacl) x ORDER BY 1"""
+        for db in ("", "_hindsight"):
+            got = psql(superuser(target + db), "-c", later)
+            assert got and got == psql(superuser(source + db), "-c", later)
         assert (
             psql(superuser(f"{target}_hindsight"), "-c", "SELECT v FROM memory_units") == "[1,2,3]"
         )
