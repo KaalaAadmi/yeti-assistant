@@ -86,7 +86,7 @@ from yeti.leave import answered_late, leave_answer
 from yeti.lists import Lists, PgLists
 from yeti.live import Live, ValkeyBus, current, running, visible_to
 from yeti.location import Location, PgLocation, event_of
-from yeti.logs import redact_tickets
+from yeti.logs import kind_of, redact_logs
 from yeti.masking import mask_private
 from yeti.media_ready import PgAnnounced
 from yeti.memory import Fact, HindsightBackend, Memory
@@ -195,7 +195,7 @@ from yeti.wardrobe_api import make_router as wardrobe_router
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("yeti")
-redact_tickets()  # before any request: uvicorn logs `WS /v1/events?ticket=...`
+redact_logs()  # before any request: nothing secret may reach a log line
 
 
 async def refresh(app: FastAPI) -> None:
@@ -370,9 +370,22 @@ def from_discord(url: str) -> bool:
     )
 
 
+class StartupFailed(Exception):
+    """Carries the kind of what went wrong (and our own words), never anyone else's."""
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        try:
+            async with lifecycle(app):
+                yield
+        except Exception as exc:  # boundary: what starlette formats is logged as it is
+            log.error("Start-up or shutdown failed", exc_info=exc)
+            raise StartupFailed(kind_of(exc)) from None
+
+    @asynccontextmanager
+    async def lifecycle(app: FastAPI):
         import asyncio
 
         default_prompts()  # a missing or malformed prompt file stops core here

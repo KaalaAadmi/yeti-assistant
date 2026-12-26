@@ -23,7 +23,9 @@ class BadSetting(ValueError):
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=ENV_FILE, env_ignore_empty=True, extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=ENV_FILE, env_ignore_empty=True, extra="ignore", hide_input_in_errors=True
+    )
 
     # A typo such as "prod" fails start-up instead of silently enabling fake connectors.
     yeti_env: Literal["development", "production"] = "development"

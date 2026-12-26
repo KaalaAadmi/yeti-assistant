@@ -1,9 +1,9 @@
 """How often anyone may call, in production: 120 a minute a person, chat included, and 10 a minute
 an address for anything unsigned. Counted in Valkey, in windows of a minute.
 
-"Signed" means verified here: an access token Authentik signed (expired or not), or the bot's or Home Assistant's secret. A
-person is one count however they call. Pictures have their own count, because a wardrobe asks for
-one per item at once (Q95)."""
+"Signed" means verified here: an access token Authentik signed (expired or not), or the bot's or
+Home Assistant's secret. A person is one count however they call. Pictures have their own count,
+because a wardrobe asks for one per item at once (Q95)."""
 
 import asyncio
 import hmac

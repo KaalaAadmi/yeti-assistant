@@ -17,6 +17,7 @@ from yeti.home import PgRooms
 from yeti.jobs import connector_for, make_jobs
 from yeti.live import Live, ValkeyBus
 from yeti.location import Location, PgLocation
+from yeti.logs import redact_logs
 from yeti.main import build_brain, build_daily, refresh_models
 from yeti.prompts import default_prompts
 from yeti.push import make_sender
@@ -74,6 +75,7 @@ async def keep_fresh(app) -> None:
 
 
 async def main() -> None:
+    redact_logs()
     app = await build_state(load_settings())
     st = app.state
     jobs = make_jobs(st, connector_for(st.settings))

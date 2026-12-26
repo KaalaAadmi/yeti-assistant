@@ -3,6 +3,7 @@ import logging
 
 from yeti.credentials import Credentials
 from yeti.db import PgCacheStore, connect
+from yeti.logs import redact_logs
 from yeti.settings import load_settings
 
 from yeti_discord.bot import build
@@ -15,6 +16,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 
 
 async def main() -> None:
+    redact_logs()
     settings = load_settings()
     if not settings.yeti_discord_service_token:
         raise SystemExit("YETI_DISCORD_SERVICE_TOKEN is empty: the bot can't talk to core.")
