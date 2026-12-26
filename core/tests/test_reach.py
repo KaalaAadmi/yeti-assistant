@@ -163,6 +163,7 @@ NOT_REACH = {
     "gate.Gate._ask": "who is asked to approve",
     "limits._person": "whose bucket a call counts in",
     "lists.Lists.delete_for_app": "who is told",
+    "memory_import.main": "the owner's own notes, into their own bank",
     "main.build_brain.link_owner": "who is told",
     "main.build_brain.proposed": "whose vault it is",
     "main.create_app.post_home_action": "who is asked to approve",
