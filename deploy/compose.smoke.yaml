@@ -1,0 +1,38 @@
+# Only for deploy/smoke.sh: the real images and the real Caddy block, with stand-ins for what the
+# house provides. Never used on the box.
+services:
+  postgres:
+    image: pgvector/pgvector:pg17@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
+    environment: {POSTGRES_PASSWORD: scratch, POSTGRES_DB: yeti}
+    volumes: ["./db-logins.sql:/db-logins.sql:ro"]
+    networks: {db: {}}
+    healthcheck: {test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"], interval: 2s, retries: 30}
+
+  litellm:
+    image: ${YETI_SMOKE_REGISTRY:?}/yeti-core:${YETI_IMAGE_TAG:?}
+    command: ["python", "/smoke/gateway.py"]
+    volumes: ["./smoke:/smoke:ro"]
+    networks: {homelab: {}}
+
+  idp:
+    image: ${YETI_SMOKE_REGISTRY:?}/yeti-core:${YETI_IMAGE_TAG:?}
+    command: ["python", "/smoke/idp_serve.py"]
+    environment: {PYTHONPATH: /yeti-tests}
+    volumes: ["./smoke:/smoke:ro", "../core/tests:/yeti-tests/tests:ro"]
+    networks: {homelab: {}}
+
+  caddy:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    environment: {YETI_DOMAIN: example.test, YETI_TUNNEL_ADDRESS: 172.30.0.9}
+    volumes:
+      - "./smoke/Caddyfile:/etc/caddy/Caddyfile:ro"
+      - "./caddy/yeti.caddy:/etc/caddy/yeti.caddy:ro"
+    networks:
+      homelab: {ipv4_address: 172.30.0.3, aliases: [yeti.example.test]}
+      tailnet: {aliases: [yeti.example.test]}
+
+  yeti:
+    volumes: ["./smoke:/smoke:ro"]
+
+networks:
+  tailnet: {external: true}
