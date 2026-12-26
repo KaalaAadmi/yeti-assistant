@@ -313,6 +313,8 @@ class MemoryAccess:
             for row in self.phone_rows.values():
                 if row.get("push_token") == token and row["user_id"] != mine:
                     row["push_token"] = None
+        elif held := self.phone_rows.get(device_id, {}).get("push_token"):
+            await self.clear_push_token(held)
         if device_id in self.phone_rows:
             self.phone_rows[device_id]["push_token"] = token
 

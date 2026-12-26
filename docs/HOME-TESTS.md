@@ -349,8 +349,8 @@ Marks:
   Verify turn is routed exclusively to `yeti-private` on the local AI box.
   Temporarily stop local `yeti-private` model on the box and repeat query -> expect clean refusal ("I can't answer that right now") and verify it NEVER falls back to cloud models (Groq). (m5, m9)
   Do the same for speech (stop `yeti-stt`, hold to talk: "I couldn't hear that just now"; stop `yeti-tts`:
-  no spoken reply) and for a photo (stop `yeti-vision`: a refusal). In LiteLLM's log, expect no cloud call
-  for any of them. (m13)
+  no spoken reply). In LiteLLM's log, expect no cloud call for either. Core sends no photo to any model of
+  its own; 2.19 checks the Wardrobe Engine's. (m13)
 
 - [ ] **3.8 Gateway timeout and crash recovery (m0, m3).**
   Stop LiteLLM gateway on the box and send a chat message.

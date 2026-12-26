@@ -187,7 +187,7 @@ BOX = _routes("""
 def route_of(app, scope) -> str | None:
     """ "METHOD /template" of the route the router will pick, or None."""
     socket = scope["type"] == "websocket"
-    method = "WS" if socket else scope["method"].replace("HEAD", "GET")
+    method = "WS" if socket else scope["method"]
     for context in iter_route_contexts(app.routes):
         if context.matches(scope)[0] is Match.FULL:
             return f"{method} {context.path}"

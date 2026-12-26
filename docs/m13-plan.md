@@ -68,8 +68,9 @@ Each is one branch review. All of it is built and tested here against fakes.
 - **Done (prompt 48).** Also Part A of that prompt. Details in `docs/m13-s3-plan.md`.
 - From S3, for S4: the compose file sets `YETI_ENV=production` (a test should assert it); fixed
   addresses for Caddy (`YETI_TRUSTED_PROXY`) and cloudflared (`YETI_TUNNEL_ADDRESS`); the tunnel
-  hostname goes through Caddy; the bot and Home Assistant call core directly; `/healthz` from the box is
-  404 (Q99).
+  hostname goes through Caddy; the bot and Home Assistant call core directly; core's port is never
+  published on the LAN (the box's routes answer any caller that didn't come through Caddy); `/healthz`
+  from the box is 404 (Q99).
 
 ### S4. Images and the compose project
 - `deploy/compose.yaml`: `yeti` (core), `yeti-worker`, `yeti-valkey` (`appendonly`, TRD "Reminders

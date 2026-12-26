@@ -78,8 +78,9 @@ async def test_a_push_token_is_on_one_row_and_can_be_taken_off(world):
     await access.set_push_token(old, token)
     await access.set_push_token(new, token)
     assert await held() == {old: token, new: token}  # the same person's phone, registered twice
-    await access.set_push_token(new, None)
-    assert await held() == {old: token, new: None}
+    await access.set_push_token(new, None)  # sign-out names one row, and the handset goes quiet
+    assert await held() == {old: None, new: None}
+    await access.set_push_token(old, token)
 
     other, theirs = uuid4(), uuid4()
     await pool.execute(

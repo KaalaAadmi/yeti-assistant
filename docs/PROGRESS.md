@@ -1503,7 +1503,10 @@ Nothing was tried against a real Authentik or a real iPhone.
 in a poster address crashed, the poster cache could hold 400 MB, "Can't reach YETI" stayed for the next
 person. All fixed, and offline sign-out no longer waits for core. Part B: no way in from outside Tailscale
 and none round the limit; the gateway config test missed six ways out, and the bot could hit 120 after a
-backlog. Both fixed. Ponytail review of both parts: nothing to change.
+backlog. Both fixed. The advisor then found that the re-registration fix left a signed-out phone still
+getting pushes; fixed. Ponytail review of both parts and the fix commits: ship; one dead line removed. Kept:
+the socket `close` fallback (for a server without the denial response), the second user lookup in the
+limiter, and core's address in `img-src` (the prompt asks for it).
 
 **Known limits, not fixed.**
 - An expired token counts as unsigned: after 10 from one address it gets 429, not 401.

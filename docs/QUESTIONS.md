@@ -374,7 +374,9 @@ pictures slowly. Recommend A; it is built, and is one number to change. The bot'
 96. **Callers on the box that are neither Tailscale nor the tunnel.** The Discord bot and Home
 Assistant call core directly. Option A: a third list in core for their routes, open only to a request
 that didn't come through Caddy or the tunnel. Option B: put them on the tunnel list, where the
-internet can try the bot's token. Recommend A; it is built.
+internet can try the bot's token. Recommend A; it is built. "Didn't come through Caddy" also lets in a
+home-network caller if core's port were published on the LAN (the secrets still guard these routes), so
+it must stay on `127.0.0.1` as the TRD says.
 **Waiting for Arnav.**
 
 97. **Telling tunnel visitors apart.** cloudflared sits on the `homelab` network and Caddy trusts no

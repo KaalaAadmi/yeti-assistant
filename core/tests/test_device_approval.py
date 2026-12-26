@@ -299,6 +299,11 @@ def test_a_phone_registering_again_keeps_the_old_rows_pushes(make_settings, monk
         held = {str(d): r.get("push_token") for d, r in access.phone_rows.items()}
         assert held[old.device_id] == held[new.device_id] == "apns-one-handset"
 
+        # signing out only names the new row, and must still silence the handset
+        gone = client.delete(f"/v1/devices/{new.device_id}/push-token", headers=ARNAV)
+        assert gone.status_code == 204
+        assert all(r.get("push_token") is None for r in access.phone_rows.values())
+
 
 # --- announcements --------------------------------------------------------------------------
 
