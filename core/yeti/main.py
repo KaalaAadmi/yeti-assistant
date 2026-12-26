@@ -392,11 +392,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         s = app.state.settings
         if s.ignored_in_production:
             log.warning("Ignored in production: %s", ", ".join(s.ignored_in_production))
-        if not s.is_dev and not s.yeti_tunnel_address:
-            log.warning(
-                "YETI_TUNNEL_ADDRESS is not set: everyone outside shares one unsigned limit,"
-                " so one stranger can stop sign-in from outside"
-            )
         await run_migrations(s)
         pool = await connect(s)
         app.state.pool = pool

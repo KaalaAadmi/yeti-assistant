@@ -3,10 +3,11 @@
 A route is on exactly one of them. One that is on none is refused from everywhere but Tailscale,
 so a new route stays shut until it is listed. A test walks the whole route table against these.
 
-- `TAILSCALE_ONLY`: Tailscale addresses only (Arnav's screens, and health).
+- `TAILSCALE_ONLY`: Tailscale addresses only (Arnav's screens).
 - `TUNNEL`: the household's routes, from anywhere.
-- `BOX`: the Discord bot and Home Assistant, which call core directly from the box: never through
-  Caddy or the tunnel. Tailscale may reach these too; each still wants its own secret.
+- `BOX`: the Discord bot and Home Assistant, which call core directly from the box: only core's
+  loopback and `YETI_BOX_CALLERS`, never through Caddy or the tunnel. Each still wants its secret.
+- `TAILSCALE_OR_BOX`: health and metrics, which Prometheus on the box reads directly.
 """
 
 from fastapi.routing import iter_route_contexts
@@ -16,7 +17,7 @@ from starlette.routing import Match
 from starlette.websockets import WebSocket
 
 from yeti import limits
-from yeti.net import came_straight, from_tailscale
+from yeti.net import from_box, from_tailscale
 
 
 def _routes(text: str) -> frozenset[str]:
@@ -29,8 +30,13 @@ NOT_BUILT_YET = _routes("""
     GET /v1/budget
 """)
 
-TAILSCALE_ONLY = NOT_BUILT_YET | _routes("""
+TAILSCALE_OR_BOX = _routes("""
     GET /healthz
+    GET /metrics
+""")
+
+TAILSCALE_ONLY = _routes("""
+    GET /v1/budget
     GET /openapi.json
     GET /docs
     GET /docs/oauth2-redirect
@@ -195,12 +201,15 @@ def route_of(app, scope) -> str | None:
 
 
 def allowed(conn: HTTPConnection, route: str | None) -> bool:
-    proxy = conn.app.state.settings.yeti_trusted_proxy
-    if from_tailscale(conn, proxy):
-        return True
+    s = conn.app.state.settings
+    box = from_box(conn, s.yeti_trusted_proxy, s.yeti_box_callers)
     if "x-discord-user-id" in conn.headers:  # only the bot names who it speaks for
-        return route in TUNNEL | BOX and came_straight(conn, proxy)
-    return route in TUNNEL or (route in BOX and came_straight(conn, proxy))
+        return box and route in TUNNEL | BOX
+    if route in BOX:
+        return box
+    if route in TAILSCALE_OR_BOX and box:
+        return True
+    return route in TUNNEL or from_tailscale(conn, s.yeti_trusted_proxy)
 
 
 class NetworkRules:

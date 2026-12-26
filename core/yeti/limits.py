@@ -14,7 +14,7 @@ from urllib.parse import parse_qs
 from starlette.requests import HTTPConnection
 from starlette.responses import JSONResponse
 
-from yeti.net import address_of, client_ip, is_tailscale
+from yeti.net import address_of, client_ip, from_box, is_tailscale
 
 log = logging.getLogger("yeti.limits")
 
@@ -88,6 +88,10 @@ def _address_key(conn: HTTPConnection) -> str:
 
 async def refusal(conn: HTTPConnection, route: str | None) -> JSONResponse | None:
     """None to let the call through."""
+    # the container's own healthcheck: a slow or absent Valkey must not mark core unhealthy
+    if route == "GET /healthz" and conn.client and address_of(conn.client.host).is_loopback:
+        if from_box(conn, conn.app.state.settings.yeti_trusted_proxy, []):
+            return None
     socket = conn.scope["type"] == "websocket"
     person = await (_ticket_holder(conn) if socket else _person(conn))
     if person is None:

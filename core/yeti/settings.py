@@ -8,10 +8,13 @@ from urllib.parse import urlsplit
 from pydantic import Field, PrivateAttr, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+from yeti.net import is_tailscale
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ENV_FILE = REPO_ROOT / ".env"
 
 CsvList = Annotated[list[str], NoDecode]
+AddressList = Annotated[list[IPv4Address | IPv6Address], NoDecode]
 
 
 class MissingSetting(ValueError):
@@ -74,6 +77,10 @@ class Settings(BaseSettings):
     # cloudflared's one address. Only from there is CF-Connecting-IP believed, for the rate limit.
     yeti_tunnel_address: IPv4Address | IPv6Address | None = None
 
+    # Who else may call the box's routes, one address each: the bot, Prometheus, and the address the
+    # host's own callers arrive from (Docker's gateway). Core's loopback always may.
+    yeti_box_callers: AddressList = []
+
     webauthn_rp_id: str = "localhost"
     webauthn_rp_name: str = "YETI"
     webauthn_origin: str = "http://localhost:3000"
@@ -129,6 +136,7 @@ class Settings(BaseSettings):
         "tfi_stop_ids",
         "web_fetch_blocked_domains",
         "poster_hosts",
+        "yeti_box_callers",
         mode="before",
     )
     @classmethod
@@ -163,9 +171,18 @@ class Settings(BaseSettings):
             ("OIDC_ISSUER_URL", self.oidc_issuer_url),
             ("OIDC_CLIENT_ID", self.oidc_client_id),
             ("YETI_TRUSTED_PROXY", str(self.yeti_trusted_proxy or "")),
+            ("YETI_TUNNEL_ADDRESS", str(self.yeti_tunnel_address or "")),
+            ("YETI_BOX_CALLERS", " ".join(map(str, self.yeti_box_callers))),
         ):
             if not (value or "").strip():
                 raise MissingSetting(name)
+        # a box caller is trusted for what it is, so it is never anything that relays for others
+        relays = {self.yeti_trusted_proxy, self.yeti_tunnel_address}
+        for caller in (getattr(a, "ipv4_mapped", None) or a for a in self.yeti_box_callers):
+            if caller in relays or is_tailscale(caller):
+                raise BadSetting(
+                    "YETI_BOX_CALLERS holds the proxy, the tunnel or a Tailscale address"
+                )
         # the keys that check every sign-in are found through the issuer
         if not self.oidc_issuer_url.startswith("https://"):
             raise BadSetting("OIDC_ISSUER_URL must be an https address in production")

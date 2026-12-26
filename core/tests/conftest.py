@@ -26,6 +26,8 @@ PRODUCTION = dict(
     webauthn_origin="https://yeti.example",
     yeti_owner_email="arnav@example.test",
     yeti_trusted_proxy="172.20.0.5",
+    yeti_tunnel_address="172.20.0.9",
+    yeti_box_callers="172.20.0.7,172.20.0.1",  # the bot, and the host's callers
 )
 
 

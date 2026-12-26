@@ -12,6 +12,7 @@ from yeti.auth import require_owner
 from yeti.net import from_tailscale
 
 CADDY, CLOUDFLARED, BOT = "172.20.0.5", "172.20.0.9", "172.20.0.7"
+GATEWAY, NEIGHBOUR = "172.20.0.1", "172.20.0.50"  # the host's callers, and some other container
 TAILNET = {"x-forwarded-for": "100.64.0.1"}
 OUTSIDE = {  # name: (peer, headers)
     "internet via the tunnel": (
@@ -76,7 +77,7 @@ def ask(app, peer, headers, method, path):
 
 
 def test_every_route_is_on_exactly_one_list_and_every_list_entry_is_a_route(everything):
-    lists = [network.TAILSCALE_ONLY, network.TUNNEL, network.BOX]
+    lists = [network.TAILSCALE_ONLY, network.TUNNEL, network.BOX, network.TAILSCALE_OR_BOX]
     served = {f"{method} {path}" for method, path, _ in everything}
     assert not {r: n for r in served if (n := sum(r in one for one in lists)) != 1}
     assert set().union(*lists) - served == set(network.NOT_BUILT_YET)
@@ -202,3 +203,37 @@ def test_production_has_no_dev_route_at_all(production):
     for method, path in (("GET", "/v1/dev/users"), ("POST", "/v1/dev/sign-in")):
         headers = {"x-forwarded-for": "100.64.0.1", "x-dev-user": "owner"}
         assert ask(production, CADDY, headers, method, path).status_code == 404
+
+
+@pytest.mark.parametrize("peer", [NEIGHBOUR, "172.20.0.2", "10.0.0.7", "203.0.113.7"])
+def test_a_box_route_refuses_a_container_that_is_not_listed(production, peer):
+    for entry in network.BOX | network.TAILSCALE_OR_BOX - set(network.NOT_BUILT_YET):
+        method, path = entry.split(" ", 1)
+        assert ask(production, peer, {}, method, path).status_code == 404, entry
+
+
+@pytest.mark.parametrize("peer", [NEIGHBOUR, CADDY])
+def test_only_a_box_caller_may_speak_for_a_discord_user(production, peer):
+    headers = {"x-discord-user-id": "42", "authorization": "Bearer x"}
+    assert ask(production, peer, headers, "POST", "/v1/chat").status_code == 404
+    through = headers | {"x-forwarded-for": "100.64.0.1"}
+    assert ask(production, CADDY, through, "POST", "/v1/chat").status_code == 404
+
+
+@pytest.mark.parametrize("peer", [BOT, GATEWAY, "127.0.0.1", "::1"])
+def test_loopback_and_the_listed_addresses_reach_the_box_routes(production, peer):
+    assert ask(production, peer, {}, "GET", "/v1/discord/outbox").status_code == 401
+    assert ask(production, peer, {}, "GET", "/healthz").json() == {"status": "ok"}
+
+
+def test_tailscale_is_no_box_caller_and_health_answers_both(production):
+    tailnet = {"x-forwarded-for": "100.64.0.1"}
+    assert ask(production, CADDY, tailnet, "GET", "/v1/discord/outbox").status_code == 404
+    assert ask(production, CADDY, tailnet, "GET", "/healthz").json() == {"status": "ok"}
+    for who, (peer, headers) in OUTSIDE.items():
+        assert ask(production, peer, headers, "GET", "/healthz").status_code == 404, who
+
+
+def test_the_containers_own_healthcheck_is_never_rate_limited(production):
+    got = [ask(production, "127.0.0.1", {}, "GET", "/healthz").status_code for _ in range(30)]
+    assert got == [200] * 30

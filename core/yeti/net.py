@@ -49,3 +49,11 @@ def came_straight(conn: HTTPConnection, proxy: Address | None) -> bool:
     peer = address_of(conn.client.host) if conn.client else None
     through = _tunnelled(conn) or "x-forwarded-for" in conn.headers
     return peer is not None and peer != proxy and not through
+
+
+def from_box(conn: HTTPConnection, proxy: Address | None, callers: list[Address]) -> bool:
+    """Core's own loopback, or one of the addresses named as callers on the box, come straight."""
+    if not came_straight(conn, proxy):
+        return False
+    peer = address_of(conn.client.host)
+    return peer.is_loopback or peer in callers
