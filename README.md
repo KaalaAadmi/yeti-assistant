@@ -125,6 +125,17 @@ maestro test apps/mobile/e2e/sign_in.yaml               # booted Simulator, Metr
 Core runs with `--no-proxy-headers`, so that only `YETI_TRUSTED_PROXY` says where a
 request came from. The tests run the permission rules with both kinds of sign-in.
 
+### Network rules (production only)
+
+With `YETI_ENV=production`, `core/yeti/network.py` decides who reaches which route: Tailscale-only
+(owner screens and `/healthz`), the household's routes, and those for the bot and Home Assistant on the
+box. A new route answers Tailscale only until it is listed, and `tests/test_network.py` fails until it
+is. `core/yeti/limits.py` allows 120 calls a minute a person (600 for pictures) and 10 an address for
+anything unsigned, counted in Valkey. Production also needs `YETI_TRUSTED_PROXY`, and stops at start-up
+when LiteLLM does not list `yeti-fast`, `yeti-private` or `yeti-embed`. `deploy/litellm.yaml` is an
+example gateway config whose local roles have no fallback. Posters are fetched by core from
+`POSTER_HOSTS` only. None of this applies in development.
+
 ### The web app
 
 ```bash

@@ -84,6 +84,15 @@ Marks:
   Decode one access token (locally, never on a website): expect `iss`, `aud` = the client id, `azp`, `sub`,
   `email`, `email_verified: true`, `auth_time`, and `alg` RS256 or ES256. (m13)
 
+- [ ] **1.11 Network settings on the box (m13 S3).**
+  In the box's `.env`: `YETI_TRUSTED_PROXY` = Caddy's fixed address, `YETI_TUNNEL_ADDRESS` = cloudflared's
+  fixed address, both on the `homelab` network (production does not start without the first, and warns
+  without the second). The tunnel hostname must go **through Caddy**, not straight to core, unlike the
+  other tunnel hostnames. In the box's LiteLLM, compare with `deploy/litellm.yaml`: `yeti-private`,
+  `yeti-stt`, `yeti-tts`, `yeti-vision` and `yeti-embed` are local, with no fallback of any kind and no
+  `default_fallbacks`. Stop `yeti-private` from LiteLLM's list and start core: expect it not to start,
+  naming the role. Put it back. (m13)
+
 ---
 
 ## Part 2: Journeys
@@ -339,6 +348,9 @@ Marks:
   Ask a query containing private data (medical/financial/private notes).
   Verify turn is routed exclusively to `yeti-private` on the local AI box.
   Temporarily stop local `yeti-private` model on the box and repeat query -> expect clean refusal ("I can't answer that right now") and verify it NEVER falls back to cloud models (Groq). (m5, m9)
+  Do the same for speech (stop `yeti-stt`, hold to talk: "I couldn't hear that just now"; stop `yeti-tts`:
+  no spoken reply) and for a photo (stop `yeti-vision`: a refusal). In LiteLLM's log, expect no cloud call
+  for any of them. (m13)
 
 - [ ] **3.8 Gateway timeout and crash recovery (m0, m3).**
   Stop LiteLLM gateway on the box and send a chat message.
@@ -380,6 +392,31 @@ Marks:
   1. Sign out on the web. Open a new tab and press Sign in: expect Authentik to ask for a password again.
   2. On the iPhone, sign out, then let the second person sign in: none of your chat, settings or notices show.
   3. Remove the second person, then open `/export` as them: the download works and nothing else does. (m13)
+
+- [ ] **3.14 What core answers from where (m13 S3). [2nd person]**
+  1. From a phone with Tailscale **off** (mobile data): sign-in, chat, lists and lights work. Open People,
+     Services, System, Usage and Wardrobe: each fails as if it did not exist.
+     `curl -i https://yeti.<domain>/v1/people` and `/healthz` give 404.
+  2. From the home Wi-Fi with Tailscale off: the same 404. With Tailscale on: they work.
+  3. Make one request over Tailscale and one through the tunnel, and check in Caddy's log the address it
+     passed to core: a `100.x` address for the first, cloudflared's for the second. If Caddy shows a Docker
+     address for your Tailscale request, owner screens will 404: fix Caddy's port publishing, not core.
+  4. `for i in $(seq 12); do curl -s -o /dev/null -w '%{http_code}\n' https://yeti.<domain>/v1/auth/config; done`
+     with Tailscale off: ten `200` then `429` with `Retry-After`. From a second phone on mobile data, at
+     the same time: `200` (they are told apart).
+  5. Use both apps normally for a few minutes, with the wardrobe open and a media search: expect no
+     "Too many requests" anywhere. Core logs no "Rate limit off" line.
+  6. The Discord bot and Home Assistant's webhooks still work (they call `core:8000` or
+     `127.0.0.1:8000` directly, never through Caddy). (m13)
+
+- [ ] **3.15 Posters and reinstall (m13 S3). [iPhone]**
+  1. Search each media kind on the web. Where a poster is missing, core's log names the refused host
+     ("is not in POSTER_HOSTS"). Add the hosts you trust to `POSTER_HOSTS` with `image.tmdb.org`, restart,
+     and search again.
+  2. Signed in on the iPhone, delete the app and install it again: expect the sign-in screen, and no
+     approval key (Settings offers to register).
+  3. Press Connect Google on the phone, then Cancel at Google: the web page offers "Back to the YETI app",
+     which opens the app and says nothing was connected. (m13)
 
 ---
 
@@ -433,3 +470,6 @@ Marks:
 | 1.10 Authentik application | m13 | | |
 | 3.12 Sign-in refusals | m13 | | |
 | 3.13 One browser, two people | m13 | | |
+| 1.11 Network settings | m13 | | |
+| 3.14 What answers from where | m13 | | |
+| 3.15 Posters and reinstall | m13 | | |
