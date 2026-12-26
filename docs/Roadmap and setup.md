@@ -33,7 +33,7 @@ Phases 0 and 1 need no new hardware. Phase 2 starts when the Voice PE and sensor
 
 ### Phase 0 build progress
 
-The coding agent's milestones (`AGENTS.md` in the YETI repo), in order. Details of each session are in the repo's `docs/PROGRESS.md`. *Updated 26 Dec 2026: milestones 0 and 2 to 12b are built and merged (12b on 25 Dec, from the `m12b-parity` branch). Milestone 13 is under way on the m13-production branch: sessions 1 to 3 (sign-in in core and both apps, network rules and rate limits) are built, and sessions 4 to 6 are left (docs/m13-plan.md). Everything is tested against fakes on the dev setup, which is now Arnav’s personal Mac with Claude Code (the work laptop is retired). Nothing has yet run against the real house, Vaultwarden, the AI box’s models or a real iPhone build. The AI box runs Qwen4, gpt-oss-120b and Mistral Small, and LiteLLM on the K8 Plus routes YETI's roles to it. Milestone 1 and every home test run once, end to end, with the local models, when the apps are complete (milestone 13). Estimate of what is left before Gate 0: milestone 13 (production on the box and Authentik sign-in, three more sessions in docs/m13-plan.md), the home setup and test run, and 3 to 6 sessions fixing what that run finds.*
+The coding agent's milestones (`AGENTS.md` in the YETI repo), in order. Details of each session are in the repo's `docs/PROGRESS.md`. *Updated 27 Dec 2026: milestones 0 and 2 to 12b are built and merged (12b on 25 Dec, from the `m12b-parity` branch). Milestone 13 is under way on the m13-production branch: sessions 1 to 4 (sign-in in core and both apps, network rules and rate limits, the images and the compose project) are built, and sessions 5 and 6 are left (docs/m13-plan.md). Everything is tested against fakes on the dev setup, which is now Arnav’s personal Mac with Claude Code (the work laptop is retired). Nothing has yet run against the real house, Vaultwarden, the AI box’s models or a real iPhone build. The AI box runs Qwen4, gpt-oss-120b and Mistral Small, and LiteLLM on the K8 Plus routes YETI's roles to it. Milestone 1 and every home test run once, end to end, with the local models, when the apps are complete (milestone 13). Estimate of what is left before Gate 0: milestone 13 (production on the box and Authentik sign-in, two more sessions in docs/m13-plan.md), the home setup and test run, and 3 to 6 sessions fixing what that run finds.*
 
 - [x] 0\. Foundations*⁠: LiteLLM roles; dev login with four fake users; chat API; the web app with text chat; the real Discord bot*
 - [ ] 1\. Prompt 2 checked against the real Vaultwarden (`python -m yeti.credentials --check`)
@@ -59,12 +59,12 @@ Nothing here blocks Phase 0 except the first three items under Accounts and keys
 **Accounts and keys**
 
 - [ ] Make the HomeLab repo private and replace every secret that was in it
-- [ ] Create the private `KaalaAadmi/yeti` repo
-- [ ] Groq, Google AI Studio and OpenRouter API keys; set OpenRouter's spending limit to $0
+- [x] Create the private `KaalaAadmi/yeti` repo
+- [x] Groq, Google AI Studio and OpenRouter API keys; set OpenRouter's spending limit to $0
 - [ ] Cerebras, NVIDIA NIM and Cloudflare API keys for OmniRoute (test data only)
 - [ ] Authentik: an OpenID Connect application for the YETI apps, and an account with 2FA for each person
-- [ ] Google Cloud project with the Calendar and People APIs; OAuth consent screen set to In production (Testing mode tokens expire every 7 days)
-- [ ] TFI real-time API key from the National Transport Authority developer portal
+- [x] Google Cloud project with the Calendar and People APIs; OAuth consent screen set to In production (Testing mode tokens expire every 7 days)
+- [x] TFI real-time API key from the National Transport Authority developer portal
 - [ ] Trakt API app, for Blockbusterr and YETI's suggestions
 - [ ] Apple push key (.p8) and a Firebase project for Android push
 - [ ] Discord: the Homelab server (roles Admin, Household, Bots) and two bot apps, Sherpa and YETI, each with its own new token; Message Content intent on YETI only

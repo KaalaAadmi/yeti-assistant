@@ -461,6 +461,20 @@ Every `sensitive` tool call names what it touches (whose data, the shared house,
   - **Two database logins:** the migration step owns the schema, and core and the worker can only read and write rows.
   - **Images** are built by GitHub Actions and pushed to a private GHCR, tagged by commit, from `main` only. **Deploys stay manual** on the box (`docker compose pull && up -d`). CI never holds a Tailscale key, which replaces “deploy over Tailscale” in the tech stack.
   - **Logs:** exception text and tracebacks go through the same redactor as everything else.
+- **Built in milestone 13 session 4:**
+  - **Images:** core (the worker shares it), web, the Discord bot and the migration step, in `deploy/*.Dockerfile`: pinned, non-root, built for amd64.
+  - **Compose:** `deploy/compose.yaml`, run by hand on the box with `YETI_IMAGE_TAG`. Core’s port is published on `127.0.0.1` only, and Valkey sits on an internal network with a password. Every container is read-only, with no capabilities.
+  - **Database:** `yeti-migrate` applies migrations, and core only checks that they’re current.
+  - **Requests:** bodies are capped at 1 MiB.
+  - **Logs:** they record where something failed, never what it said, and never an outgoing address.
+  - **Host callers:** on stock Docker, callers on the host such as Home Assistant arrive as the gateway of core’s `db` network (HOME-TESTS 1.13).
+  - **Homelab changes:** what has to change in the HomeLab repo is in `deploy/HOMELAB-CHANGES.md`, and Arnav applies it himself.
+- **Answered 27 Dec (Q101 to Q104):**
+  - **Q101:** core stays on `homelab`, `db` and its internal network, as above. Every other container on `db` and `homelab` drops `NET_RAW`, so none can pose as a trusted address.
+  - **Q102:** `/metrics` waits until after milestone 13. Prometheus isn’t one of the box callers until then.
+  - **Q103:** owner checks that guard Arnav’s own things (his Google account, his wardrobe, his proposals) stay plain role checks. Only reach over other people needs Tailscale.
+  - **Q104:** an expired, validly signed token counts as its person for 10 minutes after it expires. After that it counts as unsigned.
+- **The Discord bot gets least privilege (27 Dec).** It reads every message it can see, so it is the part most exposed to outside content. It gets only core’s address, its own service token, its Discord token and its channel settings. It has no database login, no `YETI_SECRET_KEY`, no Vaultwarden login, no Valkey, and it isn’t on `db`.
 
 ## Observability and testing
 
