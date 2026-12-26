@@ -643,7 +643,7 @@ async def test_the_postgres_store_round_trips_a_row(request):
 
     try:
         pool = await asyncpg.create_pool(load_settings().asyncpg_dsn, min_size=1, max_size=1)
-    except (OSError, asyncpg.PostgresError, ValueError):
+    except (OSError, asyncpg.PostgresError, ValueError, SystemExit):  # or no .env
         pytest.skip("no development database")
     try:
         if not await pool.fetchval("SELECT to_regclass('eval_runs')"):

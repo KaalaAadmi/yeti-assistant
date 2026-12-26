@@ -5,6 +5,7 @@ from yeti.auth import ROLES
 from yeti.connectors.registry import build_registry
 from yeti.credentials import Credentials
 from yeti.dev_seed import DEV_USERS, seed_dev_users
+from yeti.live import MemoryBus
 from yeti.main import create_app
 
 
@@ -72,6 +73,7 @@ def booted(make_settings, monkeypatch, **overrides):
         return None
 
     monkeypatch.setattr("yeti.main.check_roles", roles_are_there)
+    monkeypatch.setattr("yeti.main.ValkeyBus", lambda url: MemoryBus())  # no Valkey here
     return TestClient(create_app(settings), client=("100.64.0.1", 1)), users
 
 

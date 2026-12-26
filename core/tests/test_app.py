@@ -5,6 +5,7 @@ from tests.conftest import PRODUCTION, FakeBw, MemoryCache, MemoryUsers, login_i
 from tests.memory import with_sign_in
 from yeti.connectors.registry import build_registry
 from yeti.credentials import Credentials
+from yeti.live import MemoryBus
 from yeti.main import create_app
 from yeti.settings import load_settings
 
@@ -159,6 +160,7 @@ def test_dev_header_is_ignored_outside_development(make_settings, monkeypatch):
 
     monkeypatch.setattr("yeti.main.refresh", nothing)
     monkeypatch.setattr("yeti.main.check_roles", lambda gateway: _done())  # no gateway here
+    monkeypatch.setattr("yeti.main.ValkeyBus", lambda url: MemoryBus())  # nor a Valkey
     with TestClient(app, client=("100.64.0.1", 1)) as test_client:
         assert (
             test_client.get("/v1/health/connectors", headers={"X-Dev-User": "owner"}).status_code
