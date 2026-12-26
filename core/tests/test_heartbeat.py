@@ -1,4 +1,4 @@
-"""The worker and the bot serve nothing, so a healthcheck asks when they last said they were well."""
+"""The worker and the bot serve nothing, so a healthcheck asks when they last reported in."""
 
 import os
 from types import SimpleNamespace
@@ -24,7 +24,8 @@ async def test_the_workers_tick_beats_even_when_delivering_fails(tmp_path, monke
     async def broken(now):
         raise ConnectionError
 
-    jobs = make_jobs(SimpleNamespace(delivery=SimpleNamespace(fire_due=broken)), InMemoryConnector())
+    st = SimpleNamespace(delivery=SimpleNamespace(fire_due=broken))
+    jobs = make_jobs(st, InMemoryConnector())
     try:
         await jobs.tasks["tick"].func(timestamp=0)
     except ConnectionError:
