@@ -26,7 +26,10 @@ export function LiveProvider({ children, lingerMs = LINGER_MS }: { children: Rea
   const role = me?.role;
   const listeners = useRef(new Set<Listener>());
   // the provider outlives a sign-out, so one person's cards are dropped for the next
-  useEffect(() => setRequests({}), [me?.role, me?.name]);
+  useEffect(() => {
+    setRequests({});
+    setOffline(false); // a guest opens no stream that would clear it
+  }, [me?.role, me?.name]);
   const on = useCallback((listener: Listener) => {
     listeners.current.add(listener);
     return () => void listeners.current.delete(listener);

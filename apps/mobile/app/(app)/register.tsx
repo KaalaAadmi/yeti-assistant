@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Text, View } from "react-native";
 
 import { failureCode, registerThisPhone } from "../../src/approvals";
+import { syncPushToken } from "../../src/push";
 import { success, warning } from "../../src/haptics";
 import { Orb } from "../../src/Orb";
 import { useSession } from "../../src/session";
@@ -25,6 +26,7 @@ export default function Register() {
     try {
       if (!(await freshFirst())) return;
       const phone = await registerThisPhone(api, fresh);
+      void syncPushToken(api).catch(() => {});
       success();
       if (phone.status === "pending") setWaiting(phone.id.slice(0, 4).toUpperCase());
       else leave();

@@ -413,7 +413,9 @@ Marks:
   1. Search each media kind on the web. Where a poster is missing, core's log names the refused host
      ("is not in POSTER_HOSTS"). Add the hosts you trust to `POSTER_HOSTS` with `image.tmdb.org`, restart,
      and search again.
-  2. Signed in on the iPhone, delete the app and install it again: expect the sign-in screen, and no
+  2. The first start of this build on an iPhone that already has YETI signs you out and drops its approval
+     key, as a reinstall would: sign in, remove the old phone in Settings, and register again.
+     Then, signed in on the iPhone, delete the app and install it again: expect the sign-in screen, and no
      approval key (Settings offers to register).
   3. Press Connect Google on the phone, then Cancel at Google: the web page offers "Back to the YETI app",
      which opens the app and says nothing was connected. (m13)

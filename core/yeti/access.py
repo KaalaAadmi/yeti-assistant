@@ -453,10 +453,11 @@ class PgAccess:
         await self._pool.execute("UPDATE devices SET last_seen = now() WHERE id = $1", device_id)
 
     async def set_push_token(self, device_id: UUID, token: str | None) -> None:
-        # one handset, one row: whoever registers it takes it from whoever had it before
+        # one handset, one person: registering takes it from anyone else who had it. The same
+        # person's older rows keep it, so a re-registered phone still hears meanwhile
         await self._pool.execute(
-            "UPDATE devices SET push_token = CASE WHEN id = $1 THEN $2 END"
-            " WHERE id = $1 OR push_token = $2",
+            "UPDATE devices SET push_token = CASE WHEN id = $1 THEN $2 END WHERE id = $1 OR"
+            " (push_token = $2 AND user_id <> (SELECT user_id FROM devices WHERE id = $1))",
             device_id,
             token,
         )

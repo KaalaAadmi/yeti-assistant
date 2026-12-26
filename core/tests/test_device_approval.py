@@ -284,6 +284,22 @@ def test_a_push_token_is_on_one_phone_only(make_settings, monkeypatch):
         assert rows == {arnav.device_id: None, marco.device_id: "apns-one-handset"}
 
 
+def test_a_phone_registering_again_keeps_the_old_rows_pushes(make_settings, monkeypatch):
+    """A reinstalled phone's new key waits for approval: the notice of it must still arrive."""
+    client, _, access, _ = world(make_settings, monkeypatch)
+    with client:
+        old, new = phone_for(client, ARNAV), phone_for(client, ARNAV)
+        for phone in (old, new):
+            got = client.put(
+                f"/v1/devices/{phone.device_id}/push-token",
+                json={"token": "apns-one-handset"},
+                headers=ARNAV,
+            )
+            assert got.status_code == 200
+        held = {str(d): r.get("push_token") for d, r in access.phone_rows.items()}
+        assert held[old.device_id] == held[new.device_id] == "apns-one-handset"
+
+
 # --- announcements --------------------------------------------------------------------------
 
 

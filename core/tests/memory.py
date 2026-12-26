@@ -309,7 +309,10 @@ class MemoryAccess:
 
     async def set_push_token(self, device_id, token):
         if token:
-            await self.clear_push_token(token)
+            mine = self.phone_rows.get(device_id, {}).get("user_id")
+            for row in self.phone_rows.values():
+                if row.get("push_token") == token and row["user_id"] != mine:
+                    row["push_token"] = None
         if device_id in self.phone_rows:
             self.phone_rows[device_id]["push_token"] = token
 

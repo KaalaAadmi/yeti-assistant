@@ -7,7 +7,7 @@ import pytest
 
 from tests.memory import boot
 from yeti.connectors.base import Refused
-from yeti.posters import MAX_BYTES, Posters
+from yeti.posters import KEPT_BYTES, MAX_BYTES, Posters
 
 ARNAV, JESS = {"X-Dev-User": "owner"}, {"X-Dev-User": "guest"}
 URL = "https://image.tmdb.org/t/p/w500/a.jpg"
@@ -112,3 +112,26 @@ def test_the_route_serves_a_member_the_fake_poster_offline(make_settings, monkey
         assert client.get("/v1/media/poster", params=inside, headers=ARNAV).status_code == 400
         assert client.get("/v1/media/poster", params={"url": url}, headers=JESS).status_code == 403
         assert client.get("/v1/media/poster", params={"url": url}).status_code == 401
+
+
+@pytest.mark.parametrize("bad", ["\x01", "\t", "\x7f"])
+def test_an_address_with_a_control_character_is_refused_not_a_crash(bad):
+    p, _ = posters()
+    with pytest.raises(Refused):
+        get(p, f"https://image.tmdb.org/a{bad}b")
+
+
+def test_the_pictures_held_in_memory_are_limited_by_size():
+    big = b"x" * MAX_BYTES
+    p, asked = posters(
+        lambda r: httpx2.Response(200, headers={"content-type": "image/jpeg"}, content=big)
+    )
+
+    async def many():
+        for n in range(KEPT_BYTES // MAX_BYTES + 3):
+            await p.get(f"{URL}?n={n}")
+        await p.get(f"{URL}?n=0")  # pushed out, so fetched again
+
+    asyncio.run(many())
+    assert sum(len(body) for body, _ in p._kept.values()) <= KEPT_BYTES
+    assert asked.count(f"{URL}?n=0") == 2

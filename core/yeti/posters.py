@@ -25,7 +25,7 @@ from yeti.connectors.web import (
 log = logging.getLogger("yeti.posters")
 
 MAX_BYTES = 4 * 1024 * 1024
-KEPT = 100  # pictures held in memory: a few searches' worth
+KEPT_BYTES = 32 * 1024 * 1024  # pictures held in memory: a few searches' worth
 DEADLINE = 10
 TYPES = ("image/jpeg", "image/png", "image/webp", "image/gif")  # no SVG: it can carry script
 NO_POSTER = "That poster can't be shown."
@@ -56,12 +56,12 @@ class Posters:
                 found = await self._fetch(url)
         except TimeoutError:
             raise ConnectorError("The poster took too long.") from None
-        except ValueError:  # an address that doesn't parse, or a port that isn't a number
+        except (ValueError, httpx2.InvalidURL):  # an address or a port that doesn't parse
             raise Refused(NO_POSTER) from None
         except httpx2.HTTPError as err:
             raise ConnectorError(f"The poster couldn't be fetched: {type(err).__name__}") from None
         self._kept[url] = found
-        if len(self._kept) > KEPT:
+        while sum(len(body) for body, _ in self._kept.values()) > KEPT_BYTES:
             self._kept.popitem(last=False)
         return found
 

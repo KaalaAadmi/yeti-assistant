@@ -1641,14 +1641,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         url: Annotated[str, Query(max_length=1000)], user: Annotated[User, Depends(current_user)]
     ) -> Response:
         """A search result's poster, through core."""
-        fake = sherpa_for(user).fake  # 403 or 503 as the other media routes answer
+        fake = sherpa_for(user).fake  # 403 or 404 as the other media routes answer
         posters = app.state.fake_posters if fake else app.state.posters
-        try:
-            picture, kind = await posters.get(url)
-        except Refused:
-            raise
-        except ConnectorError as err:
-            raise HTTPException(502, str(err)) from None
+        picture, kind = await sherpa_call(posters.get(url))
         return Response(
             picture,
             media_type=kind,
