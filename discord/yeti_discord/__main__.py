@@ -1,6 +1,7 @@
 import asyncio
 import logging
 
+from yeti import heartbeat
 from yeti.credentials import Credentials
 from yeti.db import PgCacheStore, connect
 from yeti.logs import redact_logs
@@ -13,6 +14,14 @@ from yeti_discord.rules import Config, Rules
 from yeti_discord.token import bot_token
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+
+
+async def keep_beating(bot, pause: float = 15) -> None:
+    """For the container's healthcheck: beats only while connected to Discord."""
+    while True:
+        if bot.is_ready() and not bot.is_closed():
+            heartbeat.beat()
+        await asyncio.sleep(pause)
 
 
 async def main() -> None:
@@ -32,7 +41,11 @@ async def main() -> None:
     core = CoreClient(settings.yeti_core_url, settings.yeti_discord_service_token)
     rules = Rules(Config.from_settings(settings), core.linked)
     bot = build(Handler(rules, core), rules)
-    await bot.start(token)
+    beating = asyncio.create_task(keep_beating(bot))
+    try:
+        await bot.start(token)
+    finally:
+        beating.cancel()
 
 
 if __name__ == "__main__":
