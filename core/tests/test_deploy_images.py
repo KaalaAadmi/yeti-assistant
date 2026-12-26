@@ -92,3 +92,8 @@ def test_images_are_built_for_the_box():
     assert "bw-oss-linux-2" in (DEPLOY / "python.Dockerfile").read_text()
     workflow = (ROOT / ".github/workflows/images.yml").read_text()
     assert "--platform linux/amd64" in workflow
+
+
+def test_the_worker_brings_its_own_libpq():
+    """The slim base has none, and Procrastinate's psycopg needs one (found by deploy/smoke.sh)."""
+    assert '"psycopg[binary]' in (ROOT / "core/pyproject.toml").read_text()
