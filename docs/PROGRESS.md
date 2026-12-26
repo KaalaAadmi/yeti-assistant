@@ -1512,6 +1512,12 @@ backlog. Both fixed. Ponytail review of both parts: nothing to change.
 - The iOS device-key delete does not report a failure, so a new install cannot tell if it worked.
 - On Android the sign-in browser may keep the issuer's cookie.
 
+**Checks.** Core 2508 passed, 11 skipped (Postgres and Valkey tests on); Discord 87; api-client 75;
+web 206; phone 239; typechecks and ruff clean. The browser and Simulator sign-in runs were not repeated.
+
+**Try it.** Development behaves as before. The production rules run in `core/tests/test_network.py`,
+`test_limits.py` and `test_startup.py`; on the box, HOME-TESTS 1.11, 3.14 and 3.15.
+
 **Not tried.** A real Caddy, cloudflared, Docker network, LiteLLM gateway or iPhone.
 
 **Waiting for Arnav.** Q95 to Q98 (built as recommended), Q99 (S4 needs it), Q100 (before the tunnel opens).
