@@ -72,6 +72,12 @@ def _print_safely(_type, exc, _tb=None) -> None:
     sys.stderr.write(safe_traceback(exc))
 
 
+def print_unraisable(args) -> None:
+    """What Python can only report (a failing `__del__`) keeps to the same rule."""
+    if args.exc_value is not None:
+        sys.stderr.write(safe_traceback(args.exc_value))
+
+
 def redact_logs() -> None:
     """Idempotent: safe to call from every entry point."""
     global _installed
@@ -81,6 +87,10 @@ def redact_logs() -> None:
     # a crash nobody caught is printed by Python itself, not through logging
     sys.excepthook = _print_safely
     threading.excepthook = lambda a: _print_safely(a.exc_type, a.exc_value)
+    sys.unraisablehook = print_unraisable
+    # these log every outbound URL: a search's words, a push token, a signed link
+    for name in ("httpx", "httpx2"):
+        logging.getLogger(name).setLevel(logging.WARNING)
     make = logging.getLogRecordFactory()
 
     def factory(*args, **kwargs) -> logging.LogRecord:

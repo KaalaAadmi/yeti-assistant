@@ -4,9 +4,12 @@
 
 import ast
 import asyncio
+from collections import Counter
 from datetime import timedelta
 from pathlib import Path
 from uuid import uuid4
+
+import pytest
 
 from tests.test_limits import CADDY, CLOUDFLARED, clock, prod, signed  # noqa: F401  (fixtures)
 from yeti import live, reach
@@ -153,7 +156,19 @@ NOT_REACH = {
     "mornings_api.make_router.shown": "the owner's own messages",
     "outbox.Outbox.dm_linked": "the owner's own messages",
     "outbox.Outbox.pending": "the owner's own messages",
+    # fetching the owner: to tell them something, ask them, or know it is them speaking
+    "auth.discord_caller": "the owner speaking through Discord, as themself",
+    "day.load_timetable": "the owner's own stops",
+    "gate.Gate._ask": "who is asked to approve",
+    "limits._person": "whose bucket a call counts in",
+    "lists.Lists.delete_for_app": "who is told",
+    "main.build_brain.link_owner": "who is told",
+    "main.build_brain.proposed": "whose vault it is",
+    "main.create_app.post_home_action": "who is asked to approve",
 }
+
+
+MORE_THAN_ONCE = {"home_routines.HomeRoutines.check": 2}
 
 
 def mentions_owner(node) -> bool:
@@ -163,26 +178,47 @@ def mentions_owner(node) -> bool:
 
 
 def role_checks(tree, prefix):
+    """One entry per check: comparing or matching a role with "owner", and fetching the owner."""
+
     def walk(node, names):
         for child in ast.iter_child_nodes(node):
             inner = names
             if isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
                 inner = [*names, child.name]
+            found = False
             if isinstance(child, ast.Compare):
                 sides = [child.left, *child.comparators]
                 role = any("role" in ast.unparse(s) for s in sides)
-                if role and any(map(mentions_owner, sides)):
-                    yield f"{prefix}.{'.'.join(names)}"
+                found = role and any(map(mentions_owner, sides))
+            elif isinstance(child, ast.Match) and "role" in ast.unparse(child.subject):
+                found = any('"owner"' in ast.dump(c.pattern).replace("'", '"') for c in child.cases)
+            elif isinstance(child, ast.Call) and getattr(child.func, "attr", "") == "by_role":
+                found = any(map(mentions_owner, child.args))
+            if found:
+                yield f"{prefix}.{'.'.join(names)}"
             yield from walk(child, inner)
 
     yield from walk(tree, [])
 
 
+@pytest.mark.parametrize(
+    "source",
+    [
+        'user.role == "owner"',
+        'user.role in ("owner", "partner")',
+        'match user.role:\n case "owner":\n  pass',
+        'users.by_role("owner")',
+    ],
+)
+def test_the_guard_sees_each_way_of_asking(source):
+    assert list(role_checks(ast.parse(source), "x")) == ["x."]
+
+
 def test_the_owners_role_is_checked_for_reach_only_in_reach():
     root = Path(__file__).parents[1] / "yeti"
-    found = set()
+    found = Counter()
     for file in root.rglob("*.py"):
         name = file.relative_to(root).with_suffix("").as_posix()
         if name != "reach" and not name.startswith("evals/"):
-            found |= set(role_checks(ast.parse(file.read_text()), name))
-    assert found == set(NOT_REACH)
+            found.update(role_checks(ast.parse(file.read_text()), name))
+    assert found == Counter({name: 1 for name in NOT_REACH} | MORE_THAN_ONCE)

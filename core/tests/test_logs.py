@@ -16,6 +16,7 @@ from pydantic import BaseModel
 
 from tests.memory import boot
 from yeti.credentials import CredentialsUnavailable
+from yeti.logs import print_unraisable as _installed_unraisable
 from yeti.logs import redact_logs
 
 TICKET = "tk-SECRET-0123456789"
@@ -239,3 +240,27 @@ def test_a_crash_outside_logging_prints_no_message(capsys):
     except ExceptionGroup:
         sys.excepthook(*sys.exc_info())
     assert_clean(capsys.readouterr().err, "Traceback", "ExceptionGroup", "RuntimeError")
+
+
+async def test_an_outbound_call_logs_no_address(caplog):
+    """A search's words, a push token and a signed link are all in the URL (review, S4)."""
+    redact_logs()
+    caplog.set_level(logging.INFO)
+    answer = httpx2.MockTransport(lambda request: httpx2.Response(200))
+    async with httpx2.AsyncClient(transport=answer) as client:
+        await client.get("http://searxng.test/search", params={"q": "biopsy results"})
+        await client.post("https://push.test/3/device/SECRETDEVICE")
+    assert "biopsy" not in caplog.text and "SECRETDEVICE" not in caplog.text
+
+
+def test_an_error_python_can_only_report_prints_no_message(capsys, monkeypatch):
+    redact_logs()
+    monkeypatch.setattr(sys, "unraisablehook", _installed_unraisable)
+
+    class Leaky:
+        def __del__(self):
+            explode()
+
+    Leaky()
+    gc.collect()
+    assert_clean(capsys.readouterr().err, "Traceback", "ExceptionGroup")

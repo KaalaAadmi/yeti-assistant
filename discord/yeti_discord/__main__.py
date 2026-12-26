@@ -19,7 +19,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 async def keep_beating(bot, pause: float = 15) -> None:
     """For the container's healthcheck: beats only while connected to Discord."""
     while True:
-        if bot.is_ready() and not bot.is_closed():
+        if bot.connected and bot.is_ready() and not bot.is_closed():
             heartbeat.beat()
         await asyncio.sleep(pause)
 
