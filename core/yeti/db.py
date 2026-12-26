@@ -15,7 +15,7 @@ from yeti.auth import ROLES, Account, User
 from yeti.chat import Outcome, StoredTurn
 from yeti.connectors.email import Person
 from yeti.credentials import CachedRow
-from yeti.settings import REPO_ROOT, Settings
+from yeti.settings import REPO_ROOT, BadSetting, Settings
 
 
 def dbmate_url(settings: Settings) -> str:
@@ -23,13 +23,33 @@ def dbmate_url(settings: Settings) -> str:
     return url if "sslmode" in url else f"{url}{'&' if '?' in url else '?'}sslmode=disable"
 
 
+MIGRATIONS = REPO_ROOT / "core" / "migrations"
+
+
+async def check_schema(settings: Settings) -> None:
+    """Stop unless every migration this code ships with has been applied. Extra ones are fine: the
+    previous image must still start after a rollback."""
+    conn = await asyncpg.connect(settings.asyncpg_dsn)
+    try:
+        applied = {r["version"] for r in await conn.fetch("SELECT version FROM schema_migrations")}
+    except Exception:  # boundary: no table yet, or no right to read it
+        applied = set()
+    finally:
+        await conn.close()
+    if behind := {f.name.split("_")[0] for f in MIGRATIONS.glob("*.sql")} - applied:
+        raise BadSetting(f"the database is {len(behind)} migration(s) behind: run yeti-migrate")
+
+
 async def run_migrations(settings: Settings) -> None:
+    """Development applies them. Production only checks: its login can't change the schema."""
+    if not settings.is_dev:
+        return await check_schema(settings)
     if shutil.which("dbmate") is None:
         raise SystemExit("dbmate not found: brew install dbmate")
     proc = await asyncio.create_subprocess_exec(
         "dbmate",
         "--migrations-dir",
-        str(REPO_ROOT / "core" / "migrations"),
+        str(MIGRATIONS),
         "--no-dump-schema",
         "up",
         env={"DATABASE_URL": dbmate_url(settings), "PATH": os.environ.get("PATH", "")},
