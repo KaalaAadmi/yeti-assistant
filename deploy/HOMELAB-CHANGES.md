@@ -19,7 +19,6 @@ YETI trusts three containers by address, so each needs one that Docker will neve
 |---|---|---|
 | `caddy` | the only source of `X-Forwarded-For` core believes | `YETI_TRUSTED_PROXY` |
 | `cloudflared` | tells tunnel visitors from everyone else | `YETI_TUNNEL_ADDRESS`, and Caddy's own environment |
-| Prometheus | allowed to call core directly | one of `YETI_BOX_CALLERS` |
 
 The Discord bot's address (`YETI_BOT_ADDRESS`) is set by YETI's compose file; choose one in the same
 fixed part.
@@ -50,8 +49,11 @@ fixed part.
 
 6. Caddy must be on `homelab`; it reaches core as `yeti-box:8000` and the web app as `yeti-web:3000`.
 
-Caddy talks to core and the web app in plain HTTP on `homelab`. Give the other containers on that
-network `cap_drop: [NET_RAW]`, so a broken one can't take another's address and read what passes.
+Caddy talks to core and the web app in plain HTTP on `homelab`.
+
+**Give every other container on `homelab` and on `db` `cap_drop: [NET_RAW]`.** The reason: core
+trusts some callers by their address alone (Caddy, the bot, and `db`'s gateway, which is what callers
+on the host arrive as). A container with `NET_RAW` can pose as one of those addresses.
 
 ## 3. Cloudflare Tunnel
 
@@ -71,16 +73,15 @@ with *Origin Server Name* (`originServerName`) `yeti.<domain>`. A rule that poin
 
    It changes the `yeti` login's password to the one you give.
 
-## 5. Prometheus
+## 5. Prometheus (later)
 
-Core's `/metrics` is **not built yet** (it is named by the spec and listed, shut). When it is, the
-job is:
+**Nothing to do in milestone 13.** Core's `/metrics` is not built (it is named by the spec and
+listed, shut). Don't add Prometheus to `YETI_BOX_CALLERS` yet. When it is built, Prometheus gets a
+fixed address on `homelab`, joins `YETI_BOX_CALLERS`, and the job is:
 
-    - job_name: yeti
+    - job_name: yeti          # later
       static_configs:
         - targets: ["yeti-box:8000"]
-
-Prometheus must be on `homelab` with the fixed address above.
 
 ## 6. Home Assistant
 

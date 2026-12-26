@@ -412,23 +412,23 @@ only the owner screens.
 Postgres reached on `db`; prompt 49 lists only `homelab` for Postgres. Built as the spec says
 (`homelab`, `db` and the internal one). A side effect on stock Docker: host callers arrive from `db`'s
 gateway. Option A: keep it. Option B: move Postgres to `homelab` and drop `db`. Recommend A.
-**Waiting for Arnav.**
+**ANSWERED (prompt 50): A.** Core keeps `homelab`, `db` and `yeti-internal`; every other container on `homelab` **and** `db` drops `NET_RAW`, because `db`'s gateway is a trusted address.
 
 102. **`/metrics` is not built.** The spec names it and S3 listed it, shut; no milestone 13 session builds
 it, so the Prometheus job in `deploy/HOMELAB-CHANGES.md` would get 404. Option A: build it in S6.
 Option B: after milestone 13. Recommend B: `/healthz` is enough to alert on.
-**Waiting for Arnav.**
+**ANSWERED (prompt 50): B.** After milestone 13. Prometheus is not a box caller until then; `/metrics` keeps answering 404.
 
 103. **What counts as Arnav's extra reach (Q100).** Routes where the owner check guards Arnav's *own*
 things (his Google account, proposals, his wardrobe, buy checks, Discord's office day) or a choice
 everyone's data doesn't hang on were left on the plain role check; they are named one by one in
 `core/tests/test_reach.py`. Option A: that reading. Option B: every owner check needs Tailscale.
 Recommend A.
-**Waiting for Arnav.**
+**ANSWERED (prompt 50): A.**
 
 104. **How long an expired token still counts as its person.** Prompt 49 says an expired but validly
 signed token counts in that person's bucket. Someone holding an old leaked one could use up their 120 a
 minute from outside (auth still answers 401). Option A: leave it. Option B: count it as unsigned once it
 is more than a day past expiry. Recommend B.
-**Waiting for Arnav.**
+**ANSWERED (prompt 50): B, with 10 minutes, not a day.** Built: past 10 minutes after expiry the token counts as unsigned.
 

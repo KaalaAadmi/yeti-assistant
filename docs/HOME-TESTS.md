@@ -87,7 +87,7 @@ Marks:
 - [ ] **1.11 Network settings on the box (m13 S3).**
   On the box this is `deploy/.env` (start from `deploy/.env.example`). `YETI_TRUSTED_PROXY` = Caddy's fixed
   address, `YETI_TUNNEL_ADDRESS` = cloudflared's, `YETI_BOX_CALLERS` = the bot's (`YETI_BOT_ADDRESS`),
-  Prometheus's, and the address host callers arrive from (step 1.13). Production does not start without all
+  and the address host callers arrive from (step 1.13). Production does not start without all
   three. First make the homelab changes in `deploy/HOMELAB-CHANGES.md`. The tunnel hostname must go **through Caddy**, not straight to core, unlike the
   other tunnel hostnames. In the box's LiteLLM, compare with `deploy/litellm.yaml`: `yeti-private`,
   `yeti-stt`, `yeti-tts`, `yeti-vision` and `yeti-embed` are local, with no fallback of any kind and no
@@ -116,9 +116,7 @@ Marks:
      (`docker network inspect db`), not `127.0.0.1` and not `homelab`'s. Add exactly what you see, then
      `docker compose up -d`, and expect 200 (before that it is 404).
   2. The bot: mention it in Discord, find `POST /v1/discord/triage`: `YETI_BOT_ADDRESS`.
-  3. Prometheus: `docker exec <prometheus> wget -qO- http://yeti-box:8000/healthz` answers, and
-     `GET /healthz` in the log shows its fixed address. (`/metrics` is not built yet.)
-  4. From any other container on `homelab`, the same `wget` gets 404. (m13)
+  3. From any other container on `homelab`, `wget -qO- http://yeti-box:8000/healthz` gets 404. (m13)
 
 ---
 

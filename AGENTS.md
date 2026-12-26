@@ -219,6 +219,17 @@ tickets and the rest) wait for Gate 0, even when they look quick.
 - Never the `https://….home.arnavbhattacharya.com` names for API calls: use the addresses in the
   connectors spec.
 
+**Safety: Docker on the Mac**
+- Check free space before any image build or smoke run (`df -h /` and `docker system df`). Below 30 GB
+  free, stop and say so. Never free space yourself outside the build cache your own builds made.
+- Never start, stop, restart or remove a container, volume, network or VM you didn't create this
+  session. That covers Colima, other projects' Compose stacks, and anything named `tbot_*`.
+- If starting Docker brings up other containers, leave them running and tell Arnav. Don't work around them.
+- Label everything you create: `--label yeti.agent=1`, and a `yeti-smoke-` name prefix on images,
+  networks and volumes. At the end of the session remove only what carries that label, and list it.
+- Smoke runs use their own Compose project name (`yeti-smoke`), so their networks can never share a
+  name with anyone else's.
+
 **Approvals and the outside world**
 - Sensitive actions (anything hard to undo, spending, sending email, acting as someone) wait for an
   approval on the right person's own device. Discord never approves anything, and there are no

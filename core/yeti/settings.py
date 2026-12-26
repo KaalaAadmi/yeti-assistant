@@ -78,7 +78,7 @@ class Settings(BaseSettings):
     # cloudflared's one address. Only from there is CF-Connecting-IP believed, for the rate limit.
     yeti_tunnel_address: IPv4Address | IPv6Address | None = None
 
-    # Who else may call the box's routes, one address each: the bot, Prometheus, and the address the
+    # Who else may call the box's routes, one address each: the bot and the address the
     # host's own callers arrive from (Docker's gateway). Core's loopback always may.
     yeti_box_callers: AddressList = []
 

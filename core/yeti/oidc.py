@@ -112,8 +112,8 @@ class Verifier:
             raise IssuerDown
         raise BadToken
 
-    async def verify(self, token: str, expired_ok: bool = False) -> Claims:
-        """`expired_ok` is for the rate limit alone: who signed it, however long ago."""
+    async def verify(self, token: str, leeway: int = LEEWAY) -> Claims:
+        """A longer `leeway` is for the rate limit alone: who signed a token that just ran out."""
         try:
             if len(token) > LONGEST:
                 raise BadToken
@@ -127,11 +127,8 @@ class Verifier:
                 algorithms=[key.algorithm_name],
                 audience=self.client_id,
                 issuer=self.issuer,
-                leeway=LEEWAY,
-                options={
-                    "require": ["exp", "iat", "iss", "aud", "sub"],
-                    "verify_exp": not expired_ok,
-                },
+                leeway=leeway,
+                options={"require": ["exp", "iat", "iss", "aud", "sub"]},
             )
             # Authentik's ID tokens carry the same issuer and audience; only access tokens say azp.
             if claims.get("azp") != self.client_id or not claims["sub"]:

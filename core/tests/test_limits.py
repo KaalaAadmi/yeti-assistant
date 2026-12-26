@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -17,6 +18,10 @@ from yeti.live import MemoryBus
 
 CADDY, CLOUDFLARED, BOT = "172.20.0.5", "172.20.0.9", "172.20.0.7"
 HA = "ha-webhook-secret-0123456789"
+
+
+def ago(minutes: int) -> int:
+    return int(time.time()) - minutes * 60
 
 
 class Clock:
@@ -144,7 +149,7 @@ def test_a_bad_token_or_bot_token_is_unsigned(prod):
 def test_an_expired_token_is_still_its_person_and_gets_401(prod):
     """The app refreshes on 401. A 429 would leave it stuck, and it would spend the address's 10."""
     app, _, idp = prod
-    old = {"authorization": f"Bearer {idp.mint('arnav', exp=100)}"}
+    old = {"authorization": f"Bearer {idp.mint('arnav', exp=ago(9))}"}
     stale = caller(app, "203.0.113.7", old)
     assert statuses(stale, 120) == [401] * 120
     assert stale.get("/v1/me").status_code == 429  # arnav's own count
@@ -152,7 +157,17 @@ def test_an_expired_token_is_still_its_person_and_gets_401(prod):
     assert caller(app, "203.0.113.7").get("/v1/auth/config").status_code == 200  # not the address's
 
 
-@pytest.mark.parametrize("over", [{"exp": 100, "aud": "other"}, {"exp": 100, "iss": "https://x/"}])
+def test_ten_minutes_after_it_expired_a_token_is_unsigned(prod):
+    """Q104: the grace only lets an app whose token just ran out get its 401 and refresh."""
+    app, _, idp = prod
+    old = {"authorization": f"Bearer {idp.mint('arnav', exp=ago(11))}"}
+    assert statuses(caller(app, "203.0.113.7", old), 11)[-2:] == [401, 429]
+    assert signed(app, idp, "arnav").get("/v1/me").status_code == 200  # arnav's count is untouched
+
+
+@pytest.mark.parametrize(
+    "over", [{"exp": ago(5), "aud": "other"}, {"exp": ago(5), "iss": "https://x/"}]
+)
 def test_an_expired_token_that_is_wrong_in_another_way_is_unsigned(prod, over):
     app, _, idp = prod
     headers = {"authorization": f"Bearer {idp.mint('arnav', **over)}"}
