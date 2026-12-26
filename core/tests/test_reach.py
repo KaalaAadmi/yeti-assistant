@@ -158,6 +158,7 @@ NOT_REACH = {
     "outbox.Outbox.pending": "the owner's own messages",
     # fetching the owner: to tell them something, ask them, or know it is them speaking
     "auth.discord_caller": "the owner speaking through Discord, as themself",
+    "backup.watch": "who is told",
     "day.load_timetable": "the owner's own stops",
     "gate.Gate._ask": "who is asked to approve",
     "limits._person": "whose bucket a call counts in",

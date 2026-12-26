@@ -43,6 +43,7 @@ def test_the_worker_runs_these_jobs_on_these_schedules():
         "purge_outbox",
         "send_pushes",
         "expire_approvals",
+        "check_backup",
     }
 
 

@@ -12,6 +12,7 @@ from functools import partial
 
 from procrastinate import App, PsycopgConnector
 
+from yeti.backup import watch as watch_backup
 from yeti.connectors import factory
 from yeti.connectors.registry import build_registry
 from yeti.day import load_timetable
@@ -35,6 +36,7 @@ SCHEDULE = {
     "sync_rooms": "*/5 * * * * 0",  # every 5 minutes: `rooms` follows Home Assistant's areas
     "routine_tick": "* * * * * 0",  # every minute: the night and evening routines, and waking up
     "leave_check": "*/2 * * * * 0",  # every 2 minutes: leave-by, its reminders and running late
+    "check_backup": "*/10 * * * * 0",  # a failed or missing nightly backup: one notice to Arnav
     "load_timetable": "0 4 * * 1 0",  # Monday 04:00: the bus and Luas timetable
 }
 
@@ -137,6 +139,13 @@ def make_jobs(st, connector) -> App:
                 await fn(user, now)
             except Exception:  # boundary: one person's failure never stops the others
                 log.exception("%s failed for %s", name, user.display_name)
+
+    @job("check_backup")
+    async def check_backup(timestamp: int):
+        try:
+            await watch_backup(st, datetime.fromtimestamp(timestamp, UTC))
+        except Exception:  # boundary: Valkey down, or nobody to tell yet
+            log.exception("Checking the backup failed")
 
     @job("routine_tick")
     async def routine_tick(timestamp: int):

@@ -32,6 +32,7 @@ FIXED_LINES = {
     "morning_brief": "Your morning brief is ready",
     "night_before": "Office or home tomorrow?",
     "running_late": "You're running late",
+    "backup_failed": "A backup failed. Open YETI.",
 }
 
 # The notification categories the app registers (they carry the buttons).

@@ -1,25 +1,47 @@
--- The two logins YETI uses, run once on the box before the first `docker compose up`, as a Postgres
--- superuser, connected to the `yeti` database:
+-- YETI's logins and databases, run on the box before the first `docker compose up`, as a Postgres
+-- superuser, from this folder:
 --
---   psql -d yeti -v owner_password='...' -v app_password='...' -f db-logins.sql
+--   psql -d postgres -v owner_password='...' -v app_password='...' \
+--        -v hindsight_password='...' -v backup_password='...' -f db-logins.sql
 --
--- `yeti` owns the schema and only yeti-migrate signs in with it. `yeti_app` is core, the worker and
--- the bot: it reads and writes rows and changes no schema. Running this again is safe, and resets the
--- passwords. Use passwords of letters and digits (openssl rand -hex 24): they go in URLs.
+-- `yeti` owns the `yeti` database and only yeti-migrate (and a restore) signs in with it.
+-- `yeti_app` is core and the worker: it reads and writes rows and changes no schema.
+-- `hindsight` owns the `hindsight` database, and Hindsight signs in with it.
+-- `yeti_backup` can only read, those two databases and nothing else in the cluster. It passes
+-- row-level security, or a dump would stop at the notes.
+-- Running this again is safe, and resets the passwords. Use passwords of letters and digits
+-- (openssl rand -hex 24): they go in URLs.
 \set ON_ERROR_STOP on
+\if :{?yeti_db}
+\else
+  \set yeti_db yeti
+\endif
+\if :{?hindsight_db}
+\else
+  \set hindsight_db hindsight
+\endif
 
 SELECT 'CREATE ROLE yeti' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'yeti') \gexec
 SELECT 'CREATE ROLE yeti_app' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'yeti_app') \gexec
 ALTER ROLE yeti LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD :'owner_password';
 ALTER ROLE yeti_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOINHERIT PASSWORD :'app_password';
+SELECT 'CREATE ROLE hindsight' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'hindsight') \gexec
+ALTER ROLE hindsight LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS NOINHERIT PASSWORD :'hindsight_password';
+SELECT 'CREATE ROLE yeti_backup' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'yeti_backup') \gexec
+ALTER ROLE yeti_backup LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE BYPASSRLS NOINHERIT PASSWORD :'backup_password';
+ALTER ROLE yeti_backup SET default_transaction_read_only = on;
 
-ALTER DATABASE :"DBNAME" OWNER TO yeti;
-REVOKE ALL ON DATABASE :"DBNAME" FROM PUBLIC;
+SELECT format('CREATE DATABASE %I', d) FROM unnest(ARRAY[:'yeti_db', :'hindsight_db']) d
+  WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = d) \gexec
+
+\connect :hindsight_db
+\set owner hindsight
+\ir db-database.sql
+
+\connect :yeti_db
+\set owner yeti
+\ir db-database.sql
 GRANT CONNECT ON DATABASE :"DBNAME" TO yeti_app;
-CREATE EXTENSION IF NOT EXISTS vector;  -- only a superuser may, so no migration does
-
-ALTER SCHEMA public OWNER TO yeti;
-REVOKE ALL ON SCHEMA public FROM PUBLIC;
 GRANT USAGE ON SCHEMA public TO yeti_app;
 
 -- everything yeti-migrate makes from now on
@@ -37,4 +59,4 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO yeti_app;
 CREATE TABLE IF NOT EXISTS public.schema_migrations (version varchar(128) PRIMARY KEY);
 ALTER TABLE public.schema_migrations OWNER TO yeti;
 REVOKE ALL ON public.schema_migrations FROM yeti_app;
-GRANT SELECT ON public.schema_migrations TO yeti_app;
+GRANT SELECT ON public.schema_migrations TO yeti_app, yeti_backup;  -- made after the grants above
