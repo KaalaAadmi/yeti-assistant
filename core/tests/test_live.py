@@ -171,6 +171,7 @@ async def test_nobody_hears_another_persons_events(registry):
     assert mine and theirs == []
 
 
+@pytest.mark.usefixtures("from_tailscale")
 def test_owner_only_events_reach_only_the_owner():
     for kind in ("presence.changed", "budget.changed", "alert.received"):
         assert visible_to(OWNER, {"type": kind})

@@ -35,6 +35,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from yeti.approvals import BadProof
 from yeti.auth import User
 from yeti.live import Bus
+from yeti.reach import reaches_others
 
 CHALLENGE_SECONDS = 120
 FIRST_METHOD_MINUTES = 10
@@ -329,7 +330,7 @@ class DeviceKeys:
         device for this person."""
         find = self._store.passkey_owner if web else self._store.phone_owner
         owner = await find(device_id)
-        if owner is None or (owner != by.id and by.role != "owner"):
+        if owner is None or (owner != by.id and not reaches_others(by)):
             return False
         if token and not self._fresh(auth_time):
             raise StaleSignIn(REMOVE_STALE)

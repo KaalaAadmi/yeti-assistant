@@ -7,6 +7,7 @@ import pytest
 
 from yeti.auth import ROLES, Account, User
 from yeti.credentials import CachedRow
+from yeti.reach import from_tailnet
 from yeti.settings import Settings
 
 SECRET_KEY = "k" * 64
@@ -15,6 +16,14 @@ BW_PASSWORD = "master-password-0123456789"
 HA_TOKEN = "ha-long-lived-token-abcdef123456"
 EMAIL_PASSWORD = "yahoo-app-password-xyz987654"
 ALL_SECRETS = (SECRET_KEY, BW_CLIENTSECRET, BW_PASSWORD, HA_TOKEN, EMAIL_PASSWORD)
+
+
+@pytest.fixture
+def from_tailscale():
+    """For a test that calls a service directly: stands for a request that came over Tailscale."""
+    token = from_tailnet.set(True)
+    yield
+    from_tailnet.reset(token)
 
 
 # what production does not start without

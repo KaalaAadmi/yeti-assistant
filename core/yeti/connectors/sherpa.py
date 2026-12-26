@@ -14,6 +14,7 @@ import httpx2
 from yeti import policy
 from yeti.connectors.base import ConnectorError, Refused
 from yeti.credentials import Credential
+from yeti.reach import reaches_others
 
 if TYPE_CHECKING:
     from yeti.auth import User
@@ -172,7 +173,7 @@ class Sherpa:
         return _list(await self._send("GET", "/v1/downloads"), "downloads")
 
     async def space(self, user: "User") -> dict:
-        if user.role != "owner":
+        if not reaches_others(user):  # it names other people's items and what each of them uses
             raise Refused(policy.NOT_ALLOWED)
         return await self._send("GET", "/v1/space")
 

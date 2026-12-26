@@ -105,6 +105,7 @@ from yeti.policy import Call
 from yeti.posters import Posters
 from yeti.prompts import default_prompts
 from yeti.push import ACTIONS, make_sender
+from yeti.reach import DevelopmentReach, reaches_others
 from yeti.reminders import PgReminders, Reminder, Reminders
 from yeti.removal import Removal, deletes_at
 from yeti.routines import PgRoutines, Routines
@@ -465,8 +466,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.fake_posters = factory.fake_posters()
     app.state.fake_house = make_fake_house()  # one, so a switched light stays switched
     app.middleware("http")(owner_only)  # added first, so CORS wraps its answer too
-    if not settings.is_dev:
-        app.add_middleware(NetworkRules)  # before owner_only, and inside CORS
+    # before owner_only, and inside CORS; both say whether the request is from Tailscale
+    app.add_middleware(DevelopmentReach if settings.is_dev else NetworkRules)
     app.add_middleware(  # the web app calls core from its own origin
         CORSMiddleware,
         allow_origins=app.state.settings.yeti_allowed_origins,
@@ -711,7 +712,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ) -> RequestOut:
         """A request's status and its sub-agents. Your own; Arnav sees all."""
         state = await current(app.state.chat_store, app.state.live, request_id)
-        if state is None or (user.role != "owner" and state["user_id"] != str(user.id)):
+        if state is None or (not reaches_others(user) and state["user_id"] != str(user.id)):
             raise HTTPException(404, "No such request")
         return RequestOut(**state)
 
@@ -922,7 +923,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ) -> list[TurnRecord]:
         store = app.state.chat_store
         owned = await store.conversation_owned_by(conversation_id, user)
-        turns = await store.history(conversation_id) if owned or user.role == "owner" else []
+        turns = await store.history(conversation_id) if owned or reaches_others(user) else []
         if not owned and not turns:  # Arnav reads everyone's, as the spec says; others only theirs
             raise HTTPException(404, "No such conversation")
         return [mask_private(t, own=owned) for t in turns]
@@ -936,7 +937,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         limit: Annotated[int, Query(ge=1, le=200)] = 50,
     ) -> list[HistoryEntry]:
         """Your own turns and tool calls. Arnav sees everyone's, and may pick one person."""
-        if user.role != "owner":
+        if not reaches_others(user):
             if person not in (None, user.id):
                 raise HTTPException(403, "You can only see your own history")
             person = user.id
@@ -1114,7 +1115,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         device_id: UUID, body: PushTokenIn, user: Annotated[User, Depends(current_user)]
     ) -> Done:
         owner = await app.state.access.phone_owner(device_id)
-        if owner is None or (owner != user.id and user.role != "owner"):
+        if owner is None or (owner != user.id and not reaches_others(user)):
             raise HTTPException(404, "No such phone")
         await app.state.access.set_push_token(device_id, body.token)
         return {"ok": True}
@@ -1124,7 +1125,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         device_id: UUID, user: Annotated[User, Depends(current_user)]
     ) -> None:
         owner = await app.state.access.phone_owner(device_id)
-        if owner is None or (owner != user.id and user.role != "owner"):
+        if owner is None or (owner != user.id and not reaches_others(user)):
             raise HTTPException(404, "No such phone")
         await app.state.access.set_push_token(device_id, None)
 
@@ -1133,10 +1134,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         user: Annotated[User, Depends(current_user)], person: UUID | None = None
     ) -> list[PhoneOut]:
         """Your phones. Arnav sees everyone's, or one person's with `person`."""
-        if person is not None and person != user.id and user.role != "owner":
+        if person is not None and person != user.id and not reaches_others(user):
             raise HTTPException(403, "Only Arnav lists another person's phones")
         rows = await app.state.access.phones(
-            person if person else (None if user.role == "owner" else user.id)
+            person if person else (None if reaches_others(user) else user.id)
         )
         return [PhoneOut(**r, yours=r["user_id"] == user.id) for r in rows]
 
@@ -1722,7 +1723,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         room = await app.state.rooms.get_room(room_id)
         if not room:
             raise HTTPException(404, "Room not found")
-        if user.role != "owner" and user.id != room.private_to:
+        if not reaches_others(user) and user.id != room.private_to:
             raise HTTPException(403, policy.NOT_ALLOWED)
         return room
 
@@ -1810,7 +1811,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return [await note_out(n, user) for n in await app.state.notes.visible_to(user)]
 
     async def may_delete_shared(user: User) -> bool:
-        return user.role == "owner" or "shared_notes" in await app.state.access.grants_of(user.id)
+        return reaches_others(user) or "shared_notes" in await app.state.access.grants_of(user.id)
 
     async def note_out(n: dict, user: User) -> NoteOut:
         mine = n["author_id"] == user.id

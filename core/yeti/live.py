@@ -20,6 +20,7 @@ from uuid import UUID, uuid4
 import valkey.asyncio as valkey
 
 from yeti.auth import User
+from yeti.reach import reaches_others
 
 log = logging.getLogger(__name__)
 
@@ -371,4 +372,4 @@ async def running(store: RunningStore, live: Live, user_id: UUID) -> list[dict]:
 
 def visible_to(user: User, event: dict) -> bool:
     """Owner-only events never reach anyone else, whoever published them."""
-    return event.get("type") not in OWNER_ONLY or user.role == "owner"
+    return event.get("type") not in OWNER_ONLY or reaches_others(user)

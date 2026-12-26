@@ -18,6 +18,7 @@ from starlette.websockets import WebSocket
 
 from yeti import limits
 from yeti.net import from_box, from_tailscale
+from yeti.reach import from_tailnet
 
 
 def _routes(text: str) -> frozenset[str]:
@@ -224,6 +225,7 @@ class NetworkRules:
             return await self.app(scope, receive, send)
         conn = HTTPConnection(scope)
         route = route_of(conn.app, scope)
+        from_tailnet.set(from_tailscale(conn, conn.app.state.settings.yeti_trusted_proxy))
         if not allowed(conn, route):
             refused = JSONResponse({"detail": "Not Found"}, status_code=404)
         elif not (refused := await limits.refusal(conn, route)):
