@@ -38,6 +38,7 @@ function respond(request: Request) {
   ], fake: true } satisfies S["MediaRequests"]);
   if (pathname === "/v1/media/downloads") return json({ downloads: [{ app: "sonarr", title: "Arcane", progress: 42, eta: "00:12:30" }], fake: true } satisfies S["MediaDownloads"]);
   if (pathname === "/v1/media/space") return json(SPACE);
+  if (pathname === "/v1/media/poster") return new Response("png", { headers: { "Content-Type": "image/png" } });
   return json({}, 404);
 }
 
@@ -131,4 +132,16 @@ describe("Media", () => {
     expect(screen.queryByLabelText("Space")).not.toBeInTheDocument();
     expect(calls.some((c) => c.url === "/v1/media/space")).toBe(false);
   });
+});
+
+it("shows a poster that core fetched, never the address a result names", async () => {
+  results = [{ ...DUNE[0], image: "https://image.tmdb.org/t/p/w500/dune.jpg" }];
+  const had = [URL.createObjectURL, URL.revokeObjectURL] as const;
+  URL.createObjectURL = () => "blob:poster";
+  URL.revokeObjectURL = () => {};
+  onTestFinished(() => void ([URL.createObjectURL, URL.revokeObjectURL] = had));
+  render(<Media me={priya} />);
+  await search("dune");
+  expect(await screen.findByRole("img", { name: "Poster for Dune (2021)" })).toHaveAttribute("src", "blob:poster");
+  expect(calls.map((c) => c.url)).toContain("/v1/media/poster");
 });

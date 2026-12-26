@@ -95,6 +95,9 @@ class Settings(BaseSettings):
     discord_always_answer_channel_ids: CsvList = []
     discord_allow_dms: bool = True
 
+    # Hosts core will fetch a media poster from. Only TMDB's is in Sherpa's own code; the others
+    # are whatever the *arr apps hand back, and core logs each one it refuses.
+    poster_hosts: CsvList = ["image.tmdb.org"]
     searxng_url: str | None = None
     # The page fetcher refuses these names and everything under them.
     web_fetch_blocked_domains: CsvList = ["arnavbhattacharya.com"]
@@ -121,6 +124,7 @@ class Settings(BaseSettings):
         "discord_always_answer_channel_ids",
         "tfi_stop_ids",
         "web_fetch_blocked_domains",
+        "poster_hosts",
         mode="before",
     )
     @classmethod

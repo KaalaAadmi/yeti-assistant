@@ -23,7 +23,7 @@ export function proxy(request: NextRequest) {
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ""}`,
     // the development server injects styles with no nonce
     `style-src 'self' ${dev ? "'unsafe-inline'" : `'nonce-${nonce}'`}`,
-    "img-src 'self' blob: data: https:", // https: posters come from wherever Sherpa says
+    `img-src ${["'self'", ...core, "data:", "blob:"].join(" ")}`, // posters come through core too
     "media-src blob:",
     "font-src 'self'",
     `connect-src ${connect.join(" ")}`,

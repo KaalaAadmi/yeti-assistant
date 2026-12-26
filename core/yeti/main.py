@@ -101,6 +101,7 @@ from yeti.outbox import Outbox, PgOutbox
 from yeti.owner_only import owner_only
 from yeti.passkeys import Passkeys
 from yeti.policy import Call
+from yeti.posters import Posters
 from yeti.prompts import default_prompts
 from yeti.push import ACTIONS, make_sender
 from yeti.reminders import PgReminders, Reminder, Reminders
@@ -441,6 +442,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.fake_sherpa = FakeSherpa(factory.FAKE_SHERPA_TOKEN)  # one, so state survives
     app.state.fake_wardrobe = FakeWardrobe()  # one, so what was done stays done
     app.state.fake_web = FakeWeb()
+    app.state.posters = Posters(
+        settings.poster_hosts, blocked_domains=settings.web_fetch_blocked_domains
+    )
+    app.state.fake_posters = factory.fake_posters()
     app.state.fake_house = make_fake_house()  # one, so a switched light stays switched
     app.middleware("http")(owner_only)  # added first, so CORS wraps its answer too
     app.add_middleware(  # the web app calls core from its own origin
@@ -1615,6 +1620,32 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         user: Annotated[User, Depends(current_user)],
     ) -> MediaSearch:  # fmt: skip
         return {"results": await sherpa_call(sherpa_for(user).search(user, kind, q))}
+
+    @app.get(
+        "/v1/media/poster",
+        response_class=Response,
+        responses={200: {"content": {"image/*": {}}}},
+    )
+    async def media_poster(
+        url: Annotated[str, Query(max_length=1000)], user: Annotated[User, Depends(current_user)]
+    ) -> Response:
+        """A search result's poster, through core."""
+        fake = sherpa_for(user).fake  # 403 or 503 as the other media routes answer
+        posters = app.state.fake_posters if fake else app.state.posters
+        try:
+            picture, kind = await posters.get(url)
+        except Refused:
+            raise
+        except ConnectorError as err:
+            raise HTTPException(502, str(err)) from None
+        return Response(
+            picture,
+            media_type=kind,
+            headers={
+                "Cache-Control": "private, max-age=86400",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
 
     @app.post("/v1/media/requests", status_code=201)
     async def media_request(

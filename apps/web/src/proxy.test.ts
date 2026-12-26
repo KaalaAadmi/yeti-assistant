@@ -21,7 +21,7 @@ test("the production policy is exactly this, and loosening it fails here", () =>
     "default-src": ["'self'"],
     "script-src": ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'"],
     "style-src": ["'self'", `'nonce-${nonce}'`],
-    "img-src": ["'self'", "blob:", "data:", "https:"],
+    "img-src": ["'self'", CORE, "data:", "blob:"],
     "media-src": ["blob:"],
     "font-src": ["'self'"],
     "connect-src": [CORE, "ws://127.0.0.1:8000", "https://auth.test"],
@@ -30,6 +30,7 @@ test("the production policy is exactly this, and loosening it fails here", () =>
     "form-action": ["'self'"],
     "frame-ancestors": ["'none'"],
   });
+  expect(policy(got)["img-src"]).not.toContain("https:"); // one injected script could send data out
   expect(got.get("referrer-policy")).toBe("no-referrer");
 });
 

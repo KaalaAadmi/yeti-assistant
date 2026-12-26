@@ -7,7 +7,7 @@ from yeti.connectors.base import Risk
 from yeti.connectors.email import Email, EmailStore, FakeTransport, SmtpTransport
 from yeti.connectors.events import FakeCalendar
 from yeti.connectors.fake_sherpa import FakeSherpa
-from yeti.connectors.fake_wardrobe import FakeWardrobe
+from yeti.connectors.fake_wardrobe import FakeWardrobe, png
 from yeti.connectors.fake_web import FakeWeb
 from yeti.connectors.home_assistant import HomeAssistant
 from yeti.connectors.news import News, fake_news
@@ -18,6 +18,7 @@ from yeti.connectors.wardrobe import Engine
 from yeti.connectors.weather import Weather, fake_weather
 from yeti.connectors.web import DEFAULT_BLOCKED_DOMAINS, Web
 from yeti.credentials import Credentials
+from yeti.posters import Posters
 from yeti.settings import Settings
 
 
@@ -91,6 +92,19 @@ def web(registry: Registry, settings: Settings, fake: FakeWeb | None = None) -> 
             )
         case _:
             return None
+
+
+def fake_posters() -> Posters:
+    """The fake Sherpa's pictures, made here: nothing leaves the machine."""
+    picture = png(100, 150, [(0, 0, 100, 150, (70, 70, 90, 255))])
+    serve = httpx2.MockTransport(
+        lambda request: httpx2.Response(200, headers={"content-type": "image/png"}, content=picture)
+    )
+    return Posters(
+        ("image.example",),
+        open_for=lambda ip: httpx2.AsyncClient(transport=serve),
+        resolver=_fake_public_dns,
+    )
 
 
 FAKE_SHERPA_TOKEN = "fake-sherpa-token"  # ponytail: the fake and its client share it, no vault
