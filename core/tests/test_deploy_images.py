@@ -1,0 +1,94 @@
+"""The images: pinned bases, a numbered user that isn't root, nothing left over that builds, and no
+secrets. Read from the Dockerfiles themselves."""
+
+import re
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).parents[2]
+DEPLOY = ROOT / "deploy"
+# image: (Dockerfile, the stage it is built from; None: the last one)
+IMAGES = {
+    "core": ("python.Dockerfile", "core"),
+    "discord": ("python.Dockerfile", "discord"),
+    "web": ("web.Dockerfile", None),
+    "migrate": ("migrate.Dockerfile", None),
+}
+BUILDS = r"\b(apt-get|apt|apk|pip3?\s+install|uv|npm|npx|yarn|pnpm|gcc|make|curl|wget)\b"
+
+
+def stages(dockerfile: str) -> list[dict]:
+    text = (DEPLOY / dockerfile).read_text().replace("\\\n", " ")
+    found = []
+    for line in text.splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        word, _, rest = line.strip().partition(" ")
+        if word == "FROM":
+            parts = [p for p in rest.split() if not p.startswith("--")]
+            found.append({"base": parts[0], "name": parts[2] if len(parts) == 3 else None,
+                          "lines": []})  # fmt: skip
+        else:
+            found[-1]["lines"].append((word, rest.strip()))
+    return found
+
+
+def chain(dockerfile: str, stage: str | None) -> list[dict]:
+    """The final stage and the stages it is built on, base first."""
+    named = {s["name"]: s for s in stages(dockerfile)}
+    last = named[stage] if stage else stages(dockerfile)[-1]
+    out = [last]
+    while out[0]["base"] in named:
+        out.insert(0, named[out[0]["base"]])
+    return out
+
+
+@pytest.mark.parametrize("dockerfile", sorted({f for f, _ in IMAGES.values()}))
+def test_every_outside_image_is_pinned_by_digest(dockerfile):
+    names = {s["name"] for s in stages(dockerfile)}
+    for s in stages(dockerfile):
+        sources = [s["base"]] + [
+            m.group(1) for w, rest in s["lines"] if (m := re.match(r"--from=(\S+)", rest))
+        ]
+        for source in sources:
+            assert source in names or re.search(r"@sha256:[0-9a-f]{64}$", source), source
+        for word, rest in s["lines"]:
+            if word == "ADD" and "://" in rest:
+                assert re.match(r"--checksum=sha256:[0-9a-f]{64} ", rest), rest
+
+
+@pytest.mark.parametrize("image", IMAGES)
+def test_an_image_runs_as_a_numbered_user_that_is_not_root(image):
+    users = [rest for s in chain(*IMAGES[image]) for word, rest in s["lines"] if word == "USER"]
+    assert users and re.fullmatch(r"[1-9]\d*:[1-9]\d*", users[-1])
+
+
+@pytest.mark.parametrize("image", IMAGES)
+def test_the_final_stage_builds_nothing_and_holds_no_secret(image):
+    for stage in chain(*IMAGES[image]):
+        for word, rest in stage["lines"]:
+            if word == "RUN":
+                assert not re.search(BUILDS, rest), rest
+            if word in ("COPY", "ADD"):
+                assert "--from=uv" not in rest
+                assert rest.split()[-2] not in (".", "./"), rest  # only named things go in
+    for stage in stages(IMAGES[image][0]):
+        for word, rest in stage["lines"]:
+            if word in ("ENV", "ARG"):
+                assert not re.search(r"(?i)password|secret|token|key", rest), rest
+
+
+def test_the_build_context_is_an_allow_list():
+    lines = (ROOT / ".dockerignore").read_text().split()
+    assert lines[0] == "*"
+    for never in ("**/.env*", "**/*.p8", "**/node_modules", "**/client_secret_*"):
+        assert never in lines
+        assert lines.index(never) > max(i for i, x in enumerate(lines) if x.startswith("!"))
+
+
+def test_images_are_built_for_the_box():
+    """The box is x86. `bw` is downloaded for it, so no other build would work."""
+    assert "bw-oss-linux-2" in (DEPLOY / "python.Dockerfile").read_text()
+    workflow = (ROOT / ".github/workflows/images.yml").read_text()
+    assert "--platform linux/amd64" in workflow
