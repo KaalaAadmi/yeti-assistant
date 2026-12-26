@@ -441,6 +441,26 @@ Every `sensitive` tool call names what it touches (whose data, the shared house,
   - **Authentik’s redirect addresses:** `yeti://auth` and `https://<web app>/auth`.
 - **The tunnel’s paths (Q93):** besides the household API, the tunnel serves the web pages `/join`, `/auth`, `/connect/google` and `/export`, the files under `/_next/static`, and core’s `/v1/join`, `/v1/auth/config`, `/v1/connect/google/callback`, `/v1/connect/google/finish` and `/v1/export`. Nothing else of the web app.
 - **Signing out (Q94):** signing out of YETI leaves Authentik’s own session alone. The next sign-in asks for the password again, and the sign-out screen reminds a shared computer to sign out of Authentik too.
+- **Built in milestone 13 session 3:**
+  - **Three route lists,** written once in `core/yeti/network.py`. The Tailscale-only list has the owner screens, plus proposals, connector health, credential reload, room changes, disk space and the API docs. The tunnel list has the household API and the Q93 paths. The box list has the Discord bot’s routes and Home Assistant’s webhooks. A route on no list is refused from outside Tailscale, and a test walks the route table.
+  - **What counts as Tailscale:** only a `100.64.0.0/10` or Tailscale IPv6 address passed on by Caddy. A request from cloudflared, or with Cloudflare’s headers, never counts.
+  - **The box list (Q96)** answers only callers that came straight to core, never through Caddy or the tunnel. From session 4, that means only core's own loopback (its container healthcheck) and the exact addresses in `YETI_BOX_CALLERS`: the bot's and Prometheus's fixed addresses, and the address that callers on the host, such as Home Assistant, arrive from. Docker shows those host callers as its gateway address, not `127.0.0.1`.
+  - **Rate limits:** 120 a minute per person (the apps and Discord share one count), and 10 a minute per unsigned address (IPv6 counted by /64). A person’s pictures and the bot’s outbox get 600 a minute each (Q95). Counts live in Valkey. If Valkey is down, unsigned requests are refused and signed ones go through.
+  - **Telling tunnel visitors apart (Q97):** `YETI_TUNNEL_ADDRESS` is cloudflared’s fixed address. `CF-Connecting-IP` is believed only from that address, and only for rate limits. From session 4, production refuses to start without it.
+  - **Posters (Q98):** `GET /v1/media/poster` fetches through the outside-content guard, only from `POSTER_HOSTS` (starting with `image.tmdb.org`). The web’s `img-src` is `'self'`, core, `data:` and `blob:`.
+  - **Start-up checks:** production stops when `YETI_TRUSTED_PROXY`, `YETI_WEB_URL` or the gateway key is missing, when the dev login is on, when the gateway can’t be reached, or when `yeti-private` is missing. A missing speech role turns voice off, with a warning.
+  - **No cloud fallback for local roles:** `deploy/litellm.yaml` is the example gateway config. A test fails if `yeti-private`, `yeti-stt`, `yeti-tts`, `yeti-vision` or `yeti-embed` gains any fallback.
+  - **An iPhone reinstall** starts signed out, with no approval key.
+- **Health check (Q99):** `/healthz` and `/metrics` answer Tailscale and the box (Prometheus scrapes from the box). `/healthz` says only whether core is up.
+- **The owner’s extra reach (Q100):** some household routes let the owner see or change other people’s things: their history, conversations and devices, and a room’s access list. That extra reach works only from Tailscale, checked in one place. Through the tunnel, the owner gets only what anyone gets.
+- **Decided for session 4 (26 Dec):**
+  - **Expired tokens:** a validly signed token that has expired gets 401 and counts in that person’s bucket. Only a bad signature or no token counts as unsigned.
+  - **Production refuses to start** without `YETI_TUNNEL_ADDRESS` or `YETI_BOX_CALLERS`, or when `YETI_BOX_CALLERS` holds the proxy, the tunnel or a Tailscale address.
+  - **The web image carries no domain.** It calls core on its own origin, since Caddy sends `/v1/*` on `yeti.<domain>` to core. The phone’s build still sets the full address.
+  - **The tunnel goes through Caddy.** cloudflared sends `yeti.<domain>` to Caddy, and for cloudflared’s address Caddy serves only the Q93 web paths.
+  - **Two database logins:** the migration step owns the schema, and core and the worker can only read and write rows.
+  - **Images** are built by GitHub Actions and pushed to a private GHCR, tagged by commit, from `main` only. **Deploys stay manual** on the box (`docker compose pull && up -d`). CI never holds a Tailscale key, which replaces “deploy over Tailscale” in the tech stack.
+  - **Logs:** exception text and tracebacks go through the same redactor as everything else.
 
 ## Observability and testing
 
