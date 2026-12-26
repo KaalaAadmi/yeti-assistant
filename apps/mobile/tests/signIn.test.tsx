@@ -479,6 +479,22 @@ test("a Keychain that can't be cleared leaves no mark and reads nothing", async 
   expect(store.size).toBe(0);
 });
 
+test("an approval key that can't be wiped is never used: nothing mounts until it is gone", async () => {
+  forReal();
+  mockMarks.clear();
+  store.set("yeti.device-id", "d1");
+  jest.mocked(DeviceKey.deleteKey).mockRejectedValueOnce(new Error("KeyFailed"));
+  const w = world();
+  await open();
+  const again = await screen.findByRole("button", { name: "Try again" });
+  expect(mockMarks.size).toBe(0);
+  expect(w.fake.calls).toEqual([]);
+  expect(DeviceKey.sign).not.toHaveBeenCalled();
+  fireEvent.press(again);
+  await screen.findByRole("button", { name: "Sign in" });
+  expect([...mockMarks]).toEqual(["doc/installed"]);
+});
+
 test("back from a cancelled Google sign-in, the app says so and sends nothing", async () => {
   store.set("yeti.session", JSON.stringify({ refresh: "r0", sub: "arnav" }));
   const w = world();

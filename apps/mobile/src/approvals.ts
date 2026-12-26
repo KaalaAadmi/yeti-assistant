@@ -27,7 +27,7 @@ export async function registerThisPhone(api: Api, fresh: <T extends { response: 
   const publicKey = await DeviceKey.createKey(KEY_LABEL);
   const { data } = await fresh(() => api.POST("/v1/devices/approval-key", { body: { platform: platform(), public_key: publicKey } }));
   if (!data) {
-    await DeviceKey.deleteKey(KEY_LABEL);
+    await DeviceKey.deleteKey(KEY_LABEL).catch(() => {}); // the next createKey deletes it, or fails
     throw new Error("register failed");
   }
   await SecureStore.setItemAsync(DEVICE_ID, data.id);
