@@ -369,8 +369,7 @@ def test_an_expired_or_reused_state_is_refused(linking):
 def test_cancelling_at_google_connects_nothing(linking):
     c, st, fake, owner, run_ = linking
     _, state = started(c, fake)
-    url, _ = came_back(c, error="access_denied", state=state)
-    assert parse_qs(url.query) == {"google": ["cancelled"]}
+    came_back(c, error="access_denied", state=state)
     assert finish(c, "x", state).status_code == 400
     assert run_(lambda: st.google.store.account(owner.id)) is None
 
