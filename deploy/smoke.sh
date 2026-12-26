@@ -81,6 +81,12 @@ compose run --rm --no-deps -T yeti python /smoke/seed.py
 compose up -d --wait litellm yeti-hindsight
 compose up -d --wait yeti yeti-worker yeti-web yeti-backup idp caddy
 echo "ok    core, the worker, the web app and Valkey are healthy, as production"
+# its two search models are inside the image: there is no network to fetch them from
+models=$(compose exec -T yeti-hindsight sh -c 'ls -d "$HOME"/.cache/huggingface/hub/models--*') || true
+for m in models--BAAI--bge-small-en-v1.5 models--hindsight-ai--hs-rerank-1; do
+  grep -qF "$m" <<<"$models" || { echo "FAIL  Hindsight's image lacks $m"; exit 1; }
+done
+echo "ok    Hindsight's embedder and reranker are in its image"
 
 fail() { echo "FAIL  $1"; exit 1; }
 for svc in yeti yeti-worker yeti-web yeti-valkey yeti-hindsight yeti-backup; do

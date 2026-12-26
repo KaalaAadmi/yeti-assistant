@@ -92,10 +92,10 @@ with *Origin Server Name* (`originServerName`) `yeti.<domain>`. A rule that poin
 
 ## LiteLLM: Hindsight's own key
 
-Create a virtual key limited to the models `yeti-private` and `yeti-embed`, and no other, and put it
-in `.env` as `YETI_HINDSIGHT_LITELLM_KEY` (virtual keys need LiteLLM to have its database). Neither
-role may have a cloud fallback. Hindsight runs its own search models and calls only `yeti-private`
-today; `yeti-embed` is allowed so that moving embeddings to the gateway needs no new key.
+Create a virtual key limited to the model `yeti-private` and no other, and put it in `.env` as
+`YETI_HINDSIGHT_LITELLM_KEY` (virtual keys need LiteLLM to have its database). `yeti-private` must
+have no cloud fallback. Hindsight runs its own search models inside its container, so
+`yeti-private` is the only model it calls (Q106).
 
 ## Backups
 

@@ -439,12 +439,15 @@ every personal fact, so it should have no route out, and `homelab` and `db` both
 external network made with `--internal`, `yeti-memory`, holding Hindsight, core, the worker, LiteLLM and
 Postgres. The backup and restore containers use it too instead of `db`, for the same reason. Option A: keep it. Option B: put Hindsight on `db` and `homelab` and rely on its settings alone.
 Recommend A.
+**ANSWERED (prompt 51): A.** Keep `yeti-memory`.
 
 106. **`yeti-embed` on Hindsight's key.** Prompt 50 limits the key to `yeti-private` and `yeti-embed`; the
 spec has Hindsight run its embedder and reranker inside its own container, so only `yeti-private` is ever
 called. Built: local models, the key as prompted. Option A: keep both roles on the key. Option B: limit it
 to `yeti-private`. Recommend B: nothing uses the other.
+**ANSWERED (prompt 51): B.** Hindsight's key allows `yeti-private` only.
 
 107. **A reminder delivered after last night's backup fires again after a real restore.** The restored
 database still has it as due. Option A: deliver it once more (built: a repeat is better than a silent
 miss). Option B: restore marks every overdue reminder delivered. Recommend A.
+**ANSWERED (prompt 51): A.** Deliver it once more.

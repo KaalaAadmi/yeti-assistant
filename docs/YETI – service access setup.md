@@ -56,12 +56,13 @@ Make each one when its connector is built, and save it as a Login item in the `Y
 | Firefly III | A personal access token, for the GET-only proxy, not YETI | Options → Profile → OAuth → Personal access tokens → Create | `firefly-proxy` |
 | Sherpa | Nothing new | `SHERPA_API_TOKEN` from `docker/sherpa/.env` | `sherpa` |
 | LiteLLM | A `yeti` virtual key, separate from `yeti-dev` | The same `key/generate` command as the dev key, with `key_alias` `yeti` | `litellm` |
-| Discord | The YETI bot's token | Discord developer portal, as in the README's Discord section | `discord` |
 | Email (Yahoo) | YETI's own Yahoo mailbox and an app password for it | Create the mailbox, then Yahoo Account Security → Generate app password, name it YETI. Username = the Yahoo address, password = the app password, URI smtps://smtp.mail.yahoo.com:465. YETI only emails people linked to it, after approval | `email` |
 | Authentik | An OpenID Connect app for the YETI apps | Applications → Create with provider, type OAuth2/OpenID, public client | `authentik-oidc` |
 | Google | An OAuth client for Calendar and Contacts | Google Cloud console, consent screen set to In production | `google-oauth` |
 | TFI | Your Primary key | developer.nationaltransport.ie | `tfi` |
 | GitHub | A fine-grained token for coding jobs | Later, with the coding sandbox on the AI box | `github` |
+
+**Not in the collection:** the Discord bot's token. It goes into `.env` as `YETI_DISCORD_BOT_TOKEN`, so the bot needs no Vaultwarden login.
 
 **Nothing to create, just reach:** the Obsidian vault (YETI's container gets read access to `~/vault` and write access to `~/vault/YETI`, the same way as the bridge), ops (YETI joins the `ops` network; restarts stay limited to the allowlist), and the internal-only services: Scrutiny, Prometheus and SearXNG. Scrutiny and Prometheus no longer have a port on the box (they sit behind the Authentik login), so only YETI running on the box reaches them, over the `homelab` network. YETI's dev copy on your Mac uses fake data for those two. SearXNG keeps port 8089 so the dev copy can search.
 
