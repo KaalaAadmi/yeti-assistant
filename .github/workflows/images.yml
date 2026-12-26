@@ -26,6 +26,9 @@ jobs:
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
+      valkey:  # for the backup's restore test
+        image: valkey/valkey:9-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
+        ports: ["6379:6379"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {fetch-depth: 0, persist-credentials: false}
@@ -37,10 +40,14 @@ jobs:
           sudo curl -fsSL -o /usr/local/bin/dbmate https://github.com/amacneil/dbmate/releases/download/v2.39.0/dbmate-linux-amd64
           echo "a11ed8783821c7b43bb00b5e9a25ff01114826576077c496907830d691ed7b5c  /usr/local/bin/dbmate" | sha256sum -c
           sudo chmod +x /usr/local/bin/dbmate
+          # pg_dump no older than the server it dumps (17), for the backup's restore test
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y --no-install-recommends postgresql-client-17
+          echo /usr/lib/postgresql/17/bin >>"$GITHUB_PATH"
       - name: The two database logins, then the migrations as the owner
         run: |
           export PGPASSWORD=scratch
-          psql -q -h localhost -U postgres -d yeti -v owner_password=ownerpw -v app_password=apppw -f deploy/db-logins.sql
+          psql -q -h localhost -U postgres -d postgres -v owner_password=ownerpw -v app_password=apppw -v hindsight_password=hindsightpw -v backup_password=backuppw -f deploy/db-logins.sql
           PGPASSWORD=ownerpw DATABASE_URL="postgres://yeti@localhost:5432/yeti?sslmode=disable" \
             dbmate --migrations-dir core/migrations --no-dump-schema migrate
       - name: Core tests
@@ -48,6 +55,8 @@ jobs:
         env:
           DATABASE_APP_URL: postgresql://yeti_app:apppw@localhost:5432/yeti
           DATABASE_TEST_URL: postgresql://yeti_app:apppw@localhost:5432/yeti
+          BACKUP_TEST_PG: postgresql://postgres:scratch@localhost:5432/postgres
+          BACKUP_TEST_VALKEY: redis://localhost:6379/1
         run: uv run pytest -q
       - name: Discord bot tests
         working-directory: discord
@@ -74,11 +83,12 @@ jobs:
           build discord -f deploy/python.Dockerfile --target discord
           build web -f deploy/web.Dockerfile
           build migrate -f deploy/migrate.Dockerfile
+          build backup -f deploy/python.Dockerfile --target backup
       - name: Production-like run of those images
         run: deploy/smoke.sh "$REGISTRY" "$GITHUB_SHA"
       - name: Scan for critical findings
         run: |
-          for name in core discord web migrate; do
+          for name in core discord web migrate backup; do
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY" image \
               --severity CRITICAL --exit-code 1 --no-progress "$REGISTRY/yeti-$name:$GITHUB_SHA"
           done
@@ -88,4 +98,4 @@ jobs:
           TOKEN: ${{ github.token }}
         run: |
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          for name in core discord web migrate; do docker push "$REGISTRY/yeti-$name:$GITHUB_SHA"; done
+          for name in core discord web migrate backup; do docker push "$REGISTRY/yeti-$name:$GITHUB_SHA"; done

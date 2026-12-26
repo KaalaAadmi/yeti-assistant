@@ -54,6 +54,19 @@ if who == "tailnet":
     body = {"text": "smoke reminder", "when": due}
     status, _, got = call("/v1/reminders", "POST", token, body)
     check("a reminder is set for after the worker restarts", status == 201, got)
+elif who == "seed":
+    status, _, got = call("/v1/notes", "POST", token, {"body": "smoke note: the key is under the pot"})
+    check("a note is written", status == 201, got)
+    due = (datetime.now(timezone.utc) + timedelta(seconds=150)).isoformat()
+    status, _, got = call("/v1/reminders", "POST", token, {"text": "restored reminder", "when": due})
+    check("a reminder is set for after the restore", status == 201, got)
+elif who == "restored":
+    _, _, got = call("/v1/notes", token=token)
+    check("the note came back", "under the pot" in got, got)
+    _, _, got = call("/v1/people", token=token)
+    check("the people came back", "Smoke Flatmate" in got, got)
+    texts = sorted(r["text"] for r in json.loads(call("/v1/reminders", token=token)[2]))
+    check("both reminders came back", texts == ["restored reminder", "smoke reminder"], texts)
 elif who == "reminder":
     mine = [r for r in json.loads(call("/v1/reminders", token=token)[2]) if r["text"] == "smoke reminder"]
     check("the reminder was delivered", [r["status"] for r in mine] == ["delivered"], mine)

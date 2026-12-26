@@ -57,10 +57,25 @@ async def empty(url: str) -> bool:
         await conn.close()
 
 
+# db-logins.sql's default privileges would add rights to each restored table that the dumped one
+# had taken away. The dump brings its own grants, default ones included, so these go first.
+NO_DEFAULTS = """
+SELECT DISTINCT format('ALTER DEFAULT PRIVILEGES IN SCHEMA %I REVOKE ALL ON %s FROM %I', n.nspname,
+  CASE d.defaclobjtype WHEN 'r' THEN 'TABLES' ELSE 'SEQUENCES' END, r.rolname)
+FROM pg_default_acl d
+JOIN pg_namespace n ON n.oid = d.defaclnamespace,
+LATERAL aclexplode(d.defaclacl) a
+JOIN pg_roles r ON r.oid = a.grantee
+WHERE d.defaclrole = current_user::regrole AND d.defaclobjtype IN ('r', 'S')
+"""
+
+
 async def load_database(url: str, dump: Path) -> None:
     conn = await asyncpg.connect(url)
     try:  # db-logins.sql makes it, empty, and the dump brings its own
         await conn.execute("DROP TABLE IF EXISTS schema_migrations")
+        for revoke in await conn.fetch(NO_DEFAULTS):
+            await conn.execute(revoke[0])
     finally:
         await conn.close()
     bare, password = split_password(url)

@@ -346,6 +346,12 @@ async def test_a_dump_and_restore_gives_the_same_rows(tmp_path):
         }
         await restore.run(made, urls, into, timers)
         assert psql(superuser(target), "-c", counts) == before
+        rights = """SELECT c.relname || ' ' || coalesce(a.attname, '') || ' ' || acl
+            FROM pg_class c
+            LEFT JOIN pg_attribute a ON a.attrelid = c.oid AND a.attacl IS NOT NULL,
+            LATERAL (SELECT x::text AS acl FROM unnest(coalesce(a.attacl, c.relacl)) x) y
+            WHERE c.relnamespace = 'public'::regnamespace ORDER BY 1"""
+        assert psql(superuser(target), "-c", rights) == psql(superuser(source), "-c", rights)
         assert (
             psql(superuser(f"{target}_hindsight"), "-c", "SELECT v FROM memory_units") == "[1,2,3]"
         )

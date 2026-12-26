@@ -8,8 +8,8 @@ services:
     <<: *mine
     image: pgvector/pgvector:pg17@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
     environment: {POSTGRES_PASSWORD: scratch, POSTGRES_DB: yeti}
-    volumes: ["./db-logins.sql:/db-logins.sql:ro"]
-    networks: {db: {}}
+    volumes: ["./db-logins.sql:/db-logins.sql:ro", "./db-database.sql:/db-database.sql:ro"]
+    networks: {db: {}, yeti-memory: {}}
     healthcheck: {test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"], interval: 2s, retries: 30}
 
   litellm:
@@ -17,7 +17,7 @@ services:
     image: ${YETI_SMOKE_REGISTRY:?}/yeti-core:${YETI_IMAGE_TAG:?}
     command: ["python", "/smoke/gateway.py"]
     volumes: ["./smoke:/smoke:ro"]
-    networks: {homelab: {}}
+    networks: {homelab: {}, yeti-memory: {}}
 
   idp:
     <<: *mine
@@ -46,10 +46,14 @@ services:
   yeti-valkey: *mine
   yeti-web: *mine
   yeti-discord: *mine
+  yeti-hindsight: *mine
+  yeti-backup: *mine
+  yeti-restore: *mine
 
 networks:
   homelab: {name: yeti-smoke-homelab}
   db: {name: yeti-smoke-db}
+  yeti-memory: {name: yeti-smoke-memory}
   yeti-internal: {labels: {yeti.agent: "1"}}
   tailnet: {external: true, name: yeti-smoke-tailnet}
 

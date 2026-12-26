@@ -1,4 +1,4 @@
-# Core (and the worker, with another command) and the Discord bot. Build from the repo root:
+# Core (and the worker, with another command), the Discord bot and the backup job. Build from the repo root:
 #   docker build -f deploy/python.Dockerfile --target core --platform linux/amd64 .
 # The repo's layout is kept under /app: core finds `prompts/` and its migrations beside its code.
 
@@ -44,6 +44,16 @@ WORKDIR /app/core
 ENV PATH=/app/core/.venv/bin:/usr/local/bin:/usr/bin:/bin
 # --no-proxy-headers: core reads X-Forwarded-For itself, and only from Caddy
 CMD ["uvicorn", "yeti.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers"]
+
+# the nightly backup and the restore: core's code with Postgres's clients, and no vault client
+FROM runtime AS backup
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends postgresql-client-17 && rm -rf /var/lib/apt/lists/*
+USER 10001:10001
+COPY --from=core-build /app/core /app/core
+WORKDIR /app/core
+ENV PATH=/app/core/.venv/bin:/usr/local/bin:/usr/bin:/bin
+CMD ["python", "-m", "yeti.backup"]
 
 FROM runtime AS discord
 COPY --from=discord-build /app/core /app/core

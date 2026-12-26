@@ -15,7 +15,13 @@ IMAGES = {
     "discord": ("python.Dockerfile", "discord"),
     "web": ("web.Dockerfile", None),
     "migrate": ("migrate.Dockerfile", None),
+    "backup": ("python.Dockerfile", "backup"),
 }
+# the one thing installed in a final stage: pg_dump and pg_restore, from the base's own Debian
+PG_CLIENT = (
+    "apt-get update && apt-get install -y --no-install-recommends postgresql-client-17"
+    " && rm -rf /var/lib/apt/lists/*"
+)
 BUILDS = r"\b(apt-get|apt|apk|pip3?\s+install|uv|npm|npx|yarn|pnpm|gcc|make|curl|wget)\b"
 
 
@@ -69,7 +75,7 @@ def test_an_image_runs_as_a_numbered_user_that_is_not_root(image):
 def test_the_final_stage_builds_nothing_and_holds_no_secret(image):
     for stage in chain(*IMAGES[image]):
         for word, rest in stage["lines"]:
-            if word == "RUN":
+            if word == "RUN" and not (image == "backup" and " ".join(rest.split()) == PG_CLIENT):
                 assert not re.search(BUILDS, rest), rest
             if word in ("COPY", "ADD"):
                 assert "--from=uv" not in rest
@@ -106,6 +112,13 @@ def test_only_core_carries_the_vaults_client():
         copies = [rest for s in chain(dockerfile, stage) for word, rest in s["lines"]
                   if word == "COPY" and "--from=bw" in rest]  # fmt: skip
         assert bool(copies) == (image == "core"), image
+
+
+def test_ci_builds_scans_and_publishes_every_image():
+    workflow = (ROOT / ".github/workflows/images.yml").read_text()
+    for name in IMAGES:
+        assert f"build {name} " in workflow
+    assert workflow.count("for name in " + " ".join(IMAGES) + "; do") == 2
 
 
 def test_a_stack_of_pushes_builds_once_per_branch():

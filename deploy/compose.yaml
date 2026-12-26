@@ -87,9 +87,9 @@ services:
       HOME_LAT: "${HOME_LAT:-}"
       HOME_LON: "${HOME_LON:-}"
       TFI_STOP_IDS: "${TFI_STOP_IDS:-}"
-      HINDSIGHT_URL: "${HINDSIGHT_URL:-}"
-      HINDSIGHT_API_KEY: "${HINDSIGHT_API_KEY:-}"
-      HINDSIGHT_LLM_ROLE: "${HINDSIGHT_LLM_ROLE:-}"
+      HINDSIGHT_URL: "http://yeti-hindsight:8888"
+      HINDSIGHT_API_KEY: "${HINDSIGHT_API_KEY:?}"
+      HINDSIGHT_LLM_ROLE: "yeti-private"
       YETI_ENV: "production"
       VALKEY_URL: "redis://:${YETI_VALKEY_PASSWORD:?}@yeti-valkey:6379/0"
       OBSIDIAN_VAULT_PATH: "/vault"
@@ -105,6 +105,7 @@ services:
         aliases: [yeti-box]  # the name Caddy and the bot use: it exists on this network only
       db: {}
       yeti-internal: {}
+      yeti-memory: {}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/healthz', timeout=5)"]
       interval: 30s
@@ -130,6 +131,7 @@ services:
       homelab: {}
       db: {}
       yeti-internal: {}
+      yeti-memory: {}
     healthcheck:
       test: ["CMD", "python", "-m", "yeti.heartbeat"]
       interval: 30s
@@ -162,6 +164,100 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+
+  # What YETI remembers about each person. It is on `yeti-memory` only, which is internal: it can
+  # reach Postgres and LiteLLM and nothing outside, and only core and the worker can reach it.
+  # Its models for search are inside the image; its one model call is `yeti-private`, with a key
+  # that the gateway limits to that. Everything it could send elsewhere is off.
+  yeti-hindsight:
+    <<: *locked
+    image: ghcr.io/vectorize-io/hindsight-api:1.3.0@sha256:c054765e9196fb1fe63497be06bcb55256c9024cc9314f951dc59858985ab242
+    command: ["hindsight-api"]
+    user: "1000:1000"  # the image's own, by number
+    tmpfs: ["/tmp:size=256m,mode=1777"]
+    mem_limit: 4g  # the embedder and reranker in memory
+    environment:
+      TZ: Europe/Dublin
+      HINDSIGHT_API_DATABASE_URL: "postgresql://hindsight:${YETI_HINDSIGHT_DB_PASSWORD:?}@postgres:5432/hindsight"
+      HINDSIGHT_API_LLM_PROVIDER: openai  # the protocol: the gateway speaks it
+      HINDSIGHT_API_LLM_BASE_URL: "${LITELLM_BASE_URL:-http://litellm:4000}/v1"
+      HINDSIGHT_API_LLM_API_KEY: "${YETI_HINDSIGHT_LITELLM_KEY:?}"
+      HINDSIGHT_API_LLM_MODEL: yeti-private
+      HINDSIGHT_API_EMBEDDINGS_PROVIDER: local
+      HINDSIGHT_API_RERANKER_PROVIDER: local
+      HINDSIGHT_API_TENANT_EXTENSION: hindsight_api.extensions.builtin.tenant:ApiKeyTenantExtension
+      HINDSIGHT_API_TENANT_API_KEY: "${HINDSIGHT_API_KEY:?}"  # core sends this
+      HINDSIGHT_ENABLE_CP: "false"
+      HINDSIGHT_API_MCP_ENABLED: "false"
+      HINDSIGHT_API_LLM_TRACE_ENABLED: "false"
+      HINDSIGHT_API_OTEL_TRACES_ENABLED: "false"
+      HINDSIGHT_API_AUDIT_LOG_ENABLED: "false"
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      LITELLM_LOCAL_MODEL_COST_MAP: "True"
+      FASTMCP_CHECK_FOR_UPDATES: "off"
+      FASTMCP_SHOW_SERVER_BANNER: "false"
+      DO_NOT_TRACK: "1"
+    networks:
+      yeti-memory: {}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8888/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      start_period: 5m
+      retries: 3
+
+  # Each night, one folder for Backrest: both databases through a login that can only read, the
+  # vault, the running timers and a manifest (core/yeti/backup.py). The dumps are private data.
+  yeti-backup:
+    <<: *locked
+    image: ghcr.io/kaalaaadmi/yeti-backup:${YETI_IMAGE_TAG:?}
+    user: "${YETI_BACKUP_UID:?}:${YETI_BACKUP_GID:?}"  # the only one, with root, that reads them
+    group_add: ["${YETI_GID:?}"]  # to read the vault
+    depends_on:
+      yeti-migrate: {condition: service_completed_successfully}
+      yeti-valkey: {condition: service_healthy}
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    mem_limit: 512m  # pg_dump streams
+    environment:
+      TZ: Europe/Dublin
+      BACKUP_DATABASE_URL: "postgresql://yeti_backup:${YETI_BACKUP_DB_PASSWORD:?}@postgres:5432/yeti"
+      BACKUP_HINDSIGHT_DATABASE_URL: "postgresql://yeti_backup:${YETI_BACKUP_DB_PASSWORD:?}@postgres:5432/hindsight"
+      BACKUP_VAULT: /vault
+      BACKUP_FOLDER: /backups
+      VALKEY_URL: "redis://:${YETI_VALKEY_PASSWORD:?}@yeti-valkey:6379/0"
+    volumes: ["${YETI_VAULT_DIR:?}:/vault:ro", "${YETI_BACKUP_DIR:?}:/backups"]
+    networks:
+      db: {}
+      yeti-internal: {}
+    healthcheck:
+      test: ["CMD", "python", "-m", "yeti.heartbeat"]
+      interval: 30s
+      timeout: 10s
+      start_period: 5m
+      retries: 3
+
+  # Only ever run by deploy/restore.sh, which adds the few capabilities it needs for that one run.
+  yeti-restore:
+    <<: *locked
+    profiles: [restore]
+    image: ghcr.io/kaalaaadmi/yeti-backup:${YETI_IMAGE_TAG:?}
+    restart: "no"
+    command: ["python", "-m", "yeti.restore"]
+    tmpfs: ["/tmp:size=512m,mode=1777"]  # a drill's copy of the vault
+    mem_limit: 1g
+    environment:
+      TZ: Europe/Dublin
+      RESTORE_DATABASE_URL: "postgresql://yeti:${YETI_MIGRATE_DB_PASSWORD:?}@postgres:5432/yeti${YETI_RESTORE_SUFFIX:-}"
+      RESTORE_HINDSIGHT_DATABASE_URL: "postgresql://hindsight:${YETI_HINDSIGHT_DB_PASSWORD:?}@postgres:5432/hindsight${YETI_RESTORE_SUFFIX:-}"
+      RESTORE_VALKEY_URL: "redis://:${YETI_VALKEY_PASSWORD:?}@yeti-valkey:6379/0"
+      RESTORE_VAULT: /vault
+      RESTORE_OWNER: "${YETI_UID:?}:${YETI_GID:?}"
+    volumes: ["${YETI_VAULT_DIR:?}:/vault", "${YETI_BACKUP_DIR:?}:/backups:ro"]
+    networks:
+      db: {}
+      yeti-internal: {}
 
   yeti-web:
     <<: *locked
@@ -211,6 +307,9 @@ networks:
   homelab: {external: true}  # Caddy, cloudflared, LiteLLM
   db: {external: true}  # the shared Postgres
   yeti-internal: {internal: true}  # Valkey: no way out, and no other project is on it
+  # Hindsight's: made once with `docker network create --internal yeti-memory`; Postgres and
+  # LiteLLM join it as they are on the others. No way out.
+  yeti-memory: {external: true}
 
 volumes:
   yeti-valkey: {}

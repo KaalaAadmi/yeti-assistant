@@ -7,7 +7,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 registry=$1 tag=$2
-work=$(mktemp -d) && chmod 755 "$work" && mkdir -m 777 "$work/vault"
+work=$(mktemp -d) && chmod 755 "$work" && mkdir -m 777 "$work/vault" "$work/backups"
 made=()
 
 label=yeti.agent=1
@@ -23,9 +23,10 @@ cleanup() {
 trap cleanup EXIT
 
 # the box's networks are `homelab` and `db`: compose.smoke.yaml points at these stand-ins instead
-for net in homelab:172.30.0.0/24:172.30.0.128/25 db:172.31.0.0/24: tailnet:100.100.0.0/24:; do
+for net in homelab:172.30.0.0/24:172.30.0.128/25 db:172.31.0.0/24: tailnet:100.100.0.0/24: memory:172.29.0.0/24:; do
   IFS=: read -r name subnet range <<<"$net"
-  docker network create --label $label --subnet "$subnet" ${range:+--ip-range "$range"} "yeti-smoke-$name" >/dev/null
+  closed=() && [ "$name" != memory ] || closed=(--internal) # Hindsight's has no way out
+  docker network create --label $label ${closed[@]+"${closed[@]}"} --subnet "$subnet" ${range:+--ip-range "$range"} "yeti-smoke-$name" >/dev/null
   made+=("yeti-smoke-$name")
 done
 
@@ -61,19 +62,28 @@ OIDC_ISSUER_URL=https://auth.example.test/application/o/yeti/
 OIDC_CLIENT_ID=yeti-test-client
 OIDC_JWKS_URL=http://idp:9100/application/o/yeti/jwks/
 YETI_OWNER_EMAIL=owner@example.test
+YETI_HINDSIGHT_DB_PASSWORD=hindsightpw
+HINDSIGHT_API_KEY=$secret
+YETI_HINDSIGHT_LITELLM_KEY=smoke-key
+YETI_BACKUP_DIR=$work/backups
+YETI_BACKUP_UID=1001
+YETI_BACKUP_GID=1001
+YETI_BACKUP_DB_PASSWORD=backuppw
 ENV
 
 compose config -q
 compose up -d --wait postgres
-compose exec -T postgres psql -q -U postgres -d yeti -v ON_ERROR_STOP=1 -v owner_password=ownerpw -v app_password=apppw -f /db-logins.sql
+db_logins() { compose exec -T postgres psql -q -U postgres -d postgres -v ON_ERROR_STOP=1 -v owner_password=ownerpw -v app_password=apppw -v hindsight_password=hindsightpw -v backup_password=backuppw -f /db-logins.sql; }
+db_logins
 compose run --rm --no-deps yeti-migrate
 compose up -d --wait yeti-valkey
 compose run --rm --no-deps -T yeti python /smoke/seed.py
-compose up -d --wait yeti yeti-worker yeti-web litellm idp caddy
+compose up -d --wait litellm yeti-hindsight
+compose up -d --wait yeti yeti-worker yeti-web yeti-backup idp caddy
 echo "ok    core, the worker, the web app and Valkey are healthy, as production"
 
 fail() { echo "FAIL  $1"; exit 1; }
-for svc in yeti yeti-worker yeti-web yeti-valkey; do
+for svc in yeti yeti-worker yeti-web yeti-valkey yeti-hindsight yeti-backup; do
   id=$(compose ps -q $svc)
   read -r ro user <<<"$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{.Config.User}}' "$id")"
   [ "$ro" = true ] || fail "$svc's filesystem is writable"
@@ -113,6 +123,34 @@ client reminder tailnet
 fired=$(compose exec -T postgres psql -tA -U postgres -d yeti -c "SELECT count(*) FROM notices WHERE kind = 'reminder'")
 [ "$fired" = 1 ] || fail "the reminder fired $fired times across a restart"
 echo "ok    the reminder fired once across the worker's restart"
+
+# --- back up, wipe everything, restore, and it is all there ----------------------------------
+sql() { compose exec -T postgres psql -qtA -U postgres -v ON_ERROR_STOP=1 -d "$1" -c "$2"; }
+sql yeti "INSERT INTO users (id, display_name, role) VALUES (gen_random_uuid(), 'Smoke Flatmate', 'flatmate')"
+client seed tailnet
+compose exec -T yeti python /smoke/memory.py seed || fail "memory does not work"
+compose exec -T yeti-backup python -m yeti.backup now || fail "the backup failed"
+# the newest: the job also makes one when it first starts, before anything was seeded
+folder=$(compose exec -T yeti-backup sh -c 'ls /backups | tail -1' | tr -d '\r')
+compose exec -T yeti-backup sh -c "cd /backups/$folder && [ \"\$(stat -c %a .)\" = 700 ] && [ \"\$(stat -c %a yeti.dump)\" = 600 ]" || fail "the backup is readable by others"
+if compose exec -T yeti sh -c 'ls /backups' >/dev/null 2>&1; then fail "core can see the backups"; fi
+
+compose stop yeti yeti-worker yeti-hindsight yeti-backup >/dev/null
+for db in yeti hindsight; do sql postgres "DROP DATABASE $db WITH (FORCE)"; done
+db_logins
+compose run --rm --no-deps -T --user 0:0 --cap-add DAC_OVERRIDE yeti sh -c 'rm -rf /vault/* /vault/.[!.]*'
+compose exec -T yeti-valkey sh -c 'REDISCLI_AUTH="$VALKEY_PASSWORD" valkey-cli flushall' >/dev/null
+export YETI_COMPOSE="docker compose -p yeti-smoke --env-file $work/env -f $work/compose.yaml -f $PWD/compose.smoke.yaml --project-directory $PWD"
+./restore.sh "$folder" || fail "the restore failed"
+if ./restore.sh "$folder" >/dev/null 2>&1; then fail "a second restore went over the first"; fi
+compose up -d --wait yeti-hindsight yeti yeti-worker
+client restored tailnet
+compose exec -T yeti python /smoke/memory.py check || fail "the memory did not come back"
+sleep 180
+fired=$(sql yeti "SELECT count(*) FROM notices WHERE summary LIKE '%restored reminder%'")
+[ "$fired" = 1 ] || fail "after the restore the reminder fired $fired times"
+if compose logs --no-log-prefix litellm | grep -q REFUSED; then fail "Hindsight asked for another model role"; fi
+echo "ok    backed up, wiped and restored: notes, people, reminders and memory; the reminder fired once"
 
 refuses() { # what core must say, then `docker compose run` options
   local want=$1 out code=0

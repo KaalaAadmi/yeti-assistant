@@ -15,7 +15,10 @@ FILE = ROOT / "deploy/compose.yaml"
 ENV_EXAMPLE = ROOT / "deploy/.env.example"
 COMPOSE = yaml.safe_load(FILE.read_text())
 SERVICES = COMPOSE["services"]
-OURS = {"yeti", "yeti-worker", "yeti-web", "yeti-discord", "yeti-migrate"}
+OURS = {"yeti", "yeti-worker", "yeti-web", "yeti-discord", "yeti-migrate", "yeti-backup",
+        "yeti-restore"}  # fmt: skip
+OTHERS = {"yeti-valkey", "yeti-hindsight"}
+ONE_OFF = {"yeti-migrate", "yeti-restore"}  # run, do one thing, end
 # read only in development, or by nobody in a container (the image sets host and port itself)
 NOT_IN_PRODUCTION = {
     "yeti_host", "yeti_port", "yeti_dev_login", "bw_ca_cert", "connectors_live", "dev_email_to",
@@ -33,7 +36,7 @@ def referenced(value) -> set[str]:
 
 
 def test_these_are_the_services():
-    assert set(SERVICES) == OURS | {"yeti-valkey"}
+    assert set(SERVICES) == OURS | OTHERS
 
 
 def test_only_cores_port_is_published_and_only_on_loopback():
@@ -44,8 +47,11 @@ def test_only_cores_port_is_published_and_only_on_loopback():
 def test_who_is_on_which_network():
     on = {n: sorted(s["networks"]) for n, s in SERVICES.items()}
     assert on == {
-        "yeti": ["db", "homelab", "yeti-internal"],
-        "yeti-worker": ["db", "homelab", "yeti-internal"],
+        "yeti": ["db", "homelab", "yeti-internal", "yeti-memory"],
+        "yeti-worker": ["db", "homelab", "yeti-internal", "yeti-memory"],
+        "yeti-hindsight": ["yeti-memory"],
+        "yeti-backup": ["db", "yeti-internal"],
+        "yeti-restore": ["db", "yeti-internal"],
         "yeti-valkey": ["yeti-internal"],
         "yeti-web": ["homelab"],
         "yeti-discord": ["homelab"],
@@ -55,6 +61,8 @@ def test_who_is_on_which_network():
         "homelab": {"external": True},
         "db": {"external": True},
         "yeti-internal": {"internal": True},
+        # made once with `--internal` (HOMELAB-CHANGES): Postgres and LiteLLM join it
+        "yeti-memory": {"external": True},
     }
 
 
@@ -90,6 +98,9 @@ def test_every_user_is_a_number_that_is_not_root():
     assert SERVICES["yeti-valkey"]["user"] == "999:1000"
     for name in ("yeti", "yeti-worker"):  # whoever owns the vault, so they can write to it
         assert SERVICES[name]["user"] == "${YETI_UID:?}:${YETI_GID:?}"
+    # a user of its own, so only it (and root) reads the backup folder; the vault by group
+    assert SERVICES["yeti-backup"]["user"] == "${YETI_BACKUP_UID:?}:${YETI_BACKUP_GID:?}"
+    assert SERVICES["yeti-backup"]["group_add"] == ["${YETI_GID:?}"]
     for name in ("yeti-web", "yeti-discord", "yeti-migrate"):
         assert "user" not in SERVICES[name]  # the image's own, held by test_deploy_images
 
@@ -101,6 +112,8 @@ def test_mounts_are_these_and_no_more():
         "yeti": core,
         "yeti-worker": core,
         "yeti-valkey": ["yeti-valkey:/data"],
+        "yeti-backup": ["${YETI_VAULT_DIR:?}:/vault:ro", "${YETI_BACKUP_DIR:?}:/backups"],
+        "yeti-restore": ["${YETI_VAULT_DIR:?}:/vault", "${YETI_BACKUP_DIR:?}:/backups:ro"],
     }
     assert env("yeti")["OBSIDIAN_VAULT_PATH"] == "/vault"
 
@@ -128,7 +141,7 @@ def test_images_are_ours_by_tag_and_others_by_digest():
 
 def test_everything_has_a_healthcheck_but_the_step_that_ends():
     for name, s in SERVICES.items():
-        if name == "yeti-migrate":
+        if name in ONE_OFF:
             assert (s["restart"], "healthcheck" in s) == ("no", False)
         else:
             assert s["restart"] == "unless-stopped"
@@ -145,7 +158,7 @@ def test_migrations_run_first_with_the_only_owner_login():
     migrate = env("yeti-migrate")
     assert migrate["PGPASSWORD"] == "${YETI_MIGRATE_DB_PASSWORD:?}"
     for name in SERVICES:
-        if name != "yeti-migrate":
+        if name not in ONE_OFF:  # the restore writes as the owner, and only when asked for
             assert "MIGRATE" not in str(SERVICES[name]), name
 
 
@@ -189,6 +202,72 @@ def test_the_bot_has_almost_nothing():
     assert "DISCORD_BOT_TOKEN" not in str(others)
 
 
+HINDSIGHT_OFF = {
+    "HINDSIGHT_ENABLE_CP": "false",  # no control panel
+    "HINDSIGHT_API_MCP_ENABLED": "false",  # no second way in
+    "HINDSIGHT_API_LLM_TRACE_ENABLED": "false",  # no copies of prompts and replies
+    "HINDSIGHT_API_OTEL_TRACES_ENABLED": "false",
+    "HINDSIGHT_API_AUDIT_LOG_ENABLED": "false",
+    "HF_HUB_OFFLINE": "1",  # models come from the image
+    "TRANSFORMERS_OFFLINE": "1",
+    "HF_HUB_DISABLE_TELEMETRY": "1",
+    "LITELLM_LOCAL_MODEL_COST_MAP": "True",  # or litellm fetches a price list when imported
+    "FASTMCP_CHECK_FOR_UPDATES": "off",
+    "FASTMCP_SHOW_SERVER_BANNER": "false",
+    "DO_NOT_TRACK": "1",
+}
+
+
+def test_every_outward_option_of_hindsight_is_off():
+    got = env("yeti-hindsight")
+    assert {k: got.get(k) for k in HINDSIGHT_OFF} == HINDSIGHT_OFF
+    assert not any("WEBHOOK" in k or "OTLP" in k for k in got)
+
+
+def test_what_goes_into_memory_stays_local():
+    """Every model Hindsight is told of is `yeti-private` on the house's gateway, and it has no
+    route anywhere else."""
+    got = env("yeti-hindsight")
+    assert {k: v for k, v in got.items() if "MODEL" in k and "COST_MAP" not in k} == {
+        "HINDSIGHT_API_LLM_MODEL": "yeti-private"
+    }
+    assert [k for k in got if k.endswith("_BASE_URL")] == ["HINDSIGHT_API_LLM_BASE_URL"]
+    assert got["HINDSIGHT_API_LLM_BASE_URL"] == "${LITELLM_BASE_URL:-http://litellm:4000}/v1"
+    assert got["HINDSIGHT_API_EMBEDDINGS_PROVIDER"] == "local"
+    assert got["HINDSIGHT_API_RERANKER_PROVIDER"] == "local"
+    assert got["HINDSIGHT_API_LLM_API_KEY"] == "${YETI_HINDSIGHT_LITELLM_KEY:?}"  # its own key
+    assert env("yeti")["HINDSIGHT_LLM_ROLE"] == "yeti-private"
+    assert list(SERVICES["yeti-hindsight"]["networks"]) == ["yeti-memory"]
+    assert "ports" not in SERVICES["yeti-hindsight"]
+
+
+def test_only_core_holds_hindsights_key_and_address():
+    assert env("yeti-hindsight")["HINDSIGHT_API_TENANT_API_KEY"] == "${HINDSIGHT_API_KEY:?}"
+    assert env("yeti")["HINDSIGHT_URL"] == "http://yeti-hindsight:8888"
+    holders = {n for n, s in SERVICES.items() if "HINDSIGHT_API_KEY" in referenced(s)}
+    assert holders == {"yeti", "yeti-worker", "yeti-hindsight"}
+    assert "yeti-hindsight" not in SERVICES["yeti"]["depends_on"]  # core starts without memory
+
+
+def test_the_backup_has_a_login_that_only_reads_and_no_secrets():
+    got = env("yeti-backup")
+    assert set(got) == {
+        "TZ", "BACKUP_DATABASE_URL", "BACKUP_HINDSIGHT_DATABASE_URL", "BACKUP_VAULT",
+        "BACKUP_FOLDER", "VALKEY_URL",
+    }  # fmt: skip
+    for url in (got["BACKUP_DATABASE_URL"], got["BACKUP_HINDSIGHT_DATABASE_URL"]):
+        assert url.startswith("postgresql://yeti_backup:${YETI_BACKUP_DB_PASSWORD:?}@")
+    for never in ("YETI_SECRET_KEY", "BW_", "MIGRATE", "DISCORD", "LITELLM", "OIDC"):
+        assert never not in str(SERVICES["yeti-backup"]), never
+
+
+def test_a_restore_happens_only_when_asked_for():
+    assert SERVICES["yeti-restore"]["profiles"] == ["restore"]
+    assert [n for n, s in SERVICES.items() if "profiles" in s] == ["yeti-restore"]
+    for never in ("YETI_SECRET_KEY", "BW_", "DISCORD", "LITELLM"):
+        assert never not in str(SERVICES["yeti-restore"]), never
+
+
 def example_names() -> list[str]:
     return re.findall(r"^([A-Z0-9_]+)=", ENV_EXAMPLE.read_text(), re.M)
 
@@ -196,7 +275,8 @@ def example_names() -> list[str]:
 def test_env_example_lists_exactly_what_the_compose_file_asks_for():
     names = example_names()
     assert len(names) == len(set(names))
-    assert set(names) == referenced(COMPOSE["services"])
+    # the restore drill's script sets the other one, never a person
+    assert set(names) == referenced(COMPOSE["services"]) - {"YETI_RESTORE_SUFFIX"}
 
 
 def test_env_example_holds_no_secret_and_explains_every_name():
