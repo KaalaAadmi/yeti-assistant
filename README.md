@@ -480,7 +480,8 @@ podman compose -f dev/hindsight/compose.yaml --env-file .env up -d
 
 Then set `HINDSIGHT_URL=http://127.0.0.1:8888` in `.env`. To check the client against the real
 service, run `HINDSIGHT_TEST_URL=http://127.0.0.1:8888 uv run pytest tests/test_hindsight_contract.py`
-in `core/`. It was written against the client's source and has not run against a live Hindsight yet.
+in `core/` (add `HINDSIGHT_TEST_API_KEY` if the server wants a key). On the box Hindsight is the
+`yeti-hindsight` service of `deploy/compose.yaml`, and the smoke run holds that contract against it.
 
 ### Prompts and evals
 

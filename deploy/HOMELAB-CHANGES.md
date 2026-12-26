@@ -51,7 +51,17 @@ fixed part.
 
 Caddy talks to core and the web app in plain HTTP on `homelab`.
 
-**Give every other container on `homelab` and on `db` `cap_drop: [NET_RAW]`.** The reason: core
+**Hindsight's network.** Make it once, with no way out, and put Postgres and LiteLLM on it too (in
+their own compose files, as an external network, beside the ones they have):
+
+    docker network create --internal yeti-memory
+
+On it, Postgres must answer to `postgres` and LiteLLM to `litellm` (the host part of
+`LITELLM_BASE_URL`, which Hindsight uses as well). Check after a restart:
+`docker network inspect yeti-memory --format '{{.Internal}} {{range .Containers}}{{.Name}} {{end}}'`
+says `true`, and lists Postgres, LiteLLM, core, the worker and Hindsight.
+
+**Give every other container on `homelab`, `db` and `yeti-memory` `cap_drop: [NET_RAW]`.** The reason: core
 trusts some callers by their address alone (Caddy, the bot, and `db`'s gateway, which is what callers
 on the host arrive as). A container with `NET_RAW` can pose as one of those addresses.
 
@@ -66,12 +76,45 @@ with *Origin Server Name* (`originServerName`) `yeti.<domain>`. A rule that poin
 1. The shared Postgres must have the `pgvector` extension available:
    `SELECT 1 FROM pg_available_extensions WHERE name = 'vector';`. If it returns nothing, use a
    `pgvector/pgvector` image of the same major version.
-2. YETI's database has two logins (`deploy/db-logins.sql`): `yeti` owns it and runs migrations,
-   `yeti_app` reads and writes rows and can't change the schema. Run once, as the superuser:
+2. YETI has four logins (`deploy/db-logins.sql`, with `db-database.sql` beside it): `yeti` owns the
+   `yeti` database and runs migrations, `yeti_app` reads and writes its rows, `hindsight` owns the
+   `hindsight` database, and `yeti_backup` can only read those two. Run once, as the superuser, with
+   passwords of letters and digits (`openssl rand -hex 24`):
 
-       psql -d yeti -v owner_password=... -v app_password=... -f db-logins.sql
+       psql -d postgres -v owner_password=... -v app_password=... \
+            -v hindsight_password=... -v backup_password=... -f db-logins.sql
 
-   It changes the `yeti` login's password to the one you give.
+   It changes the `yeti` login's password to the one you give. The same values go into `.env`
+   (`YETI_MIGRATE_DB_PASSWORD`, `YETI_DATABASE_URL`, `YETI_HINDSIGHT_DB_PASSWORD`,
+   `YETI_BACKUP_DB_PASSWORD`).
+3. The backup job's `pg_dump` is version 17: the server must be 17 or older
+   (`SHOW server_version;`).
+
+## LiteLLM: Hindsight's own key
+
+Create a virtual key limited to the models `yeti-private` and `yeti-embed`, and no other, and put it
+in `.env` as `YETI_HINDSIGHT_LITELLM_KEY` (virtual keys need LiteLLM to have its database). Neither
+role may have a cloud fallback. Hindsight runs its own search models and calls only `yeti-private`
+today; `yeti-embed` is allowed so that moving embeddings to the gateway needs no new key.
+
+## Backups
+
+1. A user of its own for the job, and its folder:
+
+       sudo useradd --system --no-create-home yeti-backup
+       sudo install -d -m 700 -o yeti-backup -g yeti-backup /srv/yeti-backups
+
+   `.env`: `YETI_BACKUP_DIR` is that folder, `YETI_BACKUP_UID` and `YETI_BACKUP_GID` are
+   `id -u yeti-backup` and `id -g yeti-backup`.
+2. The job reads the vault by group (`YETI_GID`): the vault's folders and files must be readable by
+   that group (`chmod -R g+rX <vault>`), or the backup fails at the step `vault`.
+3. **The dumps are private data**, in the clear: notes, messages, memories. They must reach Google
+   Drive or the USB SSD only through Backrest's encryption, never by a plain copy or sync.
+4. Backrest: add `/srv/yeti-backups` to a plan that runs after 02:30, and skip `.partial-*`. Backrest
+   must be able to read the folder (it runs as root in most installs). Keep its repository password
+   somewhere outside the box. The job itself keeps the last 7 nights.
+5. Not in the backup, so keep them yourself: `.env` (above all `YETI_SECRET_KEY`), and Vaultwarden,
+   which has its own backup.
 
 ## 5. Prometheus (later)
 

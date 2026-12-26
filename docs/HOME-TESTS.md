@@ -120,6 +120,33 @@ Marks:
   2. The bot: mention it in Discord, find `POST /v1/discord/triage`: `YETI_BOT_ADDRESS`.
   3. From any other container on `homelab`, `wget -qO- http://yeti-box:8000/healthz` gets 404. (m13)
 
+- [ ] **1.14 Hindsight on the box (m13 S5).** After 1.12, with `yeti-memory` made and Hindsight's LiteLLM
+  key created (`deploy/HOMELAB-CHANGES.md`).
+  1. The key refuses a cloud model. From the box, with `YETI_HINDSIGHT_LITELLM_KEY`, ask the gateway for
+     `yeti-fast` (a `/v1/chat/completions` call saying "ok"): refused. The same for `yeti-private`: answered.
+  2. No way out: `docker compose exec yeti-hindsight python -c "import urllib.request as u; u.urlopen('https://example.com', timeout=5)"`
+     fails. `docker network inspect yeti-memory --format '{{.Internal}}'` says `true`.
+  3. `docker compose exec yeti python -m yeti.memory_import` says how many notes it brought in; run it
+     again and it says 0. The Memory screen shows them.
+  4. Tell YETI a fact, restart Hindsight, and ask: it is still there. In LiteLLM's log its calls are
+     `yeti-private` only. Note how much memory `docker stats` shows for it (its limit is 4 GB). (m13)
+
+- [ ] **1.15 Backups and one real restore drill (m13 S5).**
+  1. `docker compose exec yeti-backup python -m yeti.backup now`, then `sudo ls -l <YETI_BACKUP_DIR>`:
+     one folder per run, mode `700`, files `600`, owned by `yeti-backup`; as your own user without sudo,
+     listing it is refused. `manifest.json` names the migration version and every file.
+  2. Run the Backrest plan. The snapshot holds the folder; on Google Drive or the SSD nothing is readable
+     without the repository password (open a file there and see it is not text).
+  3. The drill, into scratch databases, as the Postgres superuser from `deploy/`:
+     `psql -d postgres -c "CREATE DATABASE yeti_drill" -c "CREATE DATABASE hindsight_drill"`,
+     `psql -d yeti_drill -v owner=yeti -f db-database.sql`,
+     `psql -d hindsight_drill -v owner=hindsight -f db-database.sql`, then
+     `./restore.sh <folder> --drill`. Expect three `ok` lines. Count rows in `yeti` and `yeti_drill`
+     (`users`, `reminders`, `household_notes`) and `memory_units` in the two Hindsight ones: the same,
+     bar anything added since. Drop both scratch databases.
+  4. Make a backup fail (`chmod 000` one vault file, run `... backup now`, then put it back): within ten
+     minutes the owner gets one notice naming the step `vault`, and no second one that day. (m13)
+
 ---
 
 ## Part 2: Journeys
@@ -472,6 +499,8 @@ Marks:
 | 1.7 APNs & Tailscale | m12 | | |
 | 1.8 EAS iPhone build | m12 | | |
 | 1.9 Device & passkey register | m2, m12 | | |
+| 1.14 Hindsight on the box | m13 | | |
+| 1.15 Backups & restore drill | m13 | | |
 | 2.1 Morning routine | m10 | | |
 | 2.2 Night-before check-in | m10, m11, m12 | | |
 | 2.3 Lock approval & Face ID | m2, m3, m7, m12 | | |
