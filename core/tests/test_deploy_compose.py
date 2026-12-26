@@ -35,6 +35,16 @@ def referenced(value) -> set[str]:
     return set(re.findall(r"(?<!\$)\$\{([A-Z0-9_]+)", str(value)))
 
 
+def bind_sources() -> set[str]:
+    """Every variable that is the source of a mount in the compose file."""
+    return {
+        m.group(1)
+        for s in SERVICES.values()
+        for v in s.get("volumes", [])
+        if (m := re.match(r"\$\{([A-Z0-9_]+)", v))
+    }
+
+
 def test_these_are_the_services():
     assert set(SERVICES) == OURS | OTHERS
 
@@ -305,7 +315,7 @@ def test_compose_itself_accepts_the_file():
 
     values = {name: "1" for name in referenced(COMPOSE["services"])}
     # a mount's source must be a path, or Compose reads it as a volume's name
-    values |= {"YETI_VAULT_DIR": "/srv/vault", "YETI_APNS_KEY_FILE": "/dev/null"}
+    values |= {name: f"/srv/{name.lower()}" for name in bind_sources()}
     values["YETI_BOT_ADDRESS"] = "172.20.0.7"
     subprocess.run(
         ["docker", "compose", "-f", str(FILE), "config", "-q"], env=os.environ | values, check=True

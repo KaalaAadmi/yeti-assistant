@@ -1,7 +1,7 @@
 [project]
 name = "yeti-discord"
 version = "0.1.0"
-requires-python = ">=3.13"
+requires-python = "==3.13.*"
 dependencies = [
     "discord-py>=2.7.1",
     "websockets>=17.4",  # the live status stream from core (WS /v1/events)

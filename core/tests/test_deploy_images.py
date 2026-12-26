@@ -2,6 +2,8 @@
 secrets. Read from the Dockerfiles themselves."""
 
 import re
+import sys
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -92,6 +94,19 @@ def test_the_build_context_is_an_allow_list():
     for never in ("**/.env*", "**/*.p8", "**/node_modules", "**/client_secret_*"):
         assert never in lines
         assert lines.index(never) > max(i for i, x in enumerate(lines) if x.startswith("!"))
+
+
+def test_ci_tests_the_python_the_images_run():
+    """uv picks the newest Python the project allows, so both say which one."""
+    dockerfile = (DEPLOY / "python.Dockerfile").read_text()
+    images = set(re.findall(r"^FROM python:(\d+\.\d+)", dockerfile, re.M))
+    assert len(images) == 1
+    want = images.pop()
+    for project in ("core", "discord"):
+        assert (ROOT / project / ".python-version").read_text().strip() == want, project
+        config = tomllib.loads((ROOT / project / "pyproject.toml").read_text())
+        assert config["project"]["requires-python"] == f"=={want}.*", project
+    assert f"{sys.version_info.major}.{sys.version_info.minor}" == want  # what runs these tests
 
 
 def test_images_are_built_for_the_box():
