@@ -194,3 +194,11 @@ def test_speaking_for_a_discord_user_works_only_from_the_box(production, path, w
     got = ask(production, peer, headers | bot, "POST", path)
     assert (got.status_code, got.content) == (404, b'{"detail":"Not Found"}')
     assert ask(production, BOT, bot, "POST", path).status_code != 404
+
+
+def test_production_has_no_dev_route_at_all(production):
+    """Not refused: not there. So it is a 404 even from Tailscale with the dev login's header."""
+    assert not [path for _, path, _ in table(production) if path.startswith("/v1/dev/")]
+    for method, path in (("GET", "/v1/dev/users"), ("POST", "/v1/dev/sign-in")):
+        headers = {"x-forwarded-for": "100.64.0.1", "x-dev-user": "owner"}
+        assert ask(production, CADDY, headers, method, path).status_code == 404

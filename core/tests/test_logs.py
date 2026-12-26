@@ -104,7 +104,9 @@ def test_the_redacted_record_still_fits_uvicorns_access_formatter():
 # --- exception text and tracebacks -----------------------------------------------------------
 
 # a JWT in shape, assembled here so the secret scan has no literal to find
-BEARER = ".".join(["eyJ" + "hbGciOiJSUzI1NiJ9", "eyJ" + "zdWIiOiJhcm5hdiJ9", "c2lnbmF0dXJlLXNlY3JldA"])
+BEARER = ".".join(
+    ["eyJ" + "hbGciOiJSUzI1NiJ9", "eyJ" + "zdWIiOiJhcm5hdiJ9", "c2lnbmF0dXJlLXNlY3JldA"]
+)
 REFRESH = "rt-SECRET-refresh-0123456789"
 CODE = "4/0AdeuSECRET-google-code"
 NOTE = "my SECRET biopsy results come on Friday"

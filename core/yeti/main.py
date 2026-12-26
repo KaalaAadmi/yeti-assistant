@@ -494,11 +494,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def healthz() -> Health:
         return Health(status="ok")
 
+    # in production these go on an app nobody serves, so they don't exist there at all
+    dev = app if settings.is_dev else FastAPI()
+
     def dev_login_only() -> None:
         if not app.state.settings.dev_login_enabled:
             raise HTTPException(404, "Not found")
 
-    @app.post("/v1/dev/sign-in", status_code=204, dependencies=[Depends(dev_login_only)])
+    @dev.post("/v1/dev/sign-in", status_code=204, dependencies=[Depends(dev_login_only)])
     async def dev_sign_in(user: Annotated[User, Depends(current_user)]) -> None:
         """The picker calls this when someone picks who they are. The dev login keeps no session,
         so this is where the login time for the 10 minute first-phone window comes from. Does not
@@ -516,7 +519,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             client_id=s.oidc_client_id if on else None,
         )
 
-    @app.get("/v1/dev/users")
+    @dev.get("/v1/dev/users")
     async def dev_users() -> list[DevUser]:
         """The login picker's list. Does not exist unless development login is on."""
         if not app.state.settings.dev_login_enabled:
@@ -1793,7 +1796,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         got = await app.state.mornings.phone(who, body.signal, now, body.wifi_home)
         return {"state": got.state if got else None}
 
-    @app.post("/v1/dev/zone")
+    @dev.post("/v1/dev/zone")
     async def dev_zone(
         body: DevZoneIn,
         request: Request,
