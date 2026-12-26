@@ -88,8 +88,9 @@ def redact_logs() -> None:
     sys.excepthook = _print_safely
     threading.excepthook = lambda a: _print_safely(a.exc_type, a.exc_value)
     sys.unraisablehook = print_unraisable
-    # these log every outbound URL: a search's words, a push token, a signed link
-    for name in ("httpx", "httpx2"):
+    # the first two log every outbound URL: a search's words, a push token, a signed link. The
+    # third logs about three lines a second for the tick; a failed job is still an ERROR
+    for name in ("httpx", "httpx2", "procrastinate"):
         logging.getLogger(name).setLevel(logging.WARNING)
     make = logging.getLogRecordFactory()
 

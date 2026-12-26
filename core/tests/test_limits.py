@@ -10,7 +10,9 @@ from starlette.websockets import WebSocketDisconnect
 from tests.memory import boot
 from tests.test_discord_entry import TOKEN
 from tests.test_sign_in import bind, house
+from yeti import voice_api
 from yeti.dev_seed import DEV_USERS
+from yeti.limits import MAX_BODY
 from yeti.live import MemoryBus
 
 CADDY, CLOUDFLARED, BOT = "172.20.0.5", "172.20.0.9", "172.20.0.7"
@@ -270,3 +272,21 @@ def test_the_bot_can_clear_a_backlog(prod):
     app, *_ = prod
     got = statuses(bot(app), 601, "/v1/discord/linked")
     assert 429 not in got[:600] and got[600] == 429
+
+
+@pytest.mark.parametrize("chunked", [False, True])
+def test_a_huge_body_is_refused_before_it_fills_memory(prod, chunked):
+    """Core reads a JSON body whole, before it asks who sent it (attacking review, S4)."""
+    app, _, _ = prod
+    client = caller(app, "203.0.113.9")
+    huge = b'{"token": "' + b"x" * (MAX_BODY + 1) + b'"}'
+    body = (huge[i : i + 65536] for i in range(0, len(huge), 65536)) if chunked else huge
+    got = client.post("/v1/join", content=body, headers={"Content-Type": "application/json"})
+    assert got.status_code == 413
+    fine = b'{"token": "' + b"x" * 500_000 + b'"}'
+    got = client.post("/v1/join", content=fine, headers={"Content-Type": "application/json"})
+    assert got.status_code != 413
+
+
+def test_the_cap_leaves_room_for_a_voice_note():
+    assert voice_api.MAX_BYTES + 4096 < MAX_BODY

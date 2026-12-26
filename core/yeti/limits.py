@@ -11,6 +11,7 @@ import logging
 from ipaddress import IPv6Address, ip_network
 from urllib.parse import parse_qs
 
+from starlette.exceptions import HTTPException
 from starlette.requests import HTTPConnection
 from starlette.responses import JSONResponse
 
@@ -116,3 +117,29 @@ async def refusal(conn: HTTPConnection, route: str | None) -> JSONResponse | Non
         429,
         headers={"Retry-After": str(max(1, left))},
     )
+
+
+MAX_BODY = 1024 * 1024  # the largest real upload is a voice note, about 600 kB
+
+
+class BodyCap:
+    """Core reads a JSON body whole, before it asks who sent it, so one unsigned request could fill
+    its memory. Counted as it arrives: `Content-Length` is not trusted."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        seen = 0
+
+        async def counted():
+            nonlocal seen
+            message = await receive()
+            seen += len(message.get("body", b""))
+            if seen > MAX_BODY:
+                raise HTTPException(413, "That is too big.")
+            return message
+
+        await self.app(scope, counted, send)

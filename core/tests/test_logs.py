@@ -264,3 +264,9 @@ def test_an_error_python_can_only_report_prints_no_message(capsys, monkeypatch):
     Leaky()
     gc.collect()
     assert_clean(capsys.readouterr().err, "Traceback", "ExceptionGroup")
+
+
+def test_the_every_second_job_does_not_fill_the_log():
+    """About three lines a second would rotate the worker's log away in a day."""
+    redact_logs()
+    assert logging.getLogger("procrastinate").getEffectiveLevel() == logging.WARNING

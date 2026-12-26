@@ -6,6 +6,7 @@ No secret leaves this module in readable form: `Credential` prints masked, error
 
 import asyncio
 import base64
+import contextlib
 import json
 import logging
 import os
@@ -100,7 +101,8 @@ async def run_bw(args: list[str], env: dict[str, str]) -> str:
     try:
         out, err = await asyncio.wait_for(proc.communicate(), BW_TIMEOUT_SECONDS)
     except TimeoutError:
-        proc.kill()
+        with contextlib.suppress(ProcessLookupError):  # it ended just as we gave up on it
+            proc.kill()
         raise CredentialsUnavailable(f"bw {args[0]} timed out") from None
     if proc.returncode != 0:
         first_line = (err.decode(errors="replace").strip().splitlines() or [""])[0][:200]

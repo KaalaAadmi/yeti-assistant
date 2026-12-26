@@ -141,6 +141,7 @@ def test_no_audio_and_no_words_are_kept_anywhere(world, monkeypatch, caplog):
     # Starlette's own parser would roll anything over 1 MB onto disk: raise the cap to prove
     # an upload that size still stays in memory
     monkeypatch.setattr(voice_api, "MAX_BYTES", 2 * 1024 * 1024)
+    monkeypatch.setattr("yeti.limits.MAX_BODY", 2 * 1024 * 1024)
     monkeypatch.setattr(tempfile.SpooledTemporaryFile, "rollover", spooled)
     with client:
         with caplog.at_level(logging.DEBUG):

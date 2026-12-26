@@ -83,6 +83,7 @@ from yeti.house_api import make_router as house_router
 from yeti.invites_api import Asked, ask
 from yeti.invites_api import make_router as invites_router
 from yeti.leave import answered_late, leave_answer
+from yeti.limits import BodyCap
 from yeti.lists import Lists, PgLists
 from yeti.live import Live, ValkeyBus, current, running, visible_to
 from yeti.location import Location, PgLocation, event_of
@@ -465,6 +466,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.fake_posters = factory.fake_posters()
     app.state.fake_house = make_fake_house()  # one, so a switched light stays switched
+    app.add_middleware(BodyCap)  # innermost: the refusal comes from where the body is read
     app.middleware("http")(owner_only)  # added first, so CORS wraps its answer too
     # before owner_only, and inside CORS; both say whether the request is from Tailscale
     app.add_middleware(DevelopmentReach if settings.is_dev else NetworkRules)

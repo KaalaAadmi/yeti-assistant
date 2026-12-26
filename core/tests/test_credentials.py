@@ -1,3 +1,4 @@
+import asyncio
 import logging
 
 import pytest
@@ -10,7 +11,14 @@ from tests.conftest import (
     MemoryCache,
     login_item,
 )
-from yeti.credentials import BW_DATA_DIR, Credentials, mask, parse_items
+from yeti.credentials import (
+    BW_DATA_DIR,
+    Credentials,
+    CredentialsUnavailable,
+    mask,
+    parse_items,
+    run_bw,
+)
 
 ITEMS = [
     login_item(
@@ -185,3 +193,23 @@ async def test_the_ca_file_reaches_bw_as_node_extra_ca_certs_and_tls_checks_stay
     for _, env in [*with_ca.calls, *without.calls]:
         assert "NODE_TLS_REJECT_UNAUTHORIZED" not in env
     assert all("NODE_EXTRA_CA_CERTS" not in env for _, env in without.calls)
+
+
+async def test_a_bw_that_ends_as_it_times_out_is_still_only_a_timeout(monkeypatch):
+    """Killing a process that has just exited raises; start-up must fall back to the cache, not die
+    (found by the smoke run on a loaded machine)."""
+
+    class Gone:
+        async def communicate(self):
+            await asyncio.sleep(1)
+
+        def kill(self):
+            raise ProcessLookupError
+
+    async def spawn(*_args, **_kwargs):
+        return Gone()
+
+    monkeypatch.setattr("asyncio.create_subprocess_exec", spawn)
+    monkeypatch.setattr("yeti.credentials.BW_TIMEOUT_SECONDS", 0.01)
+    with pytest.raises(CredentialsUnavailable, match="timed out"):
+        await run_bw(["logout"], {})

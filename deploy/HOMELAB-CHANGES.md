@@ -34,7 +34,24 @@ fixed part.
 4. No access log for this site: a log would keep the sign-in code and the live-stream ticket from
    the query string. If the Caddyfile turns access logs on for every site, filter the query out or
    turn them off for this one.
-5. Caddy must be on `homelab`; it reaches core as `yeti-box:8000` and the web app as `yeti-web:3000`.
+5. Error logs keep the query string even with no access log: a sign-in that reaches Caddy while
+   the web app is restarting would log its code. Add to the Caddyfile's global options (tried against
+   the pinned image):
+
+       log default {
+           format filter {
+               request>uri query {
+                   delete code
+                   delete state
+                   delete ticket
+               }
+           }
+       }
+
+6. Caddy must be on `homelab`; it reaches core as `yeti-box:8000` and the web app as `yeti-web:3000`.
+
+Caddy talks to core and the web app in plain HTTP on `homelab`. Give the other containers on that
+network `cap_drop: [NET_RAW]`, so a broken one can't take another's address and read what passes.
 
 ## 3. Cloudflare Tunnel
 
