@@ -1,0 +1,239 @@
+# YETI on the box. See deploy/README.md. Settings come from `.env` beside this file (.env.example);
+# each service is given only what it reads, by name. `core/tests/test_deploy_compose.py` holds the
+# rules: nothing here is relaxed without it failing.
+name: yeti
+
+# what every container gets: it can write only /tmp (and what is mounted), and can gain nothing
+x-locked: &locked
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  init: true
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: {max-size: 10m, max-file: "5"}
+
+services:
+  yeti-migrate:
+    <<: *locked
+    image: ghcr.io/kaalaaadmi/yeti-migrate:${YETI_IMAGE_TAG:?}
+    restart: "no"  # runs once and ends; core, the worker and the bot wait for that
+    tmpfs: ["/tmp:size=16m"]
+    mem_limit: 128m  # one small Go binary applying SQL files
+    environment:
+      TZ: Europe/Dublin
+      # the owner login; the password is given apart so it is never part of a URL
+      DATABASE_URL: "${YETI_MIGRATE_DATABASE_URL:?}"
+      PGPASSWORD: "${YETI_MIGRATE_DB_PASSWORD:?}"
+    networks:
+      db: {}
+
+  yeti:
+    <<: *locked
+    image: ghcr.io/kaalaaadmi/yeti-core:${YETI_IMAGE_TAG:?}
+    user: "${YETI_UID:?}:${YETI_GID:?}"  # the vault's owner, never 0: core refuses root
+    depends_on:
+      yeti-migrate: {condition: service_completed_successfully}
+      yeti-valkey: {condition: service_healthy}
+    ports: ["127.0.0.1:8000:8000"]  # for Home Assistant on the host; never the LAN
+    tmpfs: ["/tmp:size=128m,mode=1777"]  # `bw`'s data folder and uploads in flight
+    mem_limit: 1g  # about 300 MB of Python, `bw` (Node) for a minute every 6 hours, 32 MB of posters
+    environment: &core-env
+      TZ: Europe/Dublin
+      YETI_SECRET_KEY: "${YETI_SECRET_KEY:?}"
+      DATABASE_URL: "${YETI_DATABASE_URL:?}"
+      YETI_WEB_URL: "${YETI_WEB_URL:?}"
+      OIDC_ISSUER_URL: "${OIDC_ISSUER_URL:?}"
+      OIDC_CLIENT_ID: "${OIDC_CLIENT_ID:?}"
+      YETI_TRUSTED_PROXY: "${YETI_TRUSTED_PROXY:?}"
+      YETI_TUNNEL_ADDRESS: "${YETI_TUNNEL_ADDRESS:?}"
+      YETI_BOX_CALLERS: "${YETI_BOX_CALLERS:?}"
+      WEBAUTHN_RP_ID: "${WEBAUTHN_RP_ID:?}"
+      WEBAUTHN_ORIGIN: "${WEBAUTHN_ORIGIN:?}"
+      LITELLM_BASE_URL: "${LITELLM_BASE_URL:-http://litellm:4000}"
+      BW_SERVER: "${BW_SERVER:?}"
+      BW_CLIENTID: "${BW_CLIENTID:?}"
+      BW_CLIENTSECRET: "${BW_CLIENTSECRET:?}"
+      BW_PASSWORD: "${BW_PASSWORD:?}"
+      BW_COLLECTION: "${BW_COLLECTION:-YETI}"
+      YETI_DISCORD_SERVICE_TOKEN: "${YETI_DISCORD_SERVICE_TOKEN:?}"
+      DISCORD_OWNER_ID: "${DISCORD_OWNER_ID:-}"
+      DISCORD_GUILD_ID: "${DISCORD_GUILD_ID:-}"
+      DISCORD_ALLOWED_CHANNEL_IDS: "${DISCORD_ALLOWED_CHANNEL_IDS:-}"
+      DISCORD_ALWAYS_ANSWER_CHANNEL_IDS: "${DISCORD_ALWAYS_ANSWER_CHANNEL_IDS:-}"
+      DISCORD_ALLOW_DMS: "${DISCORD_ALLOW_DMS:-true}"
+      YETI_ALLOWED_ORIGINS: "${YETI_ALLOWED_ORIGINS:-}"
+      YETI_PERSONALITY_DEFAULT: "${YETI_PERSONALITY_DEFAULT:-}"
+      YETI_TTS_VOICE: "${YETI_TTS_VOICE:-}"
+      MODEL_TIMEOUT_FAST: "${MODEL_TIMEOUT_FAST:-}"
+      MODEL_TIMEOUT_PRIVATE: "${MODEL_TIMEOUT_PRIVATE:-}"
+      MODEL_TIMEOUT_DEEP: "${MODEL_TIMEOUT_DEEP:-}"
+      MODEL_TIMEOUT_CODER: "${MODEL_TIMEOUT_CODER:-}"
+      MODEL_TIMEOUT_WRITER: "${MODEL_TIMEOUT_WRITER:-}"
+      MODEL_TIMEOUT_VISION: "${MODEL_TIMEOUT_VISION:-}"
+      OIDC_JWKS_URL: "${OIDC_JWKS_URL:-}"
+      YETI_OWNER_EMAIL: "${YETI_OWNER_EMAIL:-}"
+      WEBAUTHN_RP_NAME: "${WEBAUTHN_RP_NAME:-}"
+      HA_WEBHOOK_SECRET: "${HA_WEBHOOK_SECRET:-}"
+      GOOGLE_REDIRECT_URI: "${GOOGLE_REDIRECT_URI:-}"
+      APNS_KEY_ID: "${APNS_KEY_ID:-}"
+      APNS_TEAM_ID: "${APNS_TEAM_ID:-}"
+      APNS_BUNDLE_ID: "${APNS_BUNDLE_ID:-}"
+      APNS_SANDBOX: "${APNS_SANDBOX:-}"
+      POSTER_HOSTS: "${POSTER_HOSTS:-}"
+      SEARXNG_URL: "${SEARXNG_URL:-}"
+      WEB_FETCH_BLOCKED_DOMAINS: "${WEB_FETCH_BLOCKED_DOMAINS:-}"
+      MET_EIREANN_FORECAST_URL: "${MET_EIREANN_FORECAST_URL:-}"
+      MET_EIREANN_WARNINGS_URL: "${MET_EIREANN_WARNINGS_URL:-}"
+      TFI_REALTIME_URL: "${TFI_REALTIME_URL:-}"
+      TFI_STATIC_URL: "${TFI_STATIC_URL:-}"
+      HOME_LAT: "${HOME_LAT:-}"
+      HOME_LON: "${HOME_LON:-}"
+      TFI_STOP_IDS: "${TFI_STOP_IDS:-}"
+      HINDSIGHT_URL: "${HINDSIGHT_URL:-}"
+      HINDSIGHT_API_KEY: "${HINDSIGHT_API_KEY:-}"
+      HINDSIGHT_LLM_ROLE: "${HINDSIGHT_LLM_ROLE:-}"
+      YETI_ENV: "production"
+      VALKEY_URL: "redis://:${YETI_VALKEY_PASSWORD:?}@yeti-valkey:6379/0"
+      YETI_CORE_URL: "http://yeti-box:8000"
+      OBSIDIAN_VAULT_PATH: "/vault"
+      APNS_KEY_PATH: "${YETI_APNS_KEY_FILE:+/run/apns.p8}"
+    volumes: &core-volumes
+      - "${YETI_VAULT_DIR:?}:/vault"
+      - "${YETI_APNS_KEY_FILE:-/dev/null}:/run/apns.p8:ro"
+    extra_hosts: &hosts
+      - "host.docker.internal:host-gateway"
+      - "${YETI_VAULT_HOST:?}:host-gateway"
+    networks:
+      homelab:
+        aliases: [yeti-box]  # the name Caddy and the bot use: it exists on this network only
+      db: {}
+      yeti-internal: {}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/healthz', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      start_period: 2m
+      retries: 3
+
+  yeti-worker:
+    <<: *locked
+    image: ghcr.io/kaalaaadmi/yeti-core:${YETI_IMAGE_TAG:?}
+    command: ["python", "-m", "yeti.worker"]
+    user: "${YETI_UID:?}:${YETI_GID:?}"
+    depends_on:
+      yeti-migrate: {condition: service_completed_successfully}
+      yeti-valkey: {condition: service_healthy}
+    stop_grace_period: 6m  # a running job may be waiting on a model, up to 5 minutes
+    tmpfs: ["/tmp:size=1g,mode=1777"]  # the weekly transport timetable is unpacked here
+    mem_limit: 2g  # as core, plus that timetable, which counts while it is in /tmp
+    environment: *core-env
+    volumes: *core-volumes
+    extra_hosts: *hosts
+    networks:
+      homelab: {}
+      db: {}
+      yeti-internal: {}
+    healthcheck:
+      test: ["CMD", "python", "-m", "yeti.heartbeat"]
+      interval: 30s
+      timeout: 10s
+      start_period: 2m
+      retries: 3
+
+  yeti-valkey:
+    <<: *locked
+    image: valkey/valkey:9-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
+    user: "999:1000"  # the image's valkey user: with no capabilities it can't switch from root
+    # the password goes from the environment into a file in memory, so it is in no argument list
+    command:
+      - sh
+      - -c
+      - >-
+        umask 077 &&
+        printf 'requirepass %s\nappendonly yes\ndir /data\n' "$$VALKEY_PASSWORD" > /tmp/valkey.conf &&
+        exec valkey-server /tmp/valkey.conf
+    tmpfs: ["/tmp:size=1m,mode=1777"]
+    mem_limit: 256m  # timers, tickets and 24 hours of request state for one household
+    environment:
+      TZ: Europe/Dublin
+      VALKEY_PASSWORD: "${YETI_VALKEY_PASSWORD:?}"
+    volumes: ["yeti-valkey:/data"]
+    networks:
+      yeti-internal: {}
+    healthcheck:
+      test: ["CMD-SHELL", 'REDISCLI_AUTH="$$VALKEY_PASSWORD" valkey-cli ping | grep -q PONG']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  yeti-web:
+    <<: *locked
+    image: ghcr.io/kaalaaadmi/yeti-web:${YETI_IMAGE_TAG:?}
+    tmpfs: ["/tmp:size=16m", "/app/apps/web/.next/cache:size=64m,uid=65532,gid=65532"]
+    mem_limit: 512m  # a Node server sending a small app's pages
+    environment:
+      TZ: Europe/Dublin
+      OIDC_ISSUER_URL: "${OIDC_ISSUER_URL:?}"  # for its content security policy
+    networks:
+      homelab: {}
+    healthcheck:
+      test: ["CMD", "/nodejs/bin/node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  yeti-discord:
+    <<: *locked
+    image: ghcr.io/kaalaaadmi/yeti-discord:${YETI_IMAGE_TAG:?}
+    depends_on:
+      yeti-migrate: {condition: service_completed_successfully}
+    tmpfs: ["/tmp:size=128m,mode=1777"]  # `bw`'s data folder
+    mem_limit: 512m  # discord.py, and `bw` (Node) once at start
+    environment:
+      TZ: Europe/Dublin
+      YETI_SECRET_KEY: "${YETI_SECRET_KEY:?}"
+      DATABASE_URL: "${YETI_DATABASE_URL:?}"
+      YETI_WEB_URL: "${YETI_WEB_URL:?}"
+      OIDC_ISSUER_URL: "${OIDC_ISSUER_URL:?}"
+      OIDC_CLIENT_ID: "${OIDC_CLIENT_ID:?}"
+      YETI_TRUSTED_PROXY: "${YETI_TRUSTED_PROXY:?}"
+      YETI_TUNNEL_ADDRESS: "${YETI_TUNNEL_ADDRESS:?}"
+      YETI_BOX_CALLERS: "${YETI_BOX_CALLERS:?}"
+      WEBAUTHN_RP_ID: "${WEBAUTHN_RP_ID:?}"
+      WEBAUTHN_ORIGIN: "${WEBAUTHN_ORIGIN:?}"
+      LITELLM_BASE_URL: "${LITELLM_BASE_URL:-http://litellm:4000}"
+      BW_SERVER: "${BW_SERVER:?}"
+      BW_CLIENTID: "${BW_CLIENTID:?}"
+      BW_CLIENTSECRET: "${BW_CLIENTSECRET:?}"
+      BW_PASSWORD: "${BW_PASSWORD:?}"
+      BW_COLLECTION: "${BW_COLLECTION:-YETI}"
+      YETI_DISCORD_SERVICE_TOKEN: "${YETI_DISCORD_SERVICE_TOKEN:?}"
+      DISCORD_OWNER_ID: "${DISCORD_OWNER_ID:-}"
+      DISCORD_GUILD_ID: "${DISCORD_GUILD_ID:-}"
+      DISCORD_ALLOWED_CHANNEL_IDS: "${DISCORD_ALLOWED_CHANNEL_IDS:-}"
+      DISCORD_ALWAYS_ANSWER_CHANNEL_IDS: "${DISCORD_ALWAYS_ANSWER_CHANNEL_IDS:-}"
+      DISCORD_ALLOW_DMS: "${DISCORD_ALLOW_DMS:-true}"
+      YETI_ENV: "production"
+      VALKEY_URL: "redis://yeti-valkey:6379/0"
+      YETI_CORE_URL: "http://yeti-box:8000"
+    extra_hosts: *hosts
+    networks:
+      homelab:
+        ipv4_address: "${YETI_BOT_ADDRESS:?}"  # listed in YETI_BOX_CALLERS
+      db: {}
+    healthcheck:
+      test: ["CMD", "python", "-m", "yeti.heartbeat"]
+      interval: 30s
+      timeout: 10s
+      start_period: 2m
+      retries: 3
+
+networks:
+  homelab: {external: true}  # Caddy, cloudflared, LiteLLM
+  db: {external: true}  # the shared Postgres
+  yeti-internal: {internal: true}  # Valkey: no way out, and no other project is on it
+
+volumes:
+  yeti-valkey: {}

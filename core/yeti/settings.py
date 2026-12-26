@@ -1,5 +1,6 @@
 """YETI's own settings, loaded from `.env` in the repo root whatever the working folder."""
 
+import os
 from ipaddress import IPv4Address, IPv6Address
 from pathlib import Path
 from typing import Annotated, Literal
@@ -164,6 +165,8 @@ class Settings(BaseSettings):
                 raise MissingSetting("LITELLM_API_KEY")
             self.yeti_web_url = self.yeti_web_url or "http://localhost:3000"
             return self
+        if os.geteuid() == 0:  # the compose file's user is Arnav's to fill in
+            raise BadSetting("core must not run as root: YETI_UID is the vault owner's number")
         if self.yeti_dev_login:  # refused, not ignored: whoever set it expects it to work
             raise BadSetting("YETI_DEV_LOGIN must be off in production")
         for name, value in (

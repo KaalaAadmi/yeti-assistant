@@ -66,6 +66,12 @@ def test_each_bad_setting_stops_start_up_and_is_named(monkeypatch, name, value, 
     assert str(stopped.value).startswith(said)
 
 
+def test_production_will_not_run_as_root(monkeypatch):
+    monkeypatch.setattr("os.geteuid", lambda: 0)
+    with pytest.raises(SystemExit, match="must not run as root"):
+        start(monkeypatch)
+
+
 @pytest.mark.parametrize("name", ["WEBAUTHN_RP_ID", "WEBAUTHN_ORIGIN"])
 def test_webauthn_left_at_its_default_is_refused(monkeypatch, name):
     for key, value in GOOD.items():
