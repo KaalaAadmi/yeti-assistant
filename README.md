@@ -131,7 +131,7 @@ With `YETI_ENV=production`, `core/yeti/network.py` decides who reaches which rou
 (owner screens and `/healthz`), the household's routes, and those for the bot and Home Assistant on the
 box. A new route answers Tailscale only until it is listed, and `tests/test_network.py` fails until it
 is. `core/yeti/limits.py` allows 120 calls a minute a person (600 for pictures) and 10 an address for
-anything unsigned, counted in Valkey. Production also needs `YETI_TRUSTED_PROXY`, and stops at start-up
+anything unsigned, counted in Valkey; the bot's own outbox calls have 600. Production also needs `YETI_TRUSTED_PROXY`, and stops at start-up
 when LiteLLM does not list `yeti-fast`, `yeti-private` or `yeti-embed`. `deploy/litellm.yaml` is an
 example gateway config whose local roles have no fallback. Posters are fetched by core from
 `POSTER_HOSTS` only. None of this applies in development.

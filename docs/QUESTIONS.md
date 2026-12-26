@@ -367,7 +367,8 @@ A, and say "sign out of Authentik too" on a shared computer.
 posters now come through core too, so a wardrobe of 100 items would hit Q82's limit in normal use.
 Option A: picture GETs (wardrobe photo, collage, poster) of a signed-in person count in their own
 bucket of 600 a minute; everything else stays 120. Option B: one bucket of 120, and both apps load
-pictures slowly. Recommend A; it is built, and is one number to change.
+pictures slowly. Recommend A; it is built, and is one number to change. The bot's calls for nobody
+(the outbox: claim up to 20, then ack each) have 600 too, so a backlog after an outage is not sent twice.
 **Waiting for Arnav.**
 
 96. **Callers on the box that are neither Tailscale nor the tunnel.** The Discord bot and Home
@@ -384,3 +385,23 @@ Caddy block rewrites `X-Forwarded-For` from that header. Recommend A; it is buil
 one shared bucket. S4 pins both addresses.
 **Waiting for Arnav.**
 
+98. **Which hosts posters come from.** Core fetches posters only from `POSTER_HOSTS`. Only
+`image.tmdb.org` is in Sherpa's code; music, book, comic and manga covers are whatever address the *arr
+apps hand back, so some may be blank at first. Option A: start with TMDB, and add each host core's log
+names once you trust it (HOME-TESTS 3.15). Option B: any public `https` host, which lets outside
+content choose where core connects. Recommend A; it is built.
+**Waiting for Arnav.**
+
+99. **A health check from the box.** `/healthz` answers Tailscale only, as Q81 says, so a Docker
+healthcheck inside core's container, or a monitor on the box, gets 404 in production. Option A: also
+answer a call that came straight from the box (move it to the box list). Option B: S4's healthcheck
+checks something else, such as the open port. Recommend A; not built, and S4 needs the answer.
+**Waiting for Arnav.**
+
+100. **Arnav's extra reach on the household's routes, through the tunnel.** Some routes are everyone's
+but let Arnav do more: another person's history, devices and conversations, removing someone's device,
+and any room's access list. With Arnav's own sign-in these work from anywhere. Option A: leave it; the
+sign-in is the guard, and approvals still need the device. Option B: those extra powers work only from
+Tailscale, checked in one place. Recommend B before the tunnel is opened; not built, as the spec lists
+only the owner screens.
+**Waiting for Arnav.**

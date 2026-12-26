@@ -65,6 +65,11 @@ Each is one branch review. All of it is built and tested here against fakes.
   fallback" for local roles can't be read by core (Q85).
 - **Done when:** tests show an owner route refused from a public or LAN address, including with a
   forged `X-Forwarded-For`, the rate limit answering 429, and each bad setting stopping start-up.
+- **Done (prompt 48).** Also Part A of that prompt. Details in `docs/m13-s3-plan.md`.
+- From S3, for S4: the compose file sets `YETI_ENV=production` (a test should assert it); fixed
+  addresses for Caddy (`YETI_TRUSTED_PROXY`) and cloudflared (`YETI_TUNNEL_ADDRESS`); the tunnel
+  hostname goes through Caddy; the bot and Home Assistant call core directly; `/healthz` from the box is
+  404 (Q99).
 
 ### S4. Images and the compose project
 - `deploy/compose.yaml`: `yeti` (core), `yeti-worker`, `yeti-valkey` (`appendonly`, TRD "Reminders

@@ -1484,3 +1484,37 @@ Nothing was tried against a real Authentik or a real iPhone.
 **Try it.** `README.md`, "Sign-in with tokens".
 
 **Next.** S3: Tailscale-only routes, the rate limit, start-up checks. Arnav: Q93, Q94, HOME-TESTS 1.10.
+
+## Milestone 13, session 3 (prompt 48): network rules, limits, start-up checks
+
+**Done** (plan in `docs/m13-s3-plan.md`, on `m13-production`).
+- Part A. A second reviewer over S2's late fixes; on a shared phone or browser, one person's replayed
+  action, request cards, late 401 and push token no longer reach the next, and a removal can't be
+  overtaken by an activation. A reinstall on iOS starts signed out. Posters come through core, and the web
+  loads pictures from itself and core only. Cancel at Google after a phone start leads back to the app.
+  Q93 and Q94 answered.
+- Part B, production only. One list in `core/yeti/network.py` of what answers Tailscale only, the
+  household, and the box; anything unlisted is refused outside Tailscale, and a test walks the route
+  table. 120 calls a minute a person, 10 an address unsigned, counted in Valkey. Start-up stops on a
+  missing `YETI_TRUSTED_PROXY`, `YETI_WEB_URL` or model role. `deploy/litellm.yaml`, held by a test.
+- Found on the way: the `wardrobe` Vaultwarden item was never read.
+
+**Reviews.** Part A: no SSRF, leak or auth hole; a re-registered phone got no pushes, a control character
+in a poster address crashed, the poster cache could hold 400 MB, "Can't reach YETI" stayed for the next
+person. All fixed, and offline sign-out no longer waits for core. Part B: no way in from outside Tailscale
+and none round the limit; the gateway config test missed six ways out, and the bot could hit 120 after a
+backlog. Both fixed. Ponytail review of both parts: nothing to change.
+
+**Known limits, not fixed.**
+- An expired token counts as unsigned: after 10 from one address it gets 429, not 401.
+- With `YETI_TUNNEL_ADDRESS` unset, everyone outside shares one unsigned limit (a warning at start-up).
+- Exception text and tracebacks are not redacted in core's log.
+- The iOS device-key delete does not report a failure, so a new install cannot tell if it worked.
+- On Android the sign-in browser may keep the issuer's cookie.
+
+**Not tried.** A real Caddy, cloudflared, Docker network, LiteLLM gateway or iPhone.
+
+**Waiting for Arnav.** Q95 to Q98 (built as recommended), Q99 (S4 needs it), Q100 (before the tunnel opens).
+
+**Next.** S4: images and the compose project.
+
