@@ -157,7 +157,9 @@ def test_nothing_is_published_until_everything_has_passed():
     runs = [step.get("run", "") for step in steps]
     *before, push = steps  # the last step of the last job
     assert push["if"] == "github.ref == 'refs/heads/main'"  # so only after every step before
-    assert not any("if" in s or "continue-on-error" in s for s in before)
+    assert not any("if" in s for s in before + list(jobs.values()))
+    assert "continue-on-error" not in str(jobs) and "|| true" not in str(jobs)
+    assert any("--exit-code 1" in r for r in runs[:-1])
     for marker in ("build core ", "deploy/smoke.sh", "--severity CRITICAL"):
         assert any(marker in r for r in runs[:-1]), marker
     for never in ("docker push", "docker login"):

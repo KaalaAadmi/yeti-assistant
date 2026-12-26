@@ -187,8 +187,9 @@ services:
       HINDSIGHT_API_RERANKER_PROVIDER: local
       HINDSIGHT_API_TENANT_EXTENSION: hindsight_api.extensions.builtin.tenant:ApiKeyTenantExtension
       HINDSIGHT_API_TENANT_API_KEY: "${HINDSIGHT_API_KEY:?}"  # core sends this
-      # Memory Defense: core sets the block rule on each bank (Hindsight has no setting for that).
-      # Pinned here: the screener it runs, and the config API core sets the rule through.
+      # Memory Defense (a card number, key or password is dropped, not stored): every new bank gets
+      # the rule from this template, core sets it again on each write, and the screener is pinned.
+      HINDSIGHT_API_DEFAULT_BANK_TEMPLATE: '{"version":"1","bank":{"memory_defense":{"enabled":true,"rules":[{"on":"sensitive_data","action":"block"}]}}}'
       HINDSIGHT_API_MEMORY_DEFENSE_EXTENSION: "hindsight_api.extensions.builtin.memory_defense_regex:MemoryDefenseRegexExtension"
       HINDSIGHT_API_ENABLE_BANK_CONFIG_API: "true"
       HINDSIGHT_ENABLE_CP: "false"

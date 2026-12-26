@@ -21,6 +21,7 @@ async def test_a_retain_sets_the_banks_defense_first():
     await backend.retain("person-x", "doc", "a fact", "private")  # as `memory_sync` calls it
     await backend.retain("person-x", "doc", "a fact", "private")
     names = [c[0] for c in client.calls]
-    assert names == ["acreate_bank", "aupdate_bank_config", "aretain", "aretain"]
+    # set again each time: the database can be recreated under a running core
+    assert names == ["acreate_bank", "aupdate_bank_config", "aretain"] * 2
     assert client.calls[1][2] == {"memory_defense": DEFENSE}
     assert DEFENSE["enabled"] and DEFENSE["rules"] == [{"on": "sensitive_data", "action": "block"}]

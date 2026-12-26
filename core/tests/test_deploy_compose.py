@@ -1,6 +1,7 @@
 """The box's compose project, held to its rules: what is published, who is on which network, what
 each container may do, and that every setting reaches the service that reads it."""
 
+import json
 import os
 import re
 from pathlib import Path
@@ -8,6 +9,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from yeti.memory import DEFENSE
 from yeti.settings import Settings
 
 ROOT = Path(__file__).parents[2]
@@ -228,8 +230,8 @@ HINDSIGHT_OFF = {
     "FASTMCP_SHOW_SERVER_BANNER": "false",
     "DO_NOT_TRACK": "1",
 }
-# Memory Defense: the policy is per bank (core sets it; Hindsight has no setting for that), so what
-# the box can pin is the screener and the door core sets it through.
+# Memory Defense: on every new bank by the server's template, and set again by core on each write;
+# the screener it runs and the config API core sets it through are pinned too.
 HINDSIGHT_ON = {
     "HINDSIGHT_API_MEMORY_DEFENSE_EXTENSION": (
         "hindsight_api.extensions.builtin.memory_defense_regex:MemoryDefenseRegexExtension"
@@ -241,6 +243,8 @@ HINDSIGHT_ON = {
 def test_memory_defense_is_on_by_our_choice_not_hindsights_default():
     got = env("yeti-hindsight")
     assert {k: got.get(k) for k in HINDSIGHT_ON} == HINDSIGHT_ON
+    template = json.loads(got["HINDSIGHT_API_DEFAULT_BANK_TEMPLATE"])
+    assert template == {"version": "1", "bank": {"memory_defense": DEFENSE}}
 
 
 def test_every_outward_option_of_hindsight_is_off():

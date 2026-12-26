@@ -23,6 +23,16 @@ async def main(what: str) -> int:
             if "credit_card" not in str(err):
                 raise
         print("ok    Hindsight refuses a card number")
+        # a bank core never configured: the server's template alone must protect it
+        await memory._client.acreate_bank("person-untouched", name="untouched")
+        try:
+            await memory._client.aretain("person-untouched", "The card is 4111 1111 1111 1111.")
+            print("FAIL  a new bank stored a card number")
+            return 1
+        except Exception as err:
+            if "credit_card" not in str(err):
+                raise
+        print("ok    a bank core never set up refuses one too")
     held = [f.text for f in await memory.facts(BANK, 10)]
     ok = held == [FACT] and FACT in " ".join(await memory.recall(BANK, "what tea", 2000, True))
     print(("ok    " if ok else "FAIL  ") + f"the memory is there ({what})")

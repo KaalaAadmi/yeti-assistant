@@ -18,12 +18,12 @@ def twice(found: list[str]) -> list[str]:
 
 
 def test_no_step_number_is_used_twice():
-    steps = numbers(r"^- \[ \] \*\*(\d+\.\d+) ", STEPS)
+    steps = numbers(r"^- \[[ x]\] \*\*(\d+\.\d+) ", STEPS)
     assert steps and twice(steps) == []
 
 
 def test_every_step_is_in_the_results_log_once():
-    steps = numbers(r"^- \[ \] \*\*(\d+\.\d+) ", STEPS)
+    steps = numbers(r"^- \[[ x]\] \*\*(\d+\.\d+) ", STEPS)
     logged = numbers(r"^\| (\d+\.\d+) ", LOG)
     assert twice(logged) == []
     assert logged == steps  # the same steps, in the order they are run
