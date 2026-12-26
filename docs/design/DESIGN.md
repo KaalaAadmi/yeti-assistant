@@ -265,7 +265,8 @@ and Settings live under More. A guest sees no tab bar.
 | Register this iPhone | what the key is, Face ID, what happens if Face ID changes |
 | Simulator | "Approvals need a real iPhone" with a failed orb, and nothing else blocked |
 | Lock screen | content-free notices only: "Something needs your approval", "Reminder", "Your morning brief is ready" |
-| Offline | a red bar "Can't reach YETI. Is Tailscale on?", a failed request with Try again, queued messages |
+| Offline | a red bar "Can't reach YETI. Check your connection.", a failed request with Try again, queued messages. Household members don't need Tailscale |
+| Owner without Tailscale | House screens (People, Connectors, Services, System, Usage, Proposals, Wardrobe), the space panel in Media and the buttons that change them show one line, "Turn on Tailscale to open this", instead of an error. History and the device list show "Only yours. Turn on Tailscale to see everyone's." above the list. Core says which it is (`GET /v1/me`, `via_tailscale`); the app asks again when it comes to the front. The web app does the same |
 | Partner Approvals, Flatmate Home, Guest Chat | role variants |
 | More | a hub, in grouped lists: Yours (Lists, Reminders, Notes, Memory, Media), House for the owner only (People, Connectors, History, Proposals), then Settings |
 | Chats | the conversation list: search, Today/Yesterday, a live orb on a running chat, a lock on private chats. The Chat tab opens the latest chat; the list sits one step back. |

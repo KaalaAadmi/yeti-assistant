@@ -47,7 +47,7 @@ function world(over: { access?: object; idNonce?: string; routes?: Record<string
       reply({ issuer: ISSUER, authorization_endpoint: `${ISSUER}authorize`, token_endpoint: `${ISSUER}token`, revocation_endpoint: `${ISSUER}revoke` }),
     "POST /application/o/yeti/token": (c) => (w.refuse && c.body.includes("grant_type=refresh_token") ? reply({ error: "invalid_grant" }, 400) : answer()),
     "POST /application/o/yeti/revoke": () => reply({}),
-    "GET /v1/me": signed(() => reply({ id: "1", display_name: "Arnav", role: "owner", personality: "composed", address: null, discord_linked: false })),
+    "GET /v1/me": signed(() => reply({ id: "1", display_name: "Arnav", role: "owner", personality: "composed", address: null, discord_linked: false, via_tailscale: true })),
     "GET /v1/devices": signed(() => reply([])),
     "GET /v1/passkeys": signed(() => reply({ count: 1, items: [{ id: "k1", status: "active", created_at: "2026-12-01T10:00:00Z" }] })),
     "GET /v1/approvals": signed(() => reply([])),
@@ -494,4 +494,20 @@ test("a sign-in that fails offers no page the tunnel doesn't serve", async () =>
   await visit(authPage, "/auth?code=theirs&state=theirs");
   await screen.findByRole("alert");
   doneOnThisPage();
+});
+
+test("off Tailscale the owner's screens say so, reach screens say what they show, until it is back", async () => {
+  let via = false;
+  const w = world({ routes: { "GET /v1/me": () => reply({ id: "1", display_name: "Arnav", role: "owner", personality: "composed", address: null, discord_linked: false, via_tailscale: via }) } });
+  await signIn(w);
+  await waitFor(() => expect(nav.replaced).toEqual(["/"]));
+  await visit(shell);
+  await userEvent.click(await screen.findByRole("button", { name: "Usage" }));
+  expect(await screen.findByText("Turn on Tailscale to open this")).toBeInTheDocument();
+  expect(at(w, "/v1/usage")).toHaveLength(0);
+  await userEvent.click(screen.getByRole("button", { name: "History" }));
+  expect(await screen.findByText("Only yours. Turn on Tailscale to see everyone's.")).toBeInTheDocument();
+  via = true;
+  window.dispatchEvent(new Event("focus"));
+  await waitFor(() => expect(screen.queryByText(/Only yours/)).not.toBeInTheDocument());
 });

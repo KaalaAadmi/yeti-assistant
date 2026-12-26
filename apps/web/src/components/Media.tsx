@@ -2,6 +2,7 @@
 
 import { Plus, Search } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Shut } from "./Away";
 
 import { api } from "@/api/client";
 import { lowSpace, MEDIA_KIND_LABEL, MEDIA_KINDS } from "@yeti/api-client";
@@ -63,14 +64,14 @@ export function Media({ me }: { me: Me }) {
         setDemo(Boolean(r.data.fake));
       }
       if (d.data) setDownloads(items(d.data.downloads, isDownload));
-      if (me.role === "owner") {
+      if (me.role === "owner" && !me.away) {
         const s = await client.GET("/v1/media/space");
         if (s.data && isSpace(s.data)) setSpace(s.data);
       }
     } catch {
       setNote("I can't reach Sherpa right now.");
     }
-  }, [me.role]);
+  }, [me.role, me.away]);
 
   useEffect(() => {
     void load();
@@ -185,7 +186,14 @@ export function Media({ me }: { me: Me }) {
         )}
       </section>
 
-      {me.role === "owner" && space && (
+      {me.away && (
+        <section aria-label="Space">
+          <h2 className="caption">Space</h2>
+          <Shut />
+        </section>
+      )}
+
+      {!me.away && me.role === "owner" && space && (
         <section aria-label="Space">
           <h2 className="caption">Space</h2>
           <div className="card">

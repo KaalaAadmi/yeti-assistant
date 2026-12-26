@@ -94,6 +94,9 @@ export function Services({ me }: { me: Me }) {
   );
 }
 
+const backupLine = (b: components["schemas"]["LastBackup"] | null) =>
+  !b ? "No report yet" : `${b.ok ? "OK" : `Failed at: ${b.step}`}, ${new Date(b.at).toLocaleString("en-IE", { timeZone: "Europe/Dublin", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`;
+
 export function System({ me }: { me: Me }) {
   const { data, note, load } = useRead<SystemData>(useCallback(() => api(me.role).GET("/v1/system"), [me.role]));
   return (
@@ -111,6 +114,15 @@ export function System({ me }: { me: Me }) {
                   <span className={`chip ${c.up ? "ok" : "warn-chip"}`}>{c.up ? "Up" : "Down"}</span>
                 </li>
               ))}
+            </ul>
+          </section>
+          <section className="card" aria-label="Backups">
+            <h2>Backups</h2>
+            <ul className="rows">
+              <li className="row">
+                <div className="grow">Last backup</div>
+                <span className={`chip${data.backup?.ok ? " ok" : data.backup ? " warn-chip" : ""}`}>{backupLine(data.backup)}</span>
+              </li>
             </ul>
           </section>
           <section className="card" aria-label="Connectors">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { OnlyYours } from "./Away";
 
 import { api } from "@/api/client";
 import { askedAgain } from "@/auth";
@@ -155,6 +156,7 @@ export function Settings({ me }: { me: Me }) {
       </div>
       <div className="card settings">
         <h2>Devices &amp; passkeys</h2>
+        <OnlyYours me={me} />
         {devices.length === 0 && <p className="muted">No phones registered for approvals yet.</p>}
         {devices.map((d) => (
           <div key={d.id} className="setting">

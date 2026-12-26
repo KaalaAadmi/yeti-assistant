@@ -20,7 +20,7 @@ beforeEach(() => {
   window.sessionStorage.clear();
   data = {
     "/v1/services": { connectors: [row("wardrobe", "fake"), row("home-assistant", "live")], found: [{ name: "Mealie", box: "K8 Plus", port: 9925 }], scan_available: true, demo: true } satisfies S["Services"],
-    "/v1/system": { checks: [{ name: "Database", up: true }, { name: "Valkey", up: false }], connectors: [row("tfi", "off (unreachable)")] } satisfies S["System"],
+    "/v1/system": { checks: [{ name: "Database", up: true }, { name: "Valkey", up: false }], connectors: [row("tfi", "off (unreachable)")], backup: { at: "2026-12-22T02:30:00Z", ok: true, step: null, ok_at: "2026-12-22T02:30:00Z" } } satisfies S["System"],
     "/v1/usage": { month: "2026-12", turns: 12, private_turns: 3, roles: [{ role: "yeti-fast", turns: 9 }], spend_usd: null, budget_usd: null } satisfies S["Usage"],
     "/v1/auth/config": { dev_login: true, issuer: null, client_id: null },
     "/v1/dev/users": [{ id: "1", display_name: "Arnav", role: "owner" }, { id: "2", display_name: "Marco", role: "flatmate" }] satisfies S["DevUser"][],
@@ -64,6 +64,7 @@ test("System shows what is down, and offers no restart", async () => {
   expect((await screen.findByText("Valkey")).closest("li")).toHaveTextContent("Down");
   expect(screen.getByText("Database").closest("li")).toHaveTextContent("Up");
   expect(screen.getByText("Unreachable")).toBeInTheDocument();
+  expect(screen.getByText("Last backup").closest("li")).toHaveTextContent("OK, 22 Dec");
   expect(screen.queryByRole("button", { name: /restart/i })).not.toBeInTheDocument();
 });
 

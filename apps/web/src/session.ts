@@ -1,6 +1,7 @@
 // Who is using this tab, when it is the dev login: the picked role, sent as X-Dev-User. A production
 // build has none; sign-in with the house account is auth.ts.
-export type Me = { role: string; name: string };
+/** `away`: the owner, and core says this request did not come over Tailscale. */
+export type Me = { role: string; name: string; away?: boolean };
 
 const KEY = "yeti.dev-user";
 

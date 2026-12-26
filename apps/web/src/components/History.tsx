@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/api/client";
 import type { components } from "@yeti/api-client";
 import { CHANNEL, clockTime } from "@yeti/api-client";
+import { OnlyYours } from "./Away";
 import type { Me } from "@/session";
 
 type Entry = components["schemas"]["HistoryEntry"];
@@ -43,6 +44,7 @@ export function History({ me }: { me: Me }) {
           ))}
         </div>
       </div>
+      <OnlyYours me={me} />
       {rows && shown.length === 0 && <p className="muted">Nothing yet.</p>}
       {shown.length > 0 && (
         <div className="card history">

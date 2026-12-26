@@ -13,6 +13,7 @@ import { hasMethod } from "@yeti/api-client";
 import { type Me, getMe } from "@/session";
 
 import { Approvals } from "./Approvals";
+import { Shut } from "./Away";
 import { Chat } from "./Chat";
 import { Connectors } from "./Connectors";
 import { History } from "./History";
@@ -84,6 +85,9 @@ function useWaiting(me: Me | null): number {
   return n;
 }
 
+const meOf = (d: { role: string; display_name: string; via_tailscale?: boolean }): Me =>
+  ({ role: d.role, name: d.display_name, away: d.role === "owner" && d.via_tailscale === false });
+
 export function Shell() {
   const [me, setMeState] = useState<Me | null>(null);
   const [ready, setReady] = useState(false);
@@ -111,6 +115,15 @@ export function Shell() {
     return off;
   }, []);
 
+  // Tailscale is switched on and off outside this tab: ask again each time it comes back
+  useEffect(() => {
+    const again = () => {
+      if (session.signedIn()) void api().GET("/v1/me").then(({ data }) => data && setMeState(meOf(data))).catch(() => {});
+    };
+    window.addEventListener("focus", again);
+    return () => window.removeEventListener("focus", again);
+  }, []);
+
   async function load() {
     setUnreachable(false);
     try {
@@ -120,7 +133,7 @@ export function Shell() {
       }
       const { data } = await api().GET("/v1/me");
       if (data) {
-        const mine = { role: data.role, name: data.display_name };
+        const mine = meOf(data);
         setMeState(mine);
         const after = window.sessionStorage.getItem("yeti.after");
         window.sessionStorage.removeItem("yeti.after");
@@ -162,6 +175,8 @@ export function Shell() {
   }
   if (!me) return <SignIn note={note} onPick={(next) => { setNote(null); setMeState(next); }} />;
   const guest = me.role === "guest";
+  const shut = !!me.away && OWNER_ONLY.includes(page);
+  const view = shut ? null : page;
   const go = (p: Page) => {
     setRoutine(null);
     setPage(p);
@@ -213,25 +228,26 @@ export function Shell() {
             This browser can&apos;t approve anything yet. <button onClick={() => { setOfferKey(false); go("approvals"); }}>Add its passkey</button>
           </p>
         )}
-        {page === "chat" && <Chat me={me} onEdit={(d) => { setRoutine(d); setPage("routines"); }} />}
-        {page === "today" && <TodayScreen me={me} />}
-        {page === "home" && <Home me={me} />}
-        {page === "routines" && <Lights me={me} edit={routine} />}
-        {page === "media" && <Media me={me} />}
-        {page === "approvals" && <Approvals me={me} />}
-        {page === "history" && <History me={me} />}
-        {page === "notes" && <Notes me={me} />}
-        {page === "reminders" && <Reminders me={me} />}
-        {page === "lists" && <Lists me={me} />}
-        {page === "memory" && <Memory me={me} />}
-        {page === "proposals" && <Proposals me={me} />}
-        {page === "settings" && <Settings me={me} />}
-        {page === "people" && <People me={me} />}
-        {page === "wardrobe" && me.role === "owner" && <Wardrobe me={me} />}
-        {page === "connectors" && <Connectors me={me} />}
-        {page === "services" && me.role === "owner" && <Services me={me} />}
-        {page === "system" && me.role === "owner" && <System me={me} />}
-        {page === "usage" && me.role === "owner" && <Usage me={me} />}
+        {shut && <Shut />}
+        {view === "chat" && <Chat me={me} onEdit={(d) => { setRoutine(d); setPage("routines"); }} />}
+        {view === "today" && <TodayScreen me={me} />}
+        {view === "home" && <Home me={me} />}
+        {view === "routines" && <Lights me={me} edit={routine} />}
+        {view === "media" && <Media me={me} />}
+        {view === "approvals" && <Approvals me={me} />}
+        {view === "history" && <History me={me} />}
+        {view === "notes" && <Notes me={me} />}
+        {view === "reminders" && <Reminders me={me} />}
+        {view === "lists" && <Lists me={me} />}
+        {view === "memory" && <Memory me={me} />}
+        {view === "proposals" && <Proposals me={me} />}
+        {view === "settings" && <Settings me={me} />}
+        {view === "people" && <People me={me} />}
+        {view === "wardrobe" && me.role === "owner" && <Wardrobe me={me} />}
+        {view === "connectors" && <Connectors me={me} />}
+        {view === "services" && me.role === "owner" && <Services me={me} />}
+        {view === "system" && me.role === "owner" && <System me={me} />}
+        {view === "usage" && me.role === "owner" && <Usage me={me} />}
       </div>
     </div>
   );
