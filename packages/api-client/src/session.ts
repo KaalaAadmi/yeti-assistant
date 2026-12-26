@@ -170,7 +170,7 @@ export function createSession({ store, refresh, revoke, onEnd, onAccount, awake 
         const second = access && access.token !== first ? access.token : await renew();
         if (!second || held?.sub !== asker) return response;
         const again = await send(second);
-        if (again.status === 401 && !again.headers.get("X-YETI-Account")) {
+        if (again.status === 401 && !again.headers.get("X-YETI-Account") && access?.token === second) {
           await end();
           onEnd();
         }

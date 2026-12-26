@@ -308,6 +308,8 @@ class MemoryAccess:
             self.phone_rows[device_id]["last_seen"] = datetime.now(UTC)
 
     async def set_push_token(self, device_id, token):
+        if token:
+            await self.clear_push_token(token)
         if device_id in self.phone_rows:
             self.phone_rows[device_id]["push_token"] = token
 

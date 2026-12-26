@@ -302,11 +302,12 @@ class DeviceKeys:
     async def activate(self, device_id: UUID, user_id: UUID) -> bool:
         """Activate a pending key, which then replaces the person's old active phone of that
         platform. A key that is not pending, or is someone else's, is left alone."""
-        if not await self._store.activate_passkey(device_id, user_id):
-            mine = await self._store.phones(user_id)
-            if not any(p["id"] == device_id and p["status"] == "pending" for p in mine):
-                return False
-            await self._store.activate_phone_key(device_id, user_id)
+        async with self.locks[user_id]:  # a removal can't land between the check and the write
+            if not await self._store.activate_passkey(device_id, user_id):
+                mine = await self._store.phones(user_id)
+                if not any(p["id"] == device_id and p["status"] == "pending" for p in mine):
+                    return False
+                await self._store.activate_phone_key(device_id, user_id)
         if self.live:
             await self.live.emit(
                 [user_id],

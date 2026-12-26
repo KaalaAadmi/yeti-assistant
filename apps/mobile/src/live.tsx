@@ -25,6 +25,8 @@ export function LiveProvider({ children, lingerMs = LINGER_MS }: { children: Rea
   const [epoch, setEpoch] = useState(0); // bumped on foreground to open a fresh socket
   const role = me?.role;
   const listeners = useRef(new Set<Listener>());
+  // the provider outlives a sign-out, so one person's cards are dropped for the next
+  useEffect(() => setRequests({}), [me?.role, me?.name]);
   const on = useCallback((listener: Listener) => {
     listeners.current.add(listener);
     return () => void listeners.current.delete(listener);

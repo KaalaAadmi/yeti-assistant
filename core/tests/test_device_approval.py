@@ -249,6 +249,41 @@ def test_a_key_that_is_not_pending_cannot_be_activated(make_settings, monkeypatc
         assert statuses(client) == {}
 
 
+def test_activation_waits_for_a_removal_that_is_under_way(make_settings, monkeypatch):
+    """Without the person's lock, a key removed between the check and the write came back."""
+    client, _, access, _ = world(make_settings, monkeypatch)
+    with client:
+        keys = client.app.state.device_keys
+        phone_for(client, ARNAV)
+        new = add_phone(client, ARNAV)
+        owner = next(u.id for u in access.users.users.values() if u.role == "owner")
+
+        async def race() -> None:
+            async with keys.locks[owner]:
+                activating = asyncio.create_task(keys.activate(UUID(new.device_id), owner))
+                await asyncio.sleep(0.05)
+                assert not activating.done()
+            assert await activating
+
+        asyncio.run(race())
+
+
+def test_a_push_token_is_on_one_phone_only(make_settings, monkeypatch):
+    """The next person on a phone must not get the last person's pushes."""
+    client, _, access, _ = world(make_settings, monkeypatch)
+    with client:
+        arnav, marco = phone_for(client, ARNAV), phone_for(client, MARCO)
+        for headers, phone in ((ARNAV, arnav), (MARCO, marco)):
+            got = client.put(
+                f"/v1/devices/{phone.device_id}/push-token",
+                json={"token": "apns-one-handset"},
+                headers=headers,
+            )
+            assert got.status_code == 200
+        rows = {str(d): r.get("push_token") for d, r in access.phone_rows.items()}
+        assert rows == {arnav.device_id: None, marco.device_id: "apns-one-handset"}
+
+
 # --- announcements --------------------------------------------------------------------------
 
 

@@ -191,6 +191,7 @@ test("a refused refresh shows the sign-in again and clears everything", async ()
   await screen.findByRole("button", { name: "Sign in" });
   expect([...store.keys()]).toEqual(["yeti.signed-out"]);
   expect(w.calls("/v1/me")).toHaveLength(0);
+  expect(screen.queryByText(/can't reach/i)).toBeNull(); // refused is not "core is off"
 });
 
 test("core off at start-up says so and offers to try again, without signing out", async () => {
@@ -382,4 +383,34 @@ test("removing your own last phone from your People page warns first too", async
   expect(w.calls("/v1/devices/d1")).toHaveLength(0);
   fireEvent.press(screen.getByRole("button", { name: "Remove anyway" }));
   await waitFor(() => expect(w.calls("/v1/devices/d1")).toHaveLength(1));
+});
+
+test("an action asked for before the sign-in ended is not replayed as whoever signs in next", async () => {
+  store.set("yeti.session", JSON.stringify({ refresh: "r0", sub: "arnav" }));
+  const w = world({
+    routes: {
+      "DELETE /v1/devices/d1": () => {
+        const refused = OLD();
+        refused.headers.set("X-YETI-Sign-In-Again", "1");
+        return refused;
+      },
+    },
+  });
+  await open("/settings");
+  fireEvent.press(await screen.findByRole("button", { name: "Remove" }));
+  await screen.findByText(/your last way to approve/);
+  const sheet = jest.mocked(WebBrowser.openAuthSessionAsync).getMockImplementation()!;
+  jest.mocked(WebBrowser.openAuthSessionAsync).mockImplementationOnce(async (...args) => {
+    // the first person's session ends while the sheet is open, and someone else types their login
+    await act(async () => void fireEvent.press(screen.getByRole("button", { name: "Sign out Arnav" })));
+    await waitFor(() => expect(store.get("yeti.session")).toBeUndefined());
+    w.becomes("marco");
+    return sheet(...args);
+  });
+  fireEvent.press(screen.getByRole("button", { name: "Remove anyway" }));
+  // the answer is thrown away: nothing is kept, nothing replayed, and the sign-in screen stays
+  await waitFor(() => expect(w.calls(`${AT}/revoke`)).toHaveLength(2));
+  await screen.findByRole("button", { name: "Sign in" });
+  expect(store.get("yeti.session")).toBeUndefined();
+  expect(w.calls("/v1/devices/d1")).toHaveLength(1);
 });

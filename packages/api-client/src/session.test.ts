@@ -332,3 +332,17 @@ describe("the issuer's answers", () => {
     expect(String(net.mock.calls[0][1]?.body)).toBe("token=r&token_type_hint=refresh_token&client_id=app");
   });
 });
+
+it("a retry that fails after someone else signed in leaves their sign-in alone", async () => {
+  const w = world();
+  await w.signIn();
+  let calls = 0;
+  w.net.mockImplementation(async () => {
+    if (++calls === 2) await w.session.start({ access_token: "a9", refresh_token: "r9", expires_in: 600 }, "them");
+    return new Response("{}", { status: 401 });
+  });
+  expect((await w.fetch(`${CORE}/v1/me`)).status).toBe(401);
+  expect(calls).toBe(2);
+  expect(w.onEnd).not.toHaveBeenCalled();
+  expect(w.saved()).toEqual({ refresh: "r9", sub: "them" });
+});

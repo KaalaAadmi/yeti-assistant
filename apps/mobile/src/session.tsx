@@ -4,7 +4,7 @@ import * as Notifications from "expo-notifications";
 import * as SecureStore from "expo-secure-store";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AppState } from "react-native";
-import { createApi, createSession, UNREACHABLE, type Session } from "@yeti/api-client";
+import { createApi, createSession, UNREACHABLE, type Session, RefusedRefresh } from "@yeti/api-client";
 
 import { API_URL } from "./config";
 import DeviceKey from "../modules/device-key";
@@ -124,9 +124,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         }
         const raw = __DEV__ ? await SecureStore.getItemAsync(USER) : null;
         if (live) setMe(raw ? (JSON.parse(raw) as Me) : null);
-      } catch {
+      } catch (error) {
         // a locked Keychain or a core that is off is not "signed out": say so and offer to retry
-        if (live) setProblem(UNREACHABLE);
+        if (live && !(error instanceof RefusedRefresh)) setProblem(UNREACHABLE);
       }
     })();
     return () => {
@@ -160,8 +160,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   /** Signs in again. False when it didn't happen, or brought someone else. */
   const signInAgain = useCallback(async () => {
+    const asker = tokens.sub(); // the session can end while the sheet is open
     const got = await askIssuer(true);
     if (!got) return false;
+    if (tokens.sub() !== asker) {
+      // that sign-in ended, and whoever typed just now asked for none of this: keep nothing
+      if (got.answer.refresh_token) void server.revoke(got.answer.refresh_token).catch(() => {});
+      return false;
+    }
     if (!(await tokens.start(got.answer, got.sub, got.authTime))) return true;
     // someone else signed in: nothing of the first person's carries over, the action least of all
     await forgetPerson();
