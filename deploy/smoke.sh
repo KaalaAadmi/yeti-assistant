@@ -129,6 +129,14 @@ sql() { compose exec -T postgres psql -qtA -U postgres -v ON_ERROR_STOP=1 -d "$1
 sql yeti "INSERT INTO users (id, display_name, role) VALUES (gen_random_uuid(), 'Smoke Flatmate', 'flatmate')"
 client seed tailnet
 compose exec -T yeti python /smoke/memory.py seed || fail "memory does not work"
+compose exec -T yeti sh -c 'mkdir -p /vault/YETI/Memory && printf "%s\n" "---" "tag: private" "---" "Smoke imports this." >/vault/YETI/Memory/smoke.md'
+for want in 1 0; do # the box's one-off import, and running it again
+  out=$(compose exec -T yeti python -m yeti.memory_import) && grep -qF "Imported $want " <<<"$out" || fail "the memory import: $out"
+done
+if [ "$(uname)" = Linux ]; then # the contract core relies on, against Hindsight as compose.yaml runs it
+  ip=$(docker inspect -f '{{(index .NetworkSettings.Networks "yeti-smoke-memory").IPAddress}}' "$(compose ps -q yeti-hindsight)")
+  (cd ../core && HINDSIGHT_TEST_URL="http://$ip:8888" HINDSIGHT_TEST_API_KEY="$secret" uv run pytest -q tests/test_hindsight_contract.py) || fail "the Hindsight contract"
+fi
 compose exec -T yeti-backup python -m yeti.backup now || fail "the backup failed"
 # the newest: the job also makes one when it first starts, before anything was seeded
 folder=$(compose exec -T yeti-backup sh -c 'ls /backups | tail -1' | tr -d '\r')

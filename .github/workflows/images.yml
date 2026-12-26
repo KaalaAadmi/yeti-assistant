@@ -84,6 +84,8 @@ jobs:
           build web -f deploy/web.Dockerfile
           build migrate -f deploy/migrate.Dockerfile
           build backup -f deploy/python.Dockerfile --target backup
+      - name: Tools for the Hindsight contract test
+        run: pipx install uv==0.14.0
       - name: Production-like run of those images
         run: deploy/smoke.sh "$REGISTRY" "$GITHUB_SHA"
       - name: Scan for critical findings
