@@ -169,3 +169,27 @@ def test_none_of_the_outside_callers_counts_as_tailscale(who):
 
     assert not from_tailscale(Conn(*OUTSIDE[who]), ip_address(CADDY))
     assert from_tailscale(Conn(CADDY, TAILNET), ip_address(CADDY))
+
+
+def test_nothing_a_partner_is_refused_as_not_theirs_is_on_the_tunnel(make_settings, monkeypatch):
+    """Catches an owner check written inside a handler, which the walk above can't see."""
+    client, *_ = boot(make_settings, monkeypatch)
+    with client:
+        partner = {"X-Dev-User": "partner"}
+        refused = [
+            entry
+            for entry in sorted(network.TUNNEL)
+            if entry.startswith("GET ") and "{" not in entry
+            if client.get(entry.split()[1], headers=partner).status_code == 403
+        ]
+    assert refused == []
+
+
+@pytest.mark.parametrize("path", ["/v1/chat", "/v1/events/ticket"])
+@pytest.mark.parametrize("who", ["internet via the tunnel", "the home network"])
+def test_speaking_for_a_discord_user_works_only_from_the_box(production, path, who):
+    peer, headers = OUTSIDE[who]
+    bot = {"x-discord-user-id": "123", "authorization": "Bearer the-bots-token"}
+    got = ask(production, peer, headers | bot, "POST", path)
+    assert (got.status_code, got.content) == (404, b'{"detail":"Not Found"}')
+    assert ask(production, BOT, bot, "POST", path).status_code != 404

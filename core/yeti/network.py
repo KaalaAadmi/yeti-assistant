@@ -53,6 +53,7 @@ TAILSCALE_ONLY = NOT_BUILT_YET | _routes("""
     GET /v1/services
     GET /v1/system
     GET /v1/usage
+    GET /v1/media/space
     GET /v1/health/connectors
     POST /v1/admin/credentials/reload
     GET /v1/proposals
@@ -140,7 +141,6 @@ TUNNEL = _routes("""
     POST /v1/media/requests
     GET /v1/media/requests
     GET /v1/media/downloads
-    GET /v1/media/space
     GET /v1/notes
     GET /v1/notes/{note_id}
     POST /v1/notes
@@ -196,6 +196,8 @@ def allowed(conn: HTTPConnection, route: str | None) -> bool:
     proxy = conn.app.state.settings.yeti_trusted_proxy
     if from_tailscale(conn, proxy):
         return True
+    if "x-discord-user-id" in conn.headers:  # only the bot names who it speaks for
+        return route in TUNNEL | BOX and came_straight(conn, proxy)
     return route in TUNNEL or (route in BOX and came_straight(conn, proxy))
 
 
