@@ -50,8 +50,9 @@ def test_who_is_on_which_network():
         "yeti": ["db", "homelab", "yeti-internal", "yeti-memory"],
         "yeti-worker": ["db", "homelab", "yeti-internal", "yeti-memory"],
         "yeti-hindsight": ["yeti-memory"],
-        "yeti-backup": ["db", "yeti-internal"],
-        "yeti-restore": ["db", "yeti-internal"],
+        # they hold every private row and the vault, so neither has a way out
+        "yeti-backup": ["yeti-internal", "yeti-memory"],
+        "yeti-restore": ["yeti-internal", "yeti-memory"],
         "yeti-valkey": ["yeti-internal"],
         "yeti-web": ["homelab"],
         "yeti-discord": ["homelab"],
@@ -204,6 +205,7 @@ def test_the_bot_has_almost_nothing():
 
 HINDSIGHT_OFF = {
     "HINDSIGHT_ENABLE_CP": "false",  # no control panel
+    "HINDSIGHT_API_LOG_LEVEL": "warning",  # at info it logs the start of each question
     "HINDSIGHT_API_MCP_ENABLED": "false",  # no second way in
     "HINDSIGHT_API_LLM_TRACE_ENABLED": "false",  # no copies of prompts and replies
     "HINDSIGHT_API_OTEL_TRACES_ENABLED": "false",
@@ -272,6 +274,7 @@ def test_a_restore_refuses_while_anything_that_reads_or_writes_the_data_runs():
     """The backup job too: it would copy a half-restored database and then prune a good copy."""
     script = (ROOT / "deploy/restore.sh").read_text()
     assert "ps -q --status running yeti yeti-worker yeti-hindsight yeti-backup)" in script
+    assert '*) echo "usage:' in script  # a mistyped --drill must not restore for real
 
 
 def example_names() -> list[str]:

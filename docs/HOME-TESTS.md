@@ -485,8 +485,10 @@ Marks:
      which opens the app and says nothing was connected. (m13)
 
 - [ ] **3.14 Monthly restore drill (m13).** Once a month: restore last night's folder from Backrest into a
-  temporary folder, copy it into `YETI_BACKUP_DIR`, and do step 1.15.3 with it, so the copy that left the
-  box is what gets proved. Into the scratch databases only, never over the real ones.
+  temporary folder, copy it into `YETI_BACKUP_DIR` as `drill-<name>`, `sudo chown -R yeti-backup: ` it, and
+  do step 1.15.3 with that name, so the copy that left the box is what gets proved. Into the scratch
+  databases only, never over the real ones. Then delete `drill-<name>` and the temporary folder: both hold
+  the dumps in the clear.
 
 ---
 

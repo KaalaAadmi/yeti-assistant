@@ -188,6 +188,7 @@ services:
       HINDSIGHT_API_TENANT_EXTENSION: hindsight_api.extensions.builtin.tenant:ApiKeyTenantExtension
       HINDSIGHT_API_TENANT_API_KEY: "${HINDSIGHT_API_KEY:?}"  # core sends this
       HINDSIGHT_ENABLE_CP: "false"
+      HINDSIGHT_API_LOG_LEVEL: warning  # at info it logs the start of each question
       HINDSIGHT_API_MCP_ENABLED: "false"
       HINDSIGHT_API_LLM_TRACE_ENABLED: "false"
       HINDSIGHT_API_OTEL_TRACES_ENABLED: "false"
@@ -229,7 +230,7 @@ services:
       VALKEY_URL: "redis://:${YETI_VALKEY_PASSWORD:?}@yeti-valkey:6379/0"
     volumes: ["${YETI_VAULT_DIR:?}:/vault:ro", "${YETI_BACKUP_DIR:?}:/backups"]
     networks:
-      db: {}
+      yeti-memory: {}  # Postgres, and no way out
       yeti-internal: {}
     healthcheck:
       test: ["CMD", "python", "-m", "yeti.heartbeat"]
@@ -256,7 +257,7 @@ services:
       RESTORE_OWNER: "${YETI_UID:?}:${YETI_GID:?}"
     volumes: ["${YETI_VAULT_DIR:?}:/vault", "${YETI_BACKUP_DIR:?}:/backups:ro"]
     networks:
-      db: {}
+      yeti-memory: {}  # Postgres, and no way out
       yeti-internal: {}
 
   yeti-web:

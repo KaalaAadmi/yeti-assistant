@@ -14,7 +14,7 @@ label=yeti.agent=1
 compose() { docker compose -p yeti-smoke --env-file "$work/env" -f "$work/compose.yaml" -f compose.smoke.yaml --project-directory . "$@"; }
 cleanup() {
   code=$?
-  [ $code -eq 0 ] || compose logs --no-color --tail 40 yeti yeti-worker caddy || true
+  [ $code -eq 0 ] || compose logs --no-color --tail 40 yeti yeti-worker yeti-hindsight yeti-backup postgres litellm caddy || true
   compose down -v --remove-orphans >/dev/null 2>&1 || true
   for n in ${made[@]+"${made[@]}"}; do docker network rm "$n" >/dev/null || true; done
   rm -rf "$work" 2>/dev/null || true # on Linux the containers' user may own files in the vault
@@ -151,6 +151,9 @@ compose exec -T yeti-valkey sh -c 'REDISCLI_AUTH="$VALKEY_PASSWORD" valkey-cli f
 export YETI_COMPOSE="docker compose -p yeti-smoke --env-file $work/env -f $work/compose.yaml -f $PWD/compose.smoke.yaml --project-directory $PWD"
 ./restore.sh "$folder" || fail "the restore failed"
 if ./restore.sh "$folder" >/dev/null 2>&1; then fail "a second restore went over the first"; fi
+# the cached credentials are not backed up: core fetches them from the vault again, and here there
+# is none, so the stand-in one is put back
+compose run --rm --no-deps -T yeti python /smoke/seed.py
 compose up -d --wait yeti-hindsight yeti yeti-worker
 client restored tailnet
 compose exec -T yeti python /smoke/memory.py check || fail "the memory did not come back"

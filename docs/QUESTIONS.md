@@ -437,7 +437,7 @@ is more than a day past expiry. Recommend B.
 105. **A fourth network for Hindsight.** Q101 named `homelab`, `db` and `yeti-internal`. Hindsight reads
 every personal fact, so it should have no route out, and `homelab` and `db` both have one. Built: an
 external network made with `--internal`, `yeti-memory`, holding Hindsight, core, the worker, LiteLLM and
-Postgres. Option A: keep it. Option B: put Hindsight on `db` and `homelab` and rely on its settings alone.
+Postgres. The backup and restore containers use it too instead of `db`, for the same reason. Option A: keep it. Option B: put Hindsight on `db` and `homelab` and rely on its settings alone.
 Recommend A.
 
 106. **`yeti-embed` on Hindsight's key.** Prompt 50 limits the key to `yeti-private` and `yeti-embed`; the

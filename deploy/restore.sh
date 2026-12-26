@@ -12,6 +12,7 @@ name=$(basename "${1:?usage: restore.sh <backup folder> [--drill]}")
 read -ra dc <<<"${YETI_COMPOSE:-docker compose}" # deploy/smoke.sh names its own project
 extra=()
 
+case "${2:-}" in --drill | "") ;; *) echo "usage: restore.sh <backup folder> [--drill]"; exit 2 ;; esac
 if [ "${2:-}" = --drill ]; then
   # the scratch databases, a vault in memory, and no timers put into the running Valkey
   export YETI_RESTORE_SUFFIX=_drill

@@ -51,6 +51,10 @@ Into empty databases and an empty vault folder only: it refuses anything else.
 nothing else; HOME-TESTS has the drill. A reminder that was delivered after the backup was made is
 delivered once more after a real restore.
 
+The cached credentials are not in the backup, so core starts only once it can reach Vaultwarden. If a
+restore stops half way it says so: drop both databases, run `db-logins.sql` again, empty the vault
+folder and run it again.
+
 ## Trying the images away from the box
 
     deploy/smoke.sh <registry> <tag>

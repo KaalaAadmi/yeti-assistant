@@ -28,7 +28,11 @@ async def run(vault: Path, memory: Memory, links: LinkStore, owner: User) -> int
             continue
         doc = await links.doc_of(path) or str(uuid5(NAMESPACE_URL, path))
         if doc not in held:  # a note with no tag, or a mangled one, is `private`
-            await memory.retain(owner, body.strip(), doc, front.get("tag"))
+            try:
+                await memory.retain(owner, body.strip(), doc, front.get("tag"))
+            except Exception as err:  # boundary: one refused note must not stop the rest
+                print(f"NOT imported: {path} ({type(err).__name__})")  # never its text
+                continue
             added += 1
         await links.set(path, doc)
     return added

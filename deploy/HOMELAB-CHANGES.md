@@ -59,7 +59,7 @@ their own compose files, as an external network, beside the ones they have):
 On it, Postgres must answer to `postgres` and LiteLLM to `litellm` (the host part of
 `LITELLM_BASE_URL`, which Hindsight uses as well). Check after a restart:
 `docker network inspect yeti-memory --format '{{.Internal}} {{range .Containers}}{{.Name}} {{end}}'`
-says `true`, and lists Postgres, LiteLLM, core, the worker and Hindsight.
+says `true`, and lists Postgres, LiteLLM, core, the worker, Hindsight and the backup job.
 
 **Give every other container on `homelab`, `db` and `yeti-memory` `cap_drop: [NET_RAW]`.** The reason: core
 trusts some callers by their address alone (Caddy, the bot, and `db`'s gateway, which is what callers

@@ -5,6 +5,7 @@ superuser (`BACKUP_TEST_PG`, a throwaway server: it creates and drops databases)
 # the round trip drives psql and dbmate by hand, with nothing else on the loop
 # ruff: noqa: ASYNC221, ASYNC240, E501
 
+import asyncio
 import json
 import os
 import shutil
@@ -125,15 +126,49 @@ async def test_a_failure_names_only_the_step_and_keeps_the_old_copies(tmp_path, 
     assert status["ok_at"] == (NOW + timedelta(days=7)).isoformat()
 
 
-async def test_seven_nights_are_kept_however_many_backups_were_made_by_hand(tmp_path):
+async def test_seven_nights_are_kept_and_nothing_younger_than_two_days_goes(tmp_path):
     cfg = config(tmp_path)
     for day in range(8):
         await run(cfg, now=NOW + timedelta(days=day))
-    for minute in range(9):  # a drill, a test, an upgrade
-        await run(cfg, now=NOW + timedelta(days=7, hours=9, minutes=minute))
+    by_hand = NOW + timedelta(days=7, hours=9)  # after something went wrong at nine
+    await run(cfg, now=by_hand)
     names = [p.name for p in sorted(cfg.folder.iterdir())]
-    assert [n[:8] for n in names] == [f"202701{d:02}" for d in range(6, 13)]
-    assert names[-1] == "20270112T113800Z"  # the newest of that day
+    assert "20270112T023000Z" in names  # last night's good copy is still there
+    assert [n[:8] for n in names] == [f"202701{d:02}" for d in (6, 7, 8, 9, 10, 11, 12, 12)]
+
+
+async def test_an_old_copy_that_cannot_be_removed_does_not_stop_the_job(tmp_path, monkeypatch):
+    cfg, bus = config(tmp_path), MemoryBus()
+    for day in range(7):
+        await run(cfg, now=NOW + timedelta(days=day))
+    real = shutil.rmtree
+
+    def stuck(path, *a, **kw):
+        if Path(path).name.startswith("20270105"):
+            raise PermissionError
+        real(path, *a, **kw)
+
+    monkeypatch.setattr(backup.shutil, "rmtree", stuck)
+    assert await run(cfg, bus=bus, now=NOW + timedelta(days=7))
+    assert json.loads(await bus.get(backup.STATUS))["ok"]
+
+
+async def test_a_second_backup_waits_and_does_not_eat_the_first_ones_folder(tmp_path):
+    cfg = config(tmp_path)
+    started, go = asyncio.Event(), asyncio.Event()
+
+    class Slow(FakeDump):
+        async def __call__(self, args, env):
+            await super().__call__(args, env)
+            started.set()
+            await go.wait()
+
+    first = asyncio.create_task(run(cfg, Slow()))
+    await started.wait()
+    second = asyncio.create_task(run(cfg, now=NOW + timedelta(minutes=1)))
+    await asyncio.sleep(0.2)
+    go.set()
+    assert await first and await second
 
 
 async def test_valkey_being_down_does_not_end_the_job(tmp_path):
@@ -217,6 +252,22 @@ async def test_a_backup_that_never_ran_is_noticed_after_a_day():
     assert len(sent) == 1
 
 
+async def test_a_notice_that_could_not_be_sent_is_tried_again():
+    st, sent = watched()
+    real = st.outbox.notify
+
+    async def broken(*a, **kw):
+        raise ConnectionError
+
+    st.outbox.notify = broken
+    await put(st, at=NOW.isoformat(), ok=False, step="vault", ok_at=NOW.isoformat())
+    with pytest.raises(ConnectionError):
+        await backup.watch(st, NOW)
+    st.outbox.notify = real
+    await backup.watch(st, NOW + timedelta(minutes=10))
+    assert len(sent) == 1
+
+
 async def test_a_step_from_valkey_is_never_passed_on_as_written():
     st, sent = watched()
     await put(st, at=NOW.isoformat(), ok=False, step="<@everyone> click", ok_at=None)
@@ -251,6 +302,19 @@ async def test_a_manifest_cannot_reach_outside_its_folder(tmp_path):
     manifest["files"]["../../etc/passwd"] = {"size": 1, "sha256": "0" * 64}
     (made / "manifest.json").write_text(json.dumps(manifest))
     with pytest.raises(restore.Refused):
+        restore.verify(made)
+
+
+@pytest.mark.parametrize("plant", ["link", "file", "dir-link"])
+async def test_anything_the_manifest_does_not_list_is_refused(tmp_path, plant):
+    """The restore runs as root with the owner passwords: a link to them must not reach the vault."""
+    made = await run(config(tmp_path))
+    where = made / "vault" / "planted"
+    if plant == "file":
+        where.write_text("x")
+    else:
+        where.symlink_to(made / "vault" / "YETI" / "a.md" if plant == "link" else tmp_path)
+    with pytest.raises(restore.Refused, match="planted"):
         restore.verify(made)
 
 
@@ -381,6 +445,8 @@ async def test_a_dump_and_restore_gives_the_same_rows(tmp_path):
             psql(superuser(f"{target}_hindsight"), "-c", "SELECT v FROM memory_units") == "[1,2,3]"
         )
         assert (into / "YETI" / "a.md").read_text() == "a note"
+        assert stat.S_IMODE((into / "YETI").stat().st_mode) == 0o750  # not for every user
+        assert stat.S_IMODE((into / "YETI" / "a.md").stat().st_mode) == 0o640
         assert [t.label for t in await timers.of(me)] == ["egg"]
         # the app's login works on what came back, and still sees only its own notes
         seen = psql(

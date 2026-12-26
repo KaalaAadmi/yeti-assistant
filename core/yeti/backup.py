@@ -9,6 +9,7 @@ state from last night would be worse than none). `yeti.restore` puts a folder ba
 """
 
 import asyncio
+import fcntl
 import hashlib
 import json
 import logging
@@ -16,6 +17,7 @@ import os
 import re
 import shutil
 import sys
+import tempfile
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -34,6 +36,7 @@ log = logging.getLogger("yeti.backup")
 KEEP = 7
 AT = "02:30"  # Dublin
 STAMP = re.compile(r"\d{8}T\d{6}Z")
+LOCK = Path(tempfile.gettempdir()) / "yeti-backup.lock"  # one at a time: `now` and the night's
 STATUS = "backup:last"  # in Valkey: what the worker reads
 STATUS_TTL = 30 * 24 * 3600
 STALE = timedelta(hours=26)
@@ -110,22 +113,31 @@ def copies(folder: Path) -> list[Path]:
     return sorted(p for p in folder.iterdir() if p.is_dir() and STAMP.fullmatch(p.name))
 
 
+def made_at(copy: Path) -> datetime:
+    return datetime.strptime(copy.name, "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC)
+
+
 def prune(folder: Path) -> None:
-    """The newest of each of the last KEEP days that have one: copies made by hand don't push
-    earlier nights out."""
-    newest = {p.name[:8]: p for p in copies(folder)}  # sorted, so a day's last one wins
-    keep = set(list(newest.values())[-KEEP:])
-    for old in copies(folder):
-        if old not in keep:
-            shutil.rmtree(old)
+    """Keeps the newest of each of the last KEEP days that have one, so copies made by hand don't
+    push earlier nights out, and everything from the last two days, so one made after something
+    went wrong doesn't replace the good one from that night."""
+    found = copies(folder)
+    nights = {p.name[:8]: p for p in found}  # sorted, so a day's last one wins
+    keep = set(list(nights.values())[-KEEP:])
+    for old in found:
+        if old not in keep and made_at(found[-1]) - made_at(old) > timedelta(hours=48):
+            try:
+                shutil.rmtree(old)
+            except OSError as err:  # someone else's folder in here must not stop the backups
+                log.error("An old backup could not be removed: %s (%s)", old.name,
+                          type(err).__name__)  # fmt: skip
 
 
 def overdue(folder: Path, now: datetime) -> bool:
     newest = copies(folder)[-1:] if folder.is_dir() else []
     if not newest:
         return True
-    made = datetime.strptime(newest[0].name, "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC)
-    return now - made > timedelta(hours=24)
+    return now - made_at(newest[0]) > timedelta(hours=24)
 
 
 def next_run(now: datetime) -> datetime:
@@ -150,7 +162,14 @@ async def write_status(bus, now: datetime, step: str | None) -> None:
     await bus.set(STATUS, json.dumps(found), STATUS_TTL)
 
 
-async def run_once(
+async def run_once(*args, **kwargs) -> Path | None:
+    """`one_backup`, in its turn: two at once would clear away each other's half-made folder."""
+    with LOCK.open("w") as lock:
+        await asyncio.to_thread(fcntl.flock, lock, fcntl.LOCK_EX)
+        return await one_backup(*args, **kwargs)
+
+
+async def one_backup(
     cfg: Config,
     now: datetime,
     timers,
@@ -222,10 +241,12 @@ async def watch(st, now: datetime) -> None:
         return
     step = step if step in STEPS else "unknown"
     owner = await st.users.by_role("owner")
-    if owner is None or (await st.bus.hit(f"backup:told:{clk.today(now)}", 36 * 3600))[0] != 1:
+    told = f"backup:told:{clk.today(now)}"
+    if owner is None or await st.bus.get(told):
         return
     text = f"The backup failed at: {step}."
     await st.outbox.notify(owner.id, "backup_failed", uuid4(), text, queue_unlinked=True)
+    await st.bus.set(told, "1", 36 * 3600)  # only once it went: a failed send is tried again
 
 
 def from_env() -> Config:

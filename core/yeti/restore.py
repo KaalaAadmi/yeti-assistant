@@ -23,7 +23,7 @@ from yeti.timers import _load as load_timer
 
 
 class Refused(Exception):
-    """Nothing has been written when this is raised by a check."""
+    """Why nothing, or only part, was restored."""
 
 
 def verify(folder: Path) -> dict:
@@ -42,6 +42,11 @@ def verify(folder: Path) -> dict:
             and sha256(path) == expected["sha256"]
         ):
             raise Refused(f"{name} is missing or not what the manifest says")
+    # and nothing else: this runs as root with the owner passwords, and a link could name them
+    for path in folder.rglob("*"):
+        name = path.relative_to(folder).as_posix()
+        if path.is_symlink() or (path.is_file() and name not in {*files, "manifest.json"}):
+            raise Refused(f"{name} is not in the manifest")
     return manifest
 
 
@@ -103,12 +108,27 @@ async def run(folder: Path, databases: dict[str, str], vault: Path, timers=None)
     for name, url in databases.items():
         if not await empty(url):
             raise Refused(f"the {name} database is not empty")
+    for name in databases:  # a dump that can't even be read is found before anything is written
+        try:
+            await run_pg(["pg_restore", "--list", str(folder / f"{name}.dump")], dict(os.environ))
+        except DumpFailed:
+            raise Refused(f"{name}.dump is not a readable dump") from None
+    try:
+        await load(folder, databases, vault, timers)
+    except Exception as why:  # boundary: half restored, and every retry would say "not empty"
+        raise Refused(
+            f"{why if isinstance(why, Refused) else type(why).__name__}. It is half restored:"
+            " drop both databases, run db-logins.sql again, empty the vault folder, then retry."
+        ) from None
+
+
+async def load(folder: Path, databases: dict[str, str], vault: Path, timers) -> None:
     for name, url in databases.items():
         await load_database(url, folder / f"{name}.dump")
         print(f"ok    {name} restored")
     shutil.copytree(folder / "vault", vault, dirs_exist_ok=True, copy_function=shutil.copyfile)
-    for path in (vault, *vault.rglob("*")):  # a vault is read by more than its owner
-        path.chmod(0o755 if path.is_dir() else 0o644)
+    for path in (vault, *vault.rglob("*")):  # its owner writes, the backup reads by group
+        path.chmod(0o750 if path.is_dir() else 0o640)
         if owner := os.environ.get("RESTORE_OWNER"):
             uid, gid = owner.split(":")
             os.chown(path, int(uid), int(gid))

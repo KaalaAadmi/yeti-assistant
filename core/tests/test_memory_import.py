@@ -45,3 +45,17 @@ async def test_a_lost_link_or_a_lost_bank_is_repaired_without_a_second_copy(tmp_
     backend.banks.clear()  # Hindsight came back empty
     assert await run(root, memory, links, OWNER) == 2
     assert links.rows == before
+
+
+async def test_one_note_hindsight_refuses_does_not_stop_the_others(tmp_path, capsys):
+    class Refusing(FakeBackend):
+        async def retain(self, bank, document_id, text, *a, **kw):
+            if "pill" in text:
+                raise ValueError("Sensitive data pattern matched: Takes a pill")
+            await super().retain(bank, document_id, text, *a, **kw)
+
+    backend, links = Refusing(), MemoryLinks()
+    assert await run(vault(tmp_path), Memory(backend), links, OWNER) == 1
+    assert set(links.rows) == {"YETI/Memory/tea.md"}
+    said = capsys.readouterr().out
+    assert "YETI/Memory/pill.md" in said and "Takes a pill" not in said  # the path, not the text
