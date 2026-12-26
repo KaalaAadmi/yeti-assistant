@@ -82,14 +82,18 @@ class Gateway:
     def timeout_for(self, role: str) -> float:
         return self._timeouts.get(role, FALLBACK_TIMEOUT)
 
+    async def served(self) -> set[str]:
+        """The roles the gateway lists. Raises when it can't be asked."""
+        listed = await self._client.models.list(timeout=LIST_TIMEOUT)
+        return {model.id for model in listed.data}
+
     async def mapped(self, role: str) -> bool:
         """Does the gateway serve this role? Asked before any audio or speech text is sent."""
         try:
-            served = await self._client.models.list(timeout=LIST_TIMEOUT)
+            return role in await self.served()
         except Exception as exc:  # boundary: an unreachable gateway serves nothing
             log.warning("Could not list the gateway's models: %s", type(exc).__name__)
             return False
-        return any(model.id == role for model in served.data)
 
     async def transcribe(self, audio: bytes, name: str, content_type: str) -> str:
         got = await self._client.audio.transcriptions.create(

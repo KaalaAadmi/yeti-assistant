@@ -184,6 +184,7 @@ from yeti.schemas import (
     ZoneOut,
 )
 from yeti.settings import MissingSetting, Settings, load_settings
+from yeti.startup import check_roles
 from yeti.timers import ValkeyTimers, new_timer
 from yeti.triage import should_reply
 from yeti.vault import Conflict, Gone, PgIndex, PgProposals, Vault
@@ -421,6 +422,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         await build_daily(app, pool, live)
         app.state.credentials = Credentials(s, PgCacheStore(pool))
         await refresh(app)
+        if not s.is_dev:
+            await check_roles(app.state.chat.models)
         tasks = []
         if s.bw_configured:
             tasks.append(asyncio.create_task(refresh_forever(app)))

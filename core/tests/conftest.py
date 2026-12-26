@@ -25,6 +25,7 @@ PRODUCTION = dict(
     webauthn_rp_id="yeti.example",
     webauthn_origin="https://yeti.example",
     yeti_owner_email="arnav@example.test",
+    yeti_trusted_proxy="172.20.0.5",
 )
 
 

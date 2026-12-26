@@ -67,6 +67,11 @@ def booted(make_settings, monkeypatch, **overrides):
     monkeypatch.setattr("yeti.main.PgUserStore", lambda p: users)
     monkeypatch.setattr("yeti.main.PgCacheStore", lambda p: MemoryCache())
     monkeypatch.setattr("yeti.main.refresh", refresh)
+
+    async def roles_are_there(gateway):  # tests/test_startup.py covers the check
+        return None
+
+    monkeypatch.setattr("yeti.main.check_roles", roles_are_there)
     return TestClient(create_app(settings), client=("100.64.0.1", 1)), users
 
 

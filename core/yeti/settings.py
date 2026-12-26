@@ -160,6 +160,7 @@ class Settings(BaseSettings):
             ("YETI_WEB_URL", self.yeti_web_url),
             ("OIDC_ISSUER_URL", self.oidc_issuer_url),
             ("OIDC_CLIENT_ID", self.oidc_client_id),
+            ("YETI_TRUSTED_PROXY", str(self.yeti_trusted_proxy or "")),
         ):
             if not (value or "").strip():
                 raise MissingSetting(name)

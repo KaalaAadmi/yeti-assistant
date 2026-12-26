@@ -181,6 +181,9 @@ class Models:
     async def mapped(self, role):
         return False  # no speech model here
 
+    async def served(self):
+        return {"yeti-fast", "yeti-private", "yeti-embed"}
+
 
 async def _up(url):
     return True

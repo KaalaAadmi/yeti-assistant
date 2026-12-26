@@ -158,6 +158,7 @@ def test_dev_header_is_ignored_outside_development(make_settings, monkeypatch):
         )
 
     monkeypatch.setattr("yeti.main.refresh", nothing)
+    monkeypatch.setattr("yeti.main.check_roles", lambda gateway: _done())  # no gateway here
     with TestClient(app, client=("100.64.0.1", 1)) as test_client:
         assert (
             test_client.get("/v1/health/connectors", headers={"X-Dev-User": "owner"}).status_code
@@ -233,6 +234,7 @@ def test_production_startup_logs_one_warning_about_ignored_settings(
     monkeypatch.setattr("yeti.main.build_registry", lambda s, c: _registry(s, c))
     monkeypatch.setattr("yeti.main.refresh_forever", _never)
     monkeypatch.setattr("yeti.main.litellm_api_key", lambda s, c: "sk-from-the-vault")
+    monkeypatch.setattr("yeti.main.check_roles", lambda gateway: _done())  # no gateway here
     caplog.set_level(logging.INFO, logger="yeti")
     with TestClient(create_app(settings)):
         pass

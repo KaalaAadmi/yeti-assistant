@@ -46,6 +46,7 @@ ITEM_NAMES = frozenset(
         "firefly-proxy",
         "authentik-oidc",
         "google-oauth",
+        "wardrobe",
         "github",
     }
 )
