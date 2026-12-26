@@ -9,7 +9,7 @@ TAILSCALE = (ip_network("100.64.0.0/10"), ip_network("fd7a:115c:a1e0::/48"))
 Address = IPv4Address | IPv6Address
 
 
-def _address(text: str) -> Address | None:
+def address_of(text: str) -> Address | None:
     try:
         found = ip_address(text.strip())
     except ValueError:
@@ -20,10 +20,10 @@ def _address(text: str) -> Address | None:
 def client_ip(request: HTTPConnection, proxy: Address | None) -> Address | None:
     """The caller's address. `proxy` is Caddy's one address: only its `X-Forwarded-For` is
     believed, and only the last entry, the one Caddy itself wrote."""
-    peer = _address(request.client.host) if request.client else None
+    peer = address_of(request.client.host) if request.client else None
     forwarded = request.headers.getlist("x-forwarded-for")
     if peer and proxy and forwarded and peer == proxy:
-        return _address(forwarded[-1].split(",")[-1])
+        return address_of(forwarded[-1].split(",")[-1])
     return peer
 
 
@@ -46,6 +46,6 @@ def from_tailscale(conn: HTTPConnection, proxy: Address | None) -> bool:
 
 def came_straight(conn: HTTPConnection, proxy: Address | None) -> bool:
     """From a container on the box: not through Caddy and not down the tunnel."""
-    peer = _address(conn.client.host) if conn.client else None
+    peer = address_of(conn.client.host) if conn.client else None
     through = _tunnelled(conn) or "x-forwarded-for" in conn.headers
     return peer is not None and peer != proxy and not through

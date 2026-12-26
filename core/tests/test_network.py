@@ -3,6 +3,7 @@
 import pytest
 from fastapi.routing import iter_route_contexts
 from fastapi.testclient import TestClient
+from starlette.testclient import WebSocketDenialResponse
 from starlette.websockets import WebSocketDisconnect
 
 from tests.memory import boot
@@ -149,11 +150,11 @@ def test_the_socket_is_reachable_from_outside(production):
         ws.receive_json()
     assert closed.value.code == 4401  # the endpoint's own answer to a bad ticket
     with (
-        pytest.raises(WebSocketDisconnect) as refused,
+        pytest.raises(WebSocketDenialResponse) as refused,
         client.websocket_connect("/v1/nowhere", headers=OUTSIDE["a public address"][1]),
     ):
         pass
-    assert refused.value.code == 4404
+    assert refused.value.status_code == 404
 
 
 class Conn:

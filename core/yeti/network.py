@@ -13,7 +13,9 @@ from fastapi.routing import iter_route_contexts
 from starlette.requests import HTTPConnection
 from starlette.responses import JSONResponse
 from starlette.routing import Match
+from starlette.websockets import WebSocket
 
+from yeti import limits
 from yeti.net import came_straight, from_tailscale
 
 
@@ -202,7 +204,8 @@ def allowed(conn: HTTPConnection, route: str | None) -> bool:
 
 
 class NetworkRules:
-    """ASGI, so the event socket goes through the same rules as a request."""
+    """Where from, then how often. ASGI, so the event socket goes through the same rules as a
+    request, and a refused upload is never read."""
 
     def __init__(self, app):
         self.app = app
@@ -211,8 +214,14 @@ class NetworkRules:
         if scope["type"] not in ("http", "websocket"):
             return await self.app(scope, receive, send)
         conn = HTTPConnection(scope)
-        if allowed(conn, route_of(conn.app, scope)):
+        route = route_of(conn.app, scope)
+        if not allowed(conn, route):
+            refused = JSONResponse({"detail": "Not Found"}, status_code=404)
+        elif not (refused := await limits.refusal(conn, route)):
             return await self.app(scope, receive, send)
-        if scope["type"] == "websocket":
-            return await send({"type": "websocket.close", "code": 4404})
-        return await JSONResponse({"detail": "Not Found"}, status_code=404)(scope, receive, send)
+        if scope["type"] != "websocket":
+            return await refused(scope, receive, send)
+        if "websocket.http.response" in scope.get("extensions", {}):
+            return await WebSocket(scope, receive, send).send_denial_response(refused)
+        code = 4404 if refused.status_code == 404 else 1013  # not here, or try again later
+        return await send({"type": "websocket.close", "code": code})

@@ -222,6 +222,7 @@ def test_production_startup_logs_one_warning_about_ignored_settings(
     settings = make_settings(
         yeti_env="production",
         connectors_live=["sherpa"],
+        yeti_tunnel_address="172.20.0.9",
         bw_server=None,
         bw_clientid=None,
     )

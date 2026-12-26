@@ -49,6 +49,10 @@ class Bus(Protocol):
 
     async def set(self, key: str, value: str, ttl: int) -> None: ...
     async def get(self, key: str) -> str | None: ...
+    async def hit(self, key: str, window: int) -> tuple[int, int]:
+        """Count one use of `key`: (uses in this window, seconds until the window ends)."""
+        ...
+
     async def take(self, key: str) -> str | None:
         """Get and delete in one step, so a value is used once."""
         ...
@@ -83,6 +87,15 @@ class ValkeyBus:
 
     async def get(self, key: str) -> str | None:
         return await self._client.get(key)
+
+    async def hit(self, key: str, window: int) -> tuple[int, int]:
+        # one transaction: no read then write, and the key is never left without an end
+        async with self._client.pipeline(transaction=True) as pipe:
+            pipe.set(key, 0, ex=window, nx=True)
+            pipe.incr(key)
+            pipe.ttl(key)
+            _, count, left = await pipe.execute()
+        return count, left
 
     async def take(self, key: str) -> str | None:
         return await self._client.getdel(key)
@@ -119,6 +132,13 @@ class MemoryBus:
 
     async def set(self, key: str, value: str, ttl: int) -> None:
         self._values[key] = (value, self._now() + ttl)
+
+    async def hit(self, key: str, window: int) -> tuple[int, int]:
+        value, expires = self._values.get(key, ("0", 0.0))
+        if expires <= self._now():
+            value, expires = "0", self._now() + window
+        self._values[key] = (str(int(value) + 1), expires)
+        return int(value) + 1, int(expires - self._now())
 
     async def get(self, key: str) -> str | None:
         value, expires = self._values.get(key, ("", 0.0))

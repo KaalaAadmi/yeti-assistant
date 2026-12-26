@@ -69,6 +69,8 @@ class Settings(BaseSettings):
     yeti_owner_email: str | None = None  # who becomes the first owner; unused once there is one
     # Caddy's one address. Only its X-Forwarded-For is believed.
     yeti_trusted_proxy: IPv4Address | IPv6Address | None = None
+    # cloudflared's one address. Only from there is CF-Connecting-IP believed, for the rate limit.
+    yeti_tunnel_address: IPv4Address | IPv6Address | None = None
 
     webauthn_rp_id: str = "localhost"
     webauthn_rp_name: str = "YETI"
