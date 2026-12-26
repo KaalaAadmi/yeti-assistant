@@ -93,7 +93,7 @@ Postgres and Valkey must be running on this Mac (see "Local services"). Then:
 cd core && uv sync && uv run pytest                                   # no network, no keys
 uv run uvicorn yeti.main:app --no-proxy-headers --host 127.0.0.1 --port 8000 --reload   # migrates, loads credentials
 uv run python -m yeti.worker                                          # second terminal: the clock (below)
-cd ../discord && uv sync && uv run python -m yeti_discord             # token from the test vault
+cd ../discord && uv sync && uv run python -m yeti_discord             # token: YETI_DISCORD_BOT_TOKEN in .env
 ```
 
 ### Sign-in with tokens
@@ -534,7 +534,6 @@ Then, once, in the browser at https://localhost:8222:
 4. As `yeti@example.test`: Settings, Security, Keys, View API key. Those are `BW_CLIENTID` and
    `BW_CLIENTSECRET`; its master password is `BW_PASSWORD`. Put the three in `.env`.
 5. As yours, add Login items to the `YETI` collection, owned by the organization:
-   - `discord`: password = the YETI Dev bot's token (see below).
    - `miniflux`, `sherpa`, `tfi`: any username, password `fake-test-token-1234567890`, URI
      `https://localhost:9`. These stay fake because `CONNECTORS_LIVE` is empty.
 6. `cd core && uv run python -m yeti.credentials --check` should list the four items.
@@ -596,7 +595,8 @@ Requests made from Discord are left to Sherpa's own bot.
 ### The YETI Dev Discord bot
 
 1. https://discord.com/developers/applications, New Application, "YETI Dev".
-2. Bot, Reset Token, copy it into the `discord` item above. Turn on **Message Content Intent**.
+2. Bot, Reset Token, paste it into `YETI_DISCORD_BOT_TOKEN` in `.env` (not the vault: the bot never
+   reads it). Turn on **Message Content Intent**.
 3. OAuth2, URL Generator: scopes `bot` **and `applications.commands`** (the second is what lets the
    server show `/link` and `/unlink`); permissions View Channels, Send Messages, Read Message
    History, Add Reactions. Open the URL and add it to your test server (only you in it).

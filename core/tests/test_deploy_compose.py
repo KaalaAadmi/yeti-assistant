@@ -48,7 +48,7 @@ def test_who_is_on_which_network():
         "yeti-worker": ["db", "homelab", "yeti-internal"],
         "yeti-valkey": ["yeti-internal"],
         "yeti-web": ["homelab"],
-        "yeti-discord": ["db", "homelab"],
+        "yeti-discord": ["homelab"],
         "yeti-migrate": ["db"],
     }
     assert COMPOSE["networks"] == {
@@ -137,7 +137,7 @@ def test_everything_has_a_healthcheck_but_the_step_that_ends():
 
 
 def test_migrations_run_first_with_the_only_owner_login():
-    for name in ("yeti", "yeti-worker", "yeti-discord"):
+    for name in ("yeti", "yeti-worker"):
         assert SERVICES[name]["depends_on"]["yeti-migrate"] == {
             "condition": "service_completed_successfully"
         }
@@ -168,9 +168,25 @@ def test_every_setting_production_reads_reaches_core():
     assert set(env("yeti")) - wanted - {"TZ"} == set()  # and it is given nothing nobody reads
 
 
-def test_the_bot_gets_only_settings_that_exist():
-    wanted = {f.upper() for f in Settings.model_fields} | {"TZ"}
-    assert set(env("yeti-discord")) <= wanted
+BOT = {
+    "TZ", "YETI_ENV", "YETI_CORE_URL", "YETI_DISCORD_SERVICE_TOKEN", "YETI_DISCORD_BOT_TOKEN",
+    "DISCORD_GUILD_ID", "DISCORD_OWNER_ID", "DISCORD_ALLOWED_CHANNEL_IDS",
+    "DISCORD_ALWAYS_ANSWER_CHANNEL_IDS", "DISCORD_ALLOW_DMS",
+}  # fmt: skip
+
+
+def test_the_bot_has_almost_nothing():
+    """It reads every message it can see, so it is the part most exposed to outside text."""
+    bot = SERVICES["yeti-discord"]
+    assert set(env("yeti-discord")) == BOT
+    for never in ("DATABASE", "YETI_SECRET_KEY", "BW_", "VALKEY", "LITELLM", "PGPASS"):
+        assert never not in str(bot), never
+    assert list(bot["networks"]) == ["homelab"]
+    for never in ("depends_on", "extra_hosts", "volumes", "secrets", "links"):
+        assert never not in bot, never
+    assert bot["mem_limit"] == "192m"  # discord.py and no `bw`
+    others = {name: s for name, s in SERVICES.items() if name != "yeti-discord"}
+    assert "DISCORD_BOT_TOKEN" not in str(others)
 
 
 def example_names() -> list[str]:

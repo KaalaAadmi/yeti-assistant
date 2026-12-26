@@ -41,7 +41,6 @@ ITEM_NAMES = frozenset(
         "speedtest-tracker",
         "sherpa",
         "litellm",
-        "discord",
         "tfi",
         "email",
         "firefly-proxy",

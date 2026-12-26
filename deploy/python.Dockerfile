@@ -31,12 +31,12 @@ RUN uv sync --frozen --no-dev
 FROM python:3.13-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f AS runtime
 # nothing that installs stays
 RUN rm -rf /usr/local/lib/python3.13/site-packages/pip* /usr/local/lib/python3.13/ensurepip /usr/local/bin/pip*
-COPY --from=bw /out/bw /usr/local/bin/bw
-# the root is read-only; `bw` and anything temporary write under /tmp, which is memory
+# the root is read-only; anything temporary writes under /tmp, which is memory
 ENV HOME=/tmp PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 TZ=Europe/Dublin
 USER 10001:10001
 
 FROM runtime AS core
+COPY --from=bw /out/bw /usr/local/bin/bw
 COPY --from=core-build /app/core /app/core
 COPY core/migrations /app/core/migrations
 COPY prompts /app/prompts

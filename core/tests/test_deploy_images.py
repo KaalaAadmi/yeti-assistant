@@ -97,3 +97,11 @@ def test_images_are_built_for_the_box():
 def test_the_worker_brings_its_own_libpq():
     """The slim base has none, and Procrastinate's psycopg needs one (found by deploy/smoke.sh)."""
     assert '"psycopg[binary]' in (ROOT / "core/pyproject.toml").read_text()
+
+
+def test_only_core_carries_the_vaults_client():
+    """The bot reads no secret store: it must not have the tool to."""
+    for image, (dockerfile, stage) in IMAGES.items():
+        copies = [rest for s in chain(dockerfile, stage) for word, rest in s["lines"]
+                  if word == "COPY" and "--from=bw" in rest]  # fmt: skip
+        assert bool(copies) == (image == "core"), image

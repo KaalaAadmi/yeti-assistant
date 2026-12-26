@@ -69,7 +69,6 @@ def test_the_env_file_is_gitignored_and_the_example_has_none_of_the_removed_sett
         "TFI_API_KEY",
         "MINIFLUX_URL",
         "MINIFLUX_API_KEY",
-        "DISCORD_BOT_TOKEN",
         "OIDC_CLIENT_SECRET",
         "FIREFLY_",
         "PAPERLESS_URL",

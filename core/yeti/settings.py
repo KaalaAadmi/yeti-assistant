@@ -90,7 +90,6 @@ class Settings(BaseSettings):
     ha_webhook_secret: str | None = (
         None  # off (404) until set; Home Assistant's rest_command sends it
     )
-    yeti_core_url: str = "http://127.0.0.1:8000"
     google_redirect_uri: str = (
         "http://localhost:8000/v1/connect/google/callback"  # as in Google Cloud
     )
@@ -101,11 +100,7 @@ class Settings(BaseSettings):
     apns_bundle_id: str = "dev.yeti.assistant"
     apns_sandbox: bool = False  # true for a development build, whose tokens Apple's sandbox knows
 
-    discord_guild_id: str | None = None
-    discord_owner_id: str | None = None
-    discord_allowed_channel_ids: CsvList = []
-    discord_always_answer_channel_ids: CsvList = []
-    discord_allow_dms: bool = True
+    discord_owner_id: str | None = None  # the bot's other settings are its own
 
     # Hosts core will fetch a media poster from. Only TMDB's is in Sherpa's own code; the others
     # are whatever the *arr apps hand back, and core logs each one it refuses.
@@ -132,8 +127,6 @@ class Settings(BaseSettings):
     @field_validator(
         "yeti_allowed_origins",
         "connectors_live",
-        "discord_allowed_channel_ids",
-        "discord_always_answer_channel_ids",
         "tfi_stop_ids",
         "web_fetch_blocked_domains",
         "poster_hosts",

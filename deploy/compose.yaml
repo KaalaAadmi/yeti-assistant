@@ -59,10 +59,6 @@ services:
       BW_COLLECTION: "${BW_COLLECTION:-YETI}"
       YETI_DISCORD_SERVICE_TOKEN: "${YETI_DISCORD_SERVICE_TOKEN:?}"
       DISCORD_OWNER_ID: "${DISCORD_OWNER_ID:-}"
-      DISCORD_GUILD_ID: "${DISCORD_GUILD_ID:-}"
-      DISCORD_ALLOWED_CHANNEL_IDS: "${DISCORD_ALLOWED_CHANNEL_IDS:-}"
-      DISCORD_ALWAYS_ANSWER_CHANNEL_IDS: "${DISCORD_ALWAYS_ANSWER_CHANNEL_IDS:-}"
-      DISCORD_ALLOW_DMS: "${DISCORD_ALLOW_DMS:-true}"
       YETI_ALLOWED_ORIGINS: "${YETI_ALLOWED_ORIGINS:-}"
       YETI_PERSONALITY_DEFAULT: "${YETI_PERSONALITY_DEFAULT:-}"
       YETI_TTS_VOICE: "${YETI_TTS_VOICE:-}"
@@ -96,7 +92,6 @@ services:
       HINDSIGHT_LLM_ROLE: "${HINDSIGHT_LLM_ROLE:-}"
       YETI_ENV: "production"
       VALKEY_URL: "redis://:${YETI_VALKEY_PASSWORD:?}@yeti-valkey:6379/0"
-      YETI_CORE_URL: "http://yeti-box:8000"
       OBSIDIAN_VAULT_PATH: "/vault"
       APNS_KEY_PATH: "${YETI_APNS_KEY_FILE:+/run/apns.p8}"
     volumes: &core-volumes
@@ -187,42 +182,24 @@ services:
   yeti-discord:
     <<: *locked
     image: ghcr.io/kaalaaadmi/yeti-discord:${YETI_IMAGE_TAG:?}
-    depends_on:
-      yeti-migrate: {condition: service_completed_successfully}
-    tmpfs: ["/tmp:size=128m,mode=1777"]  # `bw`'s data folder
-    mem_limit: 512m  # discord.py, and `bw` (Node) once at start
+    # It reads every message it can see, so it is given the least: its two tokens, its channel rules
+    # and core's address. No database, no vault, no secret key, and it is not on `db`.
+    tmpfs: ["/tmp:size=16m,mode=1777"]  # the heartbeat file
+    mem_limit: 192m  # discord.py and an HTTP client
     environment:
       TZ: Europe/Dublin
-      YETI_SECRET_KEY: "${YETI_SECRET_KEY:?}"
-      DATABASE_URL: "${YETI_DATABASE_URL:?}"
-      YETI_WEB_URL: "${YETI_WEB_URL:?}"
-      OIDC_ISSUER_URL: "${OIDC_ISSUER_URL:?}"
-      OIDC_CLIENT_ID: "${OIDC_CLIENT_ID:?}"
-      YETI_TRUSTED_PROXY: "${YETI_TRUSTED_PROXY:?}"
-      YETI_TUNNEL_ADDRESS: "${YETI_TUNNEL_ADDRESS:?}"
-      YETI_BOX_CALLERS: "${YETI_BOX_CALLERS:?}"
-      WEBAUTHN_RP_ID: "${WEBAUTHN_RP_ID:?}"
-      WEBAUTHN_ORIGIN: "${WEBAUTHN_ORIGIN:?}"
-      LITELLM_BASE_URL: "${LITELLM_BASE_URL:-http://litellm:4000}"
-      BW_SERVER: "${BW_SERVER:?}"
-      BW_CLIENTID: "${BW_CLIENTID:?}"
-      BW_CLIENTSECRET: "${BW_CLIENTSECRET:?}"
-      BW_PASSWORD: "${BW_PASSWORD:?}"
-      BW_COLLECTION: "${BW_COLLECTION:-YETI}"
+      YETI_ENV: "production"
+      YETI_CORE_URL: "http://yeti-box:8000"
       YETI_DISCORD_SERVICE_TOKEN: "${YETI_DISCORD_SERVICE_TOKEN:?}"
-      DISCORD_OWNER_ID: "${DISCORD_OWNER_ID:-}"
+      YETI_DISCORD_BOT_TOKEN: "${YETI_DISCORD_BOT_TOKEN:?}"
       DISCORD_GUILD_ID: "${DISCORD_GUILD_ID:-}"
+      DISCORD_OWNER_ID: "${DISCORD_OWNER_ID:-}"
       DISCORD_ALLOWED_CHANNEL_IDS: "${DISCORD_ALLOWED_CHANNEL_IDS:-}"
       DISCORD_ALWAYS_ANSWER_CHANNEL_IDS: "${DISCORD_ALWAYS_ANSWER_CHANNEL_IDS:-}"
       DISCORD_ALLOW_DMS: "${DISCORD_ALLOW_DMS:-true}"
-      YETI_ENV: "production"
-      VALKEY_URL: "redis://yeti-valkey:6379/0"
-      YETI_CORE_URL: "http://yeti-box:8000"
-    extra_hosts: *hosts
     networks:
       homelab:
         ipv4_address: "${YETI_BOT_ADDRESS:?}"  # listed in YETI_BOX_CALLERS
-      db: {}
     healthcheck:
       test: ["CMD", "python", "-m", "yeti.heartbeat"]
       interval: 30s
