@@ -12,7 +12,6 @@ from functools import partial
 
 from procrastinate import App, PsycopgConnector
 
-from yeti import heartbeat
 from yeti.connectors import factory
 from yeti.connectors.registry import build_registry
 from yeti.day import load_timetable
@@ -58,7 +57,6 @@ def make_jobs(st, connector) -> App:
 
     @job("tick")
     async def tick(timestamp: int):
-        heartbeat.beat()  # the worker's healthcheck: the queue is being run
         await st.delivery.fire_due(datetime.fromtimestamp(timestamp, UTC))
 
     @job("scan_vault")

@@ -5,6 +5,7 @@ makes one thing happen once a day.
 core and the worker run the same code over the same stores.
 """
 
+import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from datetime import date, datetime, timedelta
@@ -214,7 +215,8 @@ async def load_timetable(st, now: datetime) -> int | None:
     with tempfile.TemporaryDirectory() as tmp:
         zip_path = Path(tmp) / "gtfs.zip"
         await fetch_zip(st.settings.tfi_static_url, zip_path)
-        loaded = load_zip(
+        loaded = await asyncio.to_thread(  # minutes of parsing: the loop keeps going
+            load_zip,
             zip_path, [legs["board"], legs["change"], legs["alight"]],
             list(st.settings.tfi_stop_ids), days, legs["buses"],
         )  # fmt: skip
