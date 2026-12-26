@@ -536,7 +536,7 @@ Then, once, in the browser at https://localhost:8222:
 5. As yours, add Login items to the `YETI` collection, owned by the organization:
    - `miniflux`, `sherpa`, `tfi`: any username, password `fake-test-token-1234567890`, URI
      `https://localhost:9`. These stay fake because `CONNECTORS_LIVE` is empty.
-6. `cd core && uv run python -m yeti.credentials --check` should list the four items.
+6. `cd core && uv run python -m yeti.credentials --check` should list the three items.
 
 ### Home Assistant (milestone 7)
 

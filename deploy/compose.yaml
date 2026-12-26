@@ -18,7 +18,7 @@ services:
   yeti-migrate:
     <<: *locked
     image: ghcr.io/kaalaaadmi/yeti-migrate:${YETI_IMAGE_TAG:?}
-    restart: "no"  # runs once and ends; core, the worker and the bot wait for that
+    restart: "no"  # runs once and ends; core and the worker wait for that
     tmpfs: ["/tmp:size=16m"]
     mem_limit: 128m  # one small Go binary applying SQL files
     environment:

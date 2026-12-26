@@ -18,7 +18,7 @@ Marks:
   Expect `PONG`. (m0)
 
 - [ ] **1.2 Real Vaultwarden credentials (m1, m2, m7, m8).**
-  Copy `.env.example` to `.env`. Set `BW_SERVER=https://vault.home.arnavbhattacharya.com`, real `BW_CLIENTID`, `BW_CLIENTSECRET`, `BW_PASSWORD`, and empty `BW_CA_CERT`. Generate random 32-byte hex keys for `YETI_SECRET_KEY` and `YETI_DISCORD_SERVICE_TOKEN`. Ensure vault items exist for `home-assistant`, `sherpa`, `searxng`, `google-oauth`.
+  Copy `.env.example` to `.env`. Set `BW_SERVER=https://vault.home.arnavbhattacharya.com`, real `BW_CLIENTID`, `BW_CLIENTSECRET`, `BW_PASSWORD`, and empty `BW_CA_CERT`. Generate random 32-byte hex keys for `YETI_SECRET_KEY` and `YETI_DISCORD_SERVICE_TOKEN`. Paste the bot's token from the Discord developer portal into `YETI_DISCORD_BOT_TOKEN` (not the vault) and set `DISCORD_GUILD_ID`. Ensure vault items exist for `home-assistant`, `sherpa`, `searxng`, `google-oauth`.
   Run: `cd core && uv run python -m yeti.credentials --check`.
   Expect a table of item names with masked secrets and hostnames; no raw secrets printed. (m1, m2, m7, m8)
 
@@ -87,7 +87,9 @@ Marks:
 - [ ] **1.11 Network settings on the box (m13 S3).**
   On the box this is `deploy/.env` (start from `deploy/.env.example`). `YETI_TRUSTED_PROXY` = Caddy's fixed
   address, `YETI_TUNNEL_ADDRESS` = cloudflared's, `YETI_BOX_CALLERS` = the bot's (`YETI_BOT_ADDRESS`),
-  and the address host callers arrive from (step 1.13). Production does not start without all
+  and the address host callers arrive from (step 1.13).
+  Put the bot's token in `YETI_DISCORD_BOT_TOKEN`: the whole stack stops without it. Delete any `discord`
+  item from the YETI collection; nothing reads it now. Production does not start without all
   three. First make the homelab changes in `deploy/HOMELAB-CHANGES.md`. The tunnel hostname must go **through Caddy**, not straight to core, unlike the
   other tunnel hostnames. In the box's LiteLLM, compare with `deploy/litellm.yaml`: `yeti-private`,
   `yeti-stt`, `yeti-tts`, `yeti-vision` and `yeti-embed` are local, with no fallback of any kind and no
@@ -330,7 +332,8 @@ Marks:
   3. Leave both for an hour, then use them: no sign-in asked. Turn core off and on: still signed in.
   4. Settings, remove the passkey more than 10 minutes after signing in: expect Authentik to ask again, then
      the removal. Removing your last way to approve warns first.
-  5. Connect Google Calendar from the web: it finishes on the web. From the phone: the page offers "Finish in
+  5. Connect Google Calendar from the web: the page says it is connected and to tick calendars in
+     YETI's Settings. Open Settings and tick one. From the phone: the page offers "Finish in
      the YETI app", and the app says it's connected. Send the web address from one person's Connect to the
      other person: expect a refusal and no calendar linked.
   6. Invite your second person: the link asks them to sign in, then joins them. Open it again: "already used".

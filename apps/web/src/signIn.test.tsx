@@ -338,7 +338,8 @@ test("Google's answer is finished with this person's sign-in and taken off the a
   const w = world({ routes: { [FINISH]: () => reply(null) } });
   window.sessionStorage.setItem("yeti.session", JSON.stringify({ refresh: "r0", sub: "arnav" }));
   await visit(google, "/connect/google#state=st&code=cd&to=web");
-  expect(await screen.findByText(/open the YETI app/)).toBeInTheDocument();
+  // nothing is ticked by default: without being told, YETI would read no calendar
+  expect(await screen.findByRole("status")).toHaveTextContent("tick the calendars YETI may read");
   doneOnThisPage();
   expect(window.location.hash).toBe("");
   const [sent] = at(w, "/finish");

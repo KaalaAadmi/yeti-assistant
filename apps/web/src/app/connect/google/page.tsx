@@ -106,7 +106,7 @@ export default function ConnectGoogle() {
       {said && <p role="alert">{said}</p>}
       {done && (
         <>
-          <p role="status">Google Calendar is connected. Done: close this page and open the YETI app.</p>
+          <p role="status">Google Calendar is connected. Done: open YETI&apos;s Settings (the app, or the web app at home) and tick the calendars YETI may read.</p>
           <a className="primary" href="yeti://">Open the YETI app</a>
         </>
       )}

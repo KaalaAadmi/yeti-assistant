@@ -32,5 +32,6 @@ something the old release reads, restore the dump taken before the upgrade inste
 
 Runs these images as production against a throwaway Postgres, a stand-in model gateway, the tests'
 sign-in server and the real Caddy block. It needs Docker and port 8000, and creates and removes its
-own networks and volumes, all named `yeti-smoke-` and labelled `yeti.agent=1`. It has no
+own networks and volumes, all named `yeti-smoke…` and labelled `yeti.agent=1` (the database and proxy
+images also make unnamed volumes; `down -v` takes them). It has no
 Vaultwarden (a made-up credential is put in the encrypted cache) and does not start the Discord bot.
