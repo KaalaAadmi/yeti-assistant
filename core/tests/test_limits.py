@@ -130,13 +130,31 @@ def test_a_bad_token_or_bot_token_is_unsigned(prod):
     app, _, idp = prod
     for headers in (
         {"authorization": "Bearer nonsense"},
-        {"authorization": f"Bearer {idp.mint('arnav', exp=100)}"},
+        {"authorization": f"Bearer {idp.forge_hmac('arnav')}"},
     ):
         guesser = caller(app, f"203.0.113.{len(headers['authorization']) % 200}", headers)
         assert statuses(guesser, 11)[-2:] == [401, 429]
     wrong = TestClient(app, client=(BOT, 1))
     wrong.headers.update({"authorization": "Bearer guess", "x-discord-user-id": "42"})
     assert statuses(wrong, 11, "/v1/discord/linked")[-1] == 429
+
+
+def test_an_expired_token_is_still_its_person_and_gets_401(prod):
+    """The app refreshes on 401. A 429 would leave it stuck, and it would spend the address's 10."""
+    app, _, idp = prod
+    old = {"authorization": f"Bearer {idp.mint('arnav', exp=100)}"}
+    stale = caller(app, "203.0.113.7", old)
+    assert statuses(stale, 120) == [401] * 120
+    assert stale.get("/v1/me").status_code == 429  # arnav's own count
+    assert signed(app, idp, "arnav").get("/v1/me").status_code == 429
+    assert caller(app, "203.0.113.7").get("/v1/auth/config").status_code == 200  # not the address's
+
+
+@pytest.mark.parametrize("over", [{"exp": 100, "aud": "other"}, {"exp": 100, "iss": "https://x/"}])
+def test_an_expired_token_that_is_wrong_in_another_way_is_unsigned(prod, over):
+    app, _, idp = prod
+    headers = {"authorization": f"Bearer {idp.mint('arnav', **over)}"}
+    assert statuses(caller(app, "203.0.113.7", headers), 11)[-2:] == [401, 429]
 
 
 def test_tunnel_visitors_are_told_apart_and_only_the_tunnel_is_believed(prod):

@@ -1,7 +1,7 @@
 """How often anyone may call, in production: 120 a minute a person, chat included, and 10 a minute
 an address for anything unsigned. Counted in Valkey, in windows of a minute.
 
-"Signed" means verified here: a good access token, or the bot's or Home Assistant's secret. A
+"Signed" means verified here: an access token Authentik signed (expired or not), or the bot's or Home Assistant's secret. A
 person is one count however they call. Pictures have their own count, because a wardrobe asks for
 one per item at once (Q95)."""
 
@@ -54,7 +54,8 @@ async def _person(conn: HTTPConnection) -> str | None:
     if scheme.lower() != "bearer" or not token or st.verifier is None:
         return None
     try:
-        claims = await st.verifier.verify(token.strip())
+        # an expired token is still its person's: counted as theirs, and auth answers 401
+        claims = await st.verifier.verify(token.strip(), expired_ok=True)
     except Exception:  # boundary: a bad token, or keys that can't be read, is unsigned
         return None
     account = await st.users.by_sub(claims.sub)
