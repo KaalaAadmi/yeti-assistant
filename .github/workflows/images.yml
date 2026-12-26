@@ -75,7 +75,7 @@ jobs:
         run: |
           for name in core discord web migrate; do
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY" image \
-              --severity CRITICAL --ignore-unfixed --exit-code 1 --no-progress "$REGISTRY/yeti-$name:$GITHUB_SHA"
+              --severity CRITICAL --exit-code 1 --no-progress "$REGISTRY/yeti-$name:$GITHUB_SHA"
           done
       - name: Push (main only)
         if: github.ref == 'refs/heads/main'
