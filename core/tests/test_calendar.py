@@ -435,13 +435,12 @@ def test_a_purge_waits_and_tries_again_if_google_cannot_be_reached(world):  # no
     assert next(iter(fake.refresh)) in fake.revoked
 
 
-@pytest.mark.parametrize("surface", [None, "app"])
-def test_cancelling_at_google_leads_back_to_where_it_began(linking, surface):
+@pytest.mark.parametrize("surface,to", [(None, "web"), ("app", "app")])
+def test_cancelling_at_google_ends_on_the_page_the_tunnel_serves(linking, surface, to):
+    """Through the tunnel `/` is not there."""
     c, st, fake, owner, run_ = linking
     code, state = started(c, fake, surface)
     url, got = came_back(c, state=state, error="access_denied")
-    if surface == "app":  # the web app has no sign-in of the phone's: it offers the way back
-        assert url.path == "/connect/google" and got == {"cancelled": "1", "to": "app"}
-    else:
-        assert (url.path, url.query) == ("/", "google=cancelled")
+    assert url.path == "/connect/google" and not url.query
+    assert got == {"cancelled": "1", "to": to}
     assert finish(c, code, state).status_code == 400  # the state is used up either way

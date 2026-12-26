@@ -32,15 +32,17 @@ const sent = new Set<string>(); // a state works once, so it is sent once
  * link that someone else started. */
 export default function ConnectGoogle() {
   const [app, setApp] = useState<string | null>(null);
-  const [cancelled, setCancelled] = useState(false);
+  const [cancelled, setCancelled] = useState<"app" | "web" | null>(null);
+  const [done, setDone] = useState(false);
   const [signIn, setSignIn] = useState(false);
   const [said, setSaid] = useState<string | null>(null);
 
   useEffect(() => {
-    if (new URLSearchParams(window.location.hash.slice(1)).get("cancelled")) {
+    const at = new URLSearchParams(window.location.hash.slice(1));
+    if (at.get("cancelled")) {
       // nothing to finish: whatever an earlier try left behind goes too
       window.sessionStorage.removeItem(WAITING);
-      return setCancelled(true);
+      return setCancelled(at.get("to") === "app" ? "app" : "web");
     }
     const back = arrived();
     if (!back) return setSaid("Open Settings and press Connect again.");
@@ -65,7 +67,7 @@ export default function ConnectGoogle() {
       };
       try {
         const { response, error } = await api(dev?.role).POST("/v1/connect/google/finish", { body: { state, code } });
-        if (response.ok) return window.location.replace("/?google=connected");
+        if (response.ok) return setDone(true);
         if (account && !session.signedIn()) return signInAgain();
         const detail = (error as { detail?: unknown } | undefined)?.detail;
         setSaid(typeof detail === "string" ? detail : "Google Calendar wasn't connected. Try again.");
@@ -88,7 +90,11 @@ export default function ConnectGoogle() {
       {cancelled && (
         <>
           <p className="muted">Nothing was connected.</p>
-          <a className="primary" href="yeti://connect-google?cancelled=1">Back to the YETI app</a>
+          {cancelled === "app" ? (
+            <a className="primary" href="yeti://connect-google?cancelled=1">Back to the YETI app</a>
+          ) : (
+            <a className="primary" href="yeti://">Open the YETI app</a>
+          )}
         </>
       )}
       {signIn && (
@@ -98,8 +104,14 @@ export default function ConnectGoogle() {
         </>
       )}
       {said && <p role="alert">{said}</p>}
-      {!app && !cancelled && !signIn && !said && <p className="muted">Connecting…</p>}
-      {said && <a href="/">Back to YETI</a>}
+      {done && (
+        <>
+          <p role="status">Google Calendar is connected. Done: close this page and open the YETI app.</p>
+          <a className="primary" href="yeti://">Open the YETI app</a>
+        </>
+      )}
+      {!app && !cancelled && !signIn && !said && !done && <p className="muted">Connecting…</p>}
+      {said && <a href="yeti://">Open the YETI app</a>}
     </main>
   );
 }

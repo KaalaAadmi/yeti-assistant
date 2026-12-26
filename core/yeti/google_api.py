@@ -80,14 +80,14 @@ def make_router(app) -> APIRouter:
         error: Annotated[str, Query()] = "",
     ) -> RedirectResponse:
         """Links nothing: whoever's browser this is has not signed in here. It passes `code` and
-        `state` to a page of the web app, after the `#` so no server logs them."""
+        `state` to a page of the web app, after the `#` so no server logs them. Cancel ends on that
+        page too: through the tunnel there is no `/`."""
         web = st.settings.webauthn_origin.rstrip("/")
         if error or not code:  # the person pressed Cancel at Google
             to = await st.google.surface_of(state)  # read before the state is used up
             await st.google.bus.take(f"google:state:{state}")
-            if to == "app":  # this browser has no way back by itself: the page offers one
-                return RedirectResponse(f"{web}/connect/google#cancelled=1&to=app", status_code=303)
-            return RedirectResponse(f"{web}/?google=cancelled", status_code=303)
+            to = "app" if to == "app" else "web"
+            return RedirectResponse(f"{web}/connect/google#cancelled=1&to={to}", status_code=303)
         rest = {"state": state, "code": code, "to": await st.google.surface_of(state)}
         return RedirectResponse(f"{web}/connect/google#{urlencode(rest)}", status_code=303)
 

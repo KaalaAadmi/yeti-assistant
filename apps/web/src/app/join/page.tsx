@@ -28,7 +28,7 @@ export default function Join() {
         invite.current = "";
         window.history.replaceState(null, "", "/join");
         setJoined(true);
-        return setSaid(`Welcome, ${data.display_name}. You're in as ${data.role}.`);
+        return setSaid(`Welcome, ${data.display_name}. You're in as ${data.role}. Done: close this page and open the YETI app.`);
       }
       const detail = (error as { detail?: unknown } | undefined)?.detail;
       setSaid(typeof detail === "string" ? detail : "That didn't work. Try again.");
@@ -74,7 +74,7 @@ export default function Join() {
       <h1>Join the house</h1>
       {!joined && <button type="button" className="primary" disabled={busy} onClick={() => void join()}>Join</button>}
       {said && <p role="status">{said}</p>}
-      {joined && <a href="/">Open YETI</a>}
+      {joined && <a className="primary" href="yeti://">Open the YETI app</a>}
     </main>
   );
 }

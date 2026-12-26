@@ -28,8 +28,8 @@ export default function Auth() {
     <main className="signin">
       {failed ? (
         <>
-          <p role="alert">Sign-in didn&apos;t finish. Please try again.</p>
-          <a href="/">Back to YETI</a>
+          <p role="alert">Sign-in didn&apos;t finish. Close this page and try again from where you started.</p>
+          <a href="yeti://">Open the YETI app</a>
         </>
       ) : (
         <p className="muted">Signing you in…</p>

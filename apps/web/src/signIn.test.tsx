@@ -240,8 +240,10 @@ test("signing in again as someone else after the redirect drops what the first w
   w.sub = "marco";
   await startSignIn({ to: "/export" }, true);
   await throughIssuer(w);
-  await waitFor(() => expect(nav.replaced).toEqual(["/"]));
+  // where it was going, which the tunnel serves; nothing else of what was being done
+  await waitFor(() => expect(nav.replaced).toEqual(["/export"]));
   expect(stored().sub).toBe("marco");
+  expect(window.sessionStorage.getItem("yeti.invite")).toBeNull();
   expect(at(w, "/revoke").map((c) => c.body).join()).toContain("token=r1"); // the one held before
 });
 
@@ -308,7 +310,8 @@ test("a removed person downloads their export", async () => {
   URL.revokeObjectURL = () => {};
   await visit(exportPage, "/export");
   await userEvent.click(await screen.findByRole("button", { name: "Download my data" }));
-  expect(await screen.findByRole("status")).toHaveTextContent("Downloaded");
+  expect(await screen.findByRole("status")).toHaveTextContent("Done. Your file is downloaded.");
+  doneOnThisPage(); // no "open the app": the app refuses someone who was removed
   expect(at(w, "/v1/export")[0].auth).toMatch(/^Bearer /);
 });
 
@@ -322,6 +325,12 @@ test.each(Object.keys(BAD))("export with a %s token says signed out and offers t
   expect(stored()).toBeNull();
 });
 
+/** The tunnel serves `/join`, `/auth`, `/connect/google` and `/export`, and answers 404 to `/`. */
+function doneOnThisPage() {
+  expect(nav.replaced).toEqual([]);
+  for (const link of screen.queryAllByRole("link")) expect(link.getAttribute("href")).toMatch(/^yeti:\/\//);
+}
+
 const google = () => import("@/app/connect/google/page");
 const FINISH = "POST /v1/connect/google/finish";
 
@@ -329,7 +338,8 @@ test("Google's answer is finished with this person's sign-in and taken off the a
   const w = world({ routes: { [FINISH]: () => reply(null) } });
   window.sessionStorage.setItem("yeti.session", JSON.stringify({ refresh: "r0", sub: "arnav" }));
   await visit(google, "/connect/google#state=st&code=cd&to=web");
-  await waitFor(() => expect(nav.replaced).toEqual(["/?google=connected"]));
+  expect(await screen.findByText(/open the YETI app/)).toBeInTheDocument();
+  doneOnThisPage();
   expect(window.location.hash).toBe("");
   const [sent] = at(w, "/finish");
   expect([JSON.parse(sent.body), sent.auth?.startsWith("Bearer ")]).toEqual([{ state: "st", code: "cd" }, true]);
@@ -457,4 +467,30 @@ test("cancelled at Google after starting on the phone, the page offers the way b
   expect(await screen.findByRole("link", { name: "Back to the YETI app" })).toHaveAttribute("href", "yeti://connect-google?cancelled=1");
   expect(screen.getByText("Nothing was connected.")).toBeInTheDocument();
   expect(w.calls.filter((c) => c.path.includes("/connect/google"))).toEqual([]);
+});
+
+test("cancelled at Google in a browser, the page ends there and calls nothing", async () => {
+  const w = world();
+  await visit(google, "/connect/google#cancelled=1&to=web");
+  expect(await screen.findByRole("link", { name: "Open the YETI app" })).toHaveAttribute("href", "yeti://");
+  expect(screen.getByText("Nothing was connected.")).toBeInTheDocument();
+  doneOnThisPage();
+  expect(w.calls.filter((c) => c.path.includes("/connect/google"))).toEqual([]);
+});
+
+test("joining ends on the join page, done, with the way to the app", async () => {
+  world({ routes: { "POST /v1/join": () => reply({ display_name: "Priya", role: "partner" }) } });
+  window.sessionStorage.setItem("yeti.session", JSON.stringify({ refresh: "r0", sub: "arnav" }));
+  await visit(join, "/join#t");
+  await userEvent.click(screen.getByRole("button", { name: "Join" }));
+  expect(await screen.findByRole("status")).toHaveTextContent("open the YETI app");
+  expect(screen.getByRole("link", { name: "Open the YETI app" })).toHaveAttribute("href", "yeti://");
+  doneOnThisPage();
+});
+
+test("a sign-in that fails offers no page the tunnel doesn't serve", async () => {
+  world();
+  await visit(authPage, "/auth?code=theirs&state=theirs");
+  await screen.findByRole("alert");
+  doneOnThisPage();
 });

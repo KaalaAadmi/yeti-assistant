@@ -49,8 +49,9 @@ export function finishSignIn(url: string): Promise<After> {
         const changed = await session.start(answer, sub, authTime);
         window.localStorage.removeItem(SIGNED_OUT);
         setMe(null); // a dev sign-in left in this tab is over
-        // someone else signed in: what the first person was doing doesn't carry over
-        return changed ? {} : after;
+        // someone else signed in: what the first person was doing doesn't carry over, only the page
+        // they were going to (`/` is not served through the tunnel)
+        return changed ? { to: after.to } : after;
       })()),
     );
   }

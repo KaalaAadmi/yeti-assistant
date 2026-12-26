@@ -32,7 +32,7 @@ export default function Export() {
       const link = Object.assign(document.createElement("a"), { href: url, download: "yeti-export.json" });
       link.click();
       URL.revokeObjectURL(url);
-      setSaid("Downloaded.");
+      setSaid("Done. Your file is downloaded. You can close this page.");
     } catch {
       // a refused refresh throws before anything is sent
       if (!session.signedIn()) return out();
