@@ -239,3 +239,10 @@ def test_a_missing_image_and_a_missing_login_say_different_things(box):
 
 def test_a_full_disk_fails(box):
     assert "free" in failed(box, PREFLIGHT_MIN_FREE_GB="100000000")
+
+
+def test_a_password_in_the_gateways_address_is_never_printed(box):
+    box.env["LITELLM_BASE_URL"] = f"http://user:{SECRET}@litellm:4000/v1"
+    assert box.run()[0] == 0
+    box.box["networks"]["yeti-memory"]["containers"].pop("ai-litellm-1")
+    assert "litellm is not on" in failed(box)

@@ -3,8 +3,8 @@
 #
 #   sudo deploy/preflight.sh      (sudo: it has to read every file in the vault's permissions)
 #
-# It only reads. It prints names, never a value from `.env` other than the image tag, and never a
-# file's name. One line a check, `ok` or `FAIL` with the fix; exit 1 if anything failed.
+# It only reads. Of the values in `.env` it prints only the image tag and the gateway's host name,
+# and it never prints a file's name. One line a check, `ok` or `FAIL` with the fix; exit 1 if anything failed.
 set -uo pipefail
 cd "$(dirname "$0")" || exit 1
 
@@ -110,7 +110,9 @@ for net in "$homelab" "$db" "$memory"; do
 done
 [ $nets = 0 ] && ok "the $homelab, $db and $memory networks exist"
 
-llm=$(val LITELLM_BASE_URL) && llm=${llm#*://} && llm=${llm%%[:/]*} && llm=${llm:-litellm}
+llm=$(val LITELLM_BASE_URL)
+llm=${llm#*://} && llm=${llm%%/*} # the host alone: the address may hold a password
+llm=${llm##*@} && llm=${llm%%:*} && llm=${llm:-litellm}
 on_memory() { # the container on yeti-memory that answers to this name
   local c rest
   while read -r c rest; do
