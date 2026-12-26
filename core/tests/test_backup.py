@@ -125,6 +125,25 @@ async def test_a_failure_names_only_the_step_and_keeps_the_old_copies(tmp_path, 
     assert status["ok_at"] == (NOW + timedelta(days=7)).isoformat()
 
 
+async def test_seven_nights_are_kept_however_many_backups_were_made_by_hand(tmp_path):
+    cfg = config(tmp_path)
+    for day in range(8):
+        await run(cfg, now=NOW + timedelta(days=day))
+    for minute in range(9):  # a drill, a test, an upgrade
+        await run(cfg, now=NOW + timedelta(days=7, hours=9, minutes=minute))
+    names = [p.name for p in sorted(cfg.folder.iterdir())]
+    assert [n[:8] for n in names] == [f"202701{d:02}" for d in range(6, 13)]
+    assert names[-1] == "20270112T113800Z"  # the newest of that day
+
+
+async def test_valkey_being_down_does_not_end_the_job(tmp_path):
+    class Down(MemoryBus):
+        async def set(self, key, value, ttl):
+            raise ConnectionError
+
+    assert await run(config(tmp_path), bus=Down())  # the folder is written all the same
+
+
 async def test_a_vault_that_cannot_be_read_is_a_failure(tmp_path):
     cfg, bus = config(tmp_path, vault=tmp_path / "gone"), MemoryBus()
     shutil.rmtree(tmp_path / "gone", ignore_errors=True)

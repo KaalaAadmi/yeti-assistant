@@ -18,9 +18,9 @@ if [ "${2:-}" = --drill ]; then
   extra=(-e RESTORE_VAULT=/tmp/drill-vault -e RESTORE_VALKEY_URL=)
 else
   export YETI_RESTORE_SUFFIX=
-  running=$("${dc[@]}" ps -q --status running yeti yeti-worker yeti-hindsight)
+  running=$("${dc[@]}" ps -q --status running yeti yeti-worker yeti-hindsight yeti-backup)
   if [ -n "$running" ]; then
-    echo "REFUSED: stop them first: docker compose stop yeti yeti-worker yeti-hindsight"
+    echo "REFUSED: stop them first: docker compose stop yeti yeti-worker yeti-hindsight yeti-backup"
     exit 1
   fi
   "${dc[@]}" up -d --wait yeti-valkey

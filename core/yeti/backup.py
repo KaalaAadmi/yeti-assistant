@@ -110,6 +110,16 @@ def copies(folder: Path) -> list[Path]:
     return sorted(p for p in folder.iterdir() if p.is_dir() and STAMP.fullmatch(p.name))
 
 
+def prune(folder: Path) -> None:
+    """The newest of each of the last KEEP days that have one: copies made by hand don't push
+    earlier nights out."""
+    newest = {p.name[:8]: p for p in copies(folder)}  # sorted, so a day's last one wins
+    keep = set(list(newest.values())[-KEEP:])
+    for old in copies(folder):
+        if old not in keep:
+            shutil.rmtree(old)
+
+
 def overdue(folder: Path, now: datetime) -> bool:
     newest = copies(folder)[-1:] if folder.is_dir() else []
     if not newest:
@@ -125,6 +135,15 @@ def next_run(now: datetime) -> datetime:
 
 
 async def status(bus, now: datetime, step: str | None) -> None:
+    """For the worker. Valkey being down must not end the job: a restart would dump again, over
+    and over. The worker notices a status that stopped moving."""
+    try:
+        await write_status(bus, now, step)
+    except Exception as err:  # boundary
+        log.error("The backup's status could not be written: %s", type(err).__name__)
+
+
+async def write_status(bus, now: datetime, step: str | None) -> None:
     old = json.loads(await bus.get(STATUS) or "{}")
     ok_at = now.isoformat() if step is None else old.get("ok_at")
     found = {"at": now.isoformat(), "ok": step is None, "step": step, "ok_at": ok_at}
@@ -178,8 +197,7 @@ async def run_once(
         shutil.rmtree(part, ignore_errors=True)
         await status(bus, now, step)
         return None
-    for old in copies(cfg.folder)[:-KEEP]:
-        shutil.rmtree(old)
+    prune(cfg.folder)
     await status(bus, now, None)
     log.info("Backup written: %s", made.name)
     return made

@@ -268,6 +268,12 @@ def test_a_restore_happens_only_when_asked_for():
         assert never not in str(SERVICES["yeti-restore"]), never
 
 
+def test_a_restore_refuses_while_anything_that_reads_or_writes_the_data_runs():
+    """The backup job too: it would copy a half-restored database and then prune a good copy."""
+    script = (ROOT / "deploy/restore.sh").read_text()
+    assert "ps -q --status running yeti yeti-worker yeti-hindsight yeti-backup)" in script
+
+
 def example_names() -> list[str]:
     return re.findall(r"^([A-Z0-9_]+)=", ENV_EXAMPLE.read_text(), re.M)
 

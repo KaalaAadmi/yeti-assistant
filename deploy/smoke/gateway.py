@@ -19,6 +19,10 @@ class Gateway(BaseHTTPRequestHandler):
         self.wfile.write(body.encode())
 
     def do_POST(self):
+        if not self.path.endswith("/chat/completions"):  # core's embeddings: it has none here
+            self.send_response(404)
+            self.end_headers()
+            return
         asked = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         if asked.get("model") != "yeti-private":
             print("REFUSED model", asked.get("model"), flush=True)
