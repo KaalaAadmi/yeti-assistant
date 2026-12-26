@@ -9,12 +9,14 @@ cd "$(dirname "$0")"
 registry=$1 tag=$2
 work=$(mktemp -d) && chmod 755 "$work" && mkdir -m 777 "$work/vault" "$work/backups"
 made=()
+extra=() # containers of our own outside the compose project
 
 label=yeti.agent=1
 compose() { docker compose -p yeti-smoke --env-file "$work/env" -f "$work/compose.yaml" -f compose.smoke.yaml --project-directory . "$@"; }
 cleanup() {
   code=$?
   [ $code -eq 0 ] || compose logs --no-color --tail 40 yeti yeti-worker yeti-hindsight yeti-backup postgres litellm caddy || true
+  for c in ${extra[@]+"${extra[@]}"}; do docker rm -f "$c" >/dev/null 2>&1 || true; done
   compose down -v --remove-orphans >/dev/null 2>&1 || true
   for n in ${made[@]+"${made[@]}"}; do docker network rm "$n" >/dev/null || true; done
   rm -rf "$work" 2>/dev/null || true # on Linux the containers' user may own files in the vault
@@ -71,6 +73,12 @@ YETI_BACKUP_GID=1001
 YETI_BACKUP_DB_PASSWORD=backuppw
 ENV
 
+# the folders as the box has them (HOMELAB-CHANGES), for deploy/preflight.sh below
+if [ "$(uname)" = Linux ]; then
+  chmod 750 "$work/vault" && sudo -n chown 1000:1000 "$work/vault"
+  chmod 700 "$work/backups" && sudo -n chown 1001:1001 "$work/backups"
+fi
+
 compose config -q
 compose up -d --wait postgres
 db_logins() { compose exec -T postgres psql -q -U postgres -d postgres -v ON_ERROR_STOP=1 -v owner_password=ownerpw -v app_password=apppw -v hindsight_password=hindsightpw -v backup_password=backuppw -f /db-logins.sql; }
@@ -103,6 +111,45 @@ from yeti_discord.settings import load_settings
 import yeti_discord.__main__
 load_settings()' || fail "the bot does not load on its own settings"
 echo "ok    the bot's image loads under its restrictions (it isn't started: no Discord from here)"
+
+# the box's own check before an upgrade, against real Docker: green, then one planted fault each.
+# Linux only: elsewhere the folders above can't be given their owners
+if [ "$(uname)" = Linux ]; then
+  extra+=(yeti-smoke-cloudflared) # holds the tunnel's address while the check looks
+  docker run -d --label $label --name yeti-smoke-cloudflared --network yeti-smoke-homelab --ip 172.30.0.9 \
+    "$registry/yeti-core:$tag" sleep 600 >/dev/null
+  preflight() { # env file
+    sudo -n env YETI_ENV_FILE="$1" PREFLIGHT_HOMELAB_NET=yeti-smoke-homelab PREFLIGHT_DB_NET=yeti-smoke-db \
+      PREFLIGHT_MEMORY_NET=yeti-smoke-memory PREFLIGHT_REGISTRY="$registry" \
+      PREFLIGHT_IMAGE_CHECK="docker image inspect" PREFLIGHT_MIN_FREE_GB="${min_gb:-1}" ./preflight.sh
+  }
+  # smoke's env holds no empty optional lines, and the box's file has them all
+  cp "$work/env" "$work/box.env"
+  for n in $(grep -oE '^[A-Z0-9_]+=' .env.example); do
+    grep -q "^$n" "$work/box.env" || echo "$n" >>"$work/box.env"
+  done
+  said=$(preflight "$work/box.env") || { echo "$said"; echo "FAIL  preflight on a good setup"; exit 1; }
+  echo "$said"
+  if grep -qF "$secret" <<<"$said"; then echo "FAIL  preflight printed a secret"; exit 1; fi
+  planted() { # the line preflight must fail with, then the change to the env file
+    local out
+    sed "$2" "$work/box.env" >"$work/bad.env"
+    if out=$(preflight "$work/bad.env"); then echo "FAIL  preflight passed with: $1"; exit 1; fi
+    grep -q "^FAIL  .*$1" <<<"$out" || { echo "$out"; echo "FAIL  preflight did not say: $1"; exit 1; }
+    echo "ok    preflight fails on: $1"
+  }
+  planted "missing: BW_PASSWORD" 's/^BW_PASSWORD=.*/BW_PASSWORD=/'
+  planted "same address" 's/^YETI_TUNNEL_ADDRESS=.*/YETI_TUNNEL_ADDRESS=172.30.0.3/'
+  planted "inside the range Docker hands out" 's/^YETI_BOT_ADDRESS=.*/YETI_BOT_ADDRESS=172.30.0.200/'
+  planted "litellm-gone is not on" '$a LITELLM_BASE_URL=http://litellm-gone:4000'
+  planted "backup folder" 's/^YETI_BACKUP_UID=.*/YETI_BACKUP_UID=4242/'
+  planted "vault" 's/^YETI_GID=.*/YETI_GID=4242/'
+  planted "no image yeti-core:nothing" 's/^YETI_IMAGE_TAG=.*/YETI_IMAGE_TAG=nothing/'
+  min_gb=1000000
+  planted "GB free" ''
+  unset min_gb
+  docker rm -f yeti-smoke-cloudflared >/dev/null
+fi
 
 token=$(compose logs --no-log-prefix idp | awk '/^TOKEN /{print $2; exit}')
 client() { # who, network, address
