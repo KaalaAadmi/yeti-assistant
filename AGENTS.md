@@ -156,6 +156,8 @@ tickets and the rest) wait for Gate 0, even when they look quick.
     Validation, error handling, security, privacy and accessibility are never cut. Review it per part, as below.
 - **Never trust a piped test result.** Run test commands with `set -o pipefail`, or with no pipe at
   all. A commit is made only after a run whose exit code is 0.
+  Run each test suite as its own command and read that command's exit code; lint is a separate
+  command. Never decide a commit on a chained command's final status.
 - **Ponytail, per part.** Run the `ponytail:ponytail-review` skill on each part's whole diff before
   that part's report, and act on it or say why not. Reading the diff yourself doesn't count.
 - **Start of a session:** `git pull` first (Arnav may have pushed fixes from home), then read this
@@ -229,6 +231,14 @@ tickets and the rest) wait for Gate 0, even when they look quick.
   networks and volumes. At the end of the session remove only what carries that label, and list it.
 - Smoke runs use their own Compose project name (`yeti-smoke`), so their networks can never share a
   name with anyone else's.
+
+**`gh`: reading CI, and nothing else**
+- Allowed: `gh run list`, `gh run view` (with `--log-failed`), `gh run watch`, and `gh run rerun` for
+  a run that failed for a reason outside the code.
+- Never: `gh pr merge`, `gh pr create`, `gh release`, `gh secret`, `gh variable`, `gh repo`,
+  `gh workflow run`, `gh auth`, or `gh api` with any method but GET.
+- After each push that should pass, `gh run watch <id> --exit-status` on its run. Nothing counts as
+  done until that run is green, with every job.
 
 **Approvals and the outside world**
 - Sensitive actions (anything hard to undo, spending, sending email, acting as someone) wait for an
