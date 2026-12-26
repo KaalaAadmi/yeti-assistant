@@ -4,6 +4,8 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
 import * as Notifications from "expo-notifications";
 import * as SecureStore from "expo-secure-store";
+import DeviceKey from "../modules/device-key";
+import { forgetOldInstall } from "../src/freshInstall";
 import * as WebBrowser from "expo-web-browser";
 
 import { fakeCore, json, type Route } from "./fakeCore";
@@ -29,6 +31,27 @@ jest.mock("expo-crypto", () => {
   };
 });
 
+const mockMarks = new Set<string>();
+jest.mock("expo-file-system", () => ({
+  Paths: { document: "doc", cache: "cache" },
+  File: class {
+    constructor(...parts: string[]) {
+      this.name = parts.join("/");
+    }
+    name: string;
+    get exists() {
+      return mockMarks.has(this.name);
+    }
+    create() {
+      mockMarks.add(this.name);
+    }
+    delete() {}
+  },
+  Directory: class {
+    exists = false;
+    delete() {}
+  },
+}));
 const ISSUER = "https://auth.test/application/o/yeti/";
 const AT = "/application/o/yeti";
 const store = (SecureStore as unknown as { __store: Map<string, string> }).__store;
@@ -413,4 +436,45 @@ test("an action asked for before the sign-in ended is not replayed as whoever si
   await screen.findByRole("button", { name: "Sign in" });
   expect(store.get("yeti.session")).toBeUndefined();
   expect(w.calls("/v1/devices/d1")).toHaveLength(1);
+});
+
+const forReal = () =>
+  jest.mocked(forgetOldInstall).mockImplementation(jest.requireActual<typeof import("../src/freshInstall")>("../src/freshInstall").forgetOldInstall);
+
+test("after a reinstall nothing left in the Keychain is read: the key and tokens are cleared first", async () => {
+  forReal();
+  mockMarks.clear();
+  for (const [key, value] of [["yeti.session", JSON.stringify({ refresh: "r0", sub: "arnav" })], ["yeti.device-id", "d1"], ["yeti.push-token", "p"], ["yeti.dev-user", "{}"], ["yeti.tap-to-talk", "1"]]) store.set(key, value);
+  const w = world();
+  await open();
+  await screen.findByRole("button", { name: "Sign in" });
+  expect([...store.keys()]).toEqual([]);
+  expect(DeviceKey.deleteKey).toHaveBeenCalled();
+  expect(w.grants("refresh_token")).toHaveLength(0);
+  expect([...mockMarks]).toEqual(["doc/installed"]);
+});
+
+test("an app that was already installed keeps its sign-in", async () => {
+  forReal();
+  mockMarks.add("doc/installed");
+  store.set("yeti.session", JSON.stringify({ refresh: "r0", sub: "arnav" }));
+  const w = world();
+  await open();
+  await inTheApp();
+  expect(w.grants("refresh_token")).toHaveLength(1);
+});
+
+test("a Keychain that can't be cleared leaves no mark and reads nothing", async () => {
+  forReal();
+  mockMarks.clear();
+  store.set("yeti.session", JSON.stringify({ refresh: "r0", sub: "arnav" }));
+  jest.mocked(SecureStore.deleteItemAsync).mockRejectedValueOnce(new Error("locked"));
+  const w = world();
+  await open();
+  const again = await screen.findByRole("button", { name: "Try again" });
+  expect(mockMarks.size).toBe(0);
+  expect(w.fake.calls).toEqual([]);
+  fireEvent.press(again);
+  await screen.findByRole("button", { name: "Sign in" });
+  expect(store.size).toBe(0);
 });

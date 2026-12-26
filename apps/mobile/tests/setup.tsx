@@ -60,3 +60,5 @@ jest.mock("expo-audio", () => ({
   requestRecordingPermissionsAsync: jest.fn(),
   setAudioModeAsync: jest.fn(async () => {}),
 }));
+// every test's install is an old one: tests/signIn.test.tsx runs the real check
+jest.mock("../src/freshInstall", () => ({ forgetOldInstall: jest.fn(async () => {}) }));
