@@ -138,6 +138,8 @@ for want in 1 0; do # the box's one-off import, and running it again
   out=$(compose exec -T yeti python -m yeti.memory_import) && grep -qF "Imported $want " <<<"$out" || fail "the memory import: $out"
 done
 compose exec -T yeti-backup python -m yeti.backup now || fail "the backup failed"
+status=$(compose exec -T yeti-valkey sh -c 'REDISCLI_AUTH="$VALKEY_PASSWORD" valkey-cli get backup:last')
+grep -qF '"ok": true' <<<"$status" || fail "the worker would not see the backup: $status"
 # the newest: the job also makes one when it first starts, before anything was seeded
 folder=$(compose exec -T yeti-backup sh -c 'ls /backups | tail -1' | tr -d '\r')
 compose exec -T yeti-backup sh -c "cd /backups/$folder && [ \"\$(stat -c %a .)\" = 700 ] && [ \"\$(stat -c %a yeti.dump)\" = 600 ]" || fail "the backup is readable by others"
@@ -160,7 +162,8 @@ compose exec -T yeti python /smoke/memory.py check || fail "the memory did not c
 sleep 180
 fired=$(sql yeti "SELECT count(*) FROM notices WHERE summary LIKE '%restored reminder%'")
 [ "$fired" = 1 ] || fail "after the restore the reminder fired $fired times"
-if compose logs --no-log-prefix litellm | grep -q REFUSED; then fail "Hindsight asked for another model role"; fi
+asked=$(compose logs --no-log-prefix litellm) # not piped: under pipefail an early match would be lost
+if grep -q REFUSED <<<"$asked"; then fail "Hindsight asked for another model role"; fi
 echo "ok    backed up, wiped and restored: notes, people, reminders and memory; the reminder fired once"
 
 refuses() { # what core must say, then `docker compose run` options

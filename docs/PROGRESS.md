@@ -1560,3 +1560,31 @@ the suite passes with no Valkey and no `.env`, as on CI's runner.
 the body cap, the `bw` timeout fix, the quieter loggers, the bot's connected flag and the Caddy log
 filter in the smoke Caddyfile. All but the last have unit tests; the filter was tried on its own. CI runs
 the smoke on every push: check that run is green before deploying. No CI run has been seen by an agent.
+
+
+## Milestone 13, session 5: Hindsight, backups and S4's leftovers (prompt 50, 2026-12-27)
+
+**Done.**
+- Part A: the Discord bot has only its own settings and two tokens (no database, vault, secret key or
+  `bw`); the worker's heartbeat beats from its own task; `/join`, `/auth`, `/connect/google` and `/export`
+  end on a page the tunnel serves; CI cancels older runs per branch.
+- Q101 to Q104 answered; an expired token counts as its person for 10 minutes; Docker safety rules in
+  AGENTS.md.
+- `deploy/compose.yaml` has Hindsight (on its own internal network, `yeti-private` only, every outward
+  option off), a nightly `yeti-backup` job (seven nights, plus the last two days), and a `yeti-restore`
+  run by `deploy/restore.sh`. A failed or missing backup sends the owner one notice.
+- `python -m yeti.memory_import` brings the memory notes into an empty bank, safely repeatable.
+
+**Proved on this Mac, with no Docker.** A real `pg_dump` and restore through the box's logins gives the
+same rows, table rights and default privileges; the Hindsight contract passed against Hindsight 1.3.0 run
+from its lock file, with stand-in embeddings and the `rrf` reranker; Memory Defense refused a card number
+and an API key.
+
+**Not proved: S5's "done when" waits for a green CI run.** The images, Hindsight as `compose.yaml` runs it
+(read-only root, local models, no network out), `restore.sh` and `deploy/smoke.sh` have not run: Docker's
+engine stopped during the session. Smoke in CI does all of it. Hindsight's 4 GB limit is unmeasured.
+
+**Left.** S6 (the runbook). `/metrics` (Q102). Q105 to Q107. Nothing has run on the box.
+
+**Try it.** `cd core && uv run pytest`. With a throwaway Postgres superuser and Valkey,
+`BACKUP_TEST_PG=... BACKUP_TEST_VALKEY=... uv run pytest tests/test_backup.py` runs the real round trip.

@@ -88,6 +88,11 @@ Marks:
   On the box this is `deploy/.env` (start from `deploy/.env.example`). `YETI_TRUSTED_PROXY` = Caddy's fixed
   address, `YETI_TUNNEL_ADDRESS` = cloudflared's, `YETI_BOX_CALLERS` = the bot's (`YETI_BOT_ADDRESS`),
   and the address host callers arrive from (step 1.13).
+  Also before the first `up` (the stack refuses to start without them; `deploy/HOMELAB-CHANGES.md` has
+  each): the `yeti-memory` network with Postgres and LiteLLM on it, `db-logins.sql` with all four
+  passwords, `YETI_HINDSIGHT_DB_PASSWORD`, `HINDSIGHT_API_KEY`, Hindsight's LiteLLM key
+  (`YETI_HINDSIGHT_LITELLM_KEY`), the `yeti-backup` user and folder (`YETI_BACKUP_DIR`, `_UID`, `_GID`,
+  `YETI_BACKUP_DB_PASSWORD`), and a group-readable vault.
   Put the bot's token in `YETI_DISCORD_BOT_TOKEN`: the whole stack stops without it. Delete any `discord`
   item from the YETI collection; nothing reads it now. Production does not start without all
   three. First make the homelab changes in `deploy/HOMELAB-CHANGES.md`. The tunnel hostname must go **through Caddy**, not straight to core, unlike the
@@ -98,7 +103,7 @@ Marks:
 
 - [ ] **1.12 Deploy the images, and roll one back (m13 S4).**
   1. After `m13-production` is on `main`, open GitHub Actions: the `images` run for that commit is green,
-     including the smoke run and the scan. In GitHub, Packages: four `yeti-*` images, private.
+     including the smoke run and the scan. In GitHub, Packages: five `yeti-*` images, private.
   2. On the box, as `deploy/README.md` says: log in to GHCR with a read-only token, fill `.env`
      (`YETI_UID`/`YETI_GID` from `id` as the vault's owner), then `docker compose pull && docker compose up -d`.
      Expect `yeti-migrate` exited 0 and the rest healthy (`docker compose ps`), including after five minutes.
@@ -120,8 +125,7 @@ Marks:
   2. The bot: mention it in Discord, find `POST /v1/discord/triage`: `YETI_BOT_ADDRESS`.
   3. From any other container on `homelab`, `wget -qO- http://yeti-box:8000/healthz` gets 404. (m13)
 
-- [ ] **1.14 Hindsight on the box (m13 S5).** After 1.12, with `yeti-memory` made and Hindsight's LiteLLM
-  key created (`deploy/HOMELAB-CHANGES.md`).
+- [ ] **1.14 Hindsight on the box (m13 S5).** After 1.12.
   1. The key refuses a cloud model. From the box, with `YETI_HINDSIGHT_LITELLM_KEY`, ask the gateway for
      `yeti-fast` (a `/v1/chat/completions` call saying "ok"): refused. The same for `yeti-private`: answered.
   2. No way out: `docker compose exec yeti-hindsight python -c "import urllib.request as u; u.urlopen('https://example.com', timeout=5)"`
@@ -544,6 +548,7 @@ Marks:
 | 1.10 Authentik application | m13 | | |
 | 3.12 Sign-in refusals | m13 | | |
 | 3.13 One browser, two people | m13 | | |
+| 3.14 Monthly restore drill | m13 | | |
 | 1.11 Network settings | m13 | | |
 | 1.12 Deploy and roll back | m13 | | |
 | 1.13 Box addresses | m13 | | |
