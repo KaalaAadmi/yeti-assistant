@@ -475,6 +475,18 @@ Every `sensitive` tool call names what it touches (whose data, the shared house,
   - **Q103:** owner checks that guard Arnav’s own things (his Google account, his wardrobe, his proposals) stay plain role checks. Only reach over other people needs Tailscale.
   - **Q104:** an expired, validly signed token counts as its person for 10 minutes after it expires. After that it counts as unsigned.
 - **The Discord bot gets least privilege (27 Dec).** It reads every message it can see, so it is the part most exposed to outside content. It gets only core’s address, its own service token, its Discord token and its channel settings. It has no database login, no `YETI_SECRET_KEY`, no Vaultwarden login, no Valkey, and it isn’t on `db`.
+- **Built in milestone 13 session 5:**
+  - **Hindsight** (1.3.0, pinned) runs in the compose file on `yeti-memory`, an internal network with no way out, made once on the box. Postgres, LiteLLM, core, the worker and the backup job are on it too. Hindsight runs its embedder and reranker inside its own container, and its one model call is `yeti-private`. Every outward and telemetry option is off, and a test holds them off.
+  - **Four database logins:** `yeti` owns the schema and runs migrations, `yeti_app` reads and writes rows, `hindsight` owns its own database, and `yeti_backup` can only read the two.
+  - **Backups:** a `yeti-backup` image. Each night it writes dumps of `yeti` and `hindsight`, the vault, Valkey’s running timers and a manifest into a folder only the `yeti-backup` user can read. Backrest takes it off the box encrypted. It keeps seven nights, plus anything under two days old. A failed backup sends Arnav one notice naming the step.
+  - **The backup leaves out:** `.env`, Vaultwarden data and cached credentials. After a full restore, core waits for Vaultwarden, so Vaultwarden is restored first.
+  - **Restores:** `deploy/restore.sh` restores only into empty databases and an empty vault. It refuses a backup whose files changed or that holds files the manifest doesn’t list.
+  - **The Discord bot’s token** is in `.env` as `YETI_DISCORD_BOT_TOKEN`, not in Vaultwarden.
+- **Answered 27 Dec (Q105 to Q107):**
+  - **Q105:** keep `yeti-memory`.
+  - **Q106:** Hindsight’s LiteLLM key allows `yeti-private` only.
+  - **Q107:** after a real restore, a reminder that was already delivered may fire once more. A repeat is better than a silent miss.
+  - **Memory Defense:** it’s set on explicitly in the compose file and held by a test, rather than left to Hindsight’s default.
 
 ## Observability and testing
 
