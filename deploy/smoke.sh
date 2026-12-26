@@ -14,7 +14,7 @@ cleanup() {
   [ $code -eq 0 ] || compose logs --no-color --tail 40 yeti yeti-worker caddy || true
   compose down -v --remove-orphans >/dev/null 2>&1 || true
   for n in ${made[@]+"${made[@]}"}; do docker network rm "$n" >/dev/null || true; done
-  rm -rf "$work"
+  rm -rf "$work" 2>/dev/null || true # on Linux the containers' user may own files in the vault
   exit $code
 }
 trap cleanup EXIT

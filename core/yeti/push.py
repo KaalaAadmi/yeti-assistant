@@ -176,7 +176,7 @@ class ApnsPushSender:
             return GONE
         if resp.status_code == 403:
             self._jwt = None  # the provider token was refused: make a new one next time
-        log.warning("APNs answered %s %s", resp.status_code, resp.text[:120])
+        log.warning("APNs answered %s", resp.status_code)
         return RETRY
 
 

@@ -199,6 +199,9 @@ def test_compose_itself_accepts_the_file():
     import subprocess
 
     values = {name: "1" for name in referenced(COMPOSE["services"])}
+    # a mount's source must be a path, or Compose reads it as a volume's name
+    values |= {"YETI_VAULT_DIR": "/srv/vault", "YETI_APNS_KEY_FILE": "/dev/null"}
+    values["YETI_BOT_ADDRESS"] = "172.20.0.7"
     subprocess.run(
         ["docker", "compose", "-f", str(FILE), "config", "-q"], env=os.environ | values, check=True
     )

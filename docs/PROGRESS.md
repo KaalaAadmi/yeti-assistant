@@ -1557,5 +1557,6 @@ filter for sign-in codes (HOMELAB-CHANGES 2); the owner-check guard and the bot'
 the suite passes with no Valkey and no `.env`, as on CI's runner.
 
 **Not rerun.** The Mac's disk filled and Docker failed, so the last `deploy/smoke.sh` pass is from before
-the body cap and the `bw` fix. Both have tests. CI runs the smoke on every push: check that run is green
-before deploying. No CI run has been seen by an agent.
+the body cap, the `bw` timeout fix, the quieter loggers, the bot's connected flag and the Caddy log
+filter in the smoke Caddyfile. All but the last have unit tests; the filter was tried on its own. CI runs
+the smoke on every push: check that run is green before deploying. No CI run has been seen by an agent.
