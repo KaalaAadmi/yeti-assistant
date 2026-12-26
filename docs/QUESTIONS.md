@@ -426,3 +426,9 @@ everyone's data doesn't hang on were left on the plain role check; they are name
 Recommend A.
 **Waiting for Arnav.**
 
+104. **How long an expired token still counts as its person.** Prompt 49 says an expired but validly
+signed token counts in that person's bucket. Someone holding an old leaked one could use up their 120 a
+minute from outside (auth still answers 401). Option A: leave it. Option B: count it as unsigned once it
+is more than a day past expiry. Recommend B.
+**Waiting for Arnav.**
+

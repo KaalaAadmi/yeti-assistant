@@ -1549,3 +1549,13 @@ Vaultwarden and does not start the bot. Nothing has run on the box.
 **Try it.** `cd core && uv run pytest`; build the four images (`deploy/python.Dockerfile --target core` and
 `--target discord`, `web.Dockerfile`, `migrate.Dockerfile`), tag them `<any>/yeti-*:<tag>`, and run
 `deploy/smoke.sh <any> <tag>`.
+
+**After the two reviews.** Fixed: a request body is capped at 1 MiB (one unsigned request could run core
+out of memory); outbound URLs, with search words and push tokens in them, are no longer logged; a `bw`
+timeout no longer stops start-up; the every-second job stays out of the log; Caddy's error log needs a
+filter for sign-in codes (HOMELAB-CHANGES 2); the owner-check guard and the bot's heartbeat are tighter;
+the suite passes with no Valkey and no `.env`, as on CI's runner.
+
+**Not rerun.** The Mac's disk filled and Docker failed, so the last `deploy/smoke.sh` pass is from before
+the body cap and the `bw` fix. Both have tests. CI runs the smoke on every push: check that run is green
+before deploying. No CI run has been seen by an agent.
