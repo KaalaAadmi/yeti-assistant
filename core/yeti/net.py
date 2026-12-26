@@ -29,3 +29,23 @@ def client_ip(request: HTTPConnection, proxy: Address | None) -> Address | None:
 
 def is_tailscale(address: Address | None) -> bool:
     return address is not None and any(address in net for net in TAILSCALE)
+
+
+# Cloudflare writes these on everything it passes down the tunnel
+TUNNEL_HEADERS = ("cf-connecting-ip", "cf-ray", "cdn-loop")
+
+
+def _tunnelled(conn: HTTPConnection) -> bool:
+    return any(name in conn.headers for name in TUNNEL_HEADERS)
+
+
+def from_tailscale(conn: HTTPConnection, proxy: Address | None) -> bool:
+    """The one rule for "is this Tailscale". A tunnel request never is, whatever its address."""
+    return not _tunnelled(conn) and is_tailscale(client_ip(conn, proxy))
+
+
+def came_straight(conn: HTTPConnection, proxy: Address | None) -> bool:
+    """From a container on the box: not through Caddy and not down the tunnel."""
+    peer = _address(conn.client.host) if conn.client else None
+    through = _tunnelled(conn) or "x-forwarded-for" in conn.headers
+    return peer is not None and peer != proxy and not through

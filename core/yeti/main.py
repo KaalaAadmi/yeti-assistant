@@ -94,6 +94,7 @@ from yeti.memory_sync import PgLinks, VaultMemory
 from yeti.models import Gateway
 from yeti.mornings import Mornings
 from yeti.mornings_api import make_router
+from yeti.network import NetworkRules
 from yeti.notes import Notes, PgNotes
 from yeti.office_days import OfficeDays, PgOffice
 from yeti.oidc import Verifier
@@ -448,6 +449,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.fake_posters = factory.fake_posters()
     app.state.fake_house = make_fake_house()  # one, so a switched light stays switched
     app.middleware("http")(owner_only)  # added first, so CORS wraps its answer too
+    if not settings.is_dev:
+        app.add_middleware(NetworkRules)  # before owner_only, and inside CORS
     app.add_middleware(  # the web app calls core from its own origin
         CORSMiddleware,
         allow_origins=app.state.settings.yeti_allowed_origins,

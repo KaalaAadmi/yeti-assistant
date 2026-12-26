@@ -20,7 +20,7 @@ from uuid import UUID
 
 from fastapi import Depends, Header, HTTPException, Request
 
-from yeti.net import client_ip, is_tailscale
+from yeti.net import from_tailscale
 from yeti.oidc import BadToken, Claims, IssuerDown
 
 log = logging.getLogger("yeti.signin")
@@ -107,7 +107,7 @@ async def _first_owner(request: Request, claims: Claims) -> User | None:
         why = "Authentik does not mark the email verified"
     elif given != wanted:
         why = "the email is not YETI_OWNER_EMAIL"
-    elif not is_tailscale(client_ip(request, st.settings.yeti_trusted_proxy)):
+    elif not from_tailscale(request, st.settings.yeti_trusted_proxy):
         why = "the request is not from a Tailscale address"
     if why:
         log.warning("Sign-in by nobody known, and not made the first owner: %s", why)

@@ -146,6 +146,7 @@ def test_reload_is_owner_only(client):
 
 
 def test_dev_header_is_ignored_outside_development(make_settings, monkeypatch):
+    # from Tailscale, so it is the sign-in that refuses and not the network rule
     app = create_app(make_settings(yeti_env="production"))
     monkeypatch.setattr("yeti.main.run_migrations", lambda s: _done())
     monkeypatch.setattr("yeti.main.connect", lambda s: _pool())
@@ -157,7 +158,7 @@ def test_dev_header_is_ignored_outside_development(make_settings, monkeypatch):
         )
 
     monkeypatch.setattr("yeti.main.refresh", nothing)
-    with TestClient(app) as test_client:
+    with TestClient(app, client=("100.64.0.1", 1)) as test_client:
         assert (
             test_client.get("/v1/health/connectors", headers={"X-Dev-User": "owner"}).status_code
             == 401

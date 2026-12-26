@@ -3,6 +3,7 @@
 from uuid import uuid4
 
 import pytest
+from fastapi.testclient import TestClient
 
 from tests.idp import Idp
 from tests.memory import boot
@@ -211,3 +212,15 @@ def test_a_house_with_an_owner_already_needs_no_owner_email(make_settings, monke
     users.users[owner.id] = owner
     with client:
         assert me(client, owner_token(idp)).status_code == 401
+
+
+def test_a_tunnel_request_never_claims_the_house_even_with_a_tailnet_address(
+    make_settings, monkeypatch
+):
+    client, users, idp = fresh_house(make_settings, monkeypatch, yeti_trusted_proxy=CADDY)
+    with client:
+        client = TestClient(client.app, client=(CADDY, 1))
+        forwarded = {"X-Forwarded-For": "100.64.0.1"}
+        got = me(client, owner_token(idp), **forwarded | {"CF-Connecting-IP": "203.0.113.7"})
+        assert got.status_code == 401 and not users.users
+        assert me(client, owner_token(idp), **forwarded).status_code == 200

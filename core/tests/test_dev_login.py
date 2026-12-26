@@ -67,7 +67,7 @@ def booted(make_settings, monkeypatch, **overrides):
     monkeypatch.setattr("yeti.main.PgUserStore", lambda p: users)
     monkeypatch.setattr("yeti.main.PgCacheStore", lambda p: MemoryCache())
     monkeypatch.setattr("yeti.main.refresh", refresh)
-    return TestClient(create_app(settings)), users
+    return TestClient(create_app(settings), client=("100.64.0.1", 1)), users
 
 
 def test_startup_seeds_the_picker_and_each_user_can_sign_in(make_settings, monkeypatch):
