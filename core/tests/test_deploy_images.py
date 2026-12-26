@@ -129,18 +129,40 @@ def test_only_core_carries_the_vaults_client():
         assert bool(copies) == (image == "core"), image
 
 
+WORKFLOW = yaml.safe_load((ROOT / ".github/workflows/images.yml").read_text())
+LOOP = "for name in " + " ".join(IMAGES) + "; do"
+
+
 def test_ci_builds_scans_and_publishes_every_image():
     workflow = (ROOT / ".github/workflows/images.yml").read_text()
     for name in IMAGES:
         assert f"build {name} " in workflow
-    assert workflow.count("for name in " + " ".join(IMAGES) + "; do") == 2
+    assert workflow.count(LOOP) == 3  # scan, push aside, tag
 
 
-def test_a_stack_of_pushes_builds_once_per_branch():
-    workflow = yaml.safe_load((ROOT / ".github/workflows/images.yml").read_text())
-    assert workflow["concurrency"] == {
-        "group": "images-${{ github.ref }}",
-        "cancel-in-progress": True,
+def test_a_stack_of_pushes_builds_once_but_main_is_never_cancelled():
+    assert WORKFLOW["concurrency"] == {
+        # a group per run on main: `cancel-in-progress: false` still drops an older queued run
+        "group": "images-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}",
+        "cancel-in-progress": "${{ github.ref != 'refs/heads/main' }}",
     }
-    run = [step.get("run", "") for step in workflow["jobs"]["images"]["steps"]]
-    assert any("deploy/smoke.sh" in r for r in run)  # on every push, not only main's
+
+
+def test_nothing_is_published_until_everything_has_passed():
+    jobs = WORKFLOW["jobs"]
+    assert list(jobs) == ["test", "images"]
+    assert jobs["images"]["needs"] == "test"
+    assert [n for n, j in jobs.items() if "write" in str(j.get("permissions"))] == ["images"]
+    steps = jobs["images"]["steps"]
+    runs = [step.get("run", "") for step in steps]
+    *before, push = steps  # the last step of the last job
+    assert push["if"] == "github.ref == 'refs/heads/main'"  # so only after every step before
+    assert not any("if" in s or "continue-on-error" in s for s in before)
+    for marker in ("build core ", "deploy/smoke.sh", "--severity CRITICAL"):
+        assert any(marker in r for r in runs[:-1]), marker
+    for never in ("docker push", "docker login"):
+        assert never not in "".join(runs[:-1]) + str(jobs["test"]), never
+    # all five are uploaded aside first, so the commit's tags are added only once all are there
+    aside, tags = push["run"].split(LOOP)[1:]
+    assert 'docker push "$REGISTRY/yeti-$name:staging-$GITHUB_SHA"' in aside
+    assert 'docker push "$REGISTRY/yeti-$name:$GITHUB_SHA"' in tags

@@ -5,10 +5,11 @@ on: [push]
 permissions:
   contents: read
 
-# a stack of pushes to a branch builds only the newest: each run is many Actions minutes
+# a stack of pushes to a branch builds only the newest: each run is many Actions minutes. `main`
+# publishes, so each of its runs has a group of its own and none is cancelled, running or queued.
 concurrency:
-  group: images-${{ github.ref }}
-  cancel-in-progress: true
+  group: images-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   CADDY: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
@@ -94,10 +95,19 @@ jobs:
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY" image \
               --severity CRITICAL --exit-code 1 --no-progress "$REGISTRY/yeti-$name:$GITHUB_SHA"
           done
+      # Last, so it runs only when every image built, the smoke run and the scan passed. A registry
+      # can't take five images at once: all go up aside first, then get the commit's tag, which is
+      # only a small write. deploy/preflight.sh refuses a commit that lacks any of the five.
       - name: Push (main only)
         if: github.ref == 'refs/heads/main'
         env:
           TOKEN: ${{ github.token }}
         run: |
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          for name in core discord web migrate backup; do docker push "$REGISTRY/yeti-$name:$GITHUB_SHA"; done
+          for name in core discord web migrate backup; do
+            docker tag "$REGISTRY/yeti-$name:$GITHUB_SHA" "$REGISTRY/yeti-$name:staging-$GITHUB_SHA"
+            docker push "$REGISTRY/yeti-$name:staging-$GITHUB_SHA"
+          done
+          for name in core discord web migrate backup; do
+            docker push "$REGISTRY/yeti-$name:$GITHUB_SHA"
+          done
