@@ -148,8 +148,11 @@ Marks:
      `./restore.sh <folder> --drill`. Expect three `ok` lines. Count rows in `yeti` and `yeti_drill`
      (`users`, `reminders`, `household_notes`) and `memory_units` in the two Hindsight ones: the same,
      bar anything added since. Drop both scratch databases.
-  4. Make a backup fail (`chmod 000` one vault file, run `... backup now`, then put it back): within ten
-     minutes the owner gets one notice naming the step `vault`, and no second one that day. (m13)
+  4. Make a backup fail on a throwaway file, never a real note. With `V` as `YETI_VAULT_DIR`:
+     `mkdir -p V/YETI && echo test > V/YETI/_backup-test.md && chmod 000 V/YETI/_backup-test.md`, then
+     `docker compose exec yeti-backup python -m yeti.backup now`, then
+     `rm -f V/YETI/_backup-test.md`. Within ten minutes the owner gets one notice naming the step
+     `vault`, and no second one that day. (m13)
 
 ---
 
@@ -488,7 +491,7 @@ Marks:
   3. Press Connect Google on the phone, then Cancel at Google: the web page offers "Back to the YETI app",
      which opens the app and says nothing was connected. (m13)
 
-- [ ] **3.14 Monthly restore drill (m13).** Once a month: restore last night's folder from Backrest into a
+- [ ] **3.16 Monthly restore drill (m13).** Once a month: restore last night's folder from Backrest into a
   temporary folder, copy it into `YETI_BACKUP_DIR` as `drill-<name>`, `sudo chown -R yeti-backup: ` it, and
   do step 1.15.3 with that name, so the copy that left the box is what gets proved. Into the scratch
   databases only, never over the real ones. Then delete `drill-<name>` and the temporary folder: both hold
@@ -509,6 +512,10 @@ Marks:
 | 1.7 APNs & Tailscale | m12 | | |
 | 1.8 EAS iPhone build | m12 | | |
 | 1.9 Device & passkey register | m2, m12 | | |
+| 1.10 Authentik application | m13 | | |
+| 1.11 Network settings | m13 | | |
+| 1.12 Deploy and roll back | m13 | | |
+| 1.13 Box addresses | m13 | | |
 | 1.14 Hindsight on the box | m13 | | |
 | 1.15 Backups & restore drill | m13 | | |
 | 2.1 Morning routine | m10 | | |
@@ -545,12 +552,8 @@ Marks:
 | 3.9 Person remove grace period | m5, m6 | | |
 | 3.10 60 fps & Reduce Motion | m12 | | |
 | 3.11 Full evals suite | m4, m5, m6, m8, m9, m10, m11 | | |
-| 1.10 Authentik application | m13 | | |
 | 3.12 Sign-in refusals | m13 | | |
 | 3.13 One browser, two people | m13 | | |
-| 3.14 Monthly restore drill | m13 | | |
-| 1.11 Network settings | m13 | | |
-| 1.12 Deploy and roll back | m13 | | |
-| 1.13 Box addresses | m13 | | |
 | 3.14 What answers from where | m13 | | |
 | 3.15 Posters and reinstall | m13 | | |
+| 3.16 Monthly restore drill | m13 | | |
