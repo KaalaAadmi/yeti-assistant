@@ -36,6 +36,12 @@ export function dublinToday(now = new Date()): string {
 }
 
 /** Where a request came from, as History names it. */
+/** The System screen's line for what the backup job last reported, the same in both apps. */
+export function backupLine(b: components["schemas"]["LastBackup"] | null): string {
+  if (!b) return "No report yet";
+  return `${b.ok ? "OK" : `Failed at: ${b.step}`}, ${clockTime(b.at, new Date(), { day: "numeric", month: "short" })}`;
+}
+
 export const CHANNEL: Record<string, string> = { voice: "Voice", ios: "Phone", android: "Phone", web: "Web", desktop: "Desktop", discord: "Discord", openwebui: "Open WebUI", routine: "Schedule" };
 
 export const MEDIA_KINDS = ["movie", "series", "anime", "music", "book", "comic", "manga"] as const satisfies readonly components["schemas"]["MediaRequest"]["kind"][];

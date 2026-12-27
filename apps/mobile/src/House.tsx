@@ -3,6 +3,7 @@ import { ChevronLeft } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import { RefreshControl, ScrollView, Text, View } from "react-native";
 import type { components } from "@yeti/api-client";
+import { backupLine } from "@yeti/api-client";
 
 import { AwayScreen, useAway } from "./Away";
 import { useSession } from "./session";
@@ -101,9 +102,6 @@ export function Services() {
     </Page>
   );
 }
-
-const backupLine = (b: components["schemas"]["LastBackup"] | null) =>
-  !b ? "No report yet" : `${b.ok ? "OK" : `Failed at: ${b.step}`}, ${new Date(b.at).toLocaleString("en-IE", { timeZone: "Europe/Dublin", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`;
 
 export function System() {
   return (

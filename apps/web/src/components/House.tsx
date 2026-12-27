@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { api } from "@/api/client";
 import type { components } from "@yeti/api-client";
+import { backupLine } from "@yeti/api-client";
 import type { Me } from "@/session";
 
 type Row = components["schemas"]["ServiceRow"];
@@ -93,9 +94,6 @@ export function Services({ me }: { me: Me }) {
     </section>
   );
 }
-
-const backupLine = (b: components["schemas"]["LastBackup"] | null) =>
-  !b ? "No report yet" : `${b.ok ? "OK" : `Failed at: ${b.step}`}, ${new Date(b.at).toLocaleString("en-IE", { timeZone: "Europe/Dublin", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`;
 
 export function System({ me }: { me: Me }) {
   const { data, note, load } = useRead<SystemData>(useCallback(() => api(me.role).GET("/v1/system"), [me.role]));
