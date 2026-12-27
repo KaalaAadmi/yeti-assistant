@@ -8,4 +8,4 @@ Starting commit: 96861f5.
       keys. Runbook's workaround sentence removed.
 - [x] CI: an `apps` job (web, phone, API client) that `images` needs; the workflow test finds every
       `package.json` with a test script. Proved from a clean clone first.
-- [ ] PROGRESS.md, ponytail review, code review, push, CI green.
+- [x] PROGRESS.md, ponytail review, code review, push, CI green.
