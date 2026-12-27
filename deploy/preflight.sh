@@ -49,7 +49,7 @@ done
 
 [ "$(listing "$env_file" | cut -c5-10)" = ------ ] && ok ".env is closed to others" ||
   bad ".env can be read by others" "chmod 600 $env_file"
-dollars=$(grep -E '^[A-Z0-9_]+=[^'"'"'].*\$' "$env_file" | cut -d= -f1 | tr '\n' ' ')
+dollars=$(grep -E '^[A-Z0-9_]+=([^'"'"'].*)?\$' "$env_file" | cut -d= -f1 | tr '\n' ' ')
 [ -z "$dollars" ] && ok "no value holds a \$ that compose would change" ||
   bad "compose changes a \$ in: $dollars" "put that value in single quotes"
 for n in YETI_UID YETI_GID YETI_BACKUP_UID YETI_BACKUP_GID; do

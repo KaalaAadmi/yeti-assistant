@@ -319,3 +319,10 @@ def test_a_dollar_compose_would_swallow_is_refused(box):
     assert "BW_PASSWORD" in failed(box)
     box.env["BW_PASSWORD"] = f"'{SECRET}$x'"  # single quotes: compose leaves it alone
     assert box.run()[0] == 0
+
+
+@pytest.mark.parametrize("value", [f"$x{SECRET}", f'"$x{SECRET}"', "$"])
+def test_a_value_that_starts_with_a_dollar_is_refused_too(box, value):
+    box.env["BW_PASSWORD"] = value
+    code, lines = box.run()
+    assert code == 1 and any("compose changes a $ in: BW_PASSWORD" in x for x in lines), lines
