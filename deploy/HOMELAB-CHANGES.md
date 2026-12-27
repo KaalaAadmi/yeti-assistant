@@ -77,7 +77,9 @@ Public DNS keeps pointing at the tunnel (Q80). Without this, your own devices co
 tunnel: only the join pages load, no first owner can be made and your screens answer 404. Caddy
 needs a certificate for the name, got the way your other sites get theirs.
 
-Check, from a device on Tailscale: `nslookup yeti.<domain>` gives the box's `100.x` address.
+Check, from a device on Tailscale: `nslookup yeti.<domain>` gives the box's `100.x` address. And from a
+device on the home Wi-Fi with Tailscale off: it must **not**. A `100.x` address there means AdGuard is
+also the house's DNS and the rewrite cuts those devices off: give the rewrite to tailnet clients only.
 
 ## 4. Postgres
 

@@ -147,7 +147,8 @@ In its `secrets.yaml`: `yeti_authorization: "Bearer <HA_WEBHOOK_SECRET>"` (the w
         payload: '{"person": "{{ person }}", "signal": "{{ signal }}", "wifi_home": {{ wifi_home }} }'
 
 Restart Home Assistant after editing its YAML. Add the `automation:` blocks from the README (under "Reminders, timers and lists" and "Mornings and
-office days") that call them, and a zone named
+office days") that call them. The payload above takes `person` from each call, so the phone-signal
+automation's `data:` needs `person: "<YETI name>"` too (the README's has none). Also make a zone named
 `Dunnes`. `person` is the person's YETI name, or what "Call me" says in their Settings.
 
 *Worked:* HOME-TESTS 1.7.
@@ -228,7 +229,9 @@ SSD).
 4. Set-up steps 1 to 4, and from step 7 only the `useradd` and `install` lines, with the same commit and
    your saved `.env`. In step 3 use the passwords already in `.env`, not new ones. LiteLLM needs new keys.
    Then check what a new box can change: `YETI_UID`, `YETI_GID`, `YETI_BACKUP_UID`, `YETI_BACKUP_GID`,
-   the three fixed addresses and the `db` gateway in `YETI_BOX_CALLERS`. Put the `.p8` back.
+   the three fixed addresses and the `db` gateway in `YETI_BOX_CALLERS`. Put the `.p8` back at
+   `YETI_APNS_KEY_FILE`, readable by `YETI_UID`. Put the new `yeti` key into the Vaultwarden `litellm`
+   item and Hindsight's new one into `.env`.
 5. In Backrest, restore the newest `/srv/yeti-backups/<time>` folder to the same place, then
    `chown -R yeti-backup:yeti-backup /srv/yeti-backups`.
 6. Make the vault folder, empty (`install -d -m 750 -o <YETI_UID> -g <YETI_GID> <vault>`).
