@@ -26,6 +26,7 @@ export function History({ me }: { me: Me }) {
   const [filter, setFilter] = useState<(typeof FILTER_NAMES)[number]>("All");
 
   useEffect(() => {
+    setFailed(false);
     void api(me.role).GET("/v1/history").then(({ data }) => (data ? setRows(data) : setFailed(true)));
   }, [me.role, me.away]); // off Tailscale the answer is only your own: drop the old rows
 

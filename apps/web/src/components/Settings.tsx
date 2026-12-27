@@ -36,7 +36,7 @@ export function Settings({ me }: { me: Me }) {
   const [tap, setTap] = useState(false);
   useEffect(() => setTap(localStorage.getItem(TAP_KEY) === "1"), []);
 
-  const load = () => {
+  const loadMine = () => {
     void api(me.role)
       .GET("/v1/me")
       .then(({ data }) => {
@@ -45,6 +45,8 @@ export function Settings({ me }: { me: Me }) {
         setAddress(data.address ?? "");
         setLinked(data.discord_linked);
       });
+  };
+  const load = () => {
     void api(me.role)
       .GET("/v1/devices")
       .then(({ data }) => {
@@ -60,9 +62,8 @@ export function Settings({ me }: { me: Me }) {
       });
   };
 
-  useEffect(() => {
-    load();
-  }, [me.role, me.away]);
+  useEffect(loadMine, [me.role]); // not again on a Tailscale flip: it would undo what is half typed
+  useEffect(load, [me.role, me.away]);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();

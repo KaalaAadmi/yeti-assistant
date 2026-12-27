@@ -74,6 +74,17 @@ describe("Proposals", () => {
 });
 
 describe("Settings", () => {
+  it("keeps a half-typed form of address when Tailscale comes or goes", async () => {
+    serve({ "/v1/me": { personality: "composed", address: "sir", discord_linked: false } });
+    const { rerender } = render(<Settings me={{ ...owner, away: false }} />);
+    const box = await screen.findByLabelText("Call me");
+    await vi.waitFor(() => expect(box).toHaveValue("sir"));
+    await userEvent.type(box, "rah");
+    rerender(<Settings me={{ ...owner, away: true }} />);
+    await act(() => new Promise((done) => setTimeout(done, 20)));
+    expect(box).toHaveValue("sirrah");
+  });
+
   it("names notices, phones and routines in words", async () => {
     serve({
       "/v1/notices/settings": [{ kind: "night_before", channel: "phone" }],
