@@ -34,8 +34,7 @@ Postgres container (`PG=<its name>`).
   In the box's LiteLLM, compare with `deploy/litellm.yaml`: `yeti-fast`, `yeti-deep`, `yeti-private`,
   `yeti-coder`, `yeti-writer`, `yeti-vision` and `yeti-embed` answer; `yeti-private`, `yeti-stt`,
   `yeti-tts`, `yeti-vision` and `yeti-embed` are local, with no fallback of any kind and no
-  `default_fallbacks`. After step 1.6, verify in the gateway's logs that core sends no `max_tokens`, no
-  `reasoning_effort` and no `chat_template_kwargs`. (m0, m4, m13)
+  `default_fallbacks`. (m0, m4, m13)
 
 - [ ] **1.4 Authentik application for sign-in (m13).**
   1. One OAuth2/OpenID provider, public client, PKCE. Select a **signing key** (RSA or EC P-256); with none,
@@ -49,19 +48,19 @@ Postgres container (`PG=<its name>`).
   5. In `deploy/.env`: `OIDC_ISSUER_URL` exactly as the provider page shows it (with the trailing slash),
      `OIDC_CLIENT_ID`, `YETI_OWNER_EMAIL`, `OIDC_JWKS_URL` if core reads keys by an inside address (Q91), and
      `YETI_TRUSTED_PROXY` as Caddy's one fixed address on the `homelab` network.
-  6. `OIDC_JWKS_URL` is usually `http://<authentik container>:9000/application/o/<app slug>/jwks/`. After
-     step 1.6, check core reads it: signing in works (Q91).
+  6. `OIDC_JWKS_URL` is usually `http://<authentik container>:9000/application/o/<app slug>/jwks/`. Step
+     1.6 proves core reads it.
   7. Add the two redirect addresses, exactly: `yeti://auth` (phone) and `https://yeti.<domain>/auth`.
      Allow the web app's origin, or Authentik refuses the browser's token request.
-  After step 1.6, decode one access token (locally, never on a website): expect `iss`, `aud` = the client
-  id, `azp`, `sub`, `email`, `email_verified: true`, `auth_time`, and `alg` RS256 or ES256. (m13)
+  (m13)
 
 - [ ] **1.5 Settings, Vaultwarden and preflight (m1, m2, m7, m8, m13).**
   1. Vaultwarden's YETI collection holds the items in `docs/YETI – service access setup.md`, among them
      `litellm`, `home-assistant`, `sherpa` and `google-oauth`. Delete any `discord` item: the bot's token
      goes in `YETI_DISCORD_BOT_TOKEN` in `deploy/.env`, and nothing reads the item.
   2. Fill `deploy/.env` (from `.env.example`, `chmod 600`). `YETI_UID`/`YETI_GID` are the vault's
-     owner's (`id -u`, `id -g`), and the vault is group-readable.
+     owner's (`id -u`, `id -g`), and the vault is group-readable. Set `HOME_LAT` and `HOME_LON`, and
+     `TFI_STOP_IDS` if you want stops of your own.
   3. `docker login ghcr.io`, then `./preflight.sh`: every line `ok`. Change `YETI_BOT_ADDRESS` to Caddy's
      address and run it again: expect `FAIL` lines naming `YETI_BOT_ADDRESS` and no value of any secret.
      Put it back.
@@ -73,11 +72,17 @@ Postgres container (`PG=<its name>`).
      including after five minutes.
   2. `docker compose logs yeti`: the connector table with every connector's real state, and no `litellm`
      or role error. The bot comes online in Discord.
-  3. **The first owner, while there is none.** Do step 1.11 now: it needs no sign-in. On the iPhone with
-     Tailscale **off** (mobile data), sign in with your own account: no owner is made, and core's log
-     says why. Then on the Mac, over Tailscale, open `https://yeti.<domain>` and sign in: you are the
-     owner. Approvals, "Register this browser": add its passkey. The spare account from 1.4, with no invite,
-     is refused.
+  3. **The first owner, while there is none.** On the iPhone with Tailscale **off** (mobile data), open
+     `https://yeti.<domain>/connect/google#state=check&code=check` in Safari, tap Sign in and use your own
+     account (no calendar is connected: the two values are made up). No owner is made, and
+     `docker compose logs yeti` says "not made the first owner: the request is not from a Tailscale
+     address". Then on the Mac, over Tailscale, open `https://yeti.<domain>` and sign in: that signing in
+     works proves core reads the keys (Q91), and you are the owner. Approvals, "Register this browser":
+     add its passkey. The spare account from 1.4, with no invite, is refused. Then decode one access token
+     (locally, never on a website): expect `iss`, `aud` = the client id, `azp`, `sub`, `email`,
+     `email_verified: true`, `auth_time`, and `alg` RS256 or ES256. Send one message in Chat and check in
+     the gateway's logs that core sends no `max_tokens`, no `reasoning_effort` and no
+     `chat_template_kwargs` (1.3).
   4. Tell YETI a fact to remember: a note appears under `YETI/Memory/` in the vault, owned by the vault's
      user. Then `docker compose exec yeti python -m yeti.memory_import` (safe to repeat).
   5. Set a reminder two minutes ahead, then `docker compose restart yeti-worker`: it fires once.
@@ -113,8 +118,10 @@ Postgres container (`PG=<its name>`).
 
 - [ ] **1.9 Live connectors (m8, m9, m13).**
   Every connector with a credential is live on the box. In the web app, Services: each shows its real
-  state and nothing says "(demo data)"; Scrutiny and Prometheus show "Not set up". In Chat ask for the weather, the next Luas, a media search and "what's in the news
-  today?": real answers, the last with source links. (m8, m9)
+  state and nothing says "(demo data)". Scrutiny and Prometheus too: "Connected" with their items in the
+  collection (`docs/YETI – service access setup.md`), "Not set up" without. In Chat ask for the weather, a
+  media search and "what's in the news today?": real answers, the last with source links. (Bus and Luas
+  times are checked in 2.1: the timetable is downloaded on Mondays at 04:00.) (m8, m9)
 
 - [ ] **1.10 Backups and one real restore drill (m13 S5).**
   1. `docker compose exec yeti-backup python -m yeti.backup now`, then `ls -l <YETI_BACKUP_DIR>` as root:
@@ -163,8 +170,9 @@ Postgres container (`PG=<its name>`).
 ## Part 2: Journeys
 
 - [ ] **2.1 Morning routine and leave-by planning (m10).**
-  First: connect Google Calendar (Settings, Calendars) and tick one, set `TFI_STOP_IDS`, `HOME_LAT` and
-  `HOME_LON` in `deploy/.env` (`docker compose up -d`), and have the phone-signal automation running.
+  First: connect Google Calendar (Settings, Calendars) and tick one, and have the phone-signal automation
+  running. Run this after the first Monday 04:00 since the box started: before it there is no bus or Luas
+  timetable, and times are estimates.
   In Settings, Mornings, turn on the morning brief. It runs in the morning window (05:00 to 12:00):
   check the next morning.
   Expect the morning brief with live Met Éireann weather, shared Google Calendar events (no "(demo data)"), live Luas/TFI bus times, and leave-by time.
@@ -429,11 +437,14 @@ Postgres container (`PG=<its name>`).
   `docker compose restart yeti` while a background task is running -> expect start-up sweep to clean up orphaned locks and mark crashed turns as failed. (m0, m3)
 
 - [ ] **3.9 Removing a person and 7-day memory grace period (m5, m6).**
-  In People screen, remove a test person.
-  Expect nothing to change until you approve it in Approvals; then the person is disabled immediately.
-  `docker exec $PG psql -U postgres -d yeti -c "SELECT display_name, removed_at FROM users WHERE removed_at IS NOT NULL"`
-  lists them: their memory bank and personal notes go 7 days after that time. and that Undo, on the People screen of the phone or the web, asks for your approval and then restores them before the grace period expires. After the 7 days, their name in Approvals and History reads "a former
-  member". (m5, m6)
+  1. In People, remove a test person: expect nothing to change until you approve it in Approvals, then
+     they are disabled at once.
+     `docker exec $PG psql -U postgres -d yeti -c "SELECT display_name, removed_at FROM users WHERE removed_at IS NOT NULL"`
+     lists them. Their memory bank and personal notes are deleted 7 days after `removed_at`.
+  2. Within those 7 days, press Undo on the People screen (phone or web): expect it to wait in Approvals,
+     and the person to be restored once you approve.
+  3. Remove them again and leave it. After the 7 days, expect their memory bank and personal notes gone,
+     and their name in Approvals and History to read "a former member". (m5, m6)
 
 - [ ] **3.10 UI performance, Reduce Motion, and orb rendering (m12). [iPhone]**
   Open chat with multiple streaming requests.

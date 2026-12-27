@@ -120,9 +120,15 @@ have no cloud fallback. Hindsight runs its own search models inside its containe
    Drive or the USB SSD only through Backrest's encryption, never by a plain copy or sync.
 4. Backrest: add `/srv/yeti-backups` to a plan that runs after 02:30, and skip `.partial-*`. Backrest
    must be able to read the folder (it runs as root in most installs). Keep its repository password
-   somewhere outside the box. The job itself keeps the last 7 nights.
-5. Not in the backup, so keep them yourself: `.env` (above all `YETI_SECRET_KEY`), and Vaultwarden,
-   which has its own backup.
+   in a password manager that doesn't run on the box, and on the printed sheet (the runbook's
+   "Secrets"). The job itself keeps the last 7 nights.
+5. Two more Backrest plans, encrypted like the first, because YETI's backup holds neither and a lost box
+   can't be restored without them:
+   - **Vaultwarden**: its data folder (check where yours keeps it). Its database is live: back up a dump
+     or `sqlite3 .backup` copy made just before the plan runs, not only the file in use.
+   - **Authentik**: a dump of its Postgres database (make it before the plan runs) and its media and
+     certificate folders (check where yours keeps them). Never the live database files.
+6. Not in any of these, so keep them in the password manager: `.env` and the APNs `.p8`.
 
 ## 5. Prometheus (later)
 

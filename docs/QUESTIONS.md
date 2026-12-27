@@ -462,3 +462,7 @@ manager that doesn't depend on the box (or a printed sheet) holds the secrets, a
 Authentik's backups go off the box. Option B: Backrest backs up those folders too, and only its
 repository password is kept elsewhere. Recommend A, with the Backrest password on the sheet. The runbook
 is written for A.
+**ANSWERED (prompt 52): A.** Every secret in the runbook's "Secrets" table lives in a password manager
+that doesn't run on the box (Apple Passwords works; the box's Vaultwarden doesn't count), a printed sheet
+at home holds the Backrest repository password and the password manager's recovery, and Vaultwarden's
+and Authentik's data go off the box encrypted, through Backrest.

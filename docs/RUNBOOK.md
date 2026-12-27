@@ -79,8 +79,9 @@ Two things to make outside the box:
   `google-oauth` item. The README, "Google Calendar", has the scopes.
 - **Discord:** a new application "YETI". Bot, Reset Token, into `YETI_DISCORD_BOT_TOKEN`; turn on
   **Message Content Intent**. OAuth2, URL Generator: scopes `bot` and `applications.commands`,
-  permissions View Channels, Send Messages, Read Message History, Add Reactions; open the URL and
-  add it to the house server. With Developer Mode on, copy the ids into `DISCORD_GUILD_ID`,
+  permissions View Channels, Read Message History, Send Messages, Send Messages in Threads, Create
+  Public Threads, Embed Links, Attach Files and Add Reactions. Never Administrator, Manage Server, Manage
+  Roles, Kick or Ban. Open the URL and add it to the house server. With Developer Mode on, copy the ids into `DISCORD_GUILD_ID`,
   `DISCORD_OWNER_ID`, `DISCORD_ALLOWED_CHANNEL_IDS` and `DISCORD_ALWAYS_ANSWER_CHANNEL_IDS`.
 
 *Worked:* step 10 lists them.
@@ -92,14 +93,15 @@ Two things to make outside the box:
     chmod -R g+rX <vault folder>
 
 In Backrest, add `/srv/yeti-backups` to a plan that runs after 02:30, skipping `.partial-*`. Keep its
-repository password outside the box.
+repository password outside the box ("Secrets" below). Add the Vaultwarden and Authentik plans too
+(HOMELAB-CHANGES, "Backups").
 
 *Worked:* `ls -ld /srv/yeti-backups` shows `drwx------ yeti-backup yeti-backup`.
 
 ### 8. `.env`
 
 Fill in the rest of `.env`; the file says what each line is. Secrets marked `openssl rand -hex 32` are new ones.
-`YETI_IMAGE_TAG` is the commit from step 1. Put a copy of `YETI_SECRET_KEY` in your password manager.
+`YETI_IMAGE_TAG` is the commit from step 1. Put a copy of this `.env` in your password manager ("Secrets" below).
 
 *Worked:* step 9 is all `ok`.
 
@@ -213,21 +215,24 @@ empty the vault folder and run it again.
 
 ## Restore after losing the box
 
-You need, from outside the box: Vaultwarden's own backup, the Backrest repository and its password,
-`.env` (above all `YETI_SECRET_KEY`), the APNs `.p8` file, and Authentik's backup.
+You need, from outside the box: your password manager (not the box's Vaultwarden) with `.env`, the APNs
+`.p8` and the other "Secrets", the printed sheet, and the Backrest repository (Google Drive or the USB
+SSD).
 
-1. **Vaultwarden first**, from its own backup: core gets its credentials from it, and the backup of
-   YETI holds none.
-2. The homelab (Postgres with pgvector, LiteLLM, Caddy, the tunnel), and **Authentik from its own
-   backup**. A new Authentik gives everyone a new id, and then nobody can sign in to their own account.
-3. Set-up steps 1 to 4, and from step 7 only the `useradd` and `install` lines, with the same commit and your saved `.env`. In step 3 use the passwords
-   already in `.env`, not new ones. LiteLLM needs new keys. Then check what a new box can change:
-   `YETI_UID`, `YETI_GID`, `YETI_BACKUP_UID`, `YETI_BACKUP_GID`, the three fixed addresses and the
-   `db` gateway in `YETI_BOX_CALLERS`.
-4. In Backrest, restore the newest `/srv/yeti-backups/<time>` folder to the same place, then
+1. The homelab's base: Docker, Postgres with pgvector, LiteLLM, Caddy, the tunnel. Then **Backrest**:
+   connect it to the existing repository with the password from the printed sheet.
+2. **Vaultwarden first**: restore its plan's data and start it. Core gets its credentials from it, and
+   YETI's own backup holds none.
+3. **Authentik**: restore its plan (the database dump and its folders). A new, empty Authentik gives
+   everyone a new id, and then nobody can sign in to their own account.
+4. Set-up steps 1 to 4, and from step 7 only the `useradd` and `install` lines, with the same commit and
+   your saved `.env`. In step 3 use the passwords already in `.env`, not new ones. LiteLLM needs new keys.
+   Then check what a new box can change: `YETI_UID`, `YETI_GID`, `YETI_BACKUP_UID`, `YETI_BACKUP_GID`,
+   the three fixed addresses and the `db` gateway in `YETI_BOX_CALLERS`. Put the `.p8` back.
+5. In Backrest, restore the newest `/srv/yeti-backups/<time>` folder to the same place, then
    `chown -R yeti-backup:yeti-backup /srv/yeti-backups`.
-5. Make the vault folder, empty (`install -d -m 750 -o <YETI_UID> -g <YETI_GID> <vault>`).
-6. `docker login ghcr.io`, `./preflight.sh`, `docker compose pull`, then `./restore.sh <folder>`,
+6. Make the vault folder, empty (`install -d -m 750 -o <YETI_UID> -g <YETI_GID> <vault>`).
+7. `docker login ghcr.io`, `./preflight.sh`, `docker compose pull`, then `./restore.sh <folder>`,
    then `docker compose up -d`.
 
 **Lost:** everything since last night's backup. **Repeats:** reminders delivered after it are
@@ -301,24 +306,27 @@ Model errors: its LiteLLM key (`yeti-private` only) and LiteLLM on `yeti-memory`
 
 ## Secrets
 
-Keep every one in a password manager that survives the box (Q108). After changing one in `.env`:
-`docker compose up -d`.
+**Every secret below lives in a password manager that doesn't run on the box** (Q108), such as Apple
+Passwords on your iPhone and Mac. The box's own Vaultwarden doesn't count, and neither does anything that
+needs the box to open. **A printed sheet, kept at home,** holds the few that unlock the rest: the Backrest
+repository password and the password manager's recovery (for Apple Passwords, your Apple Account's). After
+changing one in `.env`: `docker compose up -d`, and update the password manager.
 
-| Secret | What it is | Copy lives | Rotate |
+| Secret | What it is | Copy lives (besides the password manager) | Rotate |
 |---|---|---|---|
-| `YETI_SECRET_KEY` | encrypts the cached credentials and Google sign-ins; signs passkey challenges | password manager | yes, with the losses below |
-| the four database passwords | `yeti`, `yeti_app`, `hindsight`, `yeti_backup` | `.env`, password manager | run `db-logins.sql` with new ones, update `.env` |
+| `YETI_SECRET_KEY` | encrypts the cached credentials and Google sign-ins; signs passkey challenges | `.env` | yes, with the losses below |
+| the four database passwords | `yeti`, `yeti_app`, `hindsight`, `yeti_backup` | `.env` | run `db-logins.sql` with new ones, update `.env` |
 | `YETI_VALKEY_PASSWORD` | Valkey | `.env` | new value |
 | `YETI_DISCORD_SERVICE_TOKEN` | the bot proving itself to core | `.env` | new value |
-| `YETI_DISCORD_BOT_TOKEN` | the bot's Discord login | Discord developer portal | reset there |
+| `YETI_DISCORD_BOT_TOKEN` | the bot's Discord login | `.env` | reset in the Discord developer portal |
 | `HA_WEBHOOK_SECRET` | Home Assistant's webhook | `.env`, Home Assistant | change both |
 | `HINDSIGHT_API_KEY` | core proving itself to Hindsight | `.env` | new value |
-| `YETI_HINDSIGHT_LITELLM_KEY` | Hindsight's model key | LiteLLM | delete and make a new one (step 4) |
-| `BW_CLIENTID`, `BW_CLIENTSECRET`, `BW_PASSWORD` | YETI's Vaultwarden account | password manager | in Vaultwarden |
-| vault items | each service's credential | Vaultwarden | in the service, then the item; core re-reads within 6 hours |
-| APNs `.p8` | iPhone pushes | password manager (Apple lets you download it once) | a new key at Apple |
+| `YETI_HINDSIGHT_LITELLM_KEY` | Hindsight's model key | `.env` | delete it in LiteLLM and make a new one (step 4) |
+| `BW_CLIENTID`, `BW_CLIENTSECRET`, `BW_PASSWORD` | YETI's Vaultwarden account | `.env` | in Vaultwarden |
+| vault items | each service's credential | Vaultwarden (backed up through Backrest) | in the service, then the item; core re-reads within 6 hours |
+| APNs `.p8` | iPhone pushes | the box (Apple lets you download it once) | a new key at Apple |
 | GHCR token | pulling images | root's Docker login | a new token, `docker login` again |
-| Backrest repository password | the backups off the box | password manager | in Backrest |
+| Backrest repository password | the backups off the box | Backrest, the printed sheet | in Backrest |
 
 **If `YETI_SECRET_KEY` is lost:** set a new one. Nothing in the database is destroyed. Cached
 credentials are fetched again from Vaultwarden (which must be reachable), everyone who connected
