@@ -122,7 +122,7 @@ Postgres container (`PG=<its name>`).
   Every connector with a credential is live on the box. In the web app, Services: each shows its real
   state and nothing says "(demo data)". Scrutiny and Prometheus too: "Connected". In Chat ask for the weather, a
   media search and "what's in the news today?": real answers, the last with source links. (Bus and Luas
-  times are checked in 2.1: the timetable is downloaded on Mondays at 04:00.) (m8, m9)
+  times are checked in 2.1.) (m8, m9)
 
 - [ ] **1.10 Backups and one real restore drill (m13 S5).**
   1. `docker compose exec yeti-backup python -m yeti.backup now`, then `ls -l <YETI_BACKUP_DIR>` as root:
@@ -176,8 +176,7 @@ Postgres container (`PG=<its name>`).
 
 - [ ] **2.1 Morning routine and leave-by planning (m10).**
   First: connect Google Calendar (Settings, Calendars) and tick one, and have the phone-signal automation
-  running. Run this after the first Monday 04:00 since the box started: before it there is no bus or Luas
-  timetable, and times are estimates.
+  running.
   In Settings, Mornings, turn on the morning brief. It runs in the morning window (05:00 to 12:00):
   check the next morning.
   Expect the morning brief with live Met Éireann weather, shared Google Calendar events (no "(demo data)"), live Luas/TFI bus times, and leave-by time.

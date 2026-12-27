@@ -196,6 +196,22 @@ def install(st) -> None:
     st.mornings.on_up = partial(brief.on_up, st)
 
 
+async def catch_up_timetable(st, pause: float = 300) -> None:
+    """With no timetable, or one over 8 days old, fetch one, once: a new box would otherwise
+    estimate until Monday 04:00. A new box has no owner either, so it looks again until it can."""
+    try:
+        while True:
+            at = await PgTimetable(st.pool).loaded_at()
+            if at and st.clock() - at <= timedelta(days=8):
+                return
+            if (kept := await load_timetable(st, st.clock())) is not None:
+                log.info("Timetable loaded: %s stops kept", kept)
+                return
+            await asyncio.sleep(pause)
+    except Exception:  # boundary: the worker carries on, and the Monday job tries again
+        log.exception("Timetable load failed")
+
+
 async def load_timetable(st, now: datetime) -> int | None:
     """Download the GTFS zip and keep what the commute needs, for the next ten days. Live only: a
     fake timetable has nothing to load. Returns the stops kept, or None when it did not run."""
