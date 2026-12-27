@@ -1,6 +1,6 @@
 # YETI – service access setup
 
-Nov 26, 2026 · @Arnav
+26 Nov 2026 · @Arnav
 
 ## How YETI's access works
 
@@ -14,7 +14,7 @@ YETI never reads anyone's Vaultwarden vault, including your Homelab folder. Inst
 | --- | --- | --- | --- |
 | Service credential | Arnav, once | Vaultwarden YETI collection, read by YETI at start | Kan API key of the `yeti` user |
 | Per-person link | Each person, in their YETI app | YETI's `connector_accounts`, encrypted | Priya's Neohabit login |
-| Internal only | Nobody | Nothing to store: reachable only inside the homelab | Scrutiny, Prometheus, SearXNG |
+| Internal only | Nobody | Scrutiny and Prometheus: an item each, with the password none (YETI looks every connector up by item name). SearXNG: nothing to store, its address is in .env | Scrutiny, Prometheus, SearXNG |
 
 **In development** YETI reads the same `YETI` collection, but every connector is fake until you list it in `CONNECTORS_LIVE` in YETI's `.env`; live ones are read-only in development, except Home Assistant (only the devices you exposed) and email (always sent to you). So make each service credential when you want that connector live; household members link theirs once the apps ship.
 
@@ -26,7 +26,7 @@ YETI gets a Vaultwarden account of its own that can read one shared collection a
 2. **Create the organisation.** In your vault at `https://vault.home.arnavbhattacharya.com`, Vaults page: in the **Filters** box on the left, under **All vaults**, click **+ New organisation**. Name `Homelab`, billing email your own (nothing is billed or sent), plan **Free** if it asks, then **Submit**.
 3. **Create the collection.** Open the organisation's admin pages: the grid icon at the top right (next to **+ Add**) → **Admin Console**, or click `Homelab` in the Filters box. Then **Collections → + New collection**, name it `YETI`, **Save**. (A new organisation may already have a `Default collection`; leave it empty.)
 4. **Invite YETI.** Admin Console → **Members → Invite member**: YETI's email, role **User**, and under **Collections** add `YETI` with permission **Can view**, nothing else. Vaultwarden has no mail set up, so no email goes out; the invite waits for the account in the next step.
-5. **Register the account.** In a private window, open the vault page and **Create account** with YETI's email and a long random master password. Save that password in your own vault.
+5. **Register the account.** In a private window, open the vault page and **Create account** with YETI's email and a long random master password. Save that password in your own password manager, one that doesn’t run on the box (Apple Passwords works). Not in this Vaultwarden: losing the box would lose it too (Q108).
 6. **Confirm it.** Back in **Homelab → Members**, confirm the new member.
 7. **Get its API key.** Logged in as YETI: **Settings → Security → Keys → View API key**. Note the `client_id` and `client_secret`.
 8. **Give YETI these four settings** in its `.env`:
@@ -55,15 +55,17 @@ Make each one when its connector is built, and save it as a Login item in the `Y
 | Speedtest Tracker | An API token with read-only abilities | Your user menu → API Tokens → Create | `speedtest-tracker` |
 | Firefly III | A personal access token, for the GET-only proxy, not YETI | Options → Profile → OAuth → Personal access tokens → Create | `firefly-proxy` |
 | Sherpa | Nothing new | `SHERPA_API_TOKEN` from `docker/sherpa/.env` | `sherpa` |
+| Scrutiny | Nothing new: it has no login | Password none, URI http://scrutiny:8080 | `scrutiny` |
+| Prometheus | Nothing new: it has no login | Password none, URI http://prometheus:9090 | `prometheus` |
 | LiteLLM | A `yeti` virtual key, separate from `yeti-dev` | The same `key/generate` command as the dev key, with `key_alias` `yeti` | `litellm` |
-| Discord | The YETI bot's token | Discord developer portal, as in the README's Discord section | `discord` |
+| Discord | The YETI bot's token | Not an item: from the Discord developer portal into YETI\_DISCORD\_BOT\_TOKEN in the box’s deploy/.env (docs/RUNBOOK.md, step 6) | none (delete any `discord` item) |
 | Email (Yahoo) | YETI's own Yahoo mailbox and an app password for it | Create the mailbox, then Yahoo Account Security → Generate app password, name it YETI. Username = the Yahoo address, password = the app password, URI smtps://smtp.mail.yahoo.com:465. YETI only emails people linked to it, after approval | `email` |
 | Authentik | An OpenID Connect app for the YETI apps | Applications → Create with provider, type OAuth2/OpenID, public client | `authentik-oidc` |
 | Google | An OAuth client for Calendar and Contacts | Google Cloud console, consent screen set to In production | `google-oauth` |
 | TFI | Your Primary key | developer.nationaltransport.ie | `tfi` |
 | GitHub | A fine-grained token for coding jobs | Later, with the coding sandbox on the AI box | `github` |
 
-**Nothing to create, just reach:** the Obsidian vault (YETI's container gets read access to `~/vault` and write access to `~/vault/YETI`, the same way as the bridge), ops (YETI joins the `ops` network; restarts stay limited to the allowlist), and the internal-only services: Scrutiny, Prometheus and SearXNG. Scrutiny and Prometheus no longer have a port on the box (they sit behind the Authentik login), so only YETI running on the box reaches them, over the `homelab` network. YETI's dev copy on your Mac uses fake data for those two. SearXNG keeps port 8089 so the dev copy can search.
+**Nothing to create, just reach:** the Obsidian vault (YETI's container gets read access to `~/vault` and write access to `~/vault/YETI`, the same way as the bridge), ops (YETI joins the `ops` network; restarts stay limited to the allowlist), and the internal-only services: Scrutiny, Prometheus and SearXNG. Scrutiny and Prometheus no longer have a port on the box (they sit behind the Authentik login), so only YETI running on the box reaches them, over the `homelab` network. YETI's dev copy on your Mac uses fake data for those two. SearXNG keeps port 8089 so the dev copy can search. Scrutiny and Prometheus still need an item each in the collection (section 2’s table, password none), because YETI looks every connector up by its item name.
 
 **Once YETI runs:** point the Uptime Kuma, Diun, Scrutiny, container checker (`container-check.sh`) and Grafana alerts at its webhook as well as Discord, so it can explain them in `#homelab`.
 
