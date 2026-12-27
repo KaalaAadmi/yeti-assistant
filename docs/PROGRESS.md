@@ -1588,3 +1588,32 @@ engine stopped during the session. Smoke in CI does all of it. Hindsight's 4 GB 
 
 **Try it.** `cd core && uv run pytest`. With a throwaway Postgres superuser and Valkey,
 `BACKUP_TEST_PG=... BACKUP_TEST_VALKEY=... uv run pytest tests/test_backup.py` runs the real round trip.
+
+
+## Milestone 13, session 6: ready for the home run (prompt 51, 2026-12-27)
+
+**Done.**
+- CI is green with containers for the first time (run 52024129108): the compose check gets a path for
+  every bind source, and Python 3.13 is pinned. That first container run passed with nothing to fix, so
+  S5's "done when" holds.
+- Part A: new Hindsight banks get the block rule from compose and core sets it before every write; `main`
+  is never cancelled in CI and images are pushed by one last step; suites run alone (AGENTS.md); home-test
+  step numbers are checked; no `discord` vault item; smoke checks Hindsight's two models are in its image.
+  Q105 A, Q106 B, Q107 A.
+- `docs/HOME-TESTS.md` is for production, and a test keeps dev-only commands out. `docs/RUNBOOK.md` is
+  new. The core image carries `evals/`, so the home run scores the box's own models.
+- `deploy/preflight.sh` checks the box and only reads; smoke runs it green and with planted faults.
+- `GET /v1/me` says `via_tailscale`; both apps say "Turn on Tailscale to open this" or "Only yours" to
+  Arnav when it is false. System shows the last backup, failed if the job has said nothing for 26 hours.
+- Reviewed by an attacker (nine holes in preflight, fixed) and by "Arnav at home" (no DNS rewrite step,
+  people used before they exist, a log check that cannot work behind Caddy, and more, fixed).
+
+**Known and not changed.** Scrutiny and Prometheus have no vault item name in
+`yeti/credentials.py`, so they can never be configured. In the web app, chat outfit cards keep buttons
+that core refuses away from Tailscale.
+
+**Left.** Merge `m13-production` into `main` (a PR, no force-push), then the home run. Q108. `/metrics`
+(Q102). Nothing has run on the box: the real GHCR check in preflight, Authentik, EAS, APNs, Home
+Assistant and the box's LiteLLM are only as good as these documents until then.
+
+**Try it.** `cd core && uv run pytest`; `cd apps/web && npx vitest run`; `cd apps/mobile && npx jest`.
