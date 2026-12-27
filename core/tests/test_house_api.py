@@ -90,7 +90,7 @@ def test_one_dead_service_is_a_down_row_that_says_nothing_about_why(house):
         ('{"at": "2026-12-22T02:30:00+00:00", "ok": false, "step": "/srv/x", "ok_at": null}',
          {"ok": False, "step": "unknown"}),
         ("not json", None),
-        # the job stopped reporting: an old good night is not a good backup (26 hours, as the worker)
+        # the job stopped reporting: an old good night is not a good backup (26 hours)
         ('{"at": "2026-12-20T02:30:00+00:00", "ok": true, "step": null, "ok_at": null}',
          {"ok": False, "step": "schedule"}),
     ],
