@@ -68,8 +68,32 @@ jobs:
             -v "$PWD/deploy/caddy/yeti.caddy:/etc/caddy/Caddyfile:ro" "$CADDY" \
             caddy validate --adapter caddyfile --config /etc/caddy/Caddyfile
 
+  # The web app, the phone app and the client they share, on the Node the web image is built with.
+  apps:
+    runs-on: ubuntu-24.04
+    container: node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: [apps/web, apps/mobile, packages/api-client]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - name: The shared client's packages, which both apps link to
+        working-directory: packages/api-client
+        run: npm ci --ignore-scripts
+      - name: Install
+        working-directory: ${{ matrix.dir }}
+        run: npm ci
+      - name: Tests
+        working-directory: ${{ matrix.dir }}
+        run: npm test
+      - name: Types
+        working-directory: ${{ matrix.dir }}
+        run: npm run typecheck
+
   images:
-    needs: test
+    needs: [test, apps]
     runs-on: ubuntu-24.04
     permissions:
       contents: read

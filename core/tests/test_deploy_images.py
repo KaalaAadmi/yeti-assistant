@@ -1,7 +1,9 @@
 """The images: pinned bases, a numbered user that isn't root, nothing left over that builds, and no
 secrets. Read from the Dockerfiles themselves."""
 
+import json
 import re
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
@@ -148,22 +150,58 @@ def test_a_stack_of_pushes_builds_once_but_main_is_never_cancelled():
     }
 
 
+def tracked(name: str) -> list[Path]:
+    out = subprocess.run(["git", "ls-files", f"*{name}"], cwd=ROOT, capture_output=True, text=True)
+    return [Path(line) for line in out.stdout.split()]
+
+
+def commands(job: dict) -> set[tuple[str, str]]:
+    """Every (folder, command) a job runs, with each matrix folder filled in."""
+    dirs = job.get("strategy", {}).get("matrix", {}).get("dir", [""])
+    return {
+        (step.get("working-directory", "").replace("${{ matrix.dir }}", d), step["run"].strip())
+        for step in job["steps"]
+        if "run" in step
+        for d in dirs
+    }
+
+
+def test_ci_runs_every_suite_before_any_image_is_published():
+    """Found from the repo, so a new package or project can't be left out."""
+    ran = set().union(*(commands(WORKFLOW["jobs"][n]) for n in WORKFLOW["jobs"]["images"]["needs"]))
+    scripts = {
+        p.parent.as_posix(): json.loads((ROOT / p).read_text()).get("scripts", {})
+        for p in tracked("package.json")
+    }
+    suites = {d for d, s in scripts.items() if "test" in s}
+    assert {"apps/web", "apps/mobile", "packages/api-client"} <= suites
+    for folder in suites:
+        assert (folder, "npm test") in ran, folder  # the script: the phone's sets its time zone
+        assert (folder, "npm run typecheck") in ran, folder
+    projects = {p.parent.as_posix() for p in tracked("pyproject.toml")}
+    assert {"core", "discord"} <= projects
+    for folder in projects:
+        assert (folder, "uv run pytest -q") in ran, folder
+
+
 def test_nothing_is_published_until_everything_has_passed():
     jobs = WORKFLOW["jobs"]
-    assert list(jobs) == ["test", "images"]
-    assert jobs["images"]["needs"] == "test"
+    assert list(jobs) == ["test", "apps", "images"]
+    assert jobs["images"]["needs"] == [n for n in jobs if n != "images"]
     assert [n for n, j in jobs.items() if "write" in str(j.get("permissions"))] == ["images"]
     steps = jobs["images"]["steps"]
     runs = [step.get("run", "") for step in steps]
     *before, push = steps  # the last step of the last job
     assert push["if"] == "github.ref == 'refs/heads/main'"  # so only after every step before
-    assert not any("if" in s for s in before + list(jobs.values()))
+    every = [s for n, j in jobs.items() if n != "images" for s in j["steps"]]
+    assert not any("if" in s for s in every + before + list(jobs.values()))
     assert "continue-on-error" not in str(jobs) and "|| true" not in str(jobs)
     assert any("--exit-code 1" in r for r in runs[:-1])
     for marker in ("build core ", "deploy/smoke.sh", "--severity CRITICAL"):
         assert any(marker in r for r in runs[:-1]), marker
     for never in ("docker push", "docker login"):
-        assert never not in "".join(runs[:-1]) + str(jobs["test"]), never
+        others = str([j for n, j in jobs.items() if n != "images"])
+        assert never not in "".join(runs[:-1]) + others, never
     # all five are uploaded aside first, so the commit's tags are added only once all are there
     aside, tags = push["run"].split(LOOP)[1:]
     assert 'docker push "$REGISTRY/yeti-$name:staging-$GITHUB_SHA"' in aside
