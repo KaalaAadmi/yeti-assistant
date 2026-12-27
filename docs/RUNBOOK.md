@@ -172,6 +172,7 @@ Run `docs/HOME-TESTS.md`, from 1.1. It has the first sign-in at 1.6.
        # put <new commit> in YETI_IMAGE_TAG in .env; add any new lines from .env.example
        ./preflight.sh
        docker compose pull && docker compose up -d
+       # save the changed .env to your password manager
 
 4. Watch: `docker compose ps -a` (`yeti-migrate` exited 0, the rest healthy, still so after five
    minutes), `docker compose logs -f yeti`, and one message in chat.
@@ -223,7 +224,8 @@ and for Google Drive the sign-in that opens it.
 1. The homelab's base: Docker, Postgres with pgvector, LiteLLM, Caddy, the tunnel. Then **Backrest**:
    connect it to the existing repository with the password from the printed sheet. For Drive, sign in to
    that Google account again (its password is in your password manager).
-2. **Vaultwarden first**: restore its plan's data and start it. Core gets its credentials from it, and
+2. **Vaultwarden first**: restore its plan's data, put the database copy in place as `db.sqlite3` (delete
+   any `-wal` and `-shm` files beside it), and start it. Core gets its credentials from it, and
    YETI's own backup holds none.
 3. **Authentik**: restore its plan (the database dump and its folders) and start it with its old `.env`,
    `AUTHENTIK_SECRET_KEY` included. A new, empty Authentik gives

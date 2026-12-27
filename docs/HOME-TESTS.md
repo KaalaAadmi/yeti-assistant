@@ -97,7 +97,9 @@ Postgres container (`PG=<its name>`).
      `person: <your YETI name>`, `zone: Home`, `event: enter`), find
      `POST /v1/webhooks/ha`. On stock Docker this is the gateway of the `db` network
      (`docker network inspect db`), not `127.0.0.1` and not `homelab`'s. Add exactly what you see, then
-     `docker compose up -d`, and expect 200 (before that it is 404).
+     `docker compose up -d`, and expect 200 (before that it is 404). Then call `yeti_phone_signal` the
+     same way with `person: <your YETI name>`, `signal: charging_on`, `wifi_home: true`: expect 200 at
+     `POST /v1/webhooks/ha/phone`.
   2. The bot: mention it in Discord, find `POST /v1/discord/triage`: `YETI_BOT_ADDRESS`.
   3. From any other container on `homelab`, `wget -qO- http://yeti-box:8000/healthz` gets 404.
   4. Take `yeti-private` out of LiteLLM's list and `docker compose restart yeti`: expect core not to
@@ -127,7 +129,8 @@ Postgres container (`PG=<its name>`).
      one folder per run, mode `700`, files `600`, owned by `yeti-backup`; as your own user without sudo,
      listing it is refused. `manifest.json` names the migration version and every file. The System screen
      shows "Last backup: OK" with its time.
-  2. Run the Backrest plan. The snapshot holds the folder; on Google Drive or the SSD nothing is readable
+  2. Run all three Backrest plans. The Vaultwarden snapshot holds its database copy and the Authentik one
+     its database dump. YETI's snapshot holds the folder; on Google Drive or the SSD nothing is readable
      without the repository password (open a file there and see it is not text).
   3. The drill, into scratch databases:
      `docker cp db-database.sql $PG:/tmp/`,
@@ -148,7 +151,8 @@ Postgres container (`PG=<its name>`).
   1. Download the APNs `.p8` key from the Apple Developer portal onto the box, readable by `YETI_UID`, and
      save its text in your password manager (Apple lets you download it once). In
      `deploy/.env` set `YETI_APNS_KEY_FILE`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID=dev.yeti.assistant`,
-     and `APNS_SANDBOX=false`, then `docker compose up -d`.
+     and `APNS_SANDBOX=false`, then `./preflight.sh` (all `ok`, the key file among them), then
+     `docker compose up -d`.
   2. On the Mac, in `apps/mobile`: `git pull` and `npm install`, set `extra.eas.projectId` (beside `apiUrl`) in `app.config.ts`, register
      the iPhone with `npx eas-cli device:create`, and in the `preview`
      profile of `eas.json` set `"EXPO_PUBLIC_API_URL": "https://yeti.<domain>"` beside `APP_VARIANT`.
@@ -164,6 +168,7 @@ Postgres container (`PG=<its name>`).
   Then the people Part 2 uses. Make an Authentik account for each, and in People invite Marco as
   flatmate, Priya as partner and Jess as guest (approve each, and have them open the link and sign in).
   Leave their Discord accounts unlinked: Priya links in step 2.8, Marco in 2.12.
+  Part 1 changed `deploy/.env`: save it to your password manager again.
 
 ---
 

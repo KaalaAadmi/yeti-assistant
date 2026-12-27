@@ -599,8 +599,8 @@ Requests made from Discord are left to Sherpa's own bot.
 2. Bot, Reset Token, paste it into `YETI_DISCORD_BOT_TOKEN` in `.env` (not the vault: the bot never
    reads it). Turn on **Message Content Intent**.
 3. OAuth2, URL Generator: scopes `bot` **and `applications.commands`** (the second is what lets the
-   server show `/link` and `/unlink`); permissions View Channels, Send Messages, Read Message
-   History, Add Reactions. Open the URL and add it to your test server (only you in it).
+   server show `/link` and `/unlink`); permissions View Channels, Read Message History, Send
+   Messages, Send Messages in Threads, Create Public Threads, Embed Links, Attach Files, Add Reactions. Open the URL and add it to your test server (only you in it).
 
    **A bot added before milestone 11 has no `applications.commands` scope.** Build the URL again
    with both scopes and open it, choosing the same server. Discord then updates the bot in place:
