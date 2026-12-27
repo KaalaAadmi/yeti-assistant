@@ -648,7 +648,8 @@ cd core && uv run python -m yeti.credentials --check
 
 ## Production: the box
 
-Images, the compose project and the steps to deploy and roll back are in [`deploy/`](deploy/README.md);
+Setting up, upgrading, rolling back, restoring and what to do when something is wrong:
+[`docs/RUNBOOK.md`](docs/RUNBOOK.md). Images and the compose project are in [`deploy/`](deploy/README.md);
 what has to change in the homelab's repo first is in
 [`deploy/HOMELAB-CHANGES.md`](deploy/HOMELAB-CHANGES.md). `deploy/smoke.sh <registry> <tag>` runs the
 built images as production on any machine with Docker. None of the development setup above applies there.

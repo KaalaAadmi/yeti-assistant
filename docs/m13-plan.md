@@ -86,7 +86,7 @@ Each is one branch review. All of it is built and tested here against fakes.
   local Postgres, the test vault and the test issuer; a reminder fires once across a restart; a test
   reads the compose file and fails on a published port or mount not on the list.
 - **Done (prompt 49),** with two differences: Hindsight joins the compose file in S5, and the run here
-  has no test Vaultwarden (a made-up credential in the encrypted cache; HOME-TESTS 1.12 proves the
+  has no test Vaultwarden (a made-up credential in the encrypted cache; HOME-TESTS 1.5 and 1.6 prove the
   vault). `deploy/smoke.sh` is that run. Details in `docs/m13-s4-plan.md`.
 
 ### S5. Hindsight and backups
@@ -106,18 +106,27 @@ Each is one branch review. All of it is built and tested here against fakes.
 - Rewrite the steps of `HOME-TESTS.md` that need the dev setup (Q86), and write the runbook below in
   `README.md`: deploy, upgrade, roll back, restore.
 - **Done when:** every home step names a command or screen that exists in production.
+- **Done (prompt 51).** The runbook is `docs/RUNBOOK.md`, linked from the README; `deploy/preflight.sh`
+  checks the box. Details in `docs/m13-s6-plan.md`.
 
 ## What only Arnav does, at home
 
-1. Answer Q75 to Q87 and Q89.
-2. Authentik: one OpenID Connect application (public client, PKCE, redirect URIs for web and phone,
-   `offline_access`), and an account with 2FA for each person (Roadmap "Setup checklist").
-3. Postgres: the `hindsight` database and login (`yeti` exists).
-4. Vaultwarden items: `litellm`, `authentik-oidc` and each connector's item; a `hindsight` LiteLLM key.
-5. The box's `.env` (Q84) and `deploy/compose.yaml` up; the Wardrobe Engine's `yeti-routes` merged.
-6. LiteLLM: every role mapped; local roles and speech with no fallback.
-7. Caddy site, AdGuard name (Q80), Cloudflare Tunnel hostname.
-8. Backrest plan for both databases, and one test restore.
+`docs/RUNBOOK.md` has each of these with its command and how to tell it worked.
+
+1. Answer the open questions in `docs/QUESTIONS.md`.
+2. HomeLab changes (`deploy/HOMELAB-CHANGES.md`): fixed addresses for Caddy and cloudflared, one for
+   the bot, the `yeti-memory` network with Postgres and LiteLLM on it, `cap_drop: [NET_RAW]` on their
+   neighbours, the Caddy block and the tunnel hostname through Caddy.
+3. Postgres: `db-logins.sql`, which makes four logins (`yeti`, `yeti_app`, `hindsight`, `yeti_backup`)
+   and two databases.
+4. LiteLLM: every role mapped, local roles and speech with no fallback, and Hindsight's own virtual key
+   limited to `yeti-private`.
+5. Authentik: one OpenID Connect application, and an account with 2FA for each person.
+6. Vaultwarden's YETI collection (`litellm` and each connector's item). The bot's token is no item: it is
+   `YETI_DISCORD_BOT_TOKEN` in `deploy/.env`.
+7. The `yeti-backup` user and folder, a group-readable vault, and a Backrest plan.
+8. `deploy/.env`, a GHCR login, `deploy/preflight.sh`, then pull and up. The Wardrobe Engine's
+   `yeti-routes` merged.
 9. EAS: `eas device:create` for each iPhone, APNs key, internal build.
 10. The home-test run.
 
@@ -129,16 +138,15 @@ Order of `HOME-TESTS.md`. "Deployed first" is what must be up before the step.
 
 | Steps | Deployed first |
 |---|---|
-| 1.1, 1.2 code and Vaultwarden | Vaultwarden items (item 4) |
-| 1.3 gateway | AI box roles and LiteLLM (item 6) |
-| 1.4 Hindsight | S5, the `hindsight` database |
-| 1.5 live connectors | the services on the box |
-| 1.6 start | S4: the compose project, migrations |
-| 1.7 to 1.9 push, build, registration | S1 to S3, Authentik, Caddy, APNs, EAS build |
+| 1.1 to 1.4 code, homelab, Postgres, gateway, Authentik | the homelab changes, images on GHCR |
+| 1.5 settings, Vaultwarden, preflight | Vaultwarden items (item 6) |
+| 1.6, 1.7 start, box addresses | S4: the compose project, migrations |
+| 1.8 to 1.10 Hindsight, connectors, backups | S5; the services on the box |
+| 1.11, 1.12 iPhone build, registration | S1 to S3, APNs, EAS build |
 | 2.1 to 2.11 journeys | all of Part 1; second accounts for 2.3 to 2.5, 2.8, 2.9 |
 | 2.12 to 2.14 Discord, guest, long answers | `yeti-discord`, a second Discord account |
 | 2.15 to 2.21 the 12b screens | Wardrobe Engine merged (2.19), invites with Authentik (2.20) |
 | 2.22 hold to talk | local `yeti-stt` and `yeti-tts` |
 | Part 3 | Parts 1 and 2 done; 3.9 last but one, 3.11 last |
 
-Add a restore test (S5) and a sign-in from outside the tailnet (S3) to Part 3 in S6.
+Part 3 has the sign-in from outside the tailnet (3.12, 3.14) and the restore drill (3.16).

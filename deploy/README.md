@@ -3,6 +3,8 @@
 GitHub Actions builds five images on every push and publishes them to GHCR only from `main`, tagged
 with the commit. Deploying is by hand, on the box, from a copy of this folder.
 
+The full steps, with what to do when something goes wrong, are in [the runbook](../docs/RUNBOOK.md).
+
 ## Once
 
 1. Make the homelab changes in [HOMELAB-CHANGES.md](HOMELAB-CHANGES.md).

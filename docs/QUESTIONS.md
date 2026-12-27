@@ -451,3 +451,14 @@ to `yeti-private`. Recommend B: nothing uses the other.
 database still has it as due. Option A: deliver it once more (built: a repeat is better than a silent
 miss). Option B: restore marks every overdue reminder delivered. Recommend A.
 **ANSWERED (prompt 51): A.** Deliver it once more.
+
+## Milestone 13, session 6 (ready for the home run)
+
+108. **Where the things a lost box takes with it live.** A restore needs `.env` (above all
+`YETI_SECRET_KEY`), the Backrest repository password, Vaultwarden's backup, Authentik's backup and the
+APNs `.p8`. YETI's backup holds none of them, and the spec doesn't say where they are kept. If the only
+password manager is the Vaultwarden on the box, losing the box loses them all. Option A: a password
+manager that doesn't depend on the box (or a printed sheet) holds the secrets, and Vaultwarden's and
+Authentik's backups go off the box. Option B: Backrest backs up those folders too, and only its
+repository password is kept elsewhere. Recommend A, with the Backrest password on the sheet. The runbook
+is written for A.
