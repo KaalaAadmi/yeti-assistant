@@ -39,7 +39,7 @@ def test_the_worker_runs_these_jobs_on_these_schedules():
         "check_media",
         "routine_tick",
         "leave_check",
-        "load_timetable",
+        "timetable_tick",
         "purge_outbox",
         "send_pushes",
         "expire_approvals",

@@ -1654,3 +1654,24 @@ the permission list is the spec's. The phone's Settings still reads again each t
 
 **Try it.** `cd core && uv run pytest tests/test_timetable_start.py tests/test_readme_home_assistant.py`;
 `cd apps/web && npm test`; `cd apps/mobile && npm test`; `cd packages/api-client && npm test`.
+
+## Milestone 13: the bus and Luas timetable stays fresh (prompt 54, 2026-12-28)
+
+**Done.**
+- The worker looks every 10 s and checks at 03:30 Dublin time, when the commute's stops or buses
+  change, when the owner asks, and hourly after a failure (six times). The Monday job and the start-up
+  catch-up are gone.
+- A check is a conditional request. The file is unpacked only when it or the stops changed, and
+  swapped in with what is known about it in one transaction.
+- Service days are kept for 366 days, not 10: an unchanged file is not unpacked again.
+- The stops are the owner's commute and anyone's saved one (before: the owner's only).
+- System in both apps shows the file's date, when it was last checked, and Refresh timetable.
+  `POST /v1/system/timetable/refresh` is the owner's, over Tailscale only.
+- Migration 31 (`tfi_check`).
+
+**Left.** The home run. Nothing has asked the NTA: whether it honours a conditional request, and what
+`feed_info.txt` holds, are seen at home. Neither app can edit commute stops; the API can.
+
+**Try it.** `cd core && uv run pytest tests/test_timetable.py tests/test_house_api.py`;
+`DATABASE_TEST_URL=<scratch database> uv run pytest tests/test_timetable_pg.py`;
+`cd apps/web && npm test`; `cd apps/mobile && npm test`; `cd packages/api-client && npm test`.

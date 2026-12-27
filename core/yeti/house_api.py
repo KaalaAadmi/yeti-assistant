@@ -1,5 +1,5 @@
-"""Services, System and Usage: Arnav's, and read only. Anyone else gets a 404 before a route is
-reached (`owner_only`).
+"""Services, System and Usage: Arnav's, and read only but for checking the timetable again. Anyone
+else gets a 404 before a route is reached (`owner_only`).
 
 Health comes from what core already talks to. No Docker socket, Portainer or box meters, and no
 restart: there is no ops proxy yet. Keys stay in Vaultwarden, so none is typed in here."""
@@ -7,7 +7,8 @@ restart: there is no ops proxy yet. Keys stay in Vaultwarden, so none is typed i
 import asyncio
 import logging
 from collections import Counter
-from datetime import datetime
+from datetime import date, datetime
+from typing import Literal
 
 import httpx2
 import valkey.asyncio as valkey
@@ -60,7 +61,17 @@ class LastBackup(BaseModel):
     ok_at: datetime | None  # the last one that worked
 
 
+class TimetableStatus(BaseModel):
+    mode: Literal["live", "demo", "off"]
+    checking: bool
+    result: Literal["updated", "current", "failed"] | None  # of the last check
+    dated: date | None  # when the NTA published the file in use
+    version: str | None  # the feed's own, when it says
+    checked_at: datetime | None
+
+
 class System(BaseModel):
+    timetable: TimetableStatus | None  # null: it couldn't be read
     checks: list[Check]
     connectors: list[ServiceRow]
     backup: LastBackup | None  # null: none reported yet, or it couldn't be read
@@ -133,6 +144,27 @@ async def last_backup(st) -> LastBackup | None:
     return got
 
 
+async def timetable_status(st) -> TimetableStatus:
+    state = await st.timetable.state()
+    mode = st.registry.mode("tfi")
+    return TimetableStatus(
+        mode="live" if mode.value in LIVE else "demo" if mode is Mode.FAKE else "off",
+        checking=state.checking(st.clock()),
+        result=state.result,
+        dated=state.dated,
+        version=state.version,
+        checked_at=state.checked_at,
+    )
+
+
+async def timetable_row(st) -> TimetableStatus | None:
+    try:
+        return await asyncio.wait_for(timetable_status(st), TIMEOUT)
+    except Exception as err:  # boundary: the rest of the screen still says what is down
+        log.warning("timetable not read: %s", type(err).__name__)
+        return None
+
+
 def rows(st) -> list[ServiceRow]:
     return [ServiceRow(**c, connected=c["state"] in LIVE) for c in st.registry.public()]
 
@@ -155,7 +187,16 @@ def make_router(app) -> APIRouter:
             ("Model gateway", ping_litellm),
         )
         checks = await asyncio.gather(*(_up(name, check, st) for name, check in named))
-        return System(checks=checks, connectors=rows(st), backup=await last_backup(st))
+        return System(
+            checks=checks, connectors=rows(st), backup=await last_backup(st),
+            timetable=await timetable_row(st),
+        )  # fmt: skip
+
+    @router.post("/v1/system/timetable/refresh")
+    async def refresh_timetable() -> TimetableStatus:
+        """Asks the worker to check now. While one is waiting or running, this shows that one."""
+        await st.timetable.press(st.clock())
+        return await timetable_status(st)
 
     @router.get("/v1/usage")
     async def usage() -> Usage:

@@ -182,6 +182,7 @@ Postgres container (`PG=<its name>`).
   Expect the morning brief with live Met Éireann weather, shared Google Calendar events (no "(demo data)"), live Luas/TFI bus times, and leave-by time.
   Verify wake state transitions (asleep -> stirring -> up) and leave-by minus 10 minute reminders. (m10)
   With the app open on each: expect Today's weather, the Luas and bus legs under Leave by and, on a late morning, the running-late card with Go in and Work from home. Leave late once to see it, answer it, and expect it gone for the day. (Q88)
+  On System, expect the timetable date to be today's or recent, and Refresh timetable to say "Up to date". (m13)
 
 - [ ] **2.2 Night-before check-in across apps and Discord (m10, m11, m12).**
   In Settings, Mornings, turn on the night-before check-in; it runs at 21:30, Sunday to Thursday. Expect push notification on iPhone with buttons ("Office", "Home", "Off") and a DM in Discord with matching buttons.

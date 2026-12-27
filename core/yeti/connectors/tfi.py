@@ -1,22 +1,26 @@
 """Transport for Ireland: the timetable (static GTFS) and live trip updates (GTFS-Realtime v2).
 
-The timetable is `GTFS_Realtime.zip`, downloaded weekly, streamed and cut down to the stops of the
-commute, so the tables stay small. Live updates are a protobuf feed with an `x-api-key`. The feed
-is asked for at most once a minute, whoever asks: every caller reads the same cached copy. A feed
-that is down leaves the timetable (`source` "timetable"), and no timetable leaves an estimate.
+The timetable is `GTFS_Realtime.zip`, checked daily (`yeti.timetable`), streamed and cut down to
+the stops of the commute, so the tables stay small. Live updates are a protobuf feed with an
+`x-api-key`. The feed is asked for at most once a minute, whoever asks: every caller reads the same
+cached copy. A feed that is down leaves the timetable (`source` "timetable"), and no timetable
+leaves
+an estimate.
 
 The Luas may or may not appear in the live feed. `Tfi.report` counts how many of today's Luas and
 bus rides had a live update, so the first real run says which it is.
 """
 
 import csv
+import hashlib
 import io
 import logging
 import re
 import zipfile
 from collections import Counter
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Protocol
 
@@ -30,6 +34,7 @@ from yeti.connectors.base import ConnectorError
 log = logging.getLogger(__name__)
 
 POLL = timedelta(seconds=60)
+STUCK = timedelta(minutes=30)  # a run older than this was killed, not slow
 TRAM, BUS = "0", "3"  # GTFS route_type
 FeedGetter = Callable[[], Awaitable[bytes]]
 
@@ -53,10 +58,40 @@ class Loaded:
     stops: dict[str, str] = field(default_factory=dict)  # stop_id -> name
     rows: list[Row] = field(default_factory=list)
     services: set[tuple[str, date]] = field(default_factory=set)
+    version: str | None = None  # `feed_info.txt`, which is optional
+    start: date | None = None
+
+
+@dataclass
+class CheckState:
+    """The checking of the timetable: one row. `tried` and `loaded` name the stops and buses of the
+    last attempt and of the file in use."""
+
+    requested_at: datetime | None = None  # the button
+    running_since: datetime | None = None
+    checked_at: datetime | None = None
+    result: str | None = None  # "updated", "current" or "failed"
+    failures: int = 0
+    tried: str | None = None
+    loaded: str | None = None
+    etag: str | None = None
+    last_modified: str | None = None
+    sha256: str | None = None
+    version: str | None = None
+    dated: date | None = None
+
+    def checking(self, now: datetime) -> bool:
+        return bool(self.requested_at) or bool(
+            self.running_since and now - self.running_since < STUCK
+        )
 
 
 class Timetable(Protocol):
-    async def replace(self, loaded: Loaded, at: datetime) -> None: ...
+    async def replace(self, data: Loaded, at: datetime, /, **state) -> None: ...
+    async def state(self) -> CheckState: ...
+    async def save(self, **state) -> None: ...
+    async def press(self, now: datetime) -> None: ...
+    def lock(self) -> AbstractAsyncContextManager[bool]: ...
     async def loaded_at(self) -> datetime | None: ...
     async def stop_ids(self, names: list[str]) -> list[str]: ...
     async def pairs(
@@ -105,7 +140,12 @@ def load_zip(
                     _secs(k["arrival_time"]), int(k["stop_sequence"]))
             )  # fmt: skip
         services = {r.service_id for r in out.rows}
-        out.services = _service_days(z, services, days)
+        out.services = _service_days(z, services, set(days))
+        if "feed_info.txt" in z.namelist():
+            about = next(table("feed_info.txt"), {})
+            out.version = (about.get("feed_version") or "").strip()[:80] or None
+            start = (about.get("feed_start_date") or "").strip()
+            out.start = _gtfs_date(start) if start.isdigit() and len(start) == 8 else None
     return out
 
 
@@ -114,7 +154,7 @@ def _secs(text: str) -> int:
     return h * 3600 + m * 60 + s
 
 
-def _service_days(z: zipfile.ZipFile, services: set[str], days: list[date]) -> set:
+def _service_days(z: zipfile.ZipFile, services: set[str], days: set[date]) -> set:
     found: set[tuple[str, date]] = set()
     names = z.namelist()
 
@@ -173,9 +213,32 @@ def pair_up(rows: list[Row], start: set[str], end: set[str]) -> list[dict]:
 class MemoryTimetable:
     def __init__(self):
         self.data, self.at = Loaded(), None
+        self._state, self._locked = CheckState(), False
 
-    async def replace(self, loaded, at):
-        self.data, self.at = loaded, at
+    async def replace(self, data, at, /, **state):
+        self.data, self.at = data, at
+        await self.save(**state)
+
+    async def state(self):
+        return replace(self._state)
+
+    async def save(self, **state):
+        self._state = replace(self._state, **state)
+
+    async def press(self, now):
+        if not self._state.checking(now):
+            await self.save(requested_at=now)
+
+    @asynccontextmanager
+    async def lock(self):
+        if self._locked:
+            yield False
+            return
+        self._locked = True
+        try:
+            yield True
+        finally:
+            self._locked = False
 
     async def loaded_at(self):
         return self.at
@@ -200,30 +263,67 @@ class PgTimetable:
     def __init__(self, pool):
         self._pool = pool
 
-    async def replace(self, loaded, at):
+    async def replace(self, data, at, /, **state):
+        """The new timetable and what is known about its file, swapped in by one transaction."""
         async with self._pool.acquire() as conn, conn.transaction():
             for table in ("tfi_trips", "tfi_services", "tfi_stops"):
                 await conn.execute(f"DELETE FROM {table}")  # noqa: S608  (fixed names)
             await conn.executemany(
-                "INSERT INTO tfi_stops (stop_id, name) VALUES ($1, $2)", list(loaded.stops.items())
+                "INSERT INTO tfi_stops (stop_id, name) VALUES ($1, $2)", list(data.stops.items())
             )
             await conn.executemany(
                 "INSERT INTO tfi_trips (trip_id, stop_id, route, mode, service_id, arrive, seq)"
                 " VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING",
                 [
                     (r.trip_id, r.stop_id, r.route, r.mode, r.service_id, r.arrive, r.seq)
-                    for r in loaded.rows
+                    for r in data.rows
                 ],
             )
             await conn.executemany(
                 "INSERT INTO tfi_services (service_id, day) VALUES ($1, $2) ON CONFLICT DO NOTHING",
-                list(loaded.services),
+                list(data.services),
             )
             await conn.execute(
                 "INSERT INTO tfi_loaded (id, loaded_at) VALUES (true, $1)"
                 " ON CONFLICT (id) DO UPDATE SET loaded_at = $1",
                 at,
             )
+            await self._save(conn, state)
+
+    async def state(self):
+        row = await self._pool.fetchrow(
+            f"SELECT {', '.join(asdict(CheckState()))} FROM tfi_check"  # noqa: S608  (field names)
+        )
+        return CheckState(**dict(row))
+
+    async def save(self, **state):
+        await self._save(self._pool, state)
+
+    async def _save(self, db, state: dict):
+        if not state:
+            return
+        CheckState(**state)  # only its own fields become column names
+        sets = ", ".join(f"{name} = ${i}" for i, name in enumerate(state, 1))
+        await db.execute(f"UPDATE tfi_check SET {sets}", *state.values())  # noqa: S608
+
+    async def press(self, now):
+        await self._pool.execute(
+            "UPDATE tfi_check SET requested_at = $1 WHERE requested_at IS NULL"
+            " AND (running_since IS NULL OR running_since <= $2)",
+            now,
+            now - STUCK,
+        )
+
+    @asynccontextmanager
+    async def lock(self):
+        """One check at a time, across workers. A killed one's lock goes with its connection."""
+        async with self._pool.acquire() as conn:
+            got = await conn.fetchval("SELECT pg_try_advisory_lock(hashtext('yeti.timetable'))")
+            try:
+                yield got
+            finally:
+                if got:
+                    await conn.execute("SELECT pg_advisory_unlock(hashtext('yeti.timetable'))")
 
     async def loaded_at(self):
         return await self._pool.fetchval("SELECT loaded_at FROM tfi_loaded")
@@ -378,15 +478,32 @@ class Tfi:
         return out[0], out[1], feed is not None
 
 
-async def fetch_zip(url: str, dest) -> None:
-    """Stream the timetable to a file. It is large, so it is never read into memory whole."""
+@dataclass
+class Fetched:
+    etag: str | None
+    last_modified: str | None
+    sha256: str
+
+
+async def fetch_zip(
+    url: str, dest, *, etag: str | None = None, last_modified: str | None = None
+) -> Fetched | None:
+    """Stream the timetable to a file. It is large, so it is never read into memory whole. With the
+    last download's `etag` or `last_modified`, None says the file has not changed."""
+    known = {"If-None-Match": etag, "If-Modified-Since": last_modified}
+    known = {name: value for name, value in known.items() if value}
+    digest = hashlib.sha256()
     async with httpx2.AsyncClient(timeout=300, follow_redirects=True) as http:
-        async with http.stream("GET", url) as resp:
+        async with http.stream("GET", url, headers=known) as resp:
+            if resp.status_code == 304 and known:
+                return None
             if resp.status_code != 200:
                 raise ConnectorError(f"The timetable download answered {resp.status_code}.")
-            with dest.open("wb") as out:  # noqa: ASYNC230  (a few large writes, once a week)
+            with dest.open("wb") as out:  # noqa: ASYNC230  (a few large writes, once a day at most)
                 async for chunk in resp.aiter_bytes():
                     out.write(chunk)
+                    digest.update(chunk)
+    return Fetched(resp.headers.get("etag"), resp.headers.get("last-modified"), digest.hexdigest())
 
 
 def live_getter(url: str, key: str) -> FeedGetter:

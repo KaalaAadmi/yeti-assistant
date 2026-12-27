@@ -1,7 +1,7 @@
 import type { Body } from "./day";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 
-import { clockTime, dublinDay, dublinHour, dublinToday, linkParts, legLine, lowSpace, reminderWhen, weatherLines } from "./day";
+import { clockTime, dublinDay, dublinHour, dublinToday, linkParts, legLine, lowSpace, reminderWhen, timetableAge, timetableState, weatherLines } from "./day";
 
 describe("dublinDay", () => {
   test("00:30 Irish summer time is already the new day, though UTC is not", () => {
@@ -86,4 +86,19 @@ describe("times on the house's clock, seen from a device in India", () => {
 test("space is low only below a tenth free", () => {
   expect(lowSpace({ free_bytes: 99, total_bytes: 1000 })).toBe(true);
   expect(lowSpace({ free_bytes: 100, total_bytes: 1000 })).toBe(false);
+});
+
+test("the timetable says what the last check came to, and how old the file is", () => {
+  const t = { mode: "live", checking: false, result: "current", dated: "2026-12-21", version: null, checked_at: null } as const;
+  expect(timetableState(t)).toBe("Up to date");
+  expect(timetableState({ ...t, checking: true })).toBe("Checking…");
+  expect(timetableState({ ...t, result: "updated" })).toBe("Updated");
+  expect(timetableState({ ...t, result: "failed" })).toBe("Couldn’t download: try again later");
+  expect(timetableState({ ...t, result: null })).toBe("Not checked yet");
+  expect(timetableState({ ...t, mode: "demo" })).toBe("(demo data)");
+  expect(timetableState({ ...t, mode: "off" })).toBe("Not set up");
+  expect(timetableState(null)).toBe("Couldn’t be read");
+  expect(timetableAge(t)).toBe("Published 21 Dec");
+  expect(timetableAge({ ...t, dated: null, version: "v7" })).toBe("Version v7");
+  expect(timetableAge({ ...t, dated: null })).toBe("No timetable yet");
 });

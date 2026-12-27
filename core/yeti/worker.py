@@ -13,7 +13,6 @@ from yeti.access import PgAccess
 from yeti.approvals import ApprovalService
 from yeti.connectors.fake_home import make_fake_house
 from yeti.credentials import REFRESH_SECONDS, Credentials
-from yeti.day import catch_up_timetable
 from yeti.db import PgCacheStore, PgChatStore, PgUserStore, connect, run_migrations
 from yeti.home import PgRooms
 from yeti.jobs import connector_for, make_jobs
@@ -85,16 +84,12 @@ async def keep_beating(pause: float) -> None:
         await asyncio.sleep(pause)
 
 
-async def run(jobs, at_start=None, pause: float = 15) -> None:
-    """`at_start` is a coroutine to run beside the jobs: they don't wait for it."""
+async def run(jobs, pause: float = 15) -> None:
     beating = asyncio.create_task(keep_beating(pause))
-    beside = asyncio.create_task(at_start) if at_start else None
     try:
         await jobs.run_worker_async(concurrency=4, delete_jobs="always", wait=True)
     finally:
         beating.cancel()
-        if beside:
-            beside.cancel()
 
 
 async def main() -> None:
@@ -106,7 +101,7 @@ async def main() -> None:
     try:
         async with jobs.open_async():
             log.info("Worker running")
-            await run(jobs, catch_up_timetable(st))
+            await run(jobs)
     finally:
         refresher.cancel()
         await st.bus.close()

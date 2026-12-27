@@ -165,3 +165,38 @@ def test_a_path_prefix_in_front_of_core_opens_nothing(house):
         behind.app.state.clock = FixedClock(NOW)
         for path in PATHS:
             assert behind.get(f"/api{path}", headers=MARCO).status_code == 404, path
+
+
+REFRESH = "/v1/system/timetable/refresh"
+
+
+@pytest.mark.parametrize("headers", [PRIYA, MARCO, JESS, {}])
+def test_only_the_owner_can_refresh_the_timetable(house, headers):
+    client, *_ = house
+    unknown = client.post("/v1/no-such-thing", headers=headers)
+    got = client.post(REFRESH, headers=headers)
+    assert (got.status_code, got.json()) == (unknown.status_code, unknown.json())
+    assert client.app.state.timetable._state.requested_at is None
+
+
+def test_system_says_how_old_the_timetable_is_and_a_press_says_checking(house):
+    client, *_ = house
+    before = client.get("/v1/system", headers=ARNAV).json()["timetable"]
+    assert before == {
+        "mode": "demo", "checking": False, "result": None,
+        "dated": None, "version": None, "checked_at": None,
+    }  # fmt: skip
+    pressed = client.post(REFRESH, headers=ARNAV)
+    assert pressed.status_code == 200 and pressed.json()["checking"] is True
+    assert client.get("/v1/system", headers=ARNAV).json()["timetable"]["checking"] is True
+
+
+def test_a_timetable_that_cannot_be_read_leaves_the_rest_of_system(house):
+    client, *_ = house
+
+    async def broken():
+        raise OSError("gone")
+
+    client.app.state.timetable.state = broken
+    got = client.get("/v1/system", headers=ARNAV)
+    assert got.status_code == 200 and got.json()["timetable"] is None

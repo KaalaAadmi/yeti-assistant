@@ -5,7 +5,6 @@ makes one thing happen once a day.
 core and the worker run the same code over the same stores.
 """
 
-import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from datetime import date, datetime, timedelta
@@ -194,57 +193,3 @@ def install(st) -> None:
     st.runner.register("evening_check", partial(night.evening_check, st), at_key="at")
     st.runner.register("morning", partial(brief.morning_brief, st))
     st.mornings.on_up = partial(brief.on_up, st)
-
-
-async def catch_up_timetable(st, pause: float = 300) -> None:
-    """With no timetable, or one over 8 days old, fetch one, once: a new box would otherwise
-    estimate until Monday 04:00. A new box has no owner either, so it looks again until it can."""
-    while True:
-        try:
-            at = await PgTimetable(st.pool).loaded_at()
-            if at and st.clock() - at <= timedelta(days=8):
-                return
-            if await timetable_legs(st):
-                break
-        except Exception:  # boundary: nothing was downloaded yet, so it looks again
-            log.exception("Could not tell whether to load the timetable")
-        await asyncio.sleep(pause)
-    try:
-        log.info("Timetable loaded: %s stops kept", await load_timetable(st, st.clock()))
-    except Exception:  # boundary: the worker carries on, and the Monday job tries again
-        log.exception("Timetable load failed")
-
-
-async def timetable_legs(st) -> dict | None:
-    """The stops a timetable is cut down to. None: there is nothing to load (not live, no owner)."""
-    registry = await st.sources.registry()
-    if registry.mode("tfi") not in (Mode.LIVE, Mode.LIVE_READ_ONLY):
-        return None
-    owner = await st.users.by_role("owner")
-    if owner is None:
-        return None
-    return (await st.routines.get(owner, "morning"))["config"]["commute"]
-
-
-async def load_timetable(st, now: datetime) -> int | None:
-    """Download the GTFS zip and keep what the commute needs, for the next ten days. Live only: a
-    fake timetable has nothing to load. Returns the stops kept, or None when it did not run."""
-    import tempfile
-    from pathlib import Path
-
-    from yeti.connectors.tfi import fetch_zip, load_zip
-
-    legs = await timetable_legs(st)
-    if legs is None:
-        return None
-    days = [clk.today(now) + timedelta(days=i) for i in range(10)]
-    with tempfile.TemporaryDirectory() as tmp:
-        zip_path = Path(tmp) / "gtfs.zip"
-        await fetch_zip(st.settings.tfi_static_url, zip_path)
-        loaded = await asyncio.to_thread(  # minutes of parsing: the loop keeps going
-            load_zip,
-            zip_path, [legs["board"], legs["change"], legs["alight"]],
-            list(st.settings.tfi_stop_ids), days, legs["buses"],
-        )  # fmt: skip
-    await PgTimetable(st.pool).replace(loaded, now)
-    return len(loaded.stops)
