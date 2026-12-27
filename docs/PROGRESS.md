@@ -1616,3 +1616,25 @@ engine stopped during the session. Smoke in CI does all of it. Hindsight's 4 GB 
 Assistant and the box's LiteLLM are only as good as these documents until then.
 
 **Try it.** `cd core && uv run pytest`; `cd apps/web && npx vitest run`; `cd apps/mobile && npx jest`.
+
+## Milestone 13: clean-up before the merge (prompt 52, 2026-12-27)
+
+**Done.**
+- Q108 answered (A): the runbook's "Secrets" and "Restore after losing the box", and Backrest plans for
+  Vaultwarden and Authentik in `HOMELAB-CHANGES.md`.
+- Scrutiny and Prometheus have vault items, and a test holds every item connector to one.
+- HOME-TESTS: 1.6.3 checks the refusal in the iPhone's Safari; checks that needed a later step moved;
+  3.9 rewritten. The runbook's Discord permissions are the TRD's.
+- An older `yeti-migrate` and core accept a newer database: tested, so "Roll back" stands.
+- A fresh reviewer over the last S6 fixes found six things, all fixed: the Home Assistant phone signal
+  sent no person, an APNs key core could not read passed preflight, a restore never put the new LiteLLM
+  keys back, the DNS rewrite could cut off the home Wi-Fi, web History and Settings on a Tailscale flip,
+  and a subnet in `YETI_BOX_CALLERS` passed preflight.
+
+**Known and not changed.** The bus and Luas timetable is downloaded only on Mondays at 04:00, so a new
+box estimates times until then. The bot's code makes no threads, embeds, files or reactions of its own;
+the permission list is the spec's. The phone's Settings still reads again each time it is opened.
+
+**Left.** Merge `m13-production` into `main` (a PR, no force-push), then the home run. `/metrics` (Q102).
+
+**Try it.** `cd core && uv run pytest`; `cd apps/web && npx vitest run`; `cd apps/mobile && npx jest`.
