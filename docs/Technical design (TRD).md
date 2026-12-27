@@ -467,7 +467,7 @@ Every `sensitive` tool call names what it touches (whose data, the shared house,
   - **Database:** `yeti-migrate` applies migrations, and core only checks that they’re current.
   - **Requests:** bodies are capped at 1 MiB.
   - **Logs:** they record where something failed, never what it said, and never an outgoing address.
-  - **Host callers:** on stock Docker, callers on the host such as Home Assistant arrive as the gateway of core’s `db` network (HOME-TESTS 1.13).
+  - **Host callers:** on stock Docker, callers on the host such as Home Assistant arrive as the gateway of core’s `db` network (HOME-TESTS 1.7).
   - **Homelab changes:** what has to change in the HomeLab repo is in `deploy/HOMELAB-CHANGES.md`, and Arnav applies it himself.
 - **Answered 27 Dec (Q101 to Q104):**
   - **Q101:** core stays on `homelab`, `db` and its internal network, as above. Every other container on `db` and `homelab` drops `NET_RAW`, so none can pose as a trusted address.
@@ -487,6 +487,19 @@ Every `sensitive` tool call names what it touches (whose data, the shared house,
   - **Q106:** Hindsight’s LiteLLM key allows `yeti-private` only.
   - **Q107:** after a real restore, a reminder that was already delivered may fire once more. A repeat is better than a silent miss.
   - **Memory Defense:** it’s set on explicitly in the compose file and held by a test, rather than left to Hindsight’s default.
+- **Built in milestone 13 session 6 (27 Dec, CI green on `ed074ab`):**
+  - `docs/RUNBOOK.md` covers first-time setup, upgrade, rollback (and when it isn’t safe), restoring over a running box, restoring after losing the box, faults and secrets.
+  - `deploy/preflight.sh` checks the box before each start. It only reads, and never prints a secret.
+  - `docs/HOME-TESTS.md` is now production throughout, and a test keeps dev-only commands out.
+  - `GET /v1/me` has `via_tailscale`. Off Tailscale, the owner sees “Turn on Tailscale to open this” on House screens and “Only yours” on History.
+  - The offline bar says “Can’t reach YETI. Check your connection.”
+  - `GET /v1/system` has the last backup. It shows failed when nothing has been reported for 26 hours.
+  - Memory Defense is set by a bank template in the compose file, and core sets it again on each write.
+  - CI never cancels runs on `main`. It publishes images only after every build, the scan and the smoke run pass. Python is pinned to 3.13.
+- **Q108 (27 Dec), the copies a lost box would take with it:** A.
+  - Every secret in the runbook’s table lives in a password manager that doesn’t run on the box (not the box’s Vaultwarden).
+  - A printed sheet holds the few that unlock the rest: the Backrest repository password, and the password manager’s own recovery.
+  - Vaultwarden’s and Authentik’s data go off the box encrypted, through Backrest.
 
 ## Observability and testing
 
