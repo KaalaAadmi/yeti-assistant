@@ -40,6 +40,8 @@ COPY --from=bw /out/bw /usr/local/bin/bw
 COPY --from=core-build /app/core /app/core
 COPY core/migrations /app/core/migrations
 COPY prompts /app/prompts
+# the eval cases, run on the box against its own models (made-up data only)
+COPY evals /app/evals
 WORKDIR /app/core
 ENV PATH=/app/core/.venv/bin:/usr/local/bin:/usr/bin:/bin
 # --no-proxy-headers: core reads X-Forwarded-For itself, and only from Caddy

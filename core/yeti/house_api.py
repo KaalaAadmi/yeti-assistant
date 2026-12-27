@@ -16,7 +16,7 @@ from pydantic import BaseModel
 
 from yeti import clock as clk
 from yeti.auth import require_owner
-from yeti.backup import STATUS, STEPS
+from yeti.backup import STALE, STATUS, STEPS
 from yeti.connectors.registry import Mode
 from yeti.credentials import litellm_api_key
 
@@ -128,6 +128,8 @@ async def last_backup(st) -> LastBackup | None:
         return None
     if got.step and got.step not in STEPS:
         got.step = "unknown"
+    if got.ok and st.clock() - got.at > STALE:  # the job stopped reporting; an old night is not OK
+        got.ok, got.step = False, "schedule"
     return got
 
 

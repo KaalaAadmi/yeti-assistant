@@ -90,6 +90,9 @@ def test_one_dead_service_is_a_down_row_that_says_nothing_about_why(house):
         ('{"at": "2026-12-22T02:30:00+00:00", "ok": false, "step": "/srv/x", "ok_at": null}',
          {"ok": False, "step": "unknown"}),
         ("not json", None),
+        # the job stopped reporting: an old good night is not a good backup (26 hours, as the worker)
+        ('{"at": "2026-12-20T02:30:00+00:00", "ok": true, "step": null, "ok_at": null}',
+         {"ok": False, "step": "schedule"}),
     ],
 )  # fmt: skip
 def test_system_shows_the_last_backup_as_the_job_reported_it(house, held, want):
@@ -101,7 +104,7 @@ def test_system_shows_the_last_backup_as_the_job_reported_it(house, held, want):
     if want is None:
         assert got is None
     else:
-        assert got["at"].startswith("2026-12-22T02:30") and want.items() <= got.items()
+        assert got["at"].startswith("2026-12-2") and want.items() <= got.items()
 
 
 def turn(access, role, data_class, at, text="secret words"):

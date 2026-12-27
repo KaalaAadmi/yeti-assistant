@@ -64,7 +64,10 @@ def good_box(tmp_path):
                     "cloudflared": held("172.20.0.9/24"),
                 },
             },
-            "db": {"ipam": [["172.21.0.0/24", ""]]},
+            "db": {
+                "ipam": [["172.21.0.0/24", ""]],
+                "containers": {"shared-postgres-1": held("", "postgres")},
+            },
             "yeti-memory": {
                 "internal": True,
                 "containers": {
@@ -125,6 +128,7 @@ class Box:
         (self.tmp / "box.json").write_text(json.dumps(self.box))
         lines = [f"{k}={v}" for k, v in self.env.items() if v is not None]
         (self.tmp / "env").write_text("\n".join(lines) + "\n")
+        (self.tmp / "env").chmod(int(over.pop("FAKE_ENV_MODE", "600"), 8))
         environ = {
             "PATH": f"{bin_}:{os.environ['PATH']}",
             "FAKE_BOX": str(self.tmp / "box.json"),
@@ -211,7 +215,7 @@ def test_memorys_network_must_be_closed_and_joined(box):
     assert "--internal" in failed(box)
     box.box["networks"]["yeti-memory"]["internal"] = True
     del box.box["networks"]["yeti-memory"]["containers"]["ai-litellm-1"]
-    assert "litellm is not on yeti-memory" in failed(box)
+    assert "LITELLM_BASE_URL is not on yeti-memory" in failed(box)
 
 
 @pytest.mark.parametrize("key, value, says", [("version", "180000", "17 or older"),
@@ -245,4 +249,73 @@ def test_a_password_in_the_gateways_address_is_never_printed(box):
     box.env["LITELLM_BASE_URL"] = f"http://user:{SECRET}@litellm:4000/v1"
     assert box.run()[0] == 0
     box.box["networks"]["yeti-memory"]["containers"].pop("ai-litellm-1")
-    assert "litellm is not on" in failed(box)
+    assert "LITELLM_BASE_URL is not on" in failed(box)
+
+
+@pytest.mark.parametrize(
+    "url", [SECRET, f"http://{SECRET}/x@litellm:4000", f"http://user:{SECRET}/x@litellm:4000"]
+)
+def test_a_gateway_address_in_the_wrong_form_is_not_printed(box, url):
+    box.env["LITELLM_BASE_URL"] = url
+    assert "LITELLM_BASE_URL" in failed(box)
+
+
+def test_a_symlinked_vault_is_still_looked_into(box):
+    (box.tmp / "link").symlink_to(box.tmp / "vault")
+    box.env["YETI_VAULT_DIR"] = str(box.tmp / "link")
+    assert box.run()[0] == 0
+    (box.tmp / "vault" / "YETI" / "A private title.md").chmod(0o600)
+    assert "chmod -R g+rX" in failed(box)
+
+
+@pytest.mark.parametrize(
+    "variable, imposter",
+    [("YETI_TRUSTED_PROXY", "caddy-exporter"), ("YETI_TUNNEL_ADDRESS", "cloudflare-ddns")],
+)
+def test_a_lookalike_at_a_trusted_address_is_refused(box, variable, imposter):
+    net = box.box["networks"]["homelab"]["containers"]
+    real = "caddy" if "PROXY" in variable else "cloudflared"
+    net[imposter] = net.pop(real)
+    assert f"{variable} is held by {imposter}" in failed(box)
+
+
+def test_compose_names_count_as_the_container(box):
+    net = box.box["networks"]["homelab"]["containers"]
+    net["shared-caddy-1"] = net.pop("caddy")
+    assert box.run()[0] == 0
+
+
+def test_an_env_file_others_can_read_fails(box):
+    assert ".env can be read by others" in failed(box, FAKE_ENV_MODE="644")
+
+
+@pytest.mark.parametrize("name", ["YETI_UID", "YETI_GID", "YETI_BACKUP_UID", "YETI_BACKUP_GID"])
+def test_root_is_never_a_user_of_the_stack(box, name):
+    box.env[name] = "0"
+    code, lines = box.run()
+    assert code == 1 and any(f"{name} is 0" in x for x in lines), lines
+
+
+def test_box_callers_never_hold_the_proxy_or_the_tunnel(box):
+    box.env["YETI_BOX_CALLERS"] += ",172.20.0.3"
+    assert "core refuses to start" in failed(box)
+
+
+def test_postgres_must_be_on_db_too(box):
+    box.box["networks"]["db"]["containers"] = {}
+    assert "postgres is not on db" in failed(box)
+
+
+def test_what_yeti_writes_in_must_be_its_own(box):
+    box.env["YETI_UID"] = str(os.getuid())
+    note_folder = box.tmp / "vault" / "YETI"
+    shutil.rmtree(note_folder)
+    note_folder.symlink_to("/")  # root's, on every machine
+    assert "YETI/" in failed(box)
+
+
+def test_a_dollar_compose_would_swallow_is_refused(box):
+    box.env["BW_PASSWORD"] = f"{SECRET}$x"
+    assert "BW_PASSWORD" in failed(box)
+    box.env["BW_PASSWORD"] = f"'{SECRET}$x'"  # single quotes: compose leaves it alone
+    assert box.run()[0] == 0

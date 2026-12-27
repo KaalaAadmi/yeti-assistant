@@ -72,7 +72,7 @@ export default function Settings() {
   useFocusEffect(
     useCallback(() => {
     void load();
-  }, [api]),
+  }, [api, me?.away]),
   );
 
   async function save() {

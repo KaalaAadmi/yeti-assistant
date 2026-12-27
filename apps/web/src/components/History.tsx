@@ -27,7 +27,7 @@ export function History({ me }: { me: Me }) {
 
   useEffect(() => {
     void api(me.role).GET("/v1/history").then(({ data }) => (data ? setRows(data) : setFailed(true)));
-  }, [me.role]);
+  }, [me.role, me.away]); // off Tailscale the answer is only your own: drop the old rows
 
   if (failed) return <p role="alert">Something went wrong on the server. Please try again.</p>;
   const shown = (rows ?? []).filter(FILTERS[filter]);

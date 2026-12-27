@@ -22,7 +22,7 @@ type ToolCall = components["schemas"]["ToolCallRecord"];
 type HistoryItem = components["schemas"]["HistoryEntry"];
 
 export default function History() {
-  const { api } = useSession();
+  const { api, me } = useSession();
   const router = useRouter();
   const [items, setItems] = useState<HistoryItem[]>([]);
   const [filter, setFilter] = useState<"all" | "actions" | "approvals" | "failed">("all");
@@ -42,7 +42,7 @@ export default function History() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [api]);
+  }, [api, me?.away]); // off Tailscale the answer is only your own: drop the old rows
 
   useFocusEffect(useCallback(() => void load(), [load])); // a hidden tab stays mounted: read again
 

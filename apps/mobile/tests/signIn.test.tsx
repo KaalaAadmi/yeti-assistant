@@ -1,5 +1,6 @@
 // Sign-in with the house account, through the real libraries: the issuer is faked at the HTTP level,
 // and core judges each token by its audience, its expiry and its signature.
+import { AppState } from "react-native";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { renderRouter } from "expo-router/testing-library";
 import * as Notifications from "expo-notifications";
@@ -186,6 +187,27 @@ test("core saying the request did not come over Tailscale shuts Arnav's screens"
   await open("/usage");
   await screen.findByText("Turn on Tailscale to open this");
   expect(w.calls("/v1/usage")).toHaveLength(0);
+});
+
+test.each([
+  ["/history", "/v1/history"],
+  ["/settings", "/v1/devices"],
+])("%s reads again when Tailscale drops under an open screen, so no old rows stay", async (url, path) => {
+  const listeners: ((state: string) => void)[] = [];
+  // not restored: the preset's own stub is a jest.fn, and restoring it leaves it returning nothing
+  jest.spyOn(AppState, "addEventListener").mockImplementation(((_: string, fn: (state: string) => void) => {
+    listeners.push(fn);
+    return { remove: () => {} };
+  }) as never);
+  store.set("yeti.session", JSON.stringify({ refresh: "r0", sub: "arnav" }));
+  let via = true;
+  const w = world({ routes: { "GET /v1/me": () => json({ id: "1", display_name: "Arnav B", role: "owner", personality: "composed", address: null, discord_linked: false, via_tailscale: via }), "GET /v1/history": () => json([]) } });
+  await open(url);
+  await waitFor(() => expect(w.calls(path).length).toBeGreaterThan(0));
+  const before = w.calls(path).length;
+  via = false;
+  await act(async () => listeners.forEach((l) => l("active")));
+  await waitFor(() => expect(w.calls(path).length).toBeGreaterThan(before));
 });
 
 test("closing the sign-in page changes nothing", async () => {

@@ -62,7 +62,7 @@ export function Settings({ me }: { me: Me }) {
 
   useEffect(() => {
     load();
-  }, [me.role]);
+  }, [me.role, me.away]);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();

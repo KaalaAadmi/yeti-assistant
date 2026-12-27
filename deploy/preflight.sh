@@ -3,8 +3,8 @@
 #
 #   sudo deploy/preflight.sh      (sudo: it has to read every file in the vault's permissions)
 #
-# It only reads. Of the values in `.env` it prints only the image tag and the gateway's host name,
-# and it never prints a file's name. One line a check, `ok` or `FAIL` with the fix; exit 1 if anything failed.
+# It only reads. The one value from `.env` it prints is the image tag, and it never prints a file's
+# name. One line a check, `ok` or `FAIL` with the fix; exit 1 if anything failed.
 set -uo pipefail
 cd "$(dirname "$0")" || exit 1
 
@@ -32,6 +32,7 @@ val() {
   esac
   printf '%s' "$v"
 }
+listing() { ls -ldnL "$1" 2>/dev/null | awk '{print substr($1,1,10), $3, $4}'; }
 
 # --- .env ------------------------------------------------------------------------------------
 missing='' empty=''
@@ -45,6 +46,15 @@ done
   bad ".env has no line for:$missing" "copy those lines from .env.example"
 [ -z "$empty" ] && ok "every setting the stack needs is set" ||
   bad "missing:$empty" "fill them in; .env.example says what each is"
+
+[ "$(listing "$env_file" | cut -c5-10)" = ------ ] && ok ".env is closed to others" ||
+  bad ".env can be read by others" "chmod 600 $env_file"
+dollars=$(grep -E '^[A-Z0-9_]+=[^'"'"'].*\$' "$env_file" | cut -d= -f1 | tr '\n' ' ')
+[ -z "$dollars" ] && ok "no value holds a \$ that compose would change" ||
+  bad "compose changes a \$ in: $dollars" "put that value in single quotes"
+for n in YETI_UID YETI_GID YETI_BACKUP_UID YETI_BACKUP_GID; do
+  [ "$(val $n)" != 0 ] || bad "$n is 0" "nothing of YETI's runs as root"
+done
 
 docker info -f '{{.DockerRootDir}}' >/dev/null 2>&1 ||
   { bad "Docker does not answer" "run this as a user who may use Docker (sudo)"; exit 1; }
@@ -74,7 +84,8 @@ if [ -z "$subnet" ]; then
   bad "the $homelab network is missing or has no IPv4 subnet" "see HOMELAB-CHANGES section 1"
 else
   seen=' ' wrong=0
-  for spec in YETI_TRUSTED_PROXY:caddy YETI_TUNNEL_ADDRESS:cloudflare YETI_BOT_ADDRESS:yeti-discord; do
+  for spec in "YETI_TRUSTED_PROXY:${PREFLIGHT_CADDY_NAME:-caddy}" \
+    "YETI_TUNNEL_ADDRESS:${PREFLIGHT_TUNNEL_NAME:-cloudflared}" YETI_BOT_ADDRESS:yeti-discord; do
     name=${spec%:*} want=${spec#*:} ip=$(val "${spec%:*}")
     [ -n "$ip" ] || continue # already reported as missing
     if ! n=$(number "$ip"); then
@@ -87,8 +98,10 @@ else
       bad "$name is inside the range Docker hands out on $homelab" "pick one outside it" && wrong=1
     else
       who=$(holder "$ip")
-      if [ -n "$who" ] && [[ $who != *$want* ]]; then
-        bad "$name is held by $who" "give that address to the right container, or change $name" && wrong=1
+      # the container itself, or compose's <project>-<name>-<number>: a lookalike is not it
+      if [ -n "$who" ] && [[ $who != "$want" && ! $who =~ -"$want"-[0-9]+$ ]]; then
+        bad "$name is held by $who" \
+          "give it to $want (another name: PREFLIGHT_CADDY_NAME or PREFLIGHT_TUNNEL_NAME), or change $name" && wrong=1
       elif [ -z "$who" ] && [ "$want" != yeti-discord ]; then
         bad "no $want container is at $name" "give it that fixed address and start it" && wrong=1
       fi
@@ -97,6 +110,13 @@ else
   done
   [ $wrong = 0 ] && ok "the three fixed addresses are apart, in $homelab, and where they belong"
 fi
+relayed=0
+for a in $(val YETI_BOX_CALLERS | tr ',' ' '); do
+  if [ "$a" = "$(val YETI_TRUSTED_PROXY)" ] || [ "$a" = "$(val YETI_TUNNEL_ADDRESS)" ] ||
+    { n=$(number "$a") && within "$n" 100.64.0.0/10; }; then relayed=1; fi
+done
+[ $relayed = 0 ] && ok "no box caller is the proxy, the tunnel or a Tailscale address" ||
+  bad "YETI_BOX_CALLERS holds one core refuses to start with" "take out the proxy, tunnel or Tailscale address"
 bot=$(val YETI_BOT_ADDRESS)
 [[ ",$(val YETI_BOX_CALLERS | tr -d ' ')," == *",$bot,"* ]] &&
   ok "YETI_BOX_CALLERS lists the bot" ||
@@ -113,13 +133,13 @@ done
 llm=$(val LITELLM_BASE_URL)
 llm=${llm#*://} && llm=${llm%%/*} # the host alone: the address may hold a password
 llm=${llm##*@} && llm=${llm%%:*} && llm=${llm:-litellm}
-on_memory() { # the container on yeti-memory that answers to this name
-  local c rest
+on_net() { # network, name: the container on it that answers to the name
+  local c rest memory=$1
   while read -r c rest; do
     [ -n "$c" ] || continue
     names=" $c $(docker inspect -f "{{range (index .NetworkSettings.Networks \"$memory\").Aliases}}{{.}} {{end}}{{range (index .NetworkSettings.Networks \"$memory\").DNSNames}}{{.}} {{end}}" "$c" 2>/dev/null) "
-    [[ $names == *" $1 "* ]] && { echo "$c"; return 0; }
-  done <<<"$(docker network inspect -f '{{range $id, $c := .Containers}}{{$c.Name}} {{$c.IPv4Address}}{{"\n"}}{{end}}' "$memory" 2>/dev/null)"
+    [[ $names == *" $2 "* ]] && { echo "$c"; return 0; }
+  done <<<"$(docker network inspect -f '{{range $id, $c := .Containers}}{{$c.Name}} {{$c.IPv4Address}}{{"\n"}}{{end}}' "$1" 2>/dev/null)"
   return 1
 }
 if [ "$(docker network inspect -f '{{.Internal}}' "$memory" 2>/dev/null)" = false ]; then
@@ -127,10 +147,12 @@ if [ "$(docker network inspect -f '{{.Internal}}' "$memory" 2>/dev/null)" = fals
 elif [ $nets = 0 ]; then
   ok "$memory has no way out"
 fi
-pg=$(on_memory postgres) && ok "postgres is on $memory" ||
+pg=$(on_net "$memory" postgres) && ok "postgres is on $memory" ||
   bad "postgres is not on $memory" "join the shared Postgres to it, answering to 'postgres'"
-on_memory "$llm" >/dev/null && ok "$llm is on $memory" ||
-  bad "$llm is not on $memory" "join LiteLLM to it, answering to the host in LITELLM_BASE_URL"
+on_net "$db" postgres >/dev/null && ok "postgres is on $db" ||
+  bad "postgres is not on $db" "core and yeti-migrate reach it there, answering to 'postgres'"
+on_net "$memory" "$llm" >/dev/null && ok "the gateway in LITELLM_BASE_URL is on $memory" ||
+  bad "the host in LITELLM_BASE_URL is not on $memory" "join LiteLLM to it, answering to the host in LITELLM_BASE_URL"
 
 # --- Postgres ----------------------------------------------------------------------------------
 if [ -n "$pg" ]; then
@@ -148,7 +170,6 @@ if [ -n "$pg" ]; then
 fi
 
 # --- folders -----------------------------------------------------------------------------------
-listing() { ls -ldn "$1" 2>/dev/null | awk '{print substr($1,1,10), $3, $4}'; }
 backups=$(val YETI_BACKUP_DIR)
 [ "$(listing "$backups")" = "drwx------ $(val YETI_BACKUP_UID) $(val YETI_BACKUP_GID)" ] &&
   ok "the backup folder is yeti-backup's alone" ||
@@ -158,10 +179,14 @@ vault=$(val YETI_VAULT_DIR) gid=$(val YETI_GID)
 if [ ! -d "$vault" ] || [ "$(listing "$vault" | awk '{print $2}')" != "$(val YETI_UID)" ]; then
   bad "the vault folder is missing or not owned by YETI_UID" "set YETI_VAULT_DIR, YETI_UID and YETI_GID"
 else
-  closed=$(find "$vault" ! -type l \( ! -group "$gid" -o \( -type d ! -perm -g+rx \) -o \( -type f ! -perm -g+r \) \) -print 2>&1 | head -1)
+  closed=$(find -H "$vault" ! -type l \( ! -group "$gid" -o \( -type d ! -perm -g+rx \) -o \( -type f ! -perm -g+r \) \) -print 2>&1 | head -1)
   [ -z "$closed" ] && ok "the vault is readable by its group" ||
     bad "something in the vault is not readable by YETI_GID" \
       "sudo chgrp -R <YETI_GID> <vault> && sudo chmod -R g+rX <vault>"
+fi
+
+if [ -e "$vault/YETI" ] && [ "$(listing "$vault/YETI" | awk '{print $2}')" != "$(val YETI_UID)" ]; then
+  bad "the vault's YETI/ folder is not owned by YETI_UID" "sudo chown -R <YETI_UID> <vault>/YETI"
 fi
 
 # --- images ------------------------------------------------------------------------------------

@@ -507,7 +507,9 @@ test("off Tailscale the owner's screens say so, reach screens say what they show
   expect(at(w, "/v1/usage")).toHaveLength(0);
   await userEvent.click(screen.getByRole("button", { name: "History" }));
   expect(await screen.findByText("Only yours. Turn on Tailscale to see everyone's.")).toBeInTheDocument();
+  const before = at(w, "/v1/history").length;
   via = true;
   window.dispatchEvent(new Event("focus"));
+  await waitFor(() => expect(at(w, "/v1/history").length).toBeGreaterThan(before));
   await waitFor(() => expect(screen.queryByText(/Only yours/)).not.toBeInTheDocument());
 });

@@ -111,12 +111,15 @@ from yeti_discord.settings import load_settings
 import yeti_discord.__main__
 load_settings()' || fail "the bot does not load on its own settings"
 echo "ok    the bot's image loads under its restrictions (it isn't started: no Discord from here)"
+compose run --rm --no-deps -T yeti python -c 'from yeti.evals.cases import load_cases; assert load_cases()' ||
+  fail "the eval cases do not load inside the image"
+echo "ok    the eval cases load inside core's image"
 
 # the box's own check before an upgrade, against real Docker: green, then one planted fault each.
 # Linux only: elsewhere the folders above can't be given their owners
 if [ "$(uname)" = Linux ]; then
-  extra+=(yeti-smoke-cloudflared) # holds the tunnel's address while the check looks
-  docker run -d --label $label --name yeti-smoke-cloudflared --network yeti-smoke-homelab --ip 172.30.0.9 \
+  extra+=(yeti-smoke-cloudflared-1) # holds the tunnel's address while the check looks
+  docker run -d --label $label --name yeti-smoke-cloudflared-1 --network yeti-smoke-homelab --ip 172.30.0.9 \
     "$registry/yeti-core:$tag" sleep 600 >/dev/null
   preflight() { # env file
     sudo -n env YETI_ENV_FILE="$1" PREFLIGHT_HOMELAB_NET=yeti-smoke-homelab PREFLIGHT_DB_NET=yeti-smoke-db \
@@ -128,27 +131,36 @@ if [ "$(uname)" = Linux ]; then
   for n in $(grep -oE '^[A-Z0-9_]+=' .env.example); do
     grep -q "^$n" "$work/box.env" || echo "$n" >>"$work/box.env"
   done
-  said=$(preflight "$work/box.env") || { echo "$said"; echo "FAIL  preflight on a good setup"; exit 1; }
+  chmod 600 "$work/box.env"
+  no_leak() { # nothing preflight says may hold any of the made-up secrets
+    local s
+    for s in "$secret" apppw ownerpw hindsightpw backuppw; do
+      if grep -qF "$s" <<<"$1"; then echo "FAIL  preflight printed a secret"; exit 1; fi
+    done
+  }
+  said=$(preflight "$work/box.env" 2>&1) || { echo "$said"; echo "FAIL  preflight on a good setup"; exit 1; }
   echo "$said"
-  if grep -qF "$secret" <<<"$said"; then echo "FAIL  preflight printed a secret"; exit 1; fi
+  no_leak "$said"
   planted() { # the line preflight must fail with, then the change to the env file
     local out
     sed "$2" "$work/box.env" >"$work/bad.env"
-    if out=$(preflight "$work/bad.env"); then echo "FAIL  preflight passed with: $1"; exit 1; fi
+    chmod 600 "$work/bad.env"
+    if out=$(preflight "$work/bad.env" 2>&1); then echo "FAIL  preflight passed with: $1"; exit 1; fi
     grep -q "^FAIL  .*$1" <<<"$out" || { echo "$out"; echo "FAIL  preflight did not say: $1"; exit 1; }
+    no_leak "$out"
     echo "ok    preflight fails on: $1"
   }
   planted "missing: BW_PASSWORD" 's/^BW_PASSWORD=.*/BW_PASSWORD=/'
   planted "same address" 's/^YETI_TUNNEL_ADDRESS=.*/YETI_TUNNEL_ADDRESS=172.30.0.3/'
   planted "inside the range Docker hands out" 's/^YETI_BOT_ADDRESS=.*/YETI_BOT_ADDRESS=172.30.0.200/'
-  planted "litellm-gone is not on" '$a LITELLM_BASE_URL=http://litellm-gone:4000'
+  planted "LITELLM_BASE_URL is not on" '$a LITELLM_BASE_URL=http://litellm-gone:4000'
   planted "backup folder" 's/^YETI_BACKUP_UID=.*/YETI_BACKUP_UID=4242/'
   planted "vault" 's/^YETI_GID=.*/YETI_GID=4242/'
   planted "no image yeti-core:nothing" 's/^YETI_IMAGE_TAG=.*/YETI_IMAGE_TAG=nothing/'
   min_gb=1000000
   planted "GB free" ''
   unset min_gb
-  docker rm -f yeti-smoke-cloudflared >/dev/null
+  docker rm -f yeti-smoke-cloudflared-1 >/dev/null
 fi
 
 token=$(compose logs --no-log-prefix idp | awk '/^TOKEN /{print $2; exit}')
