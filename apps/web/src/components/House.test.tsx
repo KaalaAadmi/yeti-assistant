@@ -85,6 +85,15 @@ describe("Settings", () => {
     expect(box).toHaveValue("sirrah");
   });
 
+  it("asks again on a Tailscale flip if the first read failed, so Save can't overwrite with blanks", async () => {
+    serve({}); // /v1/me answers 404
+    const { rerender } = render(<Settings me={{ ...owner, away: false }} />);
+    await screen.findByText("Something went wrong on the server. Please try again.", { selector: ".notice" });
+    serve({ "/v1/me": { personality: "composed", address: "sir", discord_linked: false } });
+    rerender(<Settings me={{ ...owner, away: true }} />);
+    await vi.waitFor(() => expect(screen.getByLabelText("Call me")).toHaveValue("sir"));
+  });
+
   it("names notices, phones and routines in words", async () => {
     serve({
       "/v1/notices/settings": [{ kind: "night_before", channel: "phone" }],

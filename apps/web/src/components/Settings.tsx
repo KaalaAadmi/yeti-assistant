@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { OnlyYours } from "./Away";
 
 import { api } from "@/api/client";
@@ -36,6 +36,7 @@ export function Settings({ me }: { me: Me }) {
   const [tap, setTap] = useState(false);
   useEffect(() => setTap(localStorage.getItem(TAP_KEY) === "1"), []);
 
+  const readFor = useRef<string | null>(null);
   const loadMine = () => {
     void api(me.role)
       .GET("/v1/me")
@@ -44,6 +45,7 @@ export function Settings({ me }: { me: Me }) {
         setStyle(data.personality);
         setAddress(data.address ?? "");
         setLinked(data.discord_linked);
+        readFor.current = me.role;
       });
   };
   const load = () => {
@@ -62,8 +64,10 @@ export function Settings({ me }: { me: Me }) {
       });
   };
 
-  useEffect(loadMine, [me.role]); // not again on a Tailscale flip: it would undo what is half typed
-  useEffect(load, [me.role, me.away]);
+  useEffect(() => {
+    if (readFor.current !== me.role) loadMine(); // once read, a Tailscale flip must not undo what is half typed
+    load();
+  }, [me.role, me.away]);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
