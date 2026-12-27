@@ -340,7 +340,7 @@ rest_command:
     headers:
       Authorization: !secret yeti_authorization  # in secrets.yaml: "Bearer <HA_WEBHOOK_SECRET>"
       Content-Type: "application/json"
-    payload: '{"person": "Arnav", "signal": "{{ signal }}", "wifi_home": {{ wifi_home }} }'
+    payload: '{"person": "{{ person }}", "signal": "{{ signal }}", "wifi_home": {{ wifi_home }} }'
 
 # automations.yaml
 automation:
@@ -365,6 +365,7 @@ automation:
     action:
       - action: rest_command.yeti_phone_signal
         data:
+          person: "<YETI name>"
           signal: "{{ trigger.id }}"
           wifi_home: "{{ 'true' if is_state('binary_sensor.arnavs_iphone_wifi_home', 'on') else 'false' }}"
 ```
