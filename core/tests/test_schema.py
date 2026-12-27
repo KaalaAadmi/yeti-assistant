@@ -68,8 +68,17 @@ async def test_an_older_images_migrate_accepts_a_newer_database(tmp_path, monkey
         shutil.copy(file, older)
 
     def migrate(folder):  # what deploy/migrate.Dockerfile runs
-        command = ["dbmate", "--migrations-dir", str(folder), "--no-dump-schema", "--wait", "migrate"]
-        env = os.environ | {"DATABASE_URL": url.replace("postgresql", "postgres") + "?sslmode=disable"}
+        command = [
+            "dbmate",
+            "--migrations-dir",
+            str(folder),
+            "--no-dump-schema",
+            "--wait",
+            "migrate",
+        ]
+        env = os.environ | {
+            "DATABASE_URL": url.replace("postgresql", "postgres") + "?sslmode=disable"
+        }
         return subprocess.run(command, env=env, capture_output=True, text=True)
 
     admin = await asyncpg.connect(SUPER)
