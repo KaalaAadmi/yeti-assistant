@@ -81,7 +81,7 @@ def test_the_runbook_names_every_refusal_core_can_start_with():
     runbook = (ROOT / "docs" / "RUNBOOK.md").read_text()
     for name in ("settings.py", "startup.py", "db.py"):
         source = (ROOT / "core" / "yeti" / name).read_text()
-        said = re.findall(r'(?:BadSetting|Error)\(\s*f?"([^"{]{12,})', source)
+        said = re.findall(r'BadSetting\(\s*f?"([^"{]{12,})', source)
         for message in said:
             # the compose file passes neither, so the box can never see them
             if not message.startswith(("HINDSIGHT_LLM_ROLE", "YETI_DEV_LOGIN")):

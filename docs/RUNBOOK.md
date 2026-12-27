@@ -18,16 +18,19 @@ Choose the commit of `main` to run: its `images` run on GitHub Actions is green 
 `git -C /opt/yeti checkout <that commit>`. The compose file and the scripts must be the same commit
 as the images.
 
+    cp .env.example .env && chmod 600 .env    # filled in as you go; step 8 finishes it
+
 *Worked:* `git -C /opt/yeti log -1 --oneline` shows that commit.
 
 ### 2. HomeLab changes
 
 In the homelab's own repo, do `deploy/HOMELAB-CHANGES.md` sections 1 to 3: the fixed addresses, the
 `yeti-memory` network with Postgres and LiteLLM on it, `cap_drop: [NET_RAW]` on their neighbours, the
-Caddy block, and the tunnel hostname (through Caddy).
+Caddy block, the tunnel hostname (through Caddy), and the AdGuard rewrite for your own devices.
 
 *Worked:* `docker network inspect yeti-memory --format '{{.Internal}} {{range .Containers}}{{.Name}} {{end}}'`
-says `true` and names Postgres and LiteLLM.
+says `true` and names Postgres and LiteLLM; from a device on Tailscale, `nslookup yeti.<domain>`
+gives the box's `100.x` address.
 
 ### 3. Postgres logins and pgvector
 
@@ -45,16 +48,22 @@ section 4).
 ### 4. LiteLLM: roles and Hindsight's key
 
 Map every role in `deploy/litellm.yaml`. `yeti-private`, `yeti-stt`, `yeti-tts`, `yeti-vision` and
-`yeti-embed` are local, with no fallback and no `default_fallbacks`. Then make Hindsight's own key:
+`yeti-embed` are local, with no fallback and no `default_fallbacks`. Then make two virtual keys:
+core's own, for every role, and Hindsight's. `<litellm address>` is where LiteLLM answers from the
+box, and `LITELLM_MASTER_KEY` is in its own compose file.
+
+    curl -s http://<litellm address>:4000/key/generate -H "Authorization: Bearer $LITELLM_MASTER_KEY" \
+        -H 'Content-Type: application/json' -d '{"key_alias": "yeti"}'
 
     curl -s http://<litellm address>:4000/key/generate -H "Authorization: Bearer $LITELLM_MASTER_KEY" \
         -H 'Content-Type: application/json' -d '{"models": ["yeti-private"], "key_alias": "hindsight"}'
 
-*Worked:* the answer has a `key`; it goes in `.env` as `YETI_HINDSIGHT_LITELLM_KEY`.
+*Worked:* each answer has a `key`. The `yeti` one is the `litellm` item's password in Vaultwarden (step 6);
+Hindsight's goes in `.env` as `YETI_HINDSIGHT_LITELLM_KEY`.
 
 ### 5. Authentik
 
-Do HOME-TESTS step 1.4.
+Do HOME-TESTS step 1.4, putting the values straight into `.env`.
 
 *Worked:* the provider page shows the issuer and the client id, and the two redirect addresses.
 
@@ -62,6 +71,17 @@ Do HOME-TESTS step 1.4.
 
 YETI's collection holds the items in `docs/YETI – service access setup.md`. `litellm` is required: core
 does not start without it. The Discord bot's token is not an item; it goes in `.env`.
+
+Two things to make outside the box:
+
+- **Google**, for Calendar: an OAuth client of type Web application, with the redirect
+  `https://yeti.<domain>/v1/connect/google/callback` (the same in `GOOGLE_REDIRECT_URI`), saved as the
+  `google-oauth` item. The README, "Google Calendar", has the scopes.
+- **Discord:** a new application "YETI". Bot, Reset Token, into `YETI_DISCORD_BOT_TOKEN`; turn on
+  **Message Content Intent**. OAuth2, URL Generator: scopes `bot` and `applications.commands`,
+  permissions View Channels, Send Messages, Read Message History, Add Reactions; open the URL and
+  add it to the house server. With Developer Mode on, copy the ids into `DISCORD_GUILD_ID`,
+  `DISCORD_OWNER_ID`, `DISCORD_ALLOWED_CHANNEL_IDS` and `DISCORD_ALWAYS_ANSWER_CHANNEL_IDS`.
 
 *Worked:* step 10 lists them.
 
@@ -78,9 +98,7 @@ repository password outside the box.
 
 ### 8. `.env`
 
-    cp .env.example .env && chmod 600 .env
-
-Fill it in; the file says what each line is. Secrets marked `openssl rand -hex 32` are new ones.
+Fill in the rest of `.env`; the file says what each line is. Secrets marked `openssl rand -hex 32` are new ones.
 `YETI_IMAGE_TAG` is the commit from step 1. Put a copy of `YETI_SECRET_KEY` in your password manager.
 
 *Worked:* step 9 is all `ok`.
@@ -105,11 +123,36 @@ It only reads. Each line is `ok`, or `FAIL` with the fix.
 service says healthy (give Hindsight a few minutes); `docker compose logs yeti` shows the connector
 table and no error; `https://yeti.<domain>` over Tailscale shows Sign in.
 
-### 11. After the first sign-in
+### 11. Home Assistant
 
-    docker compose exec yeti python -m yeti.memory_import    # safe to repeat
+In its `secrets.yaml`: `yeti_authorization: "Bearer <HA_WEBHOOK_SECRET>"` (the whole value, the word
+`Bearer` included: `!secret` inside a longer string is sent as written). In `configuration.yaml`:
 
-*Worked:* it says how many notes it brought in. Then run `docs/HOME-TESTS.md`, from 1.1.
+    rest_command:
+      yeti_zone_event:
+        url: "http://127.0.0.1:8000/v1/webhooks/ha"
+        method: POST
+        content_type: "application/json"
+        headers:
+          Authorization: !secret yeti_authorization
+        payload: '{"person": "{{ person }}", "zone": "{{ zone }}", "event": "{{ event }}"}'
+      yeti_phone_signal:
+        url: "http://127.0.0.1:8000/v1/webhooks/ha/phone"
+        method: POST
+        content_type: "application/json"
+        headers:
+          Authorization: !secret yeti_authorization
+        payload: '{"person": "{{ person }}", "signal": "{{ signal }}", "wifi_home": {{ wifi_home }} }'
+
+Add the `automation:` blocks from the README (under "Reminders, timers and lists" and "Mornings and
+office days") that call them, and a zone named
+`Dunnes`. `person` is the person's YETI name, or what "Call me" says in their Settings.
+
+*Worked:* HOME-TESTS 1.7.
+
+### 12. The tests
+
+Run `docs/HOME-TESTS.md`, from 1.1. It has the first sign-in at 1.6.
 
 ## Upgrade
 
@@ -156,7 +199,7 @@ whatever else writes the vault (sync, Obsidian).
 
     docker compose stop yeti yeti-worker yeti-discord yeti-hindsight yeti-backup
     docker exec $PG psql -U postgres -c "DROP DATABASE yeti WITH (FORCE)" -c "DROP DATABASE hindsight WITH (FORCE)"
-    # run db-logins.sql again, with the passwords in .env (step 3 of the set-up)
+    # run db-logins.sql again, with the passwords in .env (set-up step 3, both `docker cp` lines too)
     mv <vault> <vault>.before-restore        # keep it until you have checked the restore
     install -d -m 750 -o <YETI_UID> -g <YETI_GID> <vault>
     docker compose exec yeti-valkey sh -c 'REDISCLI_AUTH="$VALKEY_PASSWORD" valkey-cli flushall'
@@ -164,7 +207,7 @@ whatever else writes the vault (sync, Obsidian).
     docker compose up -d
 
 *Worked:* `restore.sh` prints `ok` for `yeti`, `hindsight` and `vault` and the timers; the app shows
-your notes and reminders. Lost: everything since that backup. A reminder delivered after it is
+your notes and reminders. Start the vault's sync again. Lost: everything since that backup. A reminder delivered after it is
 delivered once more (Q107). If it stops half way it says so: drop both databases, run `db-logins.sql`,
 empty the vault folder and run it again.
 
@@ -177,12 +220,15 @@ You need, from outside the box: Vaultwarden's own backup, the Backrest repositor
    YETI holds none.
 2. The homelab (Postgres with pgvector, LiteLLM, Caddy, the tunnel), and **Authentik from its own
    backup**. A new Authentik gives everyone a new id, and then nobody can sign in to their own account.
-3. Set-up steps 1 to 4 and 6 to 8, with the same commit and `.env` as before. Postgres gets its
-   logins and empty databases from `db-logins.sql`. LiteLLM needs a new Hindsight key.
+3. Set-up steps 1 to 4 and 7, with the same commit and your saved `.env`. In step 3 use the passwords
+   already in `.env`, not new ones. LiteLLM needs new keys. Then check what a new box can change:
+   `YETI_UID`, `YETI_GID`, `YETI_BACKUP_UID`, `YETI_BACKUP_GID`, the three fixed addresses and the
+   `db` gateway in `YETI_BOX_CALLERS`.
 4. In Backrest, restore the newest `/srv/yeti-backups/<time>` folder to the same place, then
    `chown -R yeti-backup:yeti-backup /srv/yeti-backups`.
 5. Make the vault folder, empty (`install -d -m 750 -o <YETI_UID> -g <YETI_GID> <vault>`).
-6. `docker compose pull`, then `./restore.sh <folder>`, then `docker compose up -d`.
+6. `docker login ghcr.io`, `./preflight.sh`, `docker compose pull`, then `./restore.sh <folder>`,
+   then `docker compose up -d`.
 
 **Lost:** everything since last night's backup. **Repeats:** reminders delivered after it are
 delivered once more (Q107). Core starts only once it can reach Vaultwarden.
@@ -194,21 +240,22 @@ Start with `docker compose ps -a` and `docker compose logs --tail 50 <service>`.
 
 ### Core will not start
 
+If `docker compose ps -a` shows `yeti-migrate` exited with anything but 0, core was never started:
+read `docker compose logs yeti-migrate` (usually `YETI_MIGRATE_DB_PASSWORD`). Otherwise
 `docker compose logs yeti` ends with one of these:
 
 | It says | Fix |
 |---|---|
 | `required variable X is missing a value` (from `docker compose` itself) | fill `X` in `.env` |
 | `Missing required setting: X` | fill `X` in `.env` |
-| `Missing required setting: YETI_OWNER_EMAIL (YETI has no owner yet)` | set it to your Authentik email |
+| `MissingSetting: YETI_OWNER_EMAIL (YETI has no owner yet)` | set it to your Authentik email |
 | `Invalid setting: X` | `X` is in the wrong form; `.env.example` says what it is |
 | `core must not run as root: YETI_UID is the vault owner's number` | `YETI_UID` is the vault owner's number, never 0 |
-| `BW_SERVER must be https` | the vault's own https address |
 | `YETI_BOX_CALLERS holds the proxy, the tunnel or a Tailscale address` | only the bot's address and the host's gateway belong there |
 | `OIDC_ISSUER_URL must be an https address in production` | copy it from the provider page |
 | `WEBAUTHN_RP_ID must be the house's own name in production` | `yeti.<domain>` |
 | `WEBAUTHN_ORIGIN must be https on WEBAUTHN_RP_ID in production` | `https://yeti.<domain>` |
-| `the database is N migration(s) behind: run yeti-migrate` | `docker compose logs yeti-migrate`; a wrong `YETI_MIGRATE_DB_PASSWORD` shows there |
+| `the database is N migration(s) behind: run yeti-migrate` | `docker compose up -d`, so `yeti-migrate` runs |
 | `there is no `litellm` credential, so no model can be asked` | add the `litellm` item; check `BW_*` |
 | `LITELLM_BASE_URL: the gateway can't be asked` | is LiteLLM up and on `yeti-memory`? is the key right? |
 | `LiteLLM does not list X` | map the role `X` in LiteLLM |
@@ -230,10 +277,14 @@ used), `Cached credential X unreadable` (`YETI_SECRET_KEY` changed).
 
 ### An owner screen says it is not there (404), or "Turn on Tailscale to open this"
 
-Turn Tailscale on. If it stays: `docker compose logs yeti` shows the address before each request. It
-should be your `100.x` one. A Docker address means Caddy is not seeing real addresses (its port
-publishing); cloudflared's means you came through the tunnel; if every request shows Caddy's own,
-`YETI_TRUSTED_PROXY` is wrong.
+Turn Tailscale on. If it stays, work down this list (core's log shows Caddy's address for every
+request that came through Caddy, so it cannot tell you who called):
+
+1. `nslookup yeti.<domain>` on that device must give the box's `100.x` address. A public address means
+   you came through the tunnel: fix the AdGuard rewrite (HOMELAB-CHANGES section 3).
+2. `YETI_TRUSTED_PROXY` must be Caddy's address on `homelab` (`./preflight.sh` checks it).
+3. Caddy must see real addresses: if its published ports hand it a Docker address for every visitor,
+   every owner request is refused. Fix how Caddy's ports are published, not YETI.
 
 ### The Discord bot is offline
 

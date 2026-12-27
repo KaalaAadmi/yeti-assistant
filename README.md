@@ -258,7 +258,7 @@ rest_command:
     url: "http://<yeti-host>:8000/v1/webhooks/ha"
     method: POST
     headers:
-      Authorization: "Bearer !secret yeti_webhook_secret"
+      Authorization: !secret yeti_authorization  # in secrets.yaml: "Bearer <HA_WEBHOOK_SECRET>"
       Content-Type: "application/json"
     payload: '{"person": "{{ person }}", "zone": "{{ zone }}", "event": "{{ event }}"}'
 
@@ -338,7 +338,7 @@ rest_command:
     url: "http://<yeti-host>:8000/v1/webhooks/ha/phone"
     method: POST
     headers:
-      Authorization: "Bearer !secret yeti_webhook_secret"
+      Authorization: !secret yeti_authorization  # in secrets.yaml: "Bearer <HA_WEBHOOK_SECRET>"
       Content-Type: "application/json"
     payload: '{"person": "Arnav", "signal": "{{ signal }}", "wifi_home": {{ wifi_home }} }'
 

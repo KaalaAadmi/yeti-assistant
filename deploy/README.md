@@ -17,10 +17,10 @@ The full steps, with what to do when something goes wrong, are in [the runbook](
 
     # put the commit's SHA in YETI_IMAGE_TAG in .env, then
     docker compose pull && docker compose up -d
-    docker compose ps          # everything healthy; yeti-migrate exited 0
+    docker compose ps -a       # everything healthy; yeti-migrate exited 0
     docker compose logs yeti   # the connector table, and any setting core refused
 
-`yeti-migrate` runs first; core, the worker and the bot wait for it.
+`yeti-migrate` runs first; core and the worker wait for it.
 
 ## Roll back
 

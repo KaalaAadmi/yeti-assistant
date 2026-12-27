@@ -39,7 +39,8 @@ missing='' empty=''
 for n in $(grep -oE '^[A-Z0-9_]+=' .env.example | tr -d =); do
   grep -qE "^$n=" "$env_file" || missing="$missing $n"
 done
-for n in $(grep -oE '\$\{[A-Z0-9_]+:\?' compose.yaml | tr -d '${:?' | sort -u); do
+# the bot, and a first start, also stop without the last two, though compose lets them be empty
+for n in $(grep -oE '\$\{[A-Z0-9_]+:\?' compose.yaml | tr -d '${:?' | sort -u) DISCORD_GUILD_ID YETI_OWNER_EMAIL; do
   [ -n "$(val "$n")" ] || empty="$empty $n"
 done
 [ -z "$missing" ] && ok ".env has a line for every setting" ||

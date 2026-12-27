@@ -23,6 +23,10 @@ model_list:
   - model_name: yeti-tts
     litellm_params: { model: openai/kokoro, api_base: "http://ai-box:8080/v1", api_key: none }
     model_info: { mode: audio_speech }
+  - model_name: yeti-coder
+    litellm_params: { model: openai/qwen-deep, api_base: "http://ai-box:8080/v1", api_key: none }
+  - model_name: yeti-writer
+    litellm_params: { model: openai/qwen-deep, api_base: "http://ai-box:8080/v1", api_key: none }
 
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY

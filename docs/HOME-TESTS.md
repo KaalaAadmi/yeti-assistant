@@ -53,8 +53,8 @@ Postgres container (`PG=<its name>`).
      step 1.6, check core reads it: signing in works (Q91).
   7. Add the two redirect addresses, exactly: `yeti://auth` (phone) and `https://yeti.<domain>/auth`.
      Allow the web app's origin, or Authentik refuses the browser's token request.
-  Decode one access token (locally, never on a website): expect `iss`, `aud` = the client id, `azp`, `sub`,
-  `email`, `email_verified: true`, `auth_time`, and `alg` RS256 or ES256. (m13)
+  After step 1.6, decode one access token (locally, never on a website): expect `iss`, `aud` = the client
+  id, `azp`, `sub`, `email`, `email_verified: true`, `auth_time`, and `alg` RS256 or ES256. (m13)
 
 - [ ] **1.5 Settings, Vaultwarden and preflight (m1, m2, m7, m8, m13).**
   1. Vaultwarden's YETI collection holds the items in `docs/YETI – service access setup.md`, among them
@@ -63,7 +63,8 @@ Postgres container (`PG=<its name>`).
   2. Fill `deploy/.env` (from `.env.example`, `chmod 600`). `YETI_UID`/`YETI_GID` are the vault's
      owner's (`id -u`, `id -g`), and the vault is group-readable.
   3. `docker login ghcr.io`, then `./preflight.sh`: every line `ok`. Change `YETI_BOT_ADDRESS` to Caddy's
-     address and run it again: expect one `FAIL` line and no value of any secret. Put it back.
+     address and run it again: expect `FAIL` lines naming `YETI_BOT_ADDRESS` and no value of any secret.
+     Put it back.
   4. `docker compose pull`, then `docker compose run --rm --no-deps yeti python -m yeti.credentials --check`:
      a table of item names with masked secrets and hostnames; no secret printed. (m1, m2, m7, m8, m13)
 
@@ -71,14 +72,20 @@ Postgres container (`PG=<its name>`).
   1. `docker compose up -d`. Expect `yeti-migrate` exited 0 and the rest healthy (`docker compose ps -a`),
      including after five minutes.
   2. `docker compose logs yeti`: the connector table with every connector's real state, and no `litellm`
-     or role error. The bot comes online in Discord. Write a note from the web app at
-     `https://yeti.<domain>` (over Tailscale): it appears in the vault, owned by the vault's user.
-  3. Set a reminder two minutes ahead, then `docker compose restart yeti-worker`: it fires once.
-  4. Roll back, once a second release exists: follow the runbook's "Roll back" to the previous SHA,
+     or role error. The bot comes online in Discord.
+  3. **The first owner, while there is none.** From a phone with Tailscale **off** (mobile data), open
+     `https://yeti.<domain>` pages: `/` is not there. Open `/join` and sign in: no owner is made, and core's
+     log says why. Then over Tailscale sign in with your own account: you are the owner. A second
+     Authentik account with no invite is refused. Approvals, "Register this browser": add its passkey.
+  4. Tell YETI a fact to remember: a note appears under `YETI/Memory/` in the vault, owned by the vault's
+     user. Then `docker compose exec yeti python -m yeti.memory_import` (safe to repeat).
+  5. Set a reminder two minutes ahead, then `docker compose restart yeti-worker`: it fires once.
+  6. Roll back, once a second release exists: follow the runbook's "Roll back" to the previous SHA,
      expect healthy containers and working chat, then go forward again. (m0, m3, m13)
 
 - [ ] **1.7 The addresses core sees from the box, and the start-up refusal (m13 S4).**
-  Core's log (`docker compose logs yeti`) prints the address before each request line. Make each call,
+  Core's log (`docker compose logs yeti`) prints the address before each request line: the real caller
+  for those that reach core directly, as these do. Make each call,
   and check the address shown is in `YETI_BOX_CALLERS`:
   1. Home Assistant: fire its webhook (developer tools, call the `rest_command`), find
      `POST /v1/webhooks/ha`. On stock Docker this is the gateway of the `db` network
@@ -102,8 +109,8 @@ Postgres container (`PG=<its name>`).
      4 GB). (m5, m13)
 
 - [ ] **1.9 Live connectors (m8, m9, m13).**
-  Every connector is live on the box. In the web app, Services: each shows its real state and nothing
-  says "(demo data)". In Chat ask for the weather, the next Luas, a media search and "what's in the news
+  Every connector with a credential is live on the box. In the web app, Services: each shows its real
+  state and nothing says "(demo data)"; Scrutiny and Prometheus show "Not set up". In Chat ask for the weather, the next Luas, a media search and "what's in the news
   today?": real answers, the last with source links. (m8, m9)
 
 - [ ] **1.10 Backups and one real restore drill (m13 S5).**
@@ -120,9 +127,10 @@ Postgres container (`PG=<its name>`).
      `docker exec $PG psql -U postgres -d hindsight_drill -v owner=hindsight -f /tmp/db-database.sql`, then
      `./restore.sh <folder> --drill`. Expect three `ok` lines. Count rows in `yeti` and `yeti_drill`
      (`users`, `reminders`, `household_notes`) and `memory_units` in the two Hindsight ones: the same,
-     bar anything added since. Drop both scratch databases.
+     bar anything added since. Drop both scratch databases. (The drill's vault is held in 512 MB of memory:
+     a larger vault needs that raised in `compose.yaml`.)
   4. Make a backup fail on a throwaway file, never a real note. With `V` as `YETI_VAULT_DIR`:
-     `mkdir -p V/YETI && echo test > V/YETI/_backup-test.md && chmod 000 V/YETI/_backup-test.md`, then
+     `mkdir -p V/YETI && chown <YETI_UID>:<YETI_GID> V/YETI && echo test > V/YETI/_backup-test.md && chmod 000 V/YETI/_backup-test.md`, then
      `docker compose exec yeti-backup python -m yeti.backup now`, then
      `rm -f V/YETI/_backup-test.md`. Within ten minutes the owner gets one notice naming the step
      `vault`, and no second one that day; System shows "Failed at: vault". Back up again: it shows OK. (m13)
@@ -131,25 +139,29 @@ Postgres container (`PG=<its name>`).
   1. Download the APNs `.p8` key from the Apple Developer portal onto the box, readable by `YETI_UID`. In
      `deploy/.env` set `YETI_APNS_KEY_FILE`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID=dev.yeti.assistant`,
      and `APNS_SANDBOX=false`, then `docker compose up -d`.
-  2. On the Mac, in `apps/mobile`: set your EAS `projectId` in `app.config.ts`, and in the `preview`
+  2. On the Mac, in `apps/mobile`: `git pull` and `npm install`, set `extra.eas.projectId` (beside `apiUrl`) in `app.config.ts`, register
+     the iPhone with `npx eas-cli device:create`, and in the `preview`
      profile of `eas.json` set `"EXPO_PUBLIC_API_URL": "https://yeti.<domain>"` beside `APP_VARIANT`.
      Then `npx eas-cli build --profile preview --platform ios` and install it.
      Expect the app "YETI" with the native orb splash screen and no DomWebView toast. (m12)
 
 - [ ] **1.12 Sign in, passkey and phone registration (m2, m12, m13). [iPhone]**
-  Over Tailscale, open `https://yeti.<domain>` on the Mac, sign in as Arnav and add this browser's
-  passkey (Approvals, "Register this browser").
   Open the iPhone app, sign in as Arnav, tap "Turn on notices" and grant push permission.
   Within 10 minutes of signing in, go to Settings, "Register this iPhone", Face ID, and approve its card
   in the browser.
   Expect "Registered on this iPhone", and the phone listed in the phone's Settings, the web's Settings
   ("Devices & passkeys") and People. (m2, m12, m13)
+  Then the people Part 2 uses. Make an Authentik account for each, and in People invite Marco as
+  flatmate, Priya as partner and Jess as guest (approve each, and have them open the link and sign in).
+  Marco links his Discord with `/link`; Priya links hers after step 2.8.2.
 
 ---
 
 ## Part 2: Journeys
 
 - [ ] **2.1 Morning routine and leave-by planning (m10).**
+  First: connect Google Calendar (Settings, Calendars) and tick one, set `TFI_STOP_IDS`, `HOME_LAT` and
+  `HOME_LON` in `deploy/.env` (`docker compose up -d`), and have the phone-signal automation running.
   In Settings, Mornings, turn on the morning brief. It runs in the morning window (05:00 to 12:00):
   check the next morning.
   Expect the morning brief with live Met Éireann weather, shared Google Calendar events (no "(demo data)"), live Luas/TFI bus times, and leave-by time.
@@ -157,7 +169,7 @@ Postgres container (`PG=<its name>`).
   With the app open on each: expect Today's weather, the Luas and bus legs under Leave by and, on a late morning, the running-late card with Go in and Work from home. Leave late once to see it, answer it, and expect it gone for the day. (Q88)
 
 - [ ] **2.2 Night-before check-in across apps and Discord (m10, m11, m12).**
-  In Settings, Mornings, turn on the night-before check-in; it runs at 21:30. Expect push notification on iPhone with buttons ("Office", "Home", "Off") and a DM in Discord with matching buttons.
+  In Settings, Mornings, turn on the night-before check-in; it runs at 21:30, Sunday to Thursday. Expect push notification on iPhone with buttons ("Office", "Home", "Off") and a DM in Discord with matching buttons.
   Tap "Office" on the iPhone push; expect tomorrow's schedule updated to office in the app and the notification cleared. (m10, m11, m12)
   On the web and the phone, tap "Mark today a day off" / "Mark today off" and expect the office week to show it. Between 00:00 and 01:00 in summer, expect Today to mean the Dublin date. (Q88)
 
@@ -195,7 +207,8 @@ Postgres container (`PG=<its name>`).
 - [ ] **2.8 Media search, request, and downloads via Sherpa (m8). [2nd person] [2nd Discord]**
   Every request here is real: ask for things you want, or delete them in Sherpa's apps afterwards.
   In web/mobile Media screen, search a real movie/series title -> expect live results from Sherpa without "(demo data)".
-  As Priya (unlinked Discord), request a title -> expect it recorded under Priya's user ID in Sherpa.
+  From Priya's Discord before it is linked, request a title -> refused: an unlinked account is a guest.
+  Then link it with `/link`, ask again -> recorded under Priya in Sherpa.
   From Discord Base Camp, request a title as a linked user -> expect request tracked under their YETI user.
   Ask "What's downloading?" in chat -> expect live queue.
   As owner ask for the storage space report in an app (on the box, over Tailscale) -> expect breakdown. In
@@ -328,7 +341,7 @@ Postgres container (`PG=<its name>`).
   (read the config: nothing names `yeti-stt` or `yeti-tts` under `fallbacks`, and both point at a local
   address). Core looks at the gateway's list when it starts, so `docker compose restart yeti` after
   each change to it.
-  1. Before mapping it: hold the mic. Expect "Voice isn't set up here", and no iOS microphone question.
+  1. First take `yeti-stt` out of LiteLLM and `docker compose restart yeti`: hold the mic. Expect "Voice isn't set up here", and no iOS microphone question.
   2. After mapping (and restarting core), close and reopen the app, then hold the mic. The first time, iOS asks, with "YETI listens only while you hold the mic
      button"; allow, then hold again, speak, let go. Expect your words as your own message with a small mic,
      then the reply.
@@ -362,7 +375,7 @@ Postgres container (`PG=<its name>`).
      YETI's Settings. Open Settings and tick one. From the phone: the page offers "Finish in
      the YETI app", and the app says it's connected. Send the web address from one person's Connect to the
      other person: expect a refusal and no calendar linked.
-  6. Invite your second person: the link asks them to sign in, then joins them. Open it again: "already used".
+  6. Invite your second person: the link asks them to sign in, then joins them. Open it again: "That invite link doesn't work. Ask Arnav for a new one."
 
 ---
 
@@ -374,7 +387,7 @@ Postgres container (`PG=<its name>`).
   Turn off Airplane mode -> expect message to send automatically and reply to stream without duplicating. (m12)
 
 - [ ] **3.2 Push notification routing and test dispatch (m12). [iPhone]**
-  In mobile Settings -> Notices, switch Reminders channel to "Discord only".
+  In mobile Settings -> Notices, switch the Reminders channel to "Discord".
   Send test notice -> expect Discord DM and no iPhone push.
   Switch to "Both" -> expect both.
   Verify that approval requests ALWAYS push to active phones regardless of notice channel settings. (m12)
@@ -396,13 +409,13 @@ Postgres container (`PG=<its name>`).
   Re-register device key -> expect subsequent approvals to succeed. (m12)
 
 - [ ] **3.6 Strict HTTPS enforcement in release builds (m12). [iPhone]**
-  In `apps/mobile/eas.json` `preview` profile, temporarily point `EXPO_PUBLIC_API_URL` to an insecure `http://` address and launch preview build.
+  In `apps/mobile/eas.json` `preview` profile, temporarily point `EXPO_PUBLIC_API_URL` to an insecure `http://` host name (not an IP address) and launch preview build.
   Expect iOS App Transport Security (ATS) to refuse the unencrypted connection. (m12)
 
 - [ ] **3.7 Private data boundary and local model enforcement (m5, m9).**
   Ask a query containing private data (medical/financial/private notes).
   Verify turn is routed exclusively to `yeti-private` on the local AI box.
-  Temporarily stop local `yeti-private` model on the box and repeat query -> expect clean refusal ("I can't answer that right now") and verify it NEVER falls back to cloud models (Groq). (m5, m9)
+  Temporarily stop local `yeti-private` model on the box and repeat query -> expect clean refusal ("I can't do that one right now. It involves private details...") and verify it NEVER falls back to cloud models (Groq). (m5, m9)
   Do the same for speech (stop `yeti-stt`, hold to talk: "I couldn't hear that just now"; stop `yeti-tts`:
   no spoken reply). In LiteLLM's log, expect no cloud call for either. Core sends no photo to any model of
   its own; 2.19 checks the Wardrobe Engine's. (m13)
@@ -430,16 +443,13 @@ Postgres container (`PG=<its name>`).
   Expect all eval suites to pass, including main agent, private routing, prompt injection resistance, tool selection, and attribution checks.
   `docker exec $PG psql -U postgres -d yeti -c "SELECT count(*) FROM eval_runs"` has gone up. (m4, m5, m6, m8, m9, m10, m11)
 
-- [ ] **3.12 Sign-in refusals on the box (m13, after S2 and S3).**
-  1. With no owner yet, sign in from a phone with Tailscale **off** (through the tunnel): expect no owner to be
-     made. Core's log says why. A tunnel request reaching Caddy from inside the box must not count as
-     Tailscale: check the address the log shows.
-  2. Sign in over Tailscale: expect to be the owner. A second account with no invite is refused.
-  3. Open a join link signed in as a second Authentik account: expect that person in People. The same link
+- [ ] **3.12 Sign-in refusals on the box (m13, after S2 and S3).** The first owner and the refusal from
+  outside the tailnet are step 1.6.3.
+  1. Open a join link signed in as a second Authentik account: expect that person in People. The same link
      again, and a second link for the same account, are refused.
-  4. Remove that person: they are refused at once, `GET /v1/export` still gives their notes and memories for
+  2. Remove that person: they are refused at once, `GET /v1/export` still gives their notes and memories for
      7 days, and the approval's result tells you to disable their Authentik account afterwards (Q78).
-  5. Register a passkey or phone more than 10 minutes after signing in: expect Authentik to ask you to sign
+  3. Register a passkey or phone more than 10 minutes after signing in: expect Authentik to ask you to sign
      in again first. Register a second one: it waits for an approval on the first, and the card ends with the code the new
      device shows. Reject a card whose code does not match.
   (The development sign-in cannot be turned on here: the compose file never passes it, and CI proves
@@ -457,9 +467,8 @@ Postgres container (`PG=<its name>`).
      `curl -i https://yeti.<domain>/v1/people` and `/healthz` give 404.
   2. From the home Wi-Fi with Tailscale off: the same 404 and the same two lines. With Tailscale on: they
      work, and switching back to the app is enough to clear the lines.
-  3. Make one request over Tailscale and one through the tunnel, and check in core's log (`docker compose logs yeti`) the
-     address before each: a `100.x` address for the first, cloudflared's for the second. If it is a Docker
-     address for your Tailscale request, owner screens will 404: fix Caddy's port publishing, not core.
+  3. That 1 and 2 behave so is the proof Caddy passes core the real address. If your Tailscale requests
+     get 404 too, the runbook's "An owner screen says it is not there" says what to check.
   4. `for i in $(seq 12); do curl -s -o /dev/null -w '%{http_code}\n' https://yeti.<domain>/v1/auth/config; done`
      with Tailscale off: ten `200` then `429` with `Retry-After`. From a second phone on mobile data, at
      the same time: `200` (they are told apart).

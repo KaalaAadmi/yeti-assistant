@@ -71,6 +71,14 @@ Add a public hostname `yeti.<domain>` whose service is **Caddy, never core**: `h
 with *Origin Server Name* (`originServerName`) `yeti.<domain>`. A rule that points at `yeti:8000` or
 `yeti-box:8000` would skip Caddy and count as neither Tailscale nor the tunnel.
 
+**The tailnet's answer for the same name.** In AdGuard, add a DNS rewrite: `yeti.<domain>` to the
+box's Tailscale address, and set AdGuard as the tailnet's DNS for that name (Tailscale admin, DNS).
+Public DNS keeps pointing at the tunnel (Q80). Without this, your own devices come through the
+tunnel: only the join pages load, no first owner can be made and your screens answer 404. Caddy
+needs a certificate for the name, got the way your other sites get theirs.
+
+Check, from a device on Tailscale: `nslookup yeti.<domain>` gives the box's `100.x` address.
+
 ## 4. Postgres
 
 1. The shared Postgres must have the `pgvector` extension available:

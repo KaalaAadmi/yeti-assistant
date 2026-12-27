@@ -104,6 +104,8 @@ def good_env(tmp_path):
         "YETI_BOT_ADDRESS": "172.20.0.7",
         "YETI_BOX_CALLERS": "172.20.0.7,172.21.0.1",
         "LITELLM_BASE_URL": "http://litellm:4000",
+        "DISCORD_GUILD_ID": "1",
+        "YETI_OWNER_EMAIL": "owner@example.test",
         "YETI_VAULT_DIR": str(vault),
         "YETI_UID": str(os.getuid()),
         "YETI_GID": str(os.getgid()),
@@ -326,3 +328,9 @@ def test_a_value_that_starts_with_a_dollar_is_refused_too(box, value):
     box.env["BW_PASSWORD"] = value
     code, lines = box.run()
     assert code == 1 and any("compose changes a $ in: BW_PASSWORD" in x for x in lines), lines
+
+
+@pytest.mark.parametrize("name", ["DISCORD_GUILD_ID", "YETI_OWNER_EMAIL"])
+def test_what_core_or_the_bot_stops_without_is_checked_though_compose_allows_it_empty(box, name):
+    box.env[name] = ""
+    assert name in failed(box)
