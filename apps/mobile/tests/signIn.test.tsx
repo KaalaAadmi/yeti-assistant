@@ -210,6 +210,26 @@ test.each([
   await waitFor(() => expect(w.calls(path).length).toBeGreaterThan(before));
 });
 
+test("a half-typed \"YETI calls you\" stays when Tailscale drops under Settings", async () => {
+  const listeners: ((state: string) => void)[] = [];
+  jest.spyOn(AppState, "addEventListener").mockImplementation(((_: string, fn: (state: string) => void) => {
+    listeners.push(fn);
+    return { remove: () => {} };
+  }) as never);
+  store.set("yeti.session", JSON.stringify({ refresh: "r0", sub: "arnav" }));
+  let via = true;
+  const w = world({ routes: { "GET /v1/me": () => json({ id: "1", display_name: "Arnav B", role: "owner", personality: "composed", address: "sir", discord_linked: false, via_tailscale: via }) } });
+  await open("/settings");
+  await screen.findByDisplayValue("sir");
+  await fireEvent.changeText(screen.getByLabelText("YETI calls you"), "sirrah");
+  const before = w.calls("/v1/devices").length;
+  via = false;
+  await act(async () => listeners.forEach((l) => l("active")));
+  await waitFor(() => expect(w.calls("/v1/devices").length).toBeGreaterThan(before));
+  await act(async () => {});
+  expect(screen.getByLabelText("YETI calls you").props.value).toBe("sirrah");
+});
+
 test("closing the sign-in page changes nothing", async () => {
   world();
   await open();

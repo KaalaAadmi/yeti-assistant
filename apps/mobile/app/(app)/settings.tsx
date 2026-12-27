@@ -49,7 +49,7 @@ export default function Settings() {
   const [lastOne, setLastOne] = useState<string | null>(null); // asked once already to remove it
   const say = useCallback((text: string) => setNote(text), []);
 
-  const load = async () => {
+  const loadMine = useCallback(() => {
     void api.GET("/v1/me").then(({ data }) => {
       if (!data) return setNote("Something went wrong on the server. Please try again.");
       setName(data.display_name);
@@ -57,6 +57,8 @@ export default function Settings() {
       setStyle(data.personality);
       setLinked(data.discord_linked);
     }, () => setNote("I can't reach YETI right now. Is core running?"));
+  }, [api]);
+  const load = async () => {
     void thisDeviceId().then(setDeviceId);
     void notificationsAllowed().then(setNoticesOn).catch(() => {});
     void api.GET("/v1/devices").then(({ data }) => {
@@ -69,6 +71,7 @@ export default function Settings() {
   };
 
   // a hidden tab stays mounted: read again each time it is opened
+  useFocusEffect(loadMine); // not on a Tailscale flip: that would undo what is half typed
   useFocusEffect(
     useCallback(() => {
     void load();
