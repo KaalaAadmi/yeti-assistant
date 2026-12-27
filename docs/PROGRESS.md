@@ -1638,3 +1638,19 @@ the permission list is the spec's. The phone's Settings still reads again each t
 **Left.** Merge `m13-production` into `main` (a PR, no force-push), then the home run. `/metrics` (Q102).
 
 **Try it.** `cd core && uv run pytest`; `cd apps/web && npx vitest run`; `cd apps/mobile && npx jest`.
+
+## Milestone 13: three follow-ups after the merge (prompt 53, 2026-12-27)
+
+**Done.**
+- CI runs the web, phone and API client suites and their type checks (an `apps` job), and images need it.
+  The workflow test finds every `package.json` with a test script, so a new one can't be left out.
+- The worker fetches the bus and Luas timetable when it has none or one over 8 days old. A new box has no
+  owner until the first sign-in, so it looks again every 5 minutes until it can. One failed download is
+  not retried: the Monday job does that.
+- The README's phone signal automation sends `person`; a test holds each command to its automation's
+  `data:`, and the runbook's copy to the README's.
+
+**Left.** The home run. `/metrics` (Q102). Nothing has run on the box, the timetable download included.
+
+**Try it.** `cd core && uv run pytest tests/test_timetable_start.py tests/test_readme_home_assistant.py`;
+`cd apps/web && npm test`; `cd apps/mobile && npm test`; `cd packages/api-client && npm test`.

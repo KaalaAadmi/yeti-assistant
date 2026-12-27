@@ -147,8 +147,7 @@ In its `secrets.yaml`: `yeti_authorization: "Bearer <HA_WEBHOOK_SECRET>"` (the w
         payload: '{"person": "{{ person }}", "signal": "{{ signal }}", "wifi_home": {{ wifi_home }} }'
 
 Restart Home Assistant after editing its YAML. Add the `automation:` blocks from the README (under "Reminders, timers and lists" and "Mornings and
-office days") that call them. The payload above takes `person` from each call, so the phone-signal
-automation's `data:` needs `person: "<YETI name>"` too (the README's has none). Also make a zone named
+office days") that call them. Also make a zone named
 `Dunnes`. `person` is the person's YETI name, or what "Call me" says in their Settings.
 
 *Worked:* HOME-TESTS 1.7.
