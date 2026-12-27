@@ -1,5 +1,6 @@
 """Services, System and Usage: Arnav's alone, read only, and honest about what they can't know."""
 
+import asyncio
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from uuid import uuid4
@@ -8,9 +9,9 @@ import httpx2
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.memory import boot
+from tests.memory import boot, with_sign_in
 from tests.test_permissions import ARNAV, JESS, MARCO, PRIYA
-from yeti import house_api
+from yeti import backup, house_api
 from yeti.clock import FixedClock
 from yeti.connectors.registry import ConnectorStatus, Mode, Registry
 
@@ -76,6 +77,36 @@ def test_one_dead_service_is_a_down_row_that_says_nothing_about_why(house):
     assert "hunter2" not in got.text and "refused" not in got.text
 
 
+@pytest.mark.parametrize(
+    "held, want",
+    [
+        (None, None),
+        ('{"at": "2026-12-22T02:30:00+00:00", "ok": true, "step": null,'
+         ' "ok_at": "2026-12-22T02:30:00+00:00"}',
+         {"ok": True, "step": None}),
+        ('{"at": "2026-12-22T02:30:00+00:00", "ok": false, "step": "vault", "ok_at": null}',
+         {"ok": False, "step": "vault"}),
+        # only a step the job can name is passed on
+        ('{"at": "2026-12-22T02:30:00+00:00", "ok": false, "step": "/srv/x", "ok_at": null}',
+         {"ok": False, "step": "unknown"}),
+        ("not json", None),
+        # the job stopped reporting: an old good night is not a good backup (26 hours)
+        ('{"at": "2026-12-20T02:30:00+00:00", "ok": true, "step": null, "ok_at": null}',
+         {"ok": False, "step": "schedule"}),
+    ],
+)  # fmt: skip
+def test_system_shows_the_last_backup_as_the_job_reported_it(house, held, want):
+    client, *_ = house
+    assert client.get("/v1/system", headers=ARNAV).json()["backup"] is None
+    if held:
+        asyncio.run(client.app.state.bus.set(backup.STATUS, held, 60))
+    got = client.get("/v1/system", headers=ARNAV).json()["backup"]
+    if want is None:
+        assert got is None
+    else:
+        assert got["at"].startswith("2026-12-2") and want.items() <= got.items()
+
+
 def turn(access, role, data_class, at, text="secret words"):
     access.turns[uuid4()] = dict(
         model_role=role, data_class=data_class, created_at=at, input_text=text, reply_text=text
@@ -129,7 +160,8 @@ def test_only_live_connectors_count_as_connected(mode, connected):
 def test_a_path_prefix_in_front_of_core_opens_nothing(house):
     """Behind `--root-path /api` the request path starts with the prefix."""
     client, *_ = house
-    with TestClient(client.app, root_path="/api") as behind:
+    users = client.app.state.users
+    with with_sign_in(TestClient(client.app, root_path="/api"), users) as behind:
         behind.app.state.clock = FixedClock(NOW)
         for path in PATHS:
             assert behind.get(f"/api{path}", headers=MARCO).status_code == 404, path

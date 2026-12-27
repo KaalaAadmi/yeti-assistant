@@ -14,6 +14,7 @@ from yeti.auth import User
 from yeti.memory import HindsightBackend, Memory, bank_of
 
 URL = os.environ.get("HINDSIGHT_TEST_URL")
+KEY = os.environ.get("HINDSIGHT_TEST_API_KEY")
 pytestmark = pytest.mark.skipif(not URL, reason="set HINDSIGHT_TEST_URL to run against Hindsight")
 
 
@@ -27,7 +28,7 @@ async def recalled(memory, user, query, want, tries=20):
 
 
 async def test_retain_recall_replace_forget_and_delete_bank():
-    backend = HindsightBackend(URL)
+    backend = HindsightBackend(URL, KEY)
     memory = Memory(backend)
     one, two = User(uuid4(), "Contract A", "partner"), User(uuid4(), "Contract B", "partner")
     try:
@@ -57,7 +58,7 @@ async def test_retain_recall_replace_forget_and_delete_bank():
 
 
 async def test_tags_keep_a_private_fact_out_of_a_cloud_recall_and_untagged_counts_as_private():
-    backend = HindsightBackend(URL)
+    backend = HindsightBackend(URL, KEY)
     memory = Memory(backend)
     user = User(uuid4(), "Contract C", "partner")
     try:

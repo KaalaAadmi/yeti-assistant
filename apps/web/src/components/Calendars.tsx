@@ -7,11 +7,6 @@ import type { components } from "@yeti/api-client";
 import type { Me } from "@/session";
 
 type Connection = components["schemas"]["ConnectionOut"];
-const BACK: Record<string, string> = {
-  connected: "Google Calendar is connected. Tick the calendars YETI may read.",
-  cancelled: "Nothing was connected.",
-  failed: "That didn't work. The sign-in link may have expired. Try again.",
-};
 
 // Your own Google account and calendars. YETI only reads, and only the ticked ones.
 export function Calendars({ me }: { me: Me }) {
@@ -19,11 +14,6 @@ export function Calendars({ me }: { me: Me }) {
   const [note, setNote] = useState<string | null>(null);
 
   useEffect(() => {
-    const back = new URLSearchParams(window.location.search).get("google");
-    if (back) {
-      setNote(BACK[back] ?? null);
-      window.history.replaceState(null, "", window.location.pathname);
-    }
     void api(me.role)
       .GET("/v1/connect/google")
       .then(({ data }) => setState(data ?? null));

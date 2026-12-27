@@ -70,7 +70,7 @@ def warning_line(o) -> str:
 
 
 def slot(e: dict) -> str:
-    return "all day" if e["time"] == WHOLE_DAY else f"at {e['time']}"
+    return "all day" if e["time"] == WHOLE_DAY else f"at {e['time']} Dublin"
 
 
 def template(d: BriefData, name: str) -> str:
@@ -87,7 +87,7 @@ def template(d: BriefData, name: str) -> str:
     elif d.plan == "office" and d.leave_by:
         count = f" That is office day {d.week['done'] + 1} of {d.week['target']}." if d.week else ""
         label = f" {d.leave_label}" if d.leave_label else ""
-        parts.append(f"Office today, leave by {d.leave_by}.{label}{count}")
+        parts.append(f"Office today, leave by {d.leave_by} Dublin.{label}{count}")
     elif d.plan in ("home", "off"):
         parts.append("Working from home today." if d.plan == "home" else "A day off today.")
     if d.reminders:
@@ -113,7 +113,12 @@ def faithful(text: str, d: BriefData) -> bool:
     """A rewrite may only use the times, event titles and reminders the data holds. Every title is
     marked `[[like this]]` for the check and the marks are removed before the person sees it."""
     times, names = allowed_texts(d)
-    if any(t not in times for t in TIME.findall(MARKED.sub("", text))):
+    said = MARKED.sub("", text)
+    if any(t not in times for t in TIME.findall(said)):
+        return False
+    # the calendar's and the leave-by times keep their "Dublin"
+    own = {e["time"] for e in d.events} | {d.leave_by}
+    if any(m[0] in own and not said[m.end() :].startswith(" Dublin") for m in TIME.finditer(said)):
         return False
     if any(m not in names for m in MARKED.findall(text)):
         return False
@@ -135,7 +140,7 @@ def facts_text(d: BriefData) -> str:
     if d.away:
         rows.append("not leaving from home, so no leave-by today: say exactly that")
     if d.leave_by:
-        rows.append(f"leave by: {d.leave_by} {d.leave_label}".strip())
+        rows.append(f"leave by: {d.leave_by} Dublin {d.leave_label}".strip())
     if d.week:
         rows.append(f"office days done this week: {d.week['done']} of {d.week['target']}")
     rows += [f"reminder: [[{r}]]" for r in d.reminders]

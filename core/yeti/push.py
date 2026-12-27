@@ -32,6 +32,7 @@ FIXED_LINES = {
     "morning_brief": "Your morning brief is ready",
     "night_before": "Office or home tomorrow?",
     "running_late": "You're running late",
+    "backup_failed": "A backup failed. Open YETI.",
 }
 
 # The notification categories the app registers (they carry the buttons).
@@ -176,7 +177,7 @@ class ApnsPushSender:
             return GONE
         if resp.status_code == 403:
             self._jwt = None  # the provider token was refused: make a new one next time
-        log.warning("APNs answered %s %s", resp.status_code, resp.text[:120])
+        log.warning("APNs answered %s", resp.status_code)
         return RETRY
 
 

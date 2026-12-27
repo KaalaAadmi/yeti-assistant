@@ -1,0 +1,321 @@
+# YETI on the box. See deploy/README.md. Settings come from `.env` beside this file (.env.example);
+# each service is given only what it reads, by name. `core/tests/test_deploy_compose.py` holds the
+# rules: nothing here is relaxed without it failing.
+name: yeti
+
+# what every container gets: it can write only /tmp (and what is mounted), and can gain nothing
+x-locked: &locked
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  init: true
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: {max-size: 10m, max-file: "5"}
+
+services:
+  yeti-migrate:
+    <<: *locked
+    image: ghcr.io/kaalaaadmi/yeti-migrate:${YETI_IMAGE_TAG:?}
+    restart: "no"  # runs once and ends; core and the worker wait for that
+    tmpfs: ["/tmp:size=16m"]
+    mem_limit: 128m  # one small Go binary applying SQL files
+    environment:
+      TZ: Europe/Dublin
+      # the owner login; the password is given apart so it is never part of a URL
+      DATABASE_URL: "${YETI_MIGRATE_DATABASE_URL:?}"
+      PGPASSWORD: "${YETI_MIGRATE_DB_PASSWORD:?}"
+    networks:
+      db: {}
+
+  yeti:
+    <<: *locked
+    image: ghcr.io/kaalaaadmi/yeti-core:${YETI_IMAGE_TAG:?}
+    user: "${YETI_UID:?}:${YETI_GID:?}"  # the vault's owner, never 0: core refuses root
+    depends_on:
+      yeti-migrate: {condition: service_completed_successfully}
+      yeti-valkey: {condition: service_healthy}
+    ports: ["127.0.0.1:8000:8000"]  # for Home Assistant on the host; never the LAN
+    tmpfs: ["/tmp:size=128m,mode=1777"]  # `bw`'s data folder and uploads in flight
+    mem_limit: 1g  # about 300 MB of Python, `bw` (Node) for a minute every 6 hours, 32 MB of posters
+    environment: &core-env
+      TZ: Europe/Dublin
+      YETI_SECRET_KEY: "${YETI_SECRET_KEY:?}"
+      DATABASE_URL: "${YETI_DATABASE_URL:?}"
+      YETI_WEB_URL: "${YETI_WEB_URL:?}"
+      OIDC_ISSUER_URL: "${OIDC_ISSUER_URL:?}"
+      OIDC_CLIENT_ID: "${OIDC_CLIENT_ID:?}"
+      YETI_TRUSTED_PROXY: "${YETI_TRUSTED_PROXY:?}"
+      YETI_TUNNEL_ADDRESS: "${YETI_TUNNEL_ADDRESS:?}"
+      YETI_BOX_CALLERS: "${YETI_BOX_CALLERS:?}"
+      WEBAUTHN_RP_ID: "${WEBAUTHN_RP_ID:?}"
+      WEBAUTHN_ORIGIN: "${WEBAUTHN_ORIGIN:?}"
+      LITELLM_BASE_URL: "${LITELLM_BASE_URL:-http://litellm:4000}"
+      BW_SERVER: "${BW_SERVER:?}"
+      BW_CLIENTID: "${BW_CLIENTID:?}"
+      BW_CLIENTSECRET: "${BW_CLIENTSECRET:?}"
+      BW_PASSWORD: "${BW_PASSWORD:?}"
+      BW_COLLECTION: "${BW_COLLECTION:-YETI}"
+      YETI_DISCORD_SERVICE_TOKEN: "${YETI_DISCORD_SERVICE_TOKEN:?}"
+      DISCORD_OWNER_ID: "${DISCORD_OWNER_ID:-}"
+      YETI_ALLOWED_ORIGINS: "${YETI_ALLOWED_ORIGINS:-}"
+      YETI_PERSONALITY_DEFAULT: "${YETI_PERSONALITY_DEFAULT:-}"
+      YETI_TTS_VOICE: "${YETI_TTS_VOICE:-}"
+      MODEL_TIMEOUT_FAST: "${MODEL_TIMEOUT_FAST:-}"
+      MODEL_TIMEOUT_PRIVATE: "${MODEL_TIMEOUT_PRIVATE:-}"
+      MODEL_TIMEOUT_DEEP: "${MODEL_TIMEOUT_DEEP:-}"
+      MODEL_TIMEOUT_CODER: "${MODEL_TIMEOUT_CODER:-}"
+      MODEL_TIMEOUT_WRITER: "${MODEL_TIMEOUT_WRITER:-}"
+      MODEL_TIMEOUT_VISION: "${MODEL_TIMEOUT_VISION:-}"
+      OIDC_JWKS_URL: "${OIDC_JWKS_URL:-}"
+      YETI_OWNER_EMAIL: "${YETI_OWNER_EMAIL:-}"
+      WEBAUTHN_RP_NAME: "${WEBAUTHN_RP_NAME:-}"
+      HA_WEBHOOK_SECRET: "${HA_WEBHOOK_SECRET:-}"
+      GOOGLE_REDIRECT_URI: "${GOOGLE_REDIRECT_URI:-}"
+      APNS_KEY_ID: "${APNS_KEY_ID:-}"
+      APNS_TEAM_ID: "${APNS_TEAM_ID:-}"
+      APNS_BUNDLE_ID: "${APNS_BUNDLE_ID:-}"
+      APNS_SANDBOX: "${APNS_SANDBOX:-}"
+      POSTER_HOSTS: "${POSTER_HOSTS:-}"
+      SEARXNG_URL: "${SEARXNG_URL:-}"
+      WEB_FETCH_BLOCKED_DOMAINS: "${WEB_FETCH_BLOCKED_DOMAINS:-}"
+      MET_EIREANN_FORECAST_URL: "${MET_EIREANN_FORECAST_URL:-}"
+      MET_EIREANN_WARNINGS_URL: "${MET_EIREANN_WARNINGS_URL:-}"
+      TFI_REALTIME_URL: "${TFI_REALTIME_URL:-}"
+      TFI_STATIC_URL: "${TFI_STATIC_URL:-}"
+      HOME_LAT: "${HOME_LAT:-}"
+      HOME_LON: "${HOME_LON:-}"
+      TFI_STOP_IDS: "${TFI_STOP_IDS:-}"
+      HINDSIGHT_URL: "http://yeti-hindsight:8888"
+      HINDSIGHT_API_KEY: "${HINDSIGHT_API_KEY:?}"
+      HINDSIGHT_LLM_ROLE: "yeti-private"
+      YETI_ENV: "production"
+      VALKEY_URL: "redis://:${YETI_VALKEY_PASSWORD:?}@yeti-valkey:6379/0"
+      OBSIDIAN_VAULT_PATH: "/vault"
+      APNS_KEY_PATH: "${YETI_APNS_KEY_FILE:+/run/apns.p8}"
+    volumes: &core-volumes
+      - "${YETI_VAULT_DIR:?}:/vault"
+      - "${YETI_APNS_KEY_FILE:-/dev/null}:/run/apns.p8:ro"
+    extra_hosts: &hosts
+      - "host.docker.internal:host-gateway"
+      - "${YETI_VAULT_HOST:?}:host-gateway"
+    networks:
+      homelab:
+        aliases: [yeti-box]  # the name Caddy and the bot use: it exists on this network only
+      db: {}
+      yeti-internal: {}
+      yeti-memory: {}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/healthz', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      start_period: 2m
+      retries: 3
+
+  yeti-worker:
+    <<: *locked
+    image: ghcr.io/kaalaaadmi/yeti-core:${YETI_IMAGE_TAG:?}
+    command: ["python", "-m", "yeti.worker"]
+    user: "${YETI_UID:?}:${YETI_GID:?}"
+    depends_on:
+      yeti-migrate: {condition: service_completed_successfully}
+      yeti-valkey: {condition: service_healthy}
+    stop_grace_period: 6m  # a running job may be waiting on a model, up to 5 minutes
+    tmpfs: ["/tmp:size=1g,mode=1777"]  # the weekly transport timetable is unpacked here
+    mem_limit: 2g  # as core, plus that timetable, which counts while it is in /tmp
+    environment: *core-env
+    volumes: *core-volumes
+    extra_hosts: *hosts
+    networks:
+      homelab: {}
+      db: {}
+      yeti-internal: {}
+      yeti-memory: {}
+    healthcheck:
+      test: ["CMD", "python", "-m", "yeti.heartbeat"]
+      interval: 30s
+      timeout: 10s
+      start_period: 2m
+      retries: 3
+
+  yeti-valkey:
+    <<: *locked
+    image: valkey/valkey:9-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
+    user: "999:1000"  # the image's valkey user: with no capabilities it can't switch from root
+    # the password goes from the environment into a file in memory, so it is in no argument list
+    command:
+      - sh
+      - -c
+      - >-
+        umask 077 &&
+        printf 'requirepass %s\nappendonly yes\ndir /data\n' "$$VALKEY_PASSWORD" > /tmp/valkey.conf &&
+        exec valkey-server /tmp/valkey.conf
+    tmpfs: ["/tmp:size=1m,mode=1777"]
+    mem_limit: 256m  # timers, tickets and 24 hours of request state for one household
+    environment:
+      TZ: Europe/Dublin
+      VALKEY_PASSWORD: "${YETI_VALKEY_PASSWORD:?}"
+    volumes: ["yeti-valkey:/data"]
+    networks:
+      yeti-internal: {}
+    healthcheck:
+      test: ["CMD-SHELL", 'REDISCLI_AUTH="$$VALKEY_PASSWORD" valkey-cli ping | grep -q PONG']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # What YETI remembers about each person. It is on `yeti-memory` only, which is internal: it can
+  # reach Postgres and LiteLLM and nothing outside, and only core and the worker can reach it.
+  # Its models for search are inside the image; its one model call is `yeti-private`, with a key
+  # that the gateway limits to that. Everything it could send elsewhere is off.
+  yeti-hindsight:
+    <<: *locked
+    image: ghcr.io/vectorize-io/hindsight-api:1.3.0@sha256:c054765e9196fb1fe63497be06bcb55256c9024cc9314f951dc59858985ab242
+    command: ["hindsight-api"]
+    user: "1000:1000"  # the image's own, by number
+    tmpfs: ["/tmp:size=256m,mode=1777"]
+    mem_limit: 4g  # the embedder and reranker in memory
+    environment:
+      TZ: Europe/Dublin
+      HINDSIGHT_API_DATABASE_URL: "postgresql://hindsight:${YETI_HINDSIGHT_DB_PASSWORD:?}@postgres:5432/hindsight"
+      HINDSIGHT_API_LLM_PROVIDER: openai  # the protocol: the gateway speaks it
+      HINDSIGHT_API_LLM_BASE_URL: "${LITELLM_BASE_URL:-http://litellm:4000}/v1"
+      HINDSIGHT_API_LLM_API_KEY: "${YETI_HINDSIGHT_LITELLM_KEY:?}"
+      HINDSIGHT_API_LLM_MODEL: yeti-private
+      HINDSIGHT_API_EMBEDDINGS_PROVIDER: local
+      HINDSIGHT_API_RERANKER_PROVIDER: local
+      HINDSIGHT_API_TENANT_EXTENSION: hindsight_api.extensions.builtin.tenant:ApiKeyTenantExtension
+      HINDSIGHT_API_TENANT_API_KEY: "${HINDSIGHT_API_KEY:?}"  # core sends this
+      # Memory Defense (a card number, key or password is dropped, not stored): every new bank gets
+      # the rule from this template, core sets it again on each write, and the screener is pinned.
+      HINDSIGHT_API_DEFAULT_BANK_TEMPLATE: '{"version":"1","bank":{"memory_defense":{"enabled":true,"rules":[{"on":"sensitive_data","action":"block"}]}}}'
+      HINDSIGHT_API_MEMORY_DEFENSE_EXTENSION: "hindsight_api.extensions.builtin.memory_defense_regex:MemoryDefenseRegexExtension"
+      HINDSIGHT_API_ENABLE_BANK_CONFIG_API: "true"
+      HINDSIGHT_ENABLE_CP: "false"
+      HINDSIGHT_API_LOG_LEVEL: warning  # at info it logs the start of each question
+      HINDSIGHT_API_MCP_ENABLED: "false"
+      HINDSIGHT_API_LLM_TRACE_ENABLED: "false"
+      HINDSIGHT_API_OTEL_TRACES_ENABLED: "false"
+      HINDSIGHT_API_AUDIT_LOG_ENABLED: "false"
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      LITELLM_LOCAL_MODEL_COST_MAP: "True"
+      FASTMCP_CHECK_FOR_UPDATES: "off"
+      FASTMCP_SHOW_SERVER_BANNER: "false"
+      DO_NOT_TRACK: "1"
+    networks:
+      yeti-memory: {}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8888/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      start_period: 5m
+      retries: 3
+
+  # Each night, one folder for Backrest: both databases through a login that can only read, the
+  # vault, the running timers and a manifest (core/yeti/backup.py). The dumps are private data.
+  yeti-backup:
+    <<: *locked
+    image: ghcr.io/kaalaaadmi/yeti-backup:${YETI_IMAGE_TAG:?}
+    user: "${YETI_BACKUP_UID:?}:${YETI_BACKUP_GID:?}"  # the only one, with root, that reads them
+    group_add: ["${YETI_GID:?}"]  # to read the vault
+    depends_on:
+      yeti-migrate: {condition: service_completed_successfully}
+      yeti-valkey: {condition: service_healthy}
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    mem_limit: 512m  # pg_dump streams
+    environment:
+      TZ: Europe/Dublin
+      BACKUP_DATABASE_URL: "postgresql://yeti_backup:${YETI_BACKUP_DB_PASSWORD:?}@postgres:5432/yeti"
+      BACKUP_HINDSIGHT_DATABASE_URL: "postgresql://yeti_backup:${YETI_BACKUP_DB_PASSWORD:?}@postgres:5432/hindsight"
+      BACKUP_VAULT: /vault
+      BACKUP_FOLDER: /backups
+      VALKEY_URL: "redis://:${YETI_VALKEY_PASSWORD:?}@yeti-valkey:6379/0"
+    volumes: ["${YETI_VAULT_DIR:?}:/vault:ro", "${YETI_BACKUP_DIR:?}:/backups"]
+    networks:
+      yeti-memory: {}  # Postgres, and no way out
+      yeti-internal: {}
+    healthcheck:
+      test: ["CMD", "python", "-m", "yeti.heartbeat"]
+      interval: 30s
+      timeout: 10s
+      start_period: 5m
+      retries: 3
+
+  # Only ever run by deploy/restore.sh, which adds the few capabilities it needs for that one run.
+  yeti-restore:
+    <<: *locked
+    profiles: [restore]
+    image: ghcr.io/kaalaaadmi/yeti-backup:${YETI_IMAGE_TAG:?}
+    restart: "no"
+    command: ["python", "-m", "yeti.restore"]
+    tmpfs: ["/tmp:size=512m,mode=1777"]  # a drill's copy of the vault
+    mem_limit: 1g
+    environment:
+      TZ: Europe/Dublin
+      RESTORE_DATABASE_URL: "postgresql://yeti:${YETI_MIGRATE_DB_PASSWORD:?}@postgres:5432/yeti${YETI_RESTORE_SUFFIX:-}"
+      RESTORE_HINDSIGHT_DATABASE_URL: "postgresql://hindsight:${YETI_HINDSIGHT_DB_PASSWORD:?}@postgres:5432/hindsight${YETI_RESTORE_SUFFIX:-}"
+      RESTORE_VALKEY_URL: "redis://:${YETI_VALKEY_PASSWORD:?}@yeti-valkey:6379/0"
+      RESTORE_VAULT: /vault
+      RESTORE_OWNER: "${YETI_UID:?}:${YETI_GID:?}"
+    volumes: ["${YETI_VAULT_DIR:?}:/vault", "${YETI_BACKUP_DIR:?}:/backups:ro"]
+    networks:
+      yeti-memory: {}  # Postgres, and no way out
+      yeti-internal: {}
+
+  yeti-web:
+    <<: *locked
+    image: ghcr.io/kaalaaadmi/yeti-web:${YETI_IMAGE_TAG:?}
+    tmpfs: ["/tmp:size=16m", "/app/apps/web/.next/cache:size=64m,uid=65532,gid=65532"]
+    mem_limit: 512m  # a Node server sending a small app's pages
+    environment:
+      TZ: Europe/Dublin
+      OIDC_ISSUER_URL: "${OIDC_ISSUER_URL:?}"  # for its content security policy
+    networks:
+      homelab: {}
+    healthcheck:
+      test: ["CMD", "/nodejs/bin/node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  yeti-discord:
+    <<: *locked
+    image: ghcr.io/kaalaaadmi/yeti-discord:${YETI_IMAGE_TAG:?}
+    # It reads every message it can see, so it is given the least: its two tokens, its channel rules
+    # and core's address. No database, no vault, no secret key, and it is not on `db`.
+    tmpfs: ["/tmp:size=16m,mode=1777"]  # the heartbeat file
+    mem_limit: 192m  # discord.py and an HTTP client
+    environment:
+      TZ: Europe/Dublin
+      YETI_ENV: "production"
+      YETI_CORE_URL: "http://yeti-box:8000"
+      YETI_DISCORD_SERVICE_TOKEN: "${YETI_DISCORD_SERVICE_TOKEN:?}"
+      YETI_DISCORD_BOT_TOKEN: "${YETI_DISCORD_BOT_TOKEN:?}"
+      DISCORD_GUILD_ID: "${DISCORD_GUILD_ID:-}"
+      DISCORD_OWNER_ID: "${DISCORD_OWNER_ID:-}"
+      DISCORD_ALLOWED_CHANNEL_IDS: "${DISCORD_ALLOWED_CHANNEL_IDS:-}"
+      DISCORD_ALWAYS_ANSWER_CHANNEL_IDS: "${DISCORD_ALWAYS_ANSWER_CHANNEL_IDS:-}"
+      DISCORD_ALLOW_DMS: "${DISCORD_ALLOW_DMS:-true}"
+    networks:
+      homelab:
+        ipv4_address: "${YETI_BOT_ADDRESS:?}"  # listed in YETI_BOX_CALLERS
+    healthcheck:
+      test: ["CMD", "python", "-m", "yeti.heartbeat"]
+      interval: 30s
+      timeout: 10s
+      start_period: 2m
+      retries: 3
+
+networks:
+  homelab: {external: true}  # Caddy, cloudflared, LiteLLM
+  db: {external: true}  # the shared Postgres
+  yeti-internal: {internal: true}  # Valkey: no way out, and no other project is on it
+  # Hindsight's: made once with `docker network create --internal yeti-memory`; Postgres and
+  # LiteLLM join it as they are on the others. No way out.
+  yeti-memory: {external: true}
+
+volumes:
+  yeti-valkey: {}

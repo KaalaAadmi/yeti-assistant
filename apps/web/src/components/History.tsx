@@ -5,7 +5,8 @@ import { useEffect, useState } from "react";
 
 import { api } from "@/api/client";
 import type { components } from "@yeti/api-client";
-import { CHANNEL } from "@yeti/api-client";
+import { CHANNEL, clockTime } from "@yeti/api-client";
+import { OnlyYours } from "./Away";
 import type { Me } from "@/session";
 
 type Entry = components["schemas"]["HistoryEntry"];
@@ -19,21 +20,15 @@ const FILTERS = {
 };
 const FILTER_NAMES = ["All", "Actions", "Approvals", "Failures"] as const;
 
-/** The time alone for today, else with the date. */
-function when(iso: string) {
-  const d = new Date(iso);
-  const time = d.toLocaleTimeString("en-IE", { hour: "2-digit", minute: "2-digit" });
-  return d.toDateString() === new Date().toDateString() ? time : `${d.toLocaleDateString("en-IE", { day: "numeric", month: "short" })} ${time}`;
-}
-
 export function History({ me }: { me: Me }) {
   const [rows, setRows] = useState<Entry[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [filter, setFilter] = useState<(typeof FILTER_NAMES)[number]>("All");
 
   useEffect(() => {
+    setFailed(false);
     void api(me.role).GET("/v1/history").then(({ data }) => (data ? setRows(data) : setFailed(true)));
-  }, [me.role]);
+  }, [me.role, me.away]); // off Tailscale the answer is only your own: drop the old rows
 
   if (failed) return <p role="alert">Something went wrong on the server. Please try again.</p>;
   const shown = (rows ?? []).filter(FILTERS[filter]);
@@ -50,6 +45,7 @@ export function History({ me }: { me: Me }) {
           ))}
         </div>
       </div>
+      <OnlyYours me={me} />
       {rows && shown.length === 0 && <p className="muted">Nothing yet.</p>}
       {shown.length > 0 && (
         <div className="card history">
@@ -58,7 +54,7 @@ export function History({ me }: { me: Me }) {
             return (
               <details key={e.id}>
                 <summary>
-                  <span className="muted when">{when(e.created_at)}</span>
+                  <span className="muted when">{clockTime(e.created_at, new Date(), { day: "numeric", month: "short" })}</span>
                   <span className={`dot ${tone}`} aria-hidden="true" />
                   <span className="grow">
                     {e.masked ? <span className="chip private"><Lock size={12} aria-hidden="true" /> {e.input_text}</span> : e.input_text}

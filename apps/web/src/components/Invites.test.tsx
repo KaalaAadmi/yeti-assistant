@@ -26,7 +26,7 @@ beforeEach(() => {
     if (path === "/v1/people/invites") return json(request.method === "POST" ? ({ approval_id: "a1" } satisfies S["Asked"]) : [invite]);
     if (path === "/v1/people/invites/i1") return json({ approval_id: "a2" });
     if (path === "/v1/people/invites/i1/link") return json({ url: "http://localhost:3000/join#tok", qr: "data:image/png;base64,AAAA" } satisfies S["InviteLink"]);
-    if (path === "/v1/people" && request.method === "GET") return json([{ id: "p1", display_name: "Marco", email: null, role: "flatmate", grants: [], discord_linked: false }] satisfies S["PersonOut"][]);
+    if (path === "/v1/people" && request.method === "GET") return json([{ id: "p1", display_name: "Marco", email: null, role: "flatmate", grants: [], version: "v1", discord_linked: false }] satisfies S["PersonOut"][]);
     if (path === "/v1/people/p1") return json({ approval_id: "a3" });
     if (path === "/v1/join") return ++joins > 1 ? json({ detail: "That invite link doesn't work." }, 404) : json({ display_name: "Sam", role: "flatmate" });
     return json([]);

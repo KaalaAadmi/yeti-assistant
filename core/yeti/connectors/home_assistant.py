@@ -364,7 +364,7 @@ class HomeAssistant:
         text = _text(result)
         done = None if result.is_error else confirmed(text)
         if done is None:  # Home Assistant didn't say it did it: neither do we
-            log.info("home-assistant: %s not confirmed (%s)", tool, text[:200])
+            log.info("home-assistant: %s not confirmed", tool)  # not what it said
             raise ConnectorError(
                 "Home Assistant didn't confirm that, so I can't say it's done."
                 if not result.is_error

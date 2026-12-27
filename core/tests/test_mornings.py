@@ -270,7 +270,7 @@ def test_the_dev_route_runs_a_routine_as_of_a_moment(client):
 
 def test_the_dev_route_does_not_exist_in_production(make_settings, monkeypatch):
     c, _, _ = boot(make_settings, monkeypatch)
-    c.app.state.settings = make_settings(yeti_env="production", yeti_dev_login=True)
+    c.app.state.settings = make_settings(yeti_env="production")
     with c:
-        c.app.state.settings = make_settings(yeti_env="production", yeti_dev_login=True)
+        c.app.state.settings = make_settings(yeti_env="production")
         assert c.post("/v1/dev/routines/night_checkin/run", headers=ARNAV).status_code == 404

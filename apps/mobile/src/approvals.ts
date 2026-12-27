@@ -21,15 +21,17 @@ export function failureCode(error: unknown): "NeedsRealDevice" | "KeyGone" | "Ca
 
 export const platform = (): "ios" | "android" => (Platform.OS === "android" ? "android" : "ios");
 
-/** Makes a hardware key and registers its public half. Throws NeedsRealDevice in the Simulator. */
-export async function registerThisPhone(api: Api): Promise<void> {
+/** Makes a hardware key and registers its public half. Throws NeedsRealDevice in the Simulator.
+ *  `fresh` signs in again when core wants a newer sign-in. */
+export async function registerThisPhone(api: Api, fresh: <T extends { response: Response }>(call: () => Promise<T>) => Promise<T>) {
   const publicKey = await DeviceKey.createKey(KEY_LABEL);
-  const { data } = await api.POST("/v1/devices/approval-key", { body: { platform: platform(), public_key: publicKey } });
+  const { data } = await fresh(() => api.POST("/v1/devices/approval-key", { body: { platform: platform(), public_key: publicKey } }));
   if (!data) {
-    await DeviceKey.deleteKey(KEY_LABEL);
+    await DeviceKey.deleteKey(KEY_LABEL).catch(() => {}); // the next createKey deletes it, or fails
     throw new Error("register failed");
   }
   await SecureStore.setItemAsync(DEVICE_ID, data.id);
+  return data;
 }
 
 export const isRegistered = async () => !!(await SecureStore.getItemAsync(DEVICE_ID));

@@ -15,11 +15,33 @@ export function dublinHour(now = new Date()): number {
   return Number(now.toLocaleTimeString("en-IE", { ...HOUSE, hour: "2-digit", hourCycle: "h23" }).slice(0, 2));
 }
 
+/** A moment on the house's clock: "22:30", with the day when it isn't today in Dublin, and
+ *  "Dublin" when this device's own clock would say otherwise. */
+export function clockTime(at: string | Date, now: Date = new Date(), day: Intl.DateTimeFormatOptions = { weekday: "short" }): string {
+  const d = new Date(at);
+  const time = d.toLocaleTimeString("en-IE", { ...HOUSE, hour: "2-digit", minute: "2-digit" });
+  const dated = dublinDay(0, d) === dublinDay(0, now) ? time : `${d.toLocaleDateString("en-IE", { ...HOUSE, ...day })} ${time}`;
+  return dated + elsewhere(d);
+}
+
+const elsewhere = (d: Date) => (d.toLocaleString("en-GB", HOUSE) === d.toLocaleString("en-GB") ? "" : " Dublin");
+
+/** Under a tenth of the disk free: both apps warn (Q90). */
+export function lowSpace(space: { free_bytes: number; total_bytes: number }): boolean {
+  return space.free_bytes < space.total_bytes / 10;
+}
+
 export function dublinToday(now = new Date()): string {
   return now.toLocaleDateString("en-IE", { ...HOUSE, weekday: "long", day: "numeric", month: "long" });
 }
 
 /** Where a request came from, as History names it. */
+/** The System screen's line for what the backup job last reported, the same in both apps. */
+export function backupLine(b: components["schemas"]["LastBackup"] | null): string {
+  if (!b) return "No report yet";
+  return `${b.ok ? "OK" : `Failed at: ${b.step}`}, ${clockTime(b.at, new Date(), { day: "numeric", month: "short" })}`;
+}
+
 export const CHANNEL: Record<string, string> = { voice: "Voice", ios: "Phone", android: "Phone", web: "Web", desktop: "Desktop", discord: "Discord", openwebui: "Open WebUI", routine: "Schedule" };
 
 export const MEDIA_KINDS = ["movie", "series", "anime", "music", "book", "comic", "manga"] as const satisfies readonly components["schemas"]["MediaRequest"]["kind"][];
@@ -35,9 +57,9 @@ export function reminderWhen(r: components["schemas"]["ReminderOut"], now = new 
   if (!r.due_at) return "";
   const due = new Date(r.due_at);
   const time = due.toLocaleTimeString("en-IE", { ...HOUSE, hour: "2-digit", minute: "2-digit" });
-  if (!r.repeats && dublinDay(0, due) === dublinDay(0, now)) return time;
+  if (!r.repeats && dublinDay(0, due) === dublinDay(0, now)) return time + elsewhere(due);
   const day = due.toLocaleDateString("en-IE", { ...HOUSE, weekday: "short", ...(r.repeats ? {} : { day: "numeric", month: "short" }) });
-  return `${day.replace(",", "")} ${time}`;
+  return `${day.replace(",", "")} ${time}${elsewhere(due)}`;
 }
 
 export function weatherLines(w: components["schemas"]["WeatherCard"]) {

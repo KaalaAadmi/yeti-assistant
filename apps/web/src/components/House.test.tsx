@@ -38,12 +38,20 @@ describe("Connectors", () => {
 const turn = (id: string, status: string, channel: string): S["HistoryEntry"] => ({ id, user_id: "u2", data_class: "personal", used_fake_data: false, user_name: "Marco", channel, input_text: `ask ${id}`, reply_text: null, masked: false, status, created_at: "2026-03-05T08:12:00Z", tool_calls: [] });
 
 describe("History", () => {
+  it("shows Dublin's time, labelled, on a device in India", async () => {
+    vi.stubEnv("TZ", "Asia/Kolkata");
+    serve({ "/v1/history": [turn("one", "ok", "ios")] });
+    render(<History me={owner} />);
+    expect(await screen.findByText("5 Mar 08:12 Dublin")).toBeInTheDocument();
+    vi.unstubAllEnvs();
+  });
+
   it("says the surface and outcome in words, with an Irish date", async () => {
     serve({ "/v1/history": [turn("one", "awaiting_approval", "ios")] });
     render(<History me={owner} />);
     expect(await screen.findByText("Phone")).toHaveClass("chip");
     expect(screen.getByText("Waiting")).toBeInTheDocument();
-    expect(screen.getByText(/^5 Mar \d\d:\d\d$/)).toBeInTheDocument();
+    expect(screen.getByText(/^5 Mar 08:12( Dublin)?$/)).toBeInTheDocument();
   });
 
   it("narrows to failures", async () => {
@@ -66,6 +74,26 @@ describe("Proposals", () => {
 });
 
 describe("Settings", () => {
+  it("keeps a half-typed form of address when Tailscale comes or goes", async () => {
+    serve({ "/v1/me": { personality: "composed", address: "sir", discord_linked: false } });
+    const { rerender } = render(<Settings me={{ ...owner, away: false }} />);
+    const box = await screen.findByLabelText("Call me");
+    await vi.waitFor(() => expect(box).toHaveValue("sir"));
+    await userEvent.type(box, "rah");
+    rerender(<Settings me={{ ...owner, away: true }} />);
+    await act(() => new Promise((done) => setTimeout(done, 20)));
+    expect(box).toHaveValue("sirrah");
+  });
+
+  it("asks again on a Tailscale flip if the first read failed, so Save can't overwrite with blanks", async () => {
+    serve({}); // /v1/me answers 404
+    const { rerender } = render(<Settings me={{ ...owner, away: false }} />);
+    await screen.findByText("Something went wrong on the server. Please try again.", { selector: ".notice" });
+    serve({ "/v1/me": { personality: "composed", address: "sir", discord_linked: false } });
+    rerender(<Settings me={{ ...owner, away: true }} />);
+    await vi.waitFor(() => expect(screen.getByLabelText("Call me")).toHaveValue("sir"));
+  });
+
   it("names notices, phones and routines in words", async () => {
     serve({
       "/v1/notices/settings": [{ kind: "night_before", channel: "phone" }],

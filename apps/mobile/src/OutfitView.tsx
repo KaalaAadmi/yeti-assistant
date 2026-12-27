@@ -1,8 +1,9 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Image, Text, View } from "react-native";
 import type { components, VerdictCard } from "@yeti/api-client";
 
 import { API_URL } from "./config";
+import { Shut, useAway } from "./Away";
 import { useSession } from "./session";
 import { color, radius, space, ty } from "./theme";
 import { Button } from "./ui";
@@ -21,8 +22,16 @@ const CARD = { alignSelf: "stretch", backgroundColor: color.surface.card, border
 
 /** A wardrobe picture: core serves it only to its owner, so the request carries the sign-in. */
 function useSource(path: string) {
-  const { me } = useSession();
-  return { uri: `${API_URL}/v1/wardrobe/${path}`, headers: { "X-Dev-User": me!.role } };
+  const { imageHeaders } = useSession();
+  const [headers, setHeaders] = useState<Record<string, string> | null>(null);
+  useEffect(() => {
+    let live = true;
+    void imageHeaders().then((h) => live && setHeaders(h));
+    return () => {
+      live = false;
+    };
+  }, [imageHeaders, path]);
+  return headers ? { uri: `${API_URL}/v1/wardrobe/${path}`, headers } : undefined;
 }
 
 /** An item's cut-out. `version` fetches it again after a new one is made. */
@@ -69,6 +78,7 @@ export function OutfitView({ outfit }: { outfit: OutfitData }) {
   // "Another set" shows the new one in place, until the server sends a different set
   const [moved, setMoved] = useState<{ from: number; set: OutfitData } | null>(null);
   const shown = moved?.from === outfit.set_id ? moved.set : outfit;
+  const away = useAway(); // the outfit reads from anywhere; acting on it is Tailscale only
   const { busy, note, setNote, once } = useOnce();
   const [worn, setWorn] = useState<number[]>([]);
   const [spent, setSpent] = useState<number | null>(null); // the set with nothing after it
@@ -110,13 +120,14 @@ export function OutfitView({ outfit }: { outfit: OutfitData }) {
             )}
             <Text style={ty.body}>{`${o.rank}. ${names}`}</Text>
             {o.why ? <Text style={ty.muted}>{o.why}</Text> : null}
-            <Button title={worn.includes(o.suggestion_id) ? "Worn" : "Wore this"} disabled={busy || worn.includes(o.suggestion_id)} onPress={() => void wore(o.suggestion_id)} />
+            {!away && <Button title={worn.includes(o.suggestion_id) ? "Worn" : "Wore this"} disabled={busy || worn.includes(o.suggestion_id)} onPress={() => void wore(o.suggestion_id)} />}
           </View>
         );
       })}
       {shown.demo && <Text style={ty.caption}>(demo data)</Text>}
       {note && <Text accessibilityRole="alert" style={ty.small}>{note}</Text>}
-      {shown.outfits.length > 0 && spent !== shown.set_id && <Button title="Another set" tone="secondary" disabled={busy} onPress={() => void another()} />}
+      {away && <Shut />}
+      {!away && shown.outfits.length > 0 && spent !== shown.set_id && <Button title="Another set" tone="secondary" disabled={busy} onPress={() => void another()} />}
     </View>
   );
 }
@@ -128,6 +139,7 @@ export const opinionLine = (o: Opinion) => `Second opinion: ${verdictWord(o.verd
 /** The local verdict, with Bought, Skipped and the second opinion, which only this tap asks for. */
 export function VerdictView({ check }: { check: VerdictCard }) {
   const { api } = useSession();
+  const away = useAway();
   const [opinion, setOpinion] = useState<Opinion | null>(null);
   const [decided, setDecided] = useState<string | null>(null);
   const { busy, note, setNote, once } = useOnce();
@@ -154,7 +166,9 @@ export function VerdictView({ check }: { check: VerdictCard }) {
       {opinion && <Text style={ty.body}>{opinionLine(opinion)}</Text>}
       {check.demo && <Text style={ty.caption}>(demo data)</Text>}
       {note && <Text accessibilityRole="alert" style={ty.small}>{note}</Text>}
-      {decided ? (
+      {away ? (
+        <Shut />
+      ) : decided ? (
         <Text style={ty.muted}>{`Noted: ${decided}.`}</Text>
       ) : (
         <>
@@ -162,7 +176,7 @@ export function VerdictView({ check }: { check: VerdictCard }) {
           <Button title="Skipped" tone="secondary" disabled={busy} onPress={() => void decide("skipped")} />
         </>
       )}
-      {!opinion && (
+      {!away && !opinion && (
         <>
           <Button title="Second opinion" disabled={busy} onPress={() => void ask()} />
           <Text style={ty.caption}>Sends your profile and these photos to a cloud model.</Text>

@@ -1,8 +1,9 @@
 """Invites (Arnav only). Asking makes an approval; approving makes the invite; the link is made
 when he asks to see it, and only its hash is kept. A person exists only once the link is used.
 
-The sign-in itself is Authentik's, in milestone 13: joining gives nothing to sign in with."""
+The sign-in itself is Authentik's. Joining binds the signed-in account to the invited person."""
 
+import asyncio
 import base64
 import hashlib
 import io
@@ -13,15 +14,15 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 import segno
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from yeti import policy
-from yeti.auth import User, current_user, require_owner
+from yeti.auth import User, current_user, require_owner, token_claims
 from yeti.connectors.base import NeedsApproval, Refused, Risk, ToolResult
 from yeti.policy import Call
 from yeti.removal import export_link
-from yeti.schemas import Area
+from yeti.schemas import Area, PersonOut
 
 log = logging.getLogger("yeti.people")
 LASTS = timedelta(hours=24)
@@ -120,13 +121,26 @@ async def changeable(app, person_id: UUID) -> dict:
     return found
 
 
+# one at a time, or two approvals both pass the check before either writes.
+# shortcut: within one core process; a second process would need it in the UPDATE itself
+_changing = asyncio.Lock()
+
+
 async def change_person(app, given: dict) -> ToolResult:
     person_id = UUID(given["person_id"])
-    found = await changeable(app, person_id)
-    grants = None
-    if given["add"] or given["remove"]:  # applied to what they have now, not when it was asked
-        grants = sorted((set(found["grants"]) - set(given["remove"])) | set(given["add"]))
-    await app.state.access.update_person(person_id, given["fields"], grants, UUID(given["user_id"]))
+    async with _changing:
+        found = await changeable(app, person_id)
+        # a card asked before versions were stored has none, and is refused with the rest
+        if given.get("version") != PersonOut(**found).version:
+            raise Refused(
+                f"{found['display_name']} changed since this was asked, so nothing was changed."
+                " Ask again."
+            )
+        grants = None
+        if given["add"] or given["remove"]:
+            grants = sorted((set(found["grants"]) - set(given["remove"])) | set(given["add"]))
+        by = UUID(given["user_id"])
+        await app.state.access.update_person(person_id, given["fields"], grants, by)
     return ToolResult(f"Changed {found['display_name']}.", False)
 
 
@@ -134,9 +148,15 @@ async def remove_person(app, given: dict) -> ToolResult:
     person_id = UUID(given["person_id"])
     found = await changeable(app, person_id)
     await app.state.access.remove_person(person_id)
-    log.info("Removed a person; export link %s", export_link(found))  # no name in the log
+    link = export_link(app.state.settings.yeti_web_url)
+    log.info("Removed a person; their export is at %s", link)  # no name in the log
     name = found["display_name"]
-    return ToolResult(f"{name} is removed. Their data is deleted in 7 days.", False)
+    # Q78: YETI has no admin access to Authentik, so the account is the owner's to disable
+    return ToolResult(
+        f"{name} is removed. Their data is deleted in 7 days. "
+        "Then, or once they have their export, disable their Authentik account.",
+        False,
+    )
 
 
 async def restore_person(app, given: dict) -> ToolResult:
@@ -188,10 +208,22 @@ def make_router(app) -> APIRouter:
         return InviteLink(url=url, qr=qr_of(url))
 
     @router.post("/v1/join")
-    async def join(body: JoinIn) -> Joined:
-        """No sign-in: the token is the whole proof. Every refusal reads the same."""
+    async def join(body: JoinIn, request: Request) -> Joined:
+        """The invite link's token says who is joining; the Authentik access token says which
+        account. Every refusal of a link reads the same. Never makes anyone the owner. Only the
+        dev login may join with no account."""
+        claims = None
+        if "authorization" in request.headers or not st.settings.dev_login_enabled:
+            claims = await token_claims(request)
+            account = await st.users.by_sub(claims.sub)
+            if account and account.removed_at:
+                raise HTTPException(401, "Sign in first")
         got = await st.access.redeem_invite(
-            digest(body.token), st.settings.yeti_personality_default, st.clock()
+            digest(body.token),
+            st.settings.yeti_personality_default,
+            st.clock(),
+            sub=claims.sub if claims else None,
+            email=claims.email if claims and claims.email_verified else None,
         )
         if got is None:
             raise HTTPException(404, NO_LINK)

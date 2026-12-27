@@ -55,12 +55,22 @@ def propose(client, headers, definition, routine=None):
     return client.post("/v1/home/routines", json=body, headers=headers)
 
 
+def key_of(client, headers):
+    """This person's passkey, registered once: with a real sign-in a second one waits for the
+    first to approve it."""
+    keys = client.__dict__.setdefault("passkeys_by_role", {})
+    role = headers["X-Dev-User"]
+    if role not in keys:
+        keys[role] = register(client, headers)
+    return keys[role]
+
+
 def save(client, headers, definition, approver=None, routine=None):
     """Propose, then sign it with the approver's own passkey."""
     asked = propose(client, headers, definition, routine)
     assert asked.status_code == 201, asked.text
     signer = approver or headers
-    done = decide(client, signer, asked.json()["approval_id"], register(client, signer))
+    done = decide(client, signer, asked.json()["approval_id"], key_of(client, signer))
     assert done.status_code == 200 and done.json()["ran"], done.text
     assert done.json()["approval"]["outcome"] == "ran", done.json()
     return listing(client, headers)["routines"][-1]["id"]
@@ -88,7 +98,7 @@ def test_your_own_room_is_saved_by_your_own_device_and_nothing_before(house):
     assert listing(client, ARNAV)["routines"] == []  # a request saves nothing
     (card,) = pending(client, ARNAV)
     assert card["category"] == "own"
-    for words in ("every day at 22:30", "Bedroom Lamp", "30%", "darkorange", "00:00"):
+    for words in ("every day at 22:30 Dublin", "Bedroom Lamp", "30%", "darkorange", "00:00 Dublin"):
         assert words in card["summary"]
     tick(st, AT)
     assert lamp(client)[0] == "off"
@@ -101,7 +111,7 @@ def test_your_own_room_is_saved_by_your_own_device_and_nothing_before(house):
             ).status_code
             == 403
         )
-    decide(client, ARNAV, card["id"], register(client, ARNAV))
+    decide(client, ARNAV, card["id"], key_of(client, ARNAV))
     (saved,) = listing(client, ARNAV)["routines"]
     assert (saved["scope"], saved["enabled"]) == ("own", True)
 
@@ -114,7 +124,7 @@ def test_a_shared_room_waits_for_arnav_or_a_house_routines_grantee(house):
     assert (card["category"], card["area"]) == ("shared_house", "house_routines")
     assert pending(client, MARCO) == []  # Marco can't approve his own
     assert listing(client, MARCO)["waiting"][0]["summary"] == card["summary"]
-    done = decide(client, ARNAV, card["id"], register(client, ARNAV))
+    done = decide(client, ARNAV, card["id"], key_of(client, ARNAV))
     assert done.json()["approval"]["outcome"] == "ran"
     assert listing(client, MARCO)["routines"][0]["scope"] == "house"
 
@@ -173,7 +183,7 @@ def test_approval_activates_exactly_what_was_shown(house):
     loud = wind_down(steps=[{"device": "Bedroom Lamp", "action": "set", "brightness": 90}])
     first = propose(client, ARNAV, quiet, rid).json()["approval_id"]
     second = propose(client, ARNAV, loud, rid).json()["approval_id"]  # replaces the first
-    key = register(client, ARNAV)
+    key = key_of(client, ARNAV)
     stale = client.get(f"/v1/approvals/{first}/challenge?decision=approve", headers=ARNAV)
     assert stale.status_code != 200 or decide(client, ARNAV, first, key).json()["ran"] is False
     (saved,) = listing(client, ARNAV)["routines"]
@@ -212,7 +222,7 @@ def test_a_time_missed_while_down_is_skipped_and_logged(house):
     tick(st, AT + timedelta(hours=1))
     assert lamp(client)[0] == "off"
     (turn,) = [t for t in access.turns.values() if t["channel"] == "routine"]
-    assert "YETI wasn't running at 22:30" in turn["reply_text"]
+    assert "YETI wasn't running at 22:30 Dublin" in turn["reply_text"]
     assert turn["data_class"] == "personal"
 
 
@@ -220,7 +230,7 @@ def test_a_room_that_changes_while_the_approval_waits_saves_nothing(house):
     client, st, users, access, room = house
     card = propose(client, ARNAV, wind_down()).json()["approval_id"]
     client.patch(f"/v1/home/rooms/{room}", json={"private_to": None}, headers=ARNAV)
-    done = decide(client, ARNAV, card, register(client, ARNAV))
+    done = decide(client, ARNAV, card, key_of(client, ARNAV))
     assert done.json()["approval"]["outcome"] == "failed"
     assert listing(client, ARNAV)["routines"] == []
 
@@ -463,7 +473,7 @@ def test_approving_a_change_to_a_deleted_routine_does_not_bring_it_back(house):
     rid = save(client, ARNAV, wind_down())
     card = propose(client, ARNAV, wind_down(name="Later"), rid).json()["approval_id"]
     client.delete(f"/v1/home/routines/{rid}", headers=ARNAV)
-    done = decide(client, ARNAV, card, register(client, ARNAV))
+    done = decide(client, ARNAV, card, key_of(client, ARNAV))
     assert done.json()["approval"]["outcome"] == "failed"
     assert listing(client, ARNAV)["routines"] == []
 
@@ -518,7 +528,7 @@ def test_a_private_room_of_someone_else_is_theirs_alone_to_approve(house):
     ask = {"params": {"decision": "approve"}}
     url = f"/v1/approvals/{card}/challenge"
     assert client.get(url, headers=ARNAV, **ask).status_code == 403
-    assert decide(client, MARCO, card, register(client, MARCO)).json()["ran"]
+    assert decide(client, MARCO, card, key_of(client, MARCO)).json()["ran"]
     assert listing(client, PRIYA)["routines"][0]["scope"] == "house"
 
 
@@ -581,7 +591,7 @@ def test_a_late_trigger_that_is_not_a_clock_time_does_not_blame_downtime(house):
     woke(st, users, AT)
     tick(st, AT + timedelta(minutes=20))
     (turn,) = runs_of(access)
-    assert turn["reply_text"] == "Skipped: its time (22:30) had already passed."
+    assert turn["reply_text"] == "Skipped: its time (22:30 Dublin) had already passed."
 
 
 # --- how long a routine waits, and what is never stored or shown (Q55, Q56) ---------------
@@ -608,7 +618,7 @@ def test_other_approvals_keep_ten_minutes(house):
 def test_a_lapsed_routine_never_runs(house):
     client, st, *_ = house
     card = propose(client, MARCO, wind_down(steps=KITCHEN)).json()["approval_id"]
-    passkey = register(client, ARNAV)
+    passkey = key_of(client, ARNAV)
     url = f"/v1/approvals/{card}/challenge"
     challenge = client.get(url, params={"decision": "approve"}, headers=ARNAV).json()
     st.approvals.now = lambda: datetime.now(UTC) + timedelta(hours=24, seconds=1)
@@ -629,7 +639,7 @@ def test_a_person_gone_while_their_routine_waits_gets_nothing_saved(house, gone)
         remove_person(client, marco)
     else:
         set_person(client, marco, {"role": "guest"})
-    done = decide(client, ARNAV, card, register(client, ARNAV))
+    done = decide(client, ARNAV, card, key_of(client, ARNAV))
     assert done.json()["approval"]["outcome"] == "failed"
     assert st.home_routines.store.routines == {}
 
@@ -673,7 +683,7 @@ def test_the_card_is_what_the_approval_holds(house):
     assert card["approval_id"] == waiting["id"] and card["summary"] == waiting["summary"]
     held = waiting["action"]["input"]
     assert card["definition"] == held["definition"] and card["routine_id"] == held["routine_id"]
-    done = decide(client, ARNAV, card["approval_id"], register(client, ARNAV))
+    done = decide(client, ARNAV, card["approval_id"], key_of(client, ARNAV))
     assert done.json()["approval"]["outcome"] == "ran"
     (saved,) = listing(client, ARNAV)["routines"]
     assert saved["definition"] == card["definition"] and saved["id"] == card["routine_id"]
@@ -694,7 +704,7 @@ def test_an_edit_replaces_the_waiting_one_with_no_expired_notice(house):
     again = propose(client, ARNAV, later, card["routine_id"])  # Edit, before anything is saved
     assert again.status_code == 201, again.text
     assert [c["id"] for c in pending(client, ARNAV)] == [again.json()["approval_id"]]
-    decide(client, ARNAV, again.json()["approval_id"], register(client, ARNAV))
+    decide(client, ARNAV, again.json()["approval_id"], key_of(client, ARNAV))
     (saved,) = listing(client, ARNAV)["routines"]
     assert (saved["id"], saved["definition"]["name"]) == (card["routine_id"], "Later")
     st.approvals.now = lambda: datetime.now(UTC) + timedelta(hours=25)
@@ -708,7 +718,7 @@ def test_only_the_newest_of_two_changes_can_be_saved(house):
     first = propose(client, ARNAV, wind_down(name="A"), rid).json()["approval_id"]
     second = propose(client, ARNAV, wind_down(name="B"), rid).json()["approval_id"]
     assert [c["id"] for c in pending(client, ARNAV)] == [second]
-    key = register(client, ARNAV)
+    key = key_of(client, ARNAV)
     decide(client, ARNAV, second, key)
     old = client.get(f"/v1/approvals/{first}/challenge?decision=approve", headers=ARNAV)
     assert old.status_code != 200 or decide(client, ARNAV, first, key).json()["ran"] is False

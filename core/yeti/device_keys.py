@@ -17,10 +17,12 @@ A decision is signed in three steps:
 Every failure is one `BadProof`, so a caller learns nothing about which part was wrong.
 """
 
+import asyncio
 import base64
 import hmac
 import json
 import secrets
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -33,6 +35,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from yeti.approvals import BadProof
 from yeti.auth import User
 from yeti.live import Bus
+from yeti.reach import reaches_others
 
 CHALLENGE_SECONDS = 120
 FIRST_METHOD_MINUTES = 10
@@ -86,6 +89,24 @@ def parse(device_id: UUID, platform: str, text: str, status: str = "active") -> 
 SIGN_IN_DAYS = 7
 
 
+ADD_STALE = "Sign out and in again, then add this within 10 minutes of signing in."
+REMOVE_STALE = "Sign in again, then remove this within 10 minutes of signing in."
+
+
+class StaleSignIn(Exception):
+    """A change to approval methods that needs a sign-in in the last ten minutes."""
+
+    def __init__(self, words: str = ADD_STALE):
+        super().__init__(words)
+        self.words = words
+
+
+def code_of(device_id: UUID) -> str:
+    """Shown on the approval card and on the device being added, so a key put in its place by
+    someone else is told apart."""
+    return str(device_id)[:4].upper()
+
+
 class DeviceKeys:
     def __init__(self, store, bus: Bus, approvals=None, outbox=None, live=None, clock=None):
         self._store = store
@@ -94,6 +115,13 @@ class DeviceKeys:
         self.outbox = outbox
         self.live = live
         self.clock = clock or (lambda: datetime.now(UTC))
+        # one registration at a time for a person, or two "first" methods both start active.
+        # shortcut: in this process only, a database lock if core ever runs as two
+        self.locks: defaultdict[UUID, asyncio.Lock] = defaultdict(asyncio.Lock)
+
+    @staticmethod
+    def _removed_slot(user_id: UUID) -> str:
+        return f"device:removed:{user_id}"
 
     @staticmethod
     def _slot(approval_id: UUID, decision: str, device_id: UUID) -> str:
@@ -110,16 +138,48 @@ class DeviceKeys:
             self._sign_in_slot(user.id), self.clock().isoformat(), SIGN_IN_DAYS * 86400
         )
 
+    def _fresh(self, auth_time: datetime | None) -> bool:
+        if auth_time is None:
+            return False
+        age = self.clock() - auth_time
+        return -timedelta(seconds=60) <= age <= timedelta(minutes=FIRST_METHOD_MINUTES)
+
+    async def status_for(self, user: User, *, auth_time: datetime | None, token: bool) -> str:
+        """What a new approval method starts as. The person's first is `active` if they signed in
+        within the last 10 minutes; anything after it is `pending` until an approval. With a real
+        token, a first one that is not fresh is refused: nothing could ever approve it. The dev
+        login keeps no session, so its sign-in time is the one `signed_in` noted."""
+        if token and user.role == "guest":
+            raise BadProof
+        if token and auth_time and (raw := await self._bus.get(self._removed_slot(user.id))):
+            # a sign-in from before a removal can't start again: a stolen token could otherwise
+            # delete the person's phone and put its own in as the first
+            if auth_time <= datetime.fromisoformat(raw):
+                auth_time = None
+        if not token and auth_time is None:
+            if raw := await self._bus.get(self._sign_in_slot(user.id)):
+                auth_time = datetime.fromisoformat(raw)
+        first = not (
+            await self._store.passkeys_of(user.id) or await self._store.phone_keys_of(user.id)
+        )
+        if first and self._fresh(auth_time):
+            return "active"
+        if first and token:
+            raise StaleSignIn
+        return "pending"
+
     async def register(
-        self, user: User, platform: str, public_key: str, *, auth_time: datetime | None = None
+        self,
+        user: User,
+        platform: str,
+        public_key: str,
+        *,
+        auth_time: datetime | None = None,
+        token: bool = False,
     ) -> tuple[UUID, str]:
-        """Register a phone key.
-        - First method: no passkey and no active phone, and the person signed in within the last 10
-          minutes -> active at once. With no sign-in on record the window counts as closed.
-        - Otherwise it starts `pending` and an `add_device` approval is made. Only the person's
-          passkey or another active phone of theirs can decide it.
-        A pending key of the same platform that was never approved is dropped: one at a time.
-        Returns (device_id, status).
+        """Register a phone key. `token`: signed in with an access token, whose `auth_time` is
+        then the only sign-in time there is. A pending key of the same platform that was never
+        approved is dropped: one at a time. Returns (device_id, status).
         """
         if user.id is None or user.role == "guest" or platform not in PLATFORMS:
             raise BadProof
@@ -128,24 +188,28 @@ class DeviceKeys:
         except (ValueError, TypeError):
             raise BadProof from None
 
-        if auth_time is None and (raw := await self._bus.get(self._sign_in_slot(user.id))):
-            auth_time = datetime.fromisoformat(raw)
-        recent = auth_time is not None and (self.clock() - auth_time) <= timedelta(
-            minutes=FIRST_METHOD_MINUTES
-        )
-        first = not (
-            await self._store.passkeys_of(user.id) or await self._store.phone_keys_of(user.id)
-        )
-        status = "active" if first and recent else "pending"
+        async with self.locks[user.id]:
+            status = await self.status_for(user, auth_time=auth_time, token=token)
 
-        for p in await self._store.phones(user.id):
-            if p["status"] == "pending" and p["platform"] == platform:
-                await self._store.remove_phone(p["id"])
-        device_id = await self._store.add_phone_key(user.id, platform, stored(point), status=status)
+            for p in await self._store.phones(user.id):
+                if p["status"] == "pending" and p["platform"] == platform:
+                    await self._store.remove_phone(p["id"])
+            device_id = await self._store.add_phone_key(
+                user.id, platform, stored(point), status=status
+            )
 
-        dev_name = "iPhone" if platform == "ios" else "Android phone"
+        await self.added(user, device_id, platform, status)
+        return device_id, status
+
+    async def added(self, user: User, device_id: UUID, platform: str, status: str) -> None:
+        """Ask for the approval a pending method needs, and tell the person either way."""
+        dev_name = {"ios": "iPhone", "android": "Android phone", "web": "browser"}[platform]
         if status == "pending" and self.approvals:
-            summary = f"Use a new {dev_name} for approvals?"
+            # the key this one replaced is gone, so its card goes too
+            for old in await self.approvals.store.asked_by(user.id, "devices", self.clock()):
+                if old.action["input"].get("platform") == platform:
+                    await self.approvals.withdraw(user, old)
+            summary = f"Use a new {dev_name} for approvals? Code {code_of(device_id)}."
             need = SimpleNamespace(
                 summary=summary,
                 action={
@@ -173,9 +237,9 @@ class DeviceKeys:
                 },
             )
         await self._announce(
-            user.id, f"A new {dev_name} was added for approvals. Not you? Remove it in Settings."
+            user.id,
+            f"A new {dev_name} was added for approvals. Not you? Remove it in Settings.",
         )
-        return device_id, status
 
     async def _announce(self, user_id: UUID, text: str) -> None:
         """Every add and removal is told on the web (a notice toast), to the person's other phones
@@ -236,28 +300,53 @@ class DeviceKeys:
         await self._store.touch_device(device_id)
         return device_id
 
-    async def activate(self, device_id: UUID, user_id: UUID) -> None:
+    async def activate(self, device_id: UUID, user_id: UUID) -> bool:
         """Activate a pending key, which then replaces the person's old active phone of that
         platform. A key that is not pending, or is someone else's, is left alone."""
-        mine = await self._store.phones(user_id)
-        if not any(p["id"] == device_id and p["status"] == "pending" for p in mine):
-            return
-        await self._store.activate_phone_key(device_id, user_id)
+        async with self.locks[user_id]:  # a removal can't land between the check and the write
+            if not await self._store.activate_passkey(device_id, user_id):
+                mine = await self._store.phones(user_id)
+                if not any(p["id"] == device_id and p["status"] == "pending" for p in mine):
+                    return False
+                await self._store.activate_phone_key(device_id, user_id)
         if self.live:
             await self.live.emit(
                 [user_id],
                 {"type": "device.activated", "device_id": str(device_id)},
             )
+        return True
 
-    async def remove(self, device_id: UUID, by: User) -> None:
-        """Remove a phone key."""
-        owner = await self._store.phone_owner(device_id)
-        if owner is None or (owner != by.id and by.role != "owner"):
-            return
-        await self._store.remove_phone(device_id)
+    async def remove(
+        self,
+        device_id: UUID,
+        by: User,
+        *,
+        auth_time: datetime | None = None,
+        token: bool = False,
+        web: bool = False,
+    ) -> bool:
+        """Remove a phone key, or with `web` a passkey: your own, or anyone's for Arnav. With a
+        token it needs a fresh sign-in, so an old stolen one can't strip devices. False: no such
+        device for this person."""
+        find = self._store.passkey_owner if web else self._store.phone_owner
+        owner = await find(device_id)
+        if owner is None or (owner != by.id and not reaches_others(by)):
+            return False
+        if token and not self._fresh(auth_time):
+            raise StaleSignIn(REMOVE_STALE)
+        ttl = (FIRST_METHOD_MINUTES + 2) * 60  # as long as an older sign-in could count as fresh
+        # never between a registration's "may this start active?" and its insert
+        async with self.locks[owner]:
+            # noted first: if this fails, the device stays
+            await self._bus.set(self._removed_slot(owner), self.clock().isoformat(), ttl)
+            await (self._store.remove_passkey if web else self._store.remove_phone)(device_id)
         if self.live:
             await self.live.emit(
                 [owner],
                 {"type": "device.removed", "device_id": str(device_id)},
             )
-        await self._announce(owner, "A phone was removed from approvals. Not you? Check Settings.")
+        what = "browser" if web else "phone"
+        await self._announce(
+            owner, f"A {what} was removed from approvals. Not you? Check Settings."
+        )
+        return True

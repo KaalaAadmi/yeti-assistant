@@ -1,12 +1,12 @@
 [project]
 name = "yeti-discord"
 version = "0.1.0"
-requires-python = ">=3.13"
+requires-python = "==3.13.*"
 dependencies = [
     "discord-py>=2.7.1",
     "websockets>=17.4",  # the live status stream from core (WS /v1/events)
     "yeti-core",
-]  # the bot reads its token through core's credentials loader
+]  # for the heartbeat, log redaction and settings types
 
 [dependency-groups]
 dev = ["pytest", "pytest-asyncio", "ruff"]

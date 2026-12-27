@@ -7,7 +7,7 @@ Rules:
   not there. If a part is missing, leave it out.
 - Write every event title and every reminder exactly as given, inside double square brackets, for
   example [[Team standup]]. Do not put anything else in double brackets.
-- Keep every time and number exactly as the data has it.
+- Keep every time and number exactly as the data has it. A time the data calls Dublin stays "08:50 Dublin".
 - About 80 words at most, plain text, no list, no markdown, no emoji.
 - Order: weather and any warning, then the calendar, then the office day (leave-by and the week's
   count), then reminders, then headlines if there are any.

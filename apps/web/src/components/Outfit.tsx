@@ -4,6 +4,7 @@ import { Check, Shirt } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { api } from "@/api/client";
+import { Shut } from "./Away";
 import { usePhoto } from "@/usePhoto";
 import type { components, VerdictCard } from "@yeti/api-client";
 
@@ -56,7 +57,7 @@ function useOnce() {
 }
 
 /** A set of outfits: on the Wardrobe page, on Today and under a chat reply. */
-export function Outfit({ role, outfit }: { role: string; outfit: OutfitSet }) {
+export function Outfit({ role, outfit, away }: { role: string; outfit: OutfitSet; away?: boolean }) {
   // "Another set" shows the new one in place, until the server sends a different set
   const [moved, setMoved] = useState<{ from: number; set: OutfitSet } | null>(null);
   const shown = moved?.from === outfit.set_id ? moved.set : outfit;
@@ -93,15 +94,16 @@ export function Outfit({ role, outfit }: { role: string; outfit: OutfitSet }) {
             {o.collage ? <Collage role={role} file={o.collage} names={names} /> : <div className="garments">{o.items.map((i) => <ItemPhoto key={i.id} role={role} id={i.id} name={i.name} />)}</div>}
             <p><strong>{o.rank}.</strong> {names}</p>
             {o.why && <p className="muted">{o.why}</p>}
-            <div className="acts">
+            {!away && <div className="acts">
               <button type="button" className="primary" disabled={busy || worn.includes(o.suggestion_id)} onClick={() => void wore(o.suggestion_id)}><Check size={16} aria-hidden="true" />{worn.includes(o.suggestion_id) ? "Worn" : "Wore this"}</button>
-            </div>
+            </div>}
           </section>
         );
       })}
       {shown.demo && <span className="demo">(demo data)</span>}
       {note && <p role="status" className="muted">{note}</p>}
-      {shown.outfits.length > 0 && spent !== shown.set_id && (
+      {away && <Shut />}
+      {!away && shown.outfits.length > 0 && spent !== shown.set_id && (
         <div className="acts">
           <button type="button" disabled={busy} onClick={() => void another()}>Another set</button>
         </div>
@@ -123,7 +125,7 @@ export function OpinionLine({ opinion }: { opinion: Opinion }) {
 }
 
 /** The local verdict, with Bought, Skipped and the second opinion, which only this tap asks for. */
-export function Verdict({ role, check }: { role: string; check: Omit<VerdictCard, "kind" | "text"> }) {
+export function Verdict({ role, check, away }: { role: string; check: Omit<VerdictCard, "kind" | "text">; away?: boolean }) {
   const [opinion, setOpinion] = useState<Opinion | null>(null);
   const [decided, setDecided] = useState<string | null>(null);
   const { busy, note, setNote, once } = useOnce();
@@ -150,7 +152,9 @@ export function Verdict({ role, check }: { role: string; check: Omit<VerdictCard
       {opinion && <OpinionLine opinion={opinion} />}
       {check.demo && <span className="demo">(demo data)</span>}
       {note && <p role="status" className="muted">{note}</p>}
-      {decided ? (
+      {away ? (
+        <Shut />
+      ) : decided ? (
         <p role="status" className="muted">Noted: {decided}.</p>
       ) : (
         <div className="acts">
@@ -158,7 +162,7 @@ export function Verdict({ role, check }: { role: string; check: Omit<VerdictCard
           <button type="button" disabled={busy} onClick={() => void decide("skipped")}>Skipped</button>
         </div>
       )}
-      {!opinion && (
+      {!away && !opinion && (
         <div className="stack">
           <button type="button" disabled={busy} onClick={() => void ask()}>Second opinion</button>
           <p className="muted">Sends your profile and these photos to a cloud model.</p>

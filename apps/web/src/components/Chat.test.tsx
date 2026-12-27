@@ -94,3 +94,13 @@ test("a web answer shows its sources as chips and its links open in the browser"
   }
   expect(screen.getAllByRole("link")).toHaveLength(2);
 });
+
+test("the greeting is the house's time of day, not the device's", async () => {
+  vi.stubEnv("TZ", "Asia/Kolkata");
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-06-14T08:00:00Z")); // 09:00 in Dublin, 13:30 in Kolkata
+  render(<Chat me={{ role: "owner", name: "Arnav" }} />);
+  expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent(/^Morning, Arnav/);
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});

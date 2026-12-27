@@ -1,23 +1,35 @@
 """YETI's own settings, loaded from `.env` in the repo root whatever the working folder."""
 
+import os
+from ipaddress import IPv4Address, IPv6Address
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import urlsplit
 
 from pydantic import Field, PrivateAttr, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+from yeti.net import is_tailscale
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ENV_FILE = REPO_ROOT / ".env"
 
 CsvList = Annotated[list[str], NoDecode]
+AddressList = Annotated[list[IPv4Address | IPv6Address], NoDecode]
 
 
 class MissingSetting(ValueError):
     """A setting that is required only in some environments (so not a plain required field)."""
 
 
+class BadSetting(ValueError):
+    """A setting core refuses to run with. The message names it."""
+
+
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=ENV_FILE, env_ignore_empty=True, extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=ENV_FILE, env_ignore_empty=True, extra="ignore", hide_input_in_errors=True
+    )
 
     # A typo such as "prod" fails start-up instead of silently enabling fake connectors.
     yeti_env: Literal["development", "production"] = "development"
@@ -56,8 +68,19 @@ class Settings(BaseSettings):
     model_timeout_writer: Annotated[float, Field(gt=0)] = 300
     model_timeout_vision: Annotated[float, Field(gt=0)] = 120
 
-    oidc_issuer_url: str | None = None
+    oidc_issuer_url: str | None = None  # exactly as the token's `iss`, trailing slash and all
     oidc_client_id: str | None = None
+    # Where core reads the signing keys, when not through the issuer's discovery (an inside name).
+    oidc_jwks_url: str | None = None
+    yeti_owner_email: str | None = None  # who becomes the first owner; unused once there is one
+    # Caddy's one address. Only its X-Forwarded-For is believed.
+    yeti_trusted_proxy: IPv4Address | IPv6Address | None = None
+    # cloudflared's one address. Only from there is CF-Connecting-IP believed, for the rate limit.
+    yeti_tunnel_address: IPv4Address | IPv6Address | None = None
+
+    # Who else may call the box's routes, one address each: the bot and the address the
+    # host's own callers arrive from (Docker's gateway). Core's loopback always may.
+    yeti_box_callers: AddressList = []
 
     webauthn_rp_id: str = "localhost"
     webauthn_rp_name: str = "YETI"
@@ -67,7 +90,6 @@ class Settings(BaseSettings):
     ha_webhook_secret: str | None = (
         None  # off (404) until set; Home Assistant's rest_command sends it
     )
-    yeti_core_url: str = "http://127.0.0.1:8000"
     google_redirect_uri: str = (
         "http://localhost:8000/v1/connect/google/callback"  # as in Google Cloud
     )
@@ -78,12 +100,11 @@ class Settings(BaseSettings):
     apns_bundle_id: str = "dev.yeti.assistant"
     apns_sandbox: bool = False  # true for a development build, whose tokens Apple's sandbox knows
 
-    discord_guild_id: str | None = None
-    discord_owner_id: str | None = None
-    discord_allowed_channel_ids: CsvList = []
-    discord_always_answer_channel_ids: CsvList = []
-    discord_allow_dms: bool = True
+    discord_owner_id: str | None = None  # the bot's other settings are its own
 
+    # Hosts core will fetch a media poster from. Only TMDB's is in Sherpa's own code; the others
+    # are whatever the *arr apps hand back, and core logs each one it refuses.
+    poster_hosts: CsvList = ["image.tmdb.org"]
     searxng_url: str | None = None
     # The page fetcher refuses these names and everything under them.
     web_fetch_blocked_domains: CsvList = ["arnavbhattacharya.com"]
@@ -106,10 +127,10 @@ class Settings(BaseSettings):
     @field_validator(
         "yeti_allowed_origins",
         "connectors_live",
-        "discord_allowed_channel_ids",
-        "discord_always_answer_channel_ids",
         "tfi_stop_ids",
         "web_fetch_blocked_domains",
+        "poster_hosts",
+        "yeti_box_callers",
         mode="before",
     )
     @classmethod
@@ -137,18 +158,47 @@ class Settings(BaseSettings):
                 raise MissingSetting("LITELLM_API_KEY")
             self.yeti_web_url = self.yeti_web_url or "http://localhost:3000"
             return self
-        if not self.yeti_web_url:
-            raise MissingSetting("YETI_WEB_URL")
+        if os.geteuid() == 0:  # the compose file's user is Arnav's to fill in
+            raise BadSetting("core must not run as root: YETI_UID is the vault owner's number")
+        if self.yeti_dev_login:  # refused, not ignored: whoever set it expects it to work
+            raise BadSetting("YETI_DEV_LOGIN must be off in production")
+        for name, value in (
+            ("YETI_WEB_URL", self.yeti_web_url),
+            ("OIDC_ISSUER_URL", self.oidc_issuer_url),
+            ("OIDC_CLIENT_ID", self.oidc_client_id),
+            ("YETI_TRUSTED_PROXY", str(self.yeti_trusted_proxy or "")),
+            ("YETI_TUNNEL_ADDRESS", str(self.yeti_tunnel_address or "")),
+            ("YETI_BOX_CALLERS", " ".join(map(str, self.yeti_box_callers))),
+        ):
+            if not (value or "").strip():
+                raise MissingSetting(name)
+        # a box caller is trusted for what it is, so it is never anything that relays for others
+        relays = {self.yeti_trusted_proxy, self.yeti_tunnel_address}
+        for caller in (getattr(a, "ipv4_mapped", None) or a for a in self.yeti_box_callers):
+            if caller in relays or is_tailscale(caller):
+                raise BadSetting(
+                    "YETI_BOX_CALLERS holds the proxy, the tunnel or a Tailscale address"
+                )
+        # the keys that check every sign-in are found through the issuer
+        if not self.oidc_issuer_url.startswith("https://"):
+            raise BadSetting("OIDC_ISSUER_URL must be an https address in production")
+        # a passkey is tied to the name it was made on
+        name_ = (self.webauthn_rp_id or "").lower()
+        if "." not in name_ or name_.replace(".", "").isdigit():
+            raise BadSetting("WEBAUTHN_RP_ID must be the house's own name in production")
+        origin = urlsplit(self.webauthn_origin or "")
+        host = origin.hostname or ""
+        if origin.scheme != "https" or not (host == name_ or host.endswith(f".{name_}")):
+            raise BadSetting("WEBAUTHN_ORIGIN must be https on WEBAUTHN_RP_ID in production")
         for name, is_set in (
             ("CONNECTORS_LIVE", bool(self.connectors_live)),
             ("DEV_EMAIL_TO", bool(self.dev_email_to)),
             ("FAKE_TOOL_DELAY_MS", bool(self.fake_tool_delay_ms)),
             ("MEDIA_LIVE_REQUESTS", self.media_live_requests),
-            ("YETI_DEV_LOGIN", self.yeti_dev_login),
         ):
             if is_set:
                 self._ignored_in_production.append(name)
-        self.connectors_live, self.dev_email_to, self.yeti_dev_login = [], None, False
+        self.connectors_live, self.dev_email_to = [], None
         self.fake_tool_delay_ms = 0
         self.media_live_requests = False
         return self
@@ -207,5 +257,8 @@ def load_settings(env_file: Path | None = ENV_FILE) -> Settings:
         ]
         if missing:
             raise SystemExit(f"Missing required setting: {', '.join(missing)}") from None
+        for e in err.errors():
+            if e["type"] == "value_error" and isinstance(e["ctx"]["error"], BadSetting):
+                raise SystemExit(f"Invalid setting: {e['ctx']['error']}") from None
         name = err.errors()[0]["loc"]
         raise SystemExit(f"Invalid setting: {name[0].upper() if name else 'combination'}") from None

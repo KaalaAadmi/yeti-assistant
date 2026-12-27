@@ -2,6 +2,7 @@
 
 import { House, Lightbulb, Lock, Power, ShieldCheck } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { Shut } from "./Away";
 
 import { api } from "@/api/client";
 import type { components } from "@yeti/api-client";
@@ -150,7 +151,8 @@ export function Home({ me }: { me: Me }) {
                 {lockAsks && !room.private_to && <span className="chip warn-chip"><ShieldCheck size={14} /> Lock asks for approval</span>}
               </h2>
 
-              {me.role === "owner" && room.id !== "global" && (
+              {me.away && room.id !== "global" && <Shut />}
+              {!me.away && me.role === "owner" && room.id !== "global" && (
                 <label className="room-admin">
                   Room privacy:{" "}
                   <select value={room.private_to ?? ""} onChange={(e) => void updatePrivacy(room.id, e.target.value || null)}>
@@ -164,7 +166,7 @@ export function Home({ me }: { me: Me }) {
                 </label>
               )}
 
-              {room.private_to && (me.role === "owner" || room.private_to === myId) && (
+              {room.private_to && ((me.role === "owner" && !me.away) || room.private_to === myId) && (
                 <p className="room-admin">
                   Also in this room: {access.length === 0 && <span className="muted">nobody</span>}
                   {access.map((id) => (

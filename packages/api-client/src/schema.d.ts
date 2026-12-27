@@ -119,6 +119,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/auth/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Auth Config
+         * @description How the apps sign in. Unsigned, and nothing in it is secret.
+         */
+        get: operations["auth_config_v1_auth_config_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/chat": {
         parameters: {
             query?: never;
@@ -172,6 +192,26 @@ export interface paths {
         head?: never;
         /** Tick */
         patch: operations["tick_v1_connect_google_calendars_patch"];
+        trace?: never;
+    };
+    "/v1/connect/google/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish
+         * @description Only the person who pressed Connect can finish it. The state is used up either way.
+         */
+        post: operations["finish_v1_connect_google_finish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/connect/google/start": {
@@ -716,6 +756,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export
+         * @description Someone moving out takes their notes and memories: theirs alone, for the 7 days, and
+         *     by their own sign-in. It is the one route that still answers them.
+         */
+        get: operations["export_v1_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/health/connectors": {
         parameters: {
             query?: never;
@@ -926,7 +987,9 @@ export interface paths {
         put?: never;
         /**
          * Join
-         * @description No sign-in: the token is the whole proof. Every refusal reads the same.
+         * @description The invite link's token says who is joining; the Authentik access token says which
+         *     account. Every refusal of a link reads the same. Never makes anyone the owner. Only the
+         *     dev login may join with no account.
          */
         post: operations["join_v1_join_post"];
         delete?: never;
@@ -1106,6 +1169,26 @@ export interface paths {
         };
         /** Media Downloads */
         get: operations["media_downloads_v1_media_downloads_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/media/poster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Media Poster
+         * @description A search result's poster, through core.
+         */
+        get: operations["media_poster_v1_media_poster_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1363,6 +1446,26 @@ export interface paths {
         /** Passkey Options */
         post: operations["passkey_options_v1_passkeys_options_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/passkeys/{device_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Passkey
+         * @description A person removes their own passkey. Arnav can remove anyone's.
+         */
+        delete: operations["remove_passkey_v1_passkeys__device_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2210,6 +2313,15 @@ export interface components {
              */
             approval_id: string;
         };
+        /** AuthConfig */
+        AuthConfig: {
+            /** Client Id */
+            client_id: string | null;
+            /** Dev Login */
+            dev_login: boolean;
+            /** Issuer */
+            issuer: string | null;
+        };
         /**
          * BriefOut
          * @description The stored brief, with the latest legs and running-late state. `text` is null when the
@@ -2527,10 +2639,52 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** ExportMemory */
+        ExportMemory: {
+            /** Source */
+            source: string | null;
+            /** Source At */
+            source_at: string | null;
+            /** Text */
+            text: string;
+        };
+        /** ExportNote */
+        ExportNote: {
+            /** Body */
+            body: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Scope */
+            scope: string;
+            /** Title */
+            title: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** ExportOut */
+        ExportOut: {
+            /** Memories */
+            memories: components["schemas"]["ExportMemory"][];
+            /** Notes */
+            notes: components["schemas"]["ExportNote"][];
+        };
         /** Failed */
         Failed: {
             /** Failed */
             failed: boolean;
+        };
+        /** FinishIn */
+        FinishIn: {
+            /** Code */
+            code: string;
+            /** State */
+            state: string;
         };
         /** Forgotten */
         Forgotten: {
@@ -2720,6 +2874,20 @@ export interface components {
             /** Role */
             role: string;
         };
+        /** LastBackup */
+        LastBackup: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Ok */
+            ok: boolean;
+            /** Ok At */
+            ok_at: string | null;
+            /** Step */
+            step: string | null;
+        };
         /** Leg */
         Leg: {
             /** Alight */
@@ -2804,6 +2972,8 @@ export interface components {
             personality: "composed" | "tired";
             /** Role */
             role: string;
+            /** Via Tailscale */
+            via_tailscale: boolean;
         };
         /** MeSettings */
         MeSettings: {
@@ -3164,8 +3334,14 @@ export interface components {
         };
         /** PasskeyCount */
         PasskeyCount: {
+            /** Code */
+            code?: string | null;
             /** Count */
             count: number;
+            /** Items */
+            items?: components["schemas"]["PasskeyRow"][] | null;
+            /** Pending */
+            pending?: boolean | null;
         };
         /** PasskeyIn */
         PasskeyIn: {
@@ -3173,6 +3349,24 @@ export interface components {
             credential: {
                 [key: string]: unknown;
             };
+        };
+        /** PasskeyRow */
+        PasskeyRow: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "pending";
         };
         /** PastSet */
         PastSet: {
@@ -3256,6 +3450,11 @@ export interface components {
             id: string;
             /** Role */
             role: string;
+            /**
+             * Version
+             * @description What a change to this person is made from: it moves when anything a change sets does.
+             */
+            readonly version: string;
         };
         /** PersonPatch */
         PersonPatch: {
@@ -3265,6 +3464,8 @@ export interface components {
             grants?: ("shared_calendar" | "shared_lists" | "shared_notes" | "house_routines" | "house_devices")[] | null;
             /** Role */
             role?: ("partner" | "flatmate" | "guest") | null;
+            /** Version */
+            version?: string | null;
         };
         /** PhoneKeyIn */
         PhoneKeyIn: {
@@ -3835,6 +4036,7 @@ export interface components {
         };
         /** System */
         System: {
+            backup: components["schemas"]["LastBackup"] | null;
             /** Checks */
             checks: components["schemas"]["Check"][];
             /** Connectors */
@@ -4392,6 +4594,26 @@ export interface operations {
             };
         };
     };
+    auth_config_v1_auth_config_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthConfig"];
+                };
+            };
+        };
+    };
     chat_v1_chat_post: {
         parameters: {
             query?: never;
@@ -4524,9 +4746,44 @@ export interface operations {
             };
         };
     };
-    start_v1_connect_google_start_get: {
+    finish_v1_connect_google_finish_post: {
         parameters: {
             query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FinishIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_v1_connect_google_start_get: {
+        parameters: {
+            query?: {
+                surface?: "web" | "app";
+            };
             header?: {
                 "x-dev-user"?: string | null;
             };
@@ -5485,6 +5742,26 @@ export interface operations {
             };
         };
     };
+    export_v1_export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportOut"];
+                };
+            };
+        };
+    };
     connectors_v1_health_connectors_get: {
         parameters: {
             query?: never;
@@ -6350,6 +6627,39 @@ export interface operations {
             };
         };
     };
+    media_poster_v1_media_poster_get: {
+        parameters: {
+            query: {
+                url: string;
+            };
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     media_requests_v1_media_requests_get: {
         parameters: {
             query?: never;
@@ -7042,6 +7352,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["WebAuthnOptions"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_passkey_v1_passkeys__device_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path: {
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

@@ -21,7 +21,7 @@ let core: ReturnType<typeof fakeCore>;
 
 async function open(role: string, room: S["RoomOut"], myId: string, refuse = false) {
   await SecureStore.setItemAsync("yeti.dev-user", JSON.stringify({ role, name: "X" }));
-  const me: S["MeOut"] = { id: myId, display_name: "X", role, personality: "composed", address: null, discord_linked: false };
+  const me: S["MeOut"] = { id: myId, display_name: "X", role, personality: "composed", address: null, discord_linked: false, via_tailscale: true };
   const ref: S["RoomRef"] = { id: room.id, ha_area_id: room.ha_area_id, name: room.name, private_to: room.private_to, access: [] };
   const change = () => (refuse ? refusal("no", 403) : json(ref));
   core = fakeCore({

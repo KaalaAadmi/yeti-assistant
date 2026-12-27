@@ -53,12 +53,12 @@ test("at launch the token is sent when it changed and not again when it did not"
   mocked.__state.granted = true;
   await start({ "PUT /v1/devices/dev-1/push-token": () => json({ ok: true }) });
   await waitFor(() => expect(pushed()).toHaveLength(1));
-  expect(await SecureStore.getItemAsync("yeti.push-token")).toBe("APNS-TOKEN-1");
+  expect(await SecureStore.getItemAsync("yeti.push-token")).toBe("dev-1:APNS-TOKEN-1");
 });
 
 test("an unchanged token is not sent again", async () => {
   mocked.__state.granted = true;
-  await SecureStore.setItemAsync("yeti.push-token", "APNS-TOKEN-1");
+  await SecureStore.setItemAsync("yeti.push-token", "dev-1:APNS-TOKEN-1");
   await start({ "PUT /v1/devices/dev-1/push-token": () => json({ ok: true }) });
   await waitFor(() => expect(Notifications.addNotificationResponseReceivedListener).toHaveBeenCalled());
   expect(pushed()).toHaveLength(0);
@@ -189,3 +189,9 @@ test("Settings offers to turn notices on when iOS has not allowed them", async (
   await start({ "GET /v1/notices/settings": () => json([]) }, "/settings");
   expect(await screen.findByText("Turn on notices on this iPhone")).toBeTruthy();
 });
+
+test("signing out doesn't wait for a core that never answers", async () => {
+  await start({ "DELETE /v1/devices/dev-1/push-token": () => new Promise<Response>(() => {}), "GET /v1/dev/users": () => json([]) }, "/settings");
+  await fireEvent.press(await screen.findByLabelText("Sign out Arnav"));
+  await screen.findByText("Who's this phone for?", {}, { timeout: 6000 });
+}, 10_000);

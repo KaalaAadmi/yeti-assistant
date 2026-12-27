@@ -11,7 +11,12 @@ OPEN = {
     ("OutboxRow", "buttons"),  # for the Discord bot
 }
 OPEN_ROUTES = {"/v1/dev/routines/{name}/run"}  # development only, no app calls it
-NOT_JSON = {"/v1/voice/speak", "/v1/wardrobe/collages/{file}", "/v1/wardrobe/items/{item_id}/photo"}
+NOT_JSON = {
+    "/v1/voice/speak",
+    "/v1/wardrobe/collages/{file}",
+    "/v1/wardrobe/items/{item_id}/photo",
+    "/v1/media/poster",
+}
 
 
 def loose(schema: dict, components: dict, where: tuple, seen: set) -> list[str]:

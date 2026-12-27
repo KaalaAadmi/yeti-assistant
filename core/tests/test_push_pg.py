@@ -57,3 +57,40 @@ async def test_only_the_first_action_on_a_notice_wins(world):
     assert (
         await pool.fetchval("SELECT count(*) FROM notice_actions WHERE notice_id = $1", notice) == 1
     )
+
+
+async def test_a_push_token_is_on_one_row_and_can_be_taken_off(world):
+    pool, user = world
+    access, old, new = PgAccess(pool), uuid4(), uuid4()
+    token = f"test-{uuid4()}"
+    for device, platform in ((old, "ios"), (new, "android")):  # one active key a platform
+        await pool.execute(
+            "INSERT INTO devices (id, user_id, platform) VALUES ($1, $2, $3)",
+            device,
+            user,
+            platform,
+        )
+
+    async def held():
+        rows = await pool.fetch("SELECT id, push_token FROM devices WHERE user_id = $1", user)
+        return {r["id"]: r["push_token"] for r in rows}
+
+    await access.set_push_token(old, token)
+    await access.set_push_token(new, token)
+    assert await held() == {old: token, new: token}  # the same person's phone, registered twice
+    await access.set_push_token(new, None)  # sign-out names one row, and the handset goes quiet
+    assert await held() == {old: None, new: None}
+    await access.set_push_token(old, token)
+
+    other, theirs = uuid4(), uuid4()
+    await pool.execute(
+        "INSERT INTO users (id, display_name, role) VALUES ($1, 'push-test', 'flatmate')", other
+    )
+    try:
+        await pool.execute(
+            "INSERT INTO devices (id, user_id, platform) VALUES ($1, $2, 'ios')", theirs, other
+        )
+        await access.set_push_token(theirs, token)
+        assert await held() == {old: None, new: None}
+    finally:
+        await pool.execute("DELETE FROM users WHERE id = $1", other)

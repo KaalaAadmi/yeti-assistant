@@ -1,9 +1,12 @@
 import { type ChatEvent, createApi, sendMessage as send } from "@yeti/api-client";
 
-export const CORE_URL = process.env.NEXT_PUBLIC_YETI_CORE_URL ?? "http://127.0.0.1:8000";
+import { CORE_URL } from "./core";
+import { authFetch } from "./session";
+
+export { CORE_URL };
 
 /** The typed client from packages/api-client, pointed at this app's core. `devUser` is sent as X-Dev-User. */
-export const api = (devUser?: string) => createApi(devUser, { baseUrl: CORE_URL });
+export const api = (devUser?: string) => createApi(devUser, { baseUrl: CORE_URL, fetchImpl: authFetch });
 
 export class ApiError extends Error {}
 
@@ -15,5 +18,5 @@ export function sendMessage(
   fetchImpl?: typeof fetch,
   surface?: "voice",
 ): AsyncGenerator<ChatEvent> {
-  return send(devUser, message, conversationId, { baseUrl: CORE_URL, fetchImpl, surface });
+  return send(devUser, message, conversationId, { baseUrl: CORE_URL, fetchImpl: fetchImpl ?? authFetch, surface });
 }

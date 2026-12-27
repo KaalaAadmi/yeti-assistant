@@ -20,7 +20,7 @@ const USERS: S["DevUser"][] = [
   { id: "4", display_name: "Jess", role: "guest" },
 ];
 const APPROVAL: S["ApprovalOut"] = { requested_by: null, approver_id: null, id: "a1", category: "shared_house", area: "house_devices", result: null, summary: "Turn on garage lights", status: "pending", outcome: null, expires_at: "2030-01-01T00:00:00Z" };
-const PERSON: S["PersonOut"] = { id: "p1", display_name: "Marco", email: null, role: "flatmate", grants: [] as string[], discord_linked: false };
+const PERSON: S["PersonOut"] = { id: "p1", display_name: "Marco", email: null, role: "flatmate", grants: [] as string[], version: "v1", discord_linked: false };
 
 type Call = { url: string; method: string; headers: Record<string, string>; body: unknown };
 let calls: Call[];
@@ -41,6 +41,7 @@ async function respond(request: Request): Promise<Response> {
   const json = (body: Body) => new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
   const { pathname } = new URL(request.url);
   const m = request.method;
+  if (pathname === "/v1/auth/config") return json({ dev_login: true, issuer: null, client_id: null });
   if (pathname === "/v1/dev/users") return json(USERS);
   if (pathname === "/v1/approvals") return json([APPROVAL]);
   if (pathname === "/v1/passkeys" && m === "GET") return json({ count: passkeys } satisfies S["PasskeyCount"]);
@@ -51,7 +52,7 @@ async function respond(request: Request): Promise<Response> {
     return json({ approval: { ...APPROVAL, status: "approved", outcome: "ran", result: "Garage lights are on." }, ran: true } satisfies S["DecisionOut"]);
   if (pathname === "/v1/history")
     return json([{ id: "h1", channel: "web", created_at: "2030-01-01T00:00:00Z", data_class: null, input_text: "garage lights", reply_text: null, status: "awaiting_approval", masked: false, used_fake_data: true, user_id: "3", user_name: "Marco", tool_calls: [{ server: "home-assistant", tool: "HassTurnOn", risk: "sensitive", result: "awaiting_approval", approval_id: "a1", approval_status: "pending", created_at: "2030-01-01T00:00:00Z", duration_ms: 1, output_summary: null }] }]);
-  if (pathname === "/v1/me") return json({ id: "3", display_name: "Marco", role: "flatmate", personality: "composed", address: null, discord_linked: discordLinked } satisfies S["MeOut"]);
+  if (pathname === "/v1/me") return json({ id: "3", display_name: "Marco", role: "flatmate", personality: "composed", address: null, discord_linked: discordLinked, via_tailscale: true } satisfies S["MeOut"]);
   if (pathname === "/v1/me/discord" && m === "DELETE") return (discordLinked = false), new Response(null, { status: 204 });
   if (pathname === "/v1/discord/link-requests") return json(linkRequests);
   if (pathname === "/v1/discord/link-requests/r1/challenge") return json({ challenge: "c" });
@@ -62,7 +63,7 @@ async function respond(request: Request): Promise<Response> {
   if (pathname === "/v1/people/discord-blocks") return json(blocks);
   if (pathname === "/v1/people/discord-blocks/d9" && m === "DELETE") return (blocks = []), new Response(null, { status: 204 });
   if (pathname === "/v1/people/p1/discord" && m === "DELETE") return (discordLinked = false), new Response(null, { status: 204 });
-  if (pathname === "/v1/me/settings") return json({ id: "3", display_name: "Marco", role: "flatmate", personality: "tired", address: "Mr Marco", discord_linked: false } satisfies S["MeOut"]);
+  if (pathname === "/v1/me/settings") return json({ id: "3", display_name: "Marco", role: "flatmate", personality: "tired", address: "Mr Marco", discord_linked: false, via_tailscale: true } satisfies S["MeOut"]);
   if (pathname === "/v1/location/shares" || pathname === "/v1/location/shares/p2") {
     if (m === "POST") sharing = true;
     if (m === "DELETE") sharing = false;
@@ -162,7 +163,7 @@ test("only the owner has People; a grant is a PATCH", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "People" }));
   await userEvent.click(await within(await screen.findByRole("table")).findByRole("checkbox", { name: "Devices" }));
   await waitFor(() => expect(calls.some((c) => c.method === "PATCH")).toBe(true));
-  expect(calls.find((c) => c.method === "PATCH")!.body).toEqual({ grants: ["house_devices"] });
+  expect(calls.find((c) => c.method === "PATCH")!.body).toEqual({ grants: ["house_devices"], version: "v1" });
 });
 
 test("settings loads your own style and saves a change with a PATCH; a guest has no Settings", async () => {
@@ -289,14 +290,16 @@ test("people: the owner unlinks someone and lets a blocked account ask again", a
 test("Settings lists your phones in plain words with Remove, and People lets Arnav remove anyone's", async () => {
   // Mutation: print the raw status, or drop the DELETE call from removeDevice.
   phones = [
-    { id: "d1", person: "Marco", platform: "ios", status: "pending", yours: true },
+    { id: "d1aa9f00-0000", person: "Marco", platform: "ios", status: "pending", yours: true },
     { id: "d2", person: "Marco", platform: "ios", status: "active", yours: true },
   ];
   await signInAs(/Marco/);
   await userEvent.click(await screen.findByRole("button", { name: "Settings" }));
   expect(await screen.findByText(/Waiting for approval from your web app/)).toBeInTheDocument();
-  await userEvent.click(screen.getByRole("button", { name: "Remove device d1" }));
-  await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.url === "/v1/devices/d1")).toBe(true));
+  // a code built from core's list would match a swapped-in key's card, so the list has none
+  expect(screen.queryByText(/code D1AA/)).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Remove device d1aa9f00-0000" }));
+  await waitFor(() => expect(calls.some((c) => c.method === "DELETE" && c.url === "/v1/devices/d1aa9f00-0000")).toBe(true));
   await waitFor(() => expect(screen.queryByText(/Waiting for approval from your web app/)).not.toBeInTheDocument());
   cleanup();
   window.sessionStorage.clear();

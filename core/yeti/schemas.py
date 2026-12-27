@@ -2,11 +2,13 @@
 from core's OpenAPI instead of written by hand. The chat stream is not here: OpenAPI cannot describe
 server-sent events, so `apps/web/src/api/stream.ts` documents `text`, `done` and `error`."""
 
+import hashlib
+import json
 from datetime import date, datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, computed_field
 
 
 class DevUser(BaseModel):
@@ -131,8 +133,23 @@ class DecisionOut(BaseModel):
     ran: bool  # true only on the one call that ran the action
 
 
+class AuthConfig(BaseModel):
+    dev_login: bool
+    issuer: str | None
+    client_id: str | None
+
+
+class PasskeyRow(BaseModel):
+    id: UUID
+    status: Literal["active", "pending"]
+    created_at: datetime
+
+
 class PasskeyCount(BaseModel):
-    count: int
+    count: int  # the ones that can approve
+    items: list[PasskeyRow] | None = None  # on the list only
+    pending: bool | None = None  # true: the one just added waits for an approval
+    code: str | None = None  # and the code its approval card ends with
 
 
 class PhoneKeyIn(BaseModel):
@@ -194,6 +211,7 @@ class MeOut(BaseModel):
     address: str | None  # null: YETI uses their first name
     discord_linked: bool  # false for Arnav too: his account is set in the config, not linked
     discord_name: str | None = None  # the name the linked account asked with; null for Arnav
+    via_tailscale: bool  # this request came over Tailscale: false, and Arnav's screens are shut
 
 
 class MeSettings(BaseModel):
@@ -210,6 +228,25 @@ class MeSettings(BaseModel):
     ) = None
 
 
+class ExportNote(BaseModel):
+    title: str | None
+    body: str
+    scope: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class ExportMemory(BaseModel):
+    text: str
+    source: str | None
+    source_at: str | None
+
+
+class ExportOut(BaseModel):
+    notes: list[ExportNote]
+    memories: list[ExportMemory]
+
+
 class PersonOut(BaseModel):
     id: UUID
     display_name: str
@@ -218,6 +255,13 @@ class PersonOut(BaseModel):
     discord_linked: bool
     discord_name: str | None = None  # the name the linked account asked with; null for Arnav
     grants: list[str]
+
+    @computed_field
+    @property
+    def version(self) -> str:
+        """What a change to this person is made from: it moves when anything a change sets does."""
+        held = json.dumps([self.role, sorted(self.grants), self.email])
+        return hashlib.sha256(held.encode()).hexdigest()[:16]
 
 
 class PersonIn(BaseModel):
@@ -231,6 +275,7 @@ class PersonPatch(BaseModel):
     role: Literal["partner", "flatmate", "guest"] | None = None
     email: str | None = None
     grants: list[Area] | None = None
+    version: str | None = None  # `PersonOut.version`: required to change a role or grants
 
 
 class ShareIn(BaseModel):

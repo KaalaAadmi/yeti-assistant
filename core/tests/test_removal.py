@@ -155,3 +155,13 @@ def test_undo_tapped_twice_asks_for_one_approval(make_settings, monkeypatch):
             first, second = taps.map(undo, range(2))
         assert first == second == undo(2)
         assert len(pending(http, ARNAV)) == 1
+
+
+def test_the_owner_is_told_to_disable_their_authentik_account(make_settings, monkeypatch):
+    http, users, _ = app(make_settings, monkeypatch)
+    with http:
+        marco = marco_of(users)
+        asked = http.delete(f"/v1/people/{marco.id}", headers=ARNAV).json()
+        passkey = register(http, ARNAV)
+        done = decide(http, ARNAV, asked["approval_id"], passkey).json()
+        assert "disable their Authentik account" in done["approval"]["result"]

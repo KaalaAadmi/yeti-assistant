@@ -12,6 +12,7 @@
     "brief": "Your morning brief is ready",
     "night_before": "Office or home tomorrow?",
     "running_late": "You're running late",
+    "backup_failed": "A backup failed. Open YETI.",
     "device_announcement": "Your approval phones changed. Not you? Open Settings."
   }
 }

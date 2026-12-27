@@ -233,7 +233,7 @@ async def test_the_postgres_index_and_proposals_work_end_to_end(root):
 
     try:
         pool = await asyncpg.create_pool(load_settings().asyncpg_dsn, min_size=1, max_size=2)
-    except (OSError, asyncpg.PostgresError, ValueError):
+    except (OSError, asyncpg.PostgresError, ValueError, SystemExit):  # or no .env
         pytest.skip("no development database")
     try:
         if not await pool.fetchval("SELECT to_regclass('proposals')"):

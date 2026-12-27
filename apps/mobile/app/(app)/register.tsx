@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Text, View } from "react-native";
 
 import { failureCode, registerThisPhone } from "../../src/approvals";
+import { syncPushToken } from "../../src/push";
 import { success, warning } from "../../src/haptics";
 import { Orb } from "../../src/Orb";
 import { useSession } from "../../src/session";
@@ -11,17 +12,24 @@ import { color, radius, space, ty } from "../../src/theme";
 import { Button, Screen } from "../../src/ui";
 
 export default function Register() {
-  const { api } = useSession();
+  const { api, fresh, freshFirst } = useSession();
   const router = useRouter();
   const [simulator, setSimulator] = useState(false);
   const [note, setNote] = useState<string | null>(null);
 
+  // straight after sign-in there is nothing to go back to
+  const leave = () => (router.canGoBack() ? router.back() : router.replace("/chat"));
+  const [waiting, setWaiting] = useState<string | null>(null);
+
   async function go() {
     setNote(null);
     try {
-      await registerThisPhone(api);
+      if (!(await freshFirst())) return;
+      const phone = await registerThisPhone(api, fresh);
+      void syncPushToken(api).catch(() => {});
       success();
-      router.back();
+      if (phone.status === "pending") setWaiting(phone.id.slice(0, 4).toUpperCase());
+      else leave();
     } catch (e) {
       warning();
       const code = failureCode(e);
@@ -30,6 +38,19 @@ export default function Register() {
     }
   }
 
+  if (waiting) {
+    return (
+      <Screen>
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: space[6], gap: space[4] }}>
+          <Orb state="waiting" size={80} />
+          <Text style={[ty.h1, { textAlign: "center" }]} accessibilityRole="header">One more step</Text>
+          <Text style={[ty.small, { textAlign: "center" }]}>Approve this iPhone on a device you already approve with. The code there must be {waiting}.</Text>
+          <Text style={[ty.muted, { textAlign: "center" }]}>No longer have that device, or signed out of it? Remove it in Settings, then register this iPhone again.</Text>
+          <Button title="Done" onPress={leave} />
+        </View>
+      </Screen>
+    );
+  }
   if (simulator) {
     return (
       <Screen>
@@ -53,7 +74,7 @@ export default function Register() {
         <Text style={[ty.muted, { textAlign: "center" }]}>If you change your Face ID, the key stops working and you register again.</Text>
         {note && <Text accessibilityRole="alert" style={[ty.small, { color: color.state.danger }]}>{note}</Text>}
         <Button title="Register with Face ID" onPress={() => void go()} />
-        <Button title="Not now" tone="ghost" onPress={() => router.back()} />
+        <Button title="Not now" tone="ghost" onPress={leave} />
       </View>
     </Screen>
   );

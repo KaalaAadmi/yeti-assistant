@@ -231,6 +231,43 @@
         "title": "Asked",
         "type": "object"
       },
+      "AuthConfig": {
+        "properties": {
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
+          },
+          "dev_login": {
+            "title": "Dev Login",
+            "type": "boolean"
+          },
+          "issuer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issuer"
+          }
+        },
+        "required": [
+          "dev_login",
+          "issuer",
+          "client_id"
+        ],
+        "title": "AuthConfig",
+        "type": "object"
+      },
       "BriefOut": {
         "description": "The stored brief, with the latest legs and running-late state. `text` is null when the\nbrief has not been written yet but there is already something to show.",
         "properties": {
@@ -1063,6 +1100,109 @@
         "title": "Download",
         "type": "object"
       },
+      "ExportMemory": {
+        "properties": {
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "source_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source At"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "source",
+          "source_at"
+        ],
+        "title": "ExportMemory",
+        "type": "object"
+      },
+      "ExportNote": {
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "body",
+          "scope",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ExportNote",
+        "type": "object"
+      },
+      "ExportOut": {
+        "properties": {
+          "memories": {
+            "items": {
+              "$ref": "#/components/schemas/ExportMemory"
+            },
+            "title": "Memories",
+            "type": "array"
+          },
+          "notes": {
+            "items": {
+              "$ref": "#/components/schemas/ExportNote"
+            },
+            "title": "Notes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "notes",
+          "memories"
+        ],
+        "title": "ExportOut",
+        "type": "object"
+      },
       "Failed": {
         "properties": {
           "failed": {
@@ -1074,6 +1214,26 @@
           "failed"
         ],
         "title": "Failed",
+        "type": "object"
+      },
+      "FinishIn": {
+        "properties": {
+          "code": {
+            "maxLength": 2000,
+            "title": "Code",
+            "type": "string"
+          },
+          "state": {
+            "maxLength": 200,
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "code"
+        ],
+        "title": "FinishIn",
         "type": "object"
       },
       "Forgotten": {
@@ -1588,6 +1748,50 @@
         "title": "Joined",
         "type": "object"
       },
+      "LastBackup": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "ok_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ok At"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step"
+          }
+        },
+        "required": [
+          "at",
+          "ok",
+          "step",
+          "ok_at"
+        ],
+        "title": "LastBackup",
+        "type": "object"
+      },
       "Leg": {
         "properties": {
           "alight": {
@@ -1775,6 +1979,10 @@
           "role": {
             "title": "Role",
             "type": "string"
+          },
+          "via_tailscale": {
+            "title": "Via Tailscale",
+            "type": "boolean"
           }
         },
         "required": [
@@ -1783,7 +1991,8 @@
           "role",
           "personality",
           "address",
-          "discord_linked"
+          "discord_linked",
+          "via_tailscale"
         ],
         "title": "MeOut",
         "type": "object"
@@ -2833,9 +3042,45 @@
       },
       "PasskeyCount": {
         "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
           "count": {
             "title": "Count",
             "type": "integer"
+          },
+          "items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PasskeyRow"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Items"
+          },
+          "pending": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending"
           }
         },
         "required": [
@@ -2856,6 +3101,35 @@
           "credential"
         ],
         "title": "PasskeyIn",
+        "type": "object"
+      },
+      "PasskeyRow": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "pending"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "created_at"
+        ],
+        "title": "PasskeyRow",
         "type": "object"
       },
       "PastSet": {
@@ -3086,6 +3360,12 @@
           "role": {
             "title": "Role",
             "type": "string"
+          },
+          "version": {
+            "description": "What a change to this person is made from: it moves when anything a change sets does.",
+            "readOnly": true,
+            "title": "Version",
+            "type": "string"
           }
         },
         "required": [
@@ -3094,7 +3374,8 @@
           "role",
           "email",
           "discord_linked",
-          "grants"
+          "grants",
+          "version"
         ],
         "title": "PersonOut",
         "type": "object"
@@ -3148,6 +3429,17 @@
               }
             ],
             "title": "Role"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
           }
         },
         "title": "PersonPatch",
@@ -4709,6 +5001,16 @@
       },
       "System": {
         "properties": {
+          "backup": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastBackup"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "checks": {
             "items": {
               "$ref": "#/components/schemas/Check"
@@ -4726,7 +5028,8 @@
         },
         "required": [
           "checks",
-          "connectors"
+          "connectors",
+          "backup"
         ],
         "title": "System",
         "type": "object"
@@ -6067,6 +6370,25 @@
         "summary": "Approval Device Challenge"
       }
     },
+    "/v1/auth/config": {
+      "get": {
+        "description": "How the apps sign in. Unsigned, and nothing in it is secret.",
+        "operationId": "auth_config_v1_auth_config_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthConfig"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Auth Config"
+      }
+    },
     "/v1/chat": {
       "post": {
         "description": "The reply streams back as server-sent events: `text`, then `done` or `error`.",
@@ -6299,10 +6621,74 @@
         "summary": "Tick"
       }
     },
+    "/v1/connect/google/finish": {
+      "post": {
+        "description": "Only the person who pressed Connect can finish it. The state is used up either way.",
+        "operationId": "finish_v1_connect_google_finish_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinishIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Finish"
+      }
+    },
     "/v1/connect/google/start": {
       "get": {
         "operationId": "start_v1_connect_google_start_get",
         "parameters": [
+          {
+            "in": "query",
+            "name": "surface",
+            "required": false,
+            "schema": {
+              "default": "web",
+              "enum": [
+                "web",
+                "app"
+              ],
+              "title": "Surface",
+              "type": "string"
+            }
+          },
           {
             "in": "header",
             "name": "x-dev-user",
@@ -8038,6 +8424,25 @@
         "summary": "Events Ticket"
       }
     },
+    "/v1/export": {
+      "get": {
+        "description": "Someone moving out takes their notes and memories: theirs alone, for the 7 days, and\nby their own sign-in. It is the one route that still answers them.",
+        "operationId": "export_v1_export_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Export"
+      }
+    },
     "/v1/health/connectors": {
       "get": {
         "operationId": "connectors_v1_health_connectors_get",
@@ -8811,7 +9216,7 @@
     },
     "/v1/join": {
       "post": {
-        "description": "No sign-in: the token is the whole proof. Every refusal reads the same.",
+        "description": "The invite link's token says who is joining; the Authentik access token says which\naccount. Every refusal of a link reads the same. Never makes anyone the owner. Only the\ndev login may join with no account.",
         "operationId": "join_v1_join_post",
         "requestBody": {
           "content": {
@@ -9477,6 +9882,59 @@
           }
         },
         "summary": "Media Downloads"
+      }
+    },
+    "/v1/media/poster": {
+      "get": {
+        "description": "A search result's poster, through core.",
+        "operationId": "media_poster_v1_media_poster_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "url",
+            "required": true,
+            "schema": {
+              "maxLength": 1000,
+              "title": "Url",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/*": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Media Poster"
       }
     },
     "/v1/media/requests": {
@@ -10645,6 +11103,56 @@
           }
         },
         "summary": "Passkey Options"
+      }
+    },
+    "/v1/passkeys/{device_id}": {
+      "delete": {
+        "description": "A person removes their own passkey. Arnav can remove anyone's.",
+        "operationId": "remove_passkey_v1_passkeys__device_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Device Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Passkey"
       }
     },
     "/v1/people": {

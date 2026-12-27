@@ -3,20 +3,24 @@
 import type { Draft } from "@yeti/api-client";
 import { Activity, Bell, Boxes, ChartColumn, FilePen, Film, History as HistoryIcon, House, Lightbulb, ListChecks, Menu, MessageCircle, Notebook, Plug, ShieldCheck, SlidersHorizontal, Sun, Users, X, Repeat, Shirt } from "lucide-react";
 import { Wardrobe } from "./Wardrobe";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 
 import { api } from "@/api/client";
 import { watchEvents } from "@/api/events";
-import { type Me, getMe, setMe } from "@/session";
+import { onSignedOut, session } from "@/api/session";
+import { NO_ACCESS, signedIn, signOut } from "@/auth";
+import { hasMethod } from "@yeti/api-client";
+import { type Me, getMe } from "@/session";
 
 import { Approvals } from "./Approvals";
+import { Shut } from "./Away";
 import { Chat } from "./Chat";
 import { Connectors } from "./Connectors";
 import { History } from "./History";
 import { Home } from "./Home";
 import { Lights } from "./Lights";
 import { Media } from "./Media";
-import { LoginPicker } from "./LoginPicker";
+import { SignIn } from "./SignIn";
 import { Memory } from "./Memory";
 import { Orb } from "./Orb";
 import { Lists } from "./Lists";
@@ -81,6 +85,9 @@ function useWaiting(me: Me | null): number {
   return n;
 }
 
+const meOf = (d: { role: string; display_name: string; via_tailscale?: boolean }): Me =>
+  ({ role: d.role, name: d.display_name, away: d.role === "owner" && d.via_tailscale === false });
+
 export function Shell() {
   const [me, setMeState] = useState<Me | null>(null);
   const [ready, setReady] = useState(false);
@@ -88,15 +95,88 @@ export function Shell() {
   const [menu, setMenu] = useState(false);
   const [routine, setRoutine] = useState<Draft | null>(null); // handed from a chat card to the editor
   const waiting = useWaiting(me);
+  const [note, setNote] = useState<string | null>(null);
+  const [removed, setRemoved] = useState(false);
+  const [unreachable, setUnreachable] = useState(false);
+  const [offerKey, setOfferKey] = useState(false);
+  const lost = useRef(false); // this account is not part of the house
 
   useEffect(() => {
-    setMeState(getMe());
-    setReady(true);
+    const off = onSignedOut((why) => {
+      if (why === "removed") return setRemoved(true); // the token is kept: it still gets the export
+      if (why === "unknown") {
+        lost.current = true;
+        void signOut();
+      }
+      setNote(why === "unknown" ? NO_ACCESS : "Signed out. Sign in again.");
+      setMeState(null);
+    });
+    void load();
+    return off;
   }, []);
 
+  // Tailscale is switched on and off outside this tab: ask again each time it comes back
+  useEffect(() => {
+    const again = () => {
+      if (session.signedIn()) void api().GET("/v1/me").then(({ data }) => data && setMeState(meOf(data))).catch(() => {});
+    };
+    window.addEventListener("focus", again);
+    return () => window.removeEventListener("focus", again);
+  }, []);
+
+  async function load() {
+    setUnreachable(false);
+    try {
+      if (!(await signedIn())) {
+        setMeState(getMe());
+        return setReady(true);
+      }
+      const { data } = await api().GET("/v1/me");
+      if (data) {
+        const mine = meOf(data);
+        setMeState(mine);
+        const after = window.sessionStorage.getItem("yeti.after");
+        window.sessionStorage.removeItem("yeti.after");
+        if (after) {
+          const { page: to, note: said } = JSON.parse(after) as { page: Page; note?: string };
+          setPage(to);
+          setNote(said ?? null);
+        } else if (mine.role !== "guest") {
+          const [phones, keys] = await Promise.all([api().GET("/v1/devices"), api().GET("/v1/passkeys")]);
+          setOfferKey(!!phones.data && !!keys.data && !hasMethod(phones.data, keys.data.items ?? []));
+        }
+      } else if (session.signedIn() && !lost.current) setUnreachable(true); // a fault at core, not a sign-out
+      setReady(true);
+    } catch {
+      if (session.signedIn()) setUnreachable(true);
+      setReady(true);
+    }
+  }
+
   if (!ready) return null;
-  if (!me) return <LoginPicker onPick={setMeState} />;
+  if (removed) {
+    return (
+      <main className="signin">
+        <h1>You&apos;re moving out</h1>
+        <p>The rest of YETI is closed to you. You can still take your notes and memories for 7 days.</p>
+        <a className="primary" href="/export">Download my data</a>
+        <button type="button" onClick={() => void signOut().then(() => { setRemoved(false); setMeState(null); })}>Sign out</button>
+      </main>
+    );
+  }
+  if (unreachable && !me) {
+    return (
+      <main className="signin">
+        <p role="alert">I can&apos;t reach YETI right now.</p>
+        <button type="button" onClick={() => void load()}>Try again</button>
+        <button type="button" onClick={() => void signOut().then(() => setUnreachable(false))}>Sign out</button>
+      </main>
+    );
+  }
+  if (!me) return <SignIn note={note} onPick={(next) => { setNote(null); setMeState(next); }} />;
   const guest = me.role === "guest";
+  const shut = !!me.away && OWNER_ONLY.includes(page);
+  const view = shut ? null : page;
   const go = (p: Page) => {
     setRoutine(null);
     setPage(p);
@@ -133,31 +213,41 @@ export function Shell() {
           <span className="avatar" aria-hidden="true">{me.name.slice(0, 1)}</span>
           <strong>{me.name}</strong>
           <span className="muted">{me.role}</span>
-          <button onClick={() => { setMe(null); setMeState(null); setPage("chat"); setMenu(false); }}>Switch user</button>
+          <button onClick={() => {
+            const account = session.signedIn();
+            void signOut().then(() => { setNote(account ? "Signed out." : null); setMeState(null); setPage("chat"); setMenu(false); });
+          }}>{session.signedIn() ? "Sign out" : "Switch user"}</button>
         </div>
       </div>
       <div className="content">
         {guest && <p className="guest-banner">You are a guest. You can chat with YETI and nothing else.</p>}
         {!guest && <Toasts me={me} />}
-        {page === "chat" && <Chat me={me} onEdit={(d) => { setRoutine(d); setPage("routines"); }} />}
-        {page === "today" && <TodayScreen me={me} />}
-        {page === "home" && <Home me={me} />}
-        {page === "routines" && <Lights me={me} edit={routine} />}
-        {page === "media" && <Media me={me} />}
-        {page === "approvals" && <Approvals me={me} />}
-        {page === "history" && <History me={me} />}
-        {page === "notes" && <Notes me={me} />}
-        {page === "reminders" && <Reminders me={me} />}
-        {page === "lists" && <Lists me={me} />}
-        {page === "memory" && <Memory me={me} />}
-        {page === "proposals" && <Proposals me={me} />}
-        {page === "settings" && <Settings me={me} />}
-        {page === "people" && <People me={me} />}
-        {page === "wardrobe" && me.role === "owner" && <Wardrobe me={me} />}
-        {page === "connectors" && <Connectors me={me} />}
-        {page === "services" && me.role === "owner" && <Services me={me} />}
-        {page === "system" && me.role === "owner" && <System me={me} />}
-        {page === "usage" && me.role === "owner" && <Usage me={me} />}
+        {note && <p role="status" className="muted">{note}</p>}
+        {offerKey && page !== "approvals" && (
+          <p className="guest-banner">
+            This browser can&apos;t approve anything yet. <button onClick={() => { setOfferKey(false); go("approvals"); }}>Add its passkey</button>
+          </p>
+        )}
+        {shut && <Shut />}
+        {view === "chat" && <Chat me={me} onEdit={(d) => { setRoutine(d); setPage("routines"); }} />}
+        {view === "today" && <TodayScreen me={me} />}
+        {view === "home" && <Home me={me} />}
+        {view === "routines" && <Lights me={me} edit={routine} />}
+        {view === "media" && <Media me={me} />}
+        {view === "approvals" && <Approvals me={me} />}
+        {view === "history" && <History me={me} />}
+        {view === "notes" && <Notes me={me} />}
+        {view === "reminders" && <Reminders me={me} />}
+        {view === "lists" && <Lists me={me} />}
+        {view === "memory" && <Memory me={me} />}
+        {view === "proposals" && <Proposals me={me} />}
+        {view === "settings" && <Settings me={me} />}
+        {view === "people" && <People me={me} />}
+        {view === "wardrobe" && me.role === "owner" && <Wardrobe me={me} />}
+        {view === "connectors" && <Connectors me={me} />}
+        {view === "services" && me.role === "owner" && <Services me={me} />}
+        {view === "system" && me.role === "owner" && <System me={me} />}
+        {view === "usage" && me.role === "owner" && <Usage me={me} />}
       </div>
     </div>
   );

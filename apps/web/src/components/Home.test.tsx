@@ -87,7 +87,7 @@ async function respond(request: Request): Promise<Response> {
   if (pathname === "/v1/home/rooms" && m === "GET") {
     return json(role === "owner" ? OWNER_ROOMS : role === "guest" ? [] : FLATMATE_ROOMS);
   }
-  if (pathname === "/v1/me") return json({ id: ids[role] ?? "u-guest", display_name: role, role: role || "guest", personality: "composed", address: "", discord_linked: false } satisfies S["MeOut"]);
+  if (pathname === "/v1/me") return json({ id: ids[role] ?? "u-guest", display_name: role, role: role || "guest", personality: "composed", address: "", discord_linked: false, via_tailscale: true } satisfies S["MeOut"]);
   if (pathname === "/v1/home/people" && m === "GET") return json(PEOPLE);
   if (pathname === "/v1/home/actions" && m === "POST") {
     const { action } = (await request.clone().json()) as { action: string };

@@ -10,6 +10,7 @@
 //   {"type": "link.requested", request_id, discord_name, expires_at}  someone asks to link a Discord account to you
 //   {"type": "routine.notice", kind, day, text, buttons: [{label, value}]}  a morning or evening notice
 // Other event types (owner-only ones) are ignored here. POST /v1/chat is unchanged.
+// It closes with 4402 when the token that bought it expires.
 // A socket can't send our sign-in header, so a one-use ticket from an authenticated POST opens it.
 
 export type Status =
@@ -140,7 +141,11 @@ export function watchEvents(devUser: string, onEvent: (e: LiveEvent) => void, de
       if (event.type === "ready") attempt = 0;
       if (["ready", "request.status", "agent.status", ...NOT_REQUESTS].includes(event.type)) onEvent(event);
     };
-    socket.onclose = retry;
+    socket.onclose = (closed) => {
+      // 4402: the sign-in behind the socket ran out. Not offline: come straight back with a new one.
+      if (closed?.code !== 4402) return retry();
+      if (!stopped) timer = setTimeout(() => void connect(), backoff(attempt++));
+    };
   }
 
   void connect();

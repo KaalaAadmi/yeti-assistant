@@ -15,7 +15,13 @@ async def owner_only(request: Request, call_next):
     if any(path == p or path.startswith(f"{p}/") for p in PATHS):
         try:
             user = await current_user(request, request.headers.get("x-dev-user"))
-        except HTTPException:
+        except HTTPException as err:
+            # someone removed, or keys that can't be read, are said as they are
+            removed = (err.headers or {}).get("X-YETI-Account") == "removed"
+            if removed or err.status_code == 503:
+                return JSONResponse(
+                    {"detail": err.detail}, status_code=err.status_code, headers=err.headers
+                )
             user = None
         if user is None or user.role != "owner":
             return JSONResponse({"detail": "Not Found"}, status_code=404)

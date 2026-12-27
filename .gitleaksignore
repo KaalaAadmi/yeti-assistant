@@ -1,0 +1,5 @@
+# Four false positives in the first commit: an empty BW_PASSWORD= followed by the next line.
+15a7741b974131250019fadf0b490ca7f1746d72:.env.example:generic-api-key:36
+15a7741b974131250019fadf0b490ca7f1746d72:docs/02-credentials.md:generic-api-key:187
+15a7741b974131250019fadf0b490ca7f1746d72:docs/yeti.env:generic-api-key:36
+15a7741b974131250019fadf0b490ca7f1746d72:docs/YETI-dev-prompt-2-credentials.md:generic-api-key:187

@@ -8,13 +8,6 @@ export type HomeRoutines = components["schemas"]["HomeRoutinesOut"];
 /** `unsaved`: asked for but not signed yet, so there is nothing to run or delete. */
 export type Draft = { id?: string; unsaved?: boolean; definition: RoutineDef };
 
-/** "22:30", with the day when it isn't today (a waiting routine lasts until tomorrow). */
-export function clockTime(at: string | Date, now: Date = new Date()): string {
-  const d = new Date(at);
-  const time = d.toLocaleTimeString("en-IE", { hour: "2-digit", minute: "2-digit" });
-  return d.toDateString() === now.toDateString() ? time : `${d.toLocaleDateString("en-IE", { weekday: "short" })} ${time}`;
-}
-
 export const TRIGGERS = [
   ["time", "At a time"],
   ["sun", "Sunrise or sunset"],

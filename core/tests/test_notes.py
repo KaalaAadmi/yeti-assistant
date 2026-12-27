@@ -160,7 +160,7 @@ async def test_row_level_security_hides_personal_rows_from_the_table_owner_too()
 
     try:
         pool = await asyncpg.create_pool(load_settings().asyncpg_dsn, min_size=1, max_size=2)
-    except (OSError, asyncpg.PostgresError, ValueError):
+    except (OSError, asyncpg.PostgresError, ValueError, SystemExit):  # or no .env
         pytest.skip("no development database")
     ids = [uuid4(), uuid4()]
     try:

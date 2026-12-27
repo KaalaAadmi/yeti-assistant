@@ -97,3 +97,28 @@ async def test_remove_phone_only_removes_phones(world):
     await access.remove_phone(passkey)
     assert len(await access.passkeys_of(me)) == 1
     assert await access.phone_owner(passkey) is None
+
+
+async def test_a_pending_passkey_cannot_approve_and_activating_it_keeps_the_others(world):
+    access, _, (me, other) = world
+    stored = '{"credential_id":"%s","public_key":"AA","sign_count":0}'
+    first = await access.add_passkey(me, stored % "a")
+    await access.add_passkey(me, stored % "old", "pending")
+    second = await access.add_passkey(me, stored % "b", "pending")  # replaces the one waiting
+    assert [p.device_id for p in await access.passkeys_of(me)] == [first]
+    assert await access.activate_passkey(second, other) is False  # not theirs
+    assert await access.activate_passkey(second, me) is True
+    assert {p.device_id for p in await access.passkeys_of(me)} == {first, second}
+    assert await access.activate_passkey(second, me) is False
+
+
+async def test_a_removed_passkey_is_kept_as_a_row_and_approves_nothing(world):
+    access, pool, (me, _) = world
+    device = await access.add_passkey(me, '{"credential_id":"x","public_key":"AA","sign_count":0}')
+    assert await access.passkey_owner(device) == me
+    assert [r["id"] for r in await access.passkey_rows(me)] == [device]
+    await access.remove_passkey(device)
+    assert await access.passkeys_of(me) == [] and await access.passkey_rows(me) == []
+    assert await access.passkey_owner(device) is None
+    status = await pool.fetchval("SELECT status FROM devices WHERE id = $1", device)
+    assert status == "removed"

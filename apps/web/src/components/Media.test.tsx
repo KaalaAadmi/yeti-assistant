@@ -1,7 +1,7 @@
 import type { Body } from "@yeti/api-client";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, onTestFinished } from "vitest";
 
 import { Media } from "./Media";
 import type { components } from "@yeti/api-client";
@@ -38,6 +38,7 @@ function respond(request: Request) {
   ], fake: true } satisfies S["MediaRequests"]);
   if (pathname === "/v1/media/downloads") return json({ downloads: [{ app: "sonarr", title: "Arcane", progress: 42, eta: "00:12:30" }], fake: true } satisfies S["MediaDownloads"]);
   if (pathname === "/v1/media/space") return json(SPACE);
+  if (pathname === "/v1/media/poster") return new Response("png", { headers: { "Content-Type": "image/png" } });
   return json({}, 404);
 }
 
@@ -107,6 +108,18 @@ describe("Media", () => {
     await waitFor(() => expect(calls.find((c) => c.method === "POST")?.body.format).toBe("audiobook"));
   });
 
+  it.each([
+    [1e11, false],
+    [9.9e10, true],
+  ])("warns of low space below a tenth free, %d bytes free of 1 TB: %s", async (free, warns) => {
+    const was = { free: SPACE.free_bytes, used: SPACE.used_bytes };
+    onTestFinished(() => void Object.assign(SPACE, { free_bytes: was.free, used_bytes: was.used }));
+    Object.assign(SPACE, { free_bytes: free, used_bytes: 1e12 - free });
+    render(<Media me={arnav} />);
+    await screen.findByLabelText("Space");
+    expect(screen.queryByText(/Running low on space: \d+ GB used, \d+ GB free\./) !== null).toBe(warns);
+  });
+
   it("shows the space report to Arnav only", async () => {
     const { unmount } = render(<Media me={arnav} />);
     expect(await screen.findByLabelText("Space")).toBeInTheDocument();
@@ -119,4 +132,16 @@ describe("Media", () => {
     expect(screen.queryByLabelText("Space")).not.toBeInTheDocument();
     expect(calls.some((c) => c.url === "/v1/media/space")).toBe(false);
   });
+});
+
+it("shows a poster that core fetched, never the address a result names", async () => {
+  results = [{ ...DUNE[0], image: "https://image.tmdb.org/t/p/w500/dune.jpg" }];
+  const had = [URL.createObjectURL, URL.revokeObjectURL] as const;
+  URL.createObjectURL = () => "blob:poster";
+  URL.revokeObjectURL = () => {};
+  onTestFinished(() => void ([URL.createObjectURL, URL.revokeObjectURL] = had));
+  render(<Media me={priya} />);
+  await search("dune");
+  expect(await screen.findByRole("img", { name: "Poster for Dune (2021)" })).toHaveAttribute("src", "blob:poster");
+  expect(calls.map((c) => c.url)).toContain("/v1/media/poster");
 });

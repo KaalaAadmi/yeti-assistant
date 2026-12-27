@@ -316,18 +316,58 @@ class PgAccess:
     async def passkeys_of(self, user_id: UUID) -> list[Passkey]:
         rows = await self._pool.fetch(
             "SELECT id, approval_pubkey FROM devices"
-            " WHERE user_id = $1 AND platform = 'web' AND approval_pubkey IS NOT NULL",
+            " WHERE user_id = $1 AND platform = 'web' AND approval_pubkey IS NOT NULL"
+            " AND COALESCE(status, 'active') = 'active'",
             user_id,
         )
         return [Passkey.parse(r["id"], r["approval_pubkey"]) for r in rows]
 
-    async def add_passkey(self, user_id: UUID, stored: str) -> UUID:
+    async def add_passkey(self, user_id: UUID, stored: str, status: str = "active") -> UUID:
+        if status == "pending":  # one waiting at a time, as with phones
+            await self._pool.execute(
+                "DELETE FROM devices WHERE user_id = $1 AND platform = 'web'"
+                " AND status = 'pending'",
+                user_id,
+            )
         return await self._pool.fetchval(
-            "INSERT INTO devices (id, user_id, platform, approval_pubkey, last_seen)"
-            " VALUES ($1, $2, 'web', $3, now()) RETURNING id",
+            "INSERT INTO devices (id, user_id, platform, approval_pubkey, status, last_seen)"
+            " VALUES ($1, $2, 'web', $3, $4, now()) RETURNING id",
             uuid4(),
             user_id,
             stored,
+            status,
+        )
+
+    async def activate_passkey(self, device_id: UUID, user_id: UUID) -> bool:
+        """This one browser, leaving the person's others as they are."""
+        done = await self._pool.execute(
+            "UPDATE devices SET status = 'active', last_seen = now()"
+            " WHERE id = $1 AND user_id = $2 AND platform = 'web' AND status = 'pending'",
+            device_id,
+            user_id,
+        )
+        return done == "UPDATE 1"
+
+    async def passkey_rows(self, user_id: UUID) -> list[dict]:
+        """This person's browsers, waiting ones too, for the list they remove from."""
+        rows = await self._pool.fetch(
+            "SELECT id, COALESCE(status, 'active') AS status, created_at FROM devices"
+            " WHERE user_id = $1 AND platform = 'web' AND approval_pubkey IS NOT NULL"
+            " AND COALESCE(status, 'active') != 'removed' ORDER BY created_at",
+            user_id,
+        )
+        return [dict(r) for r in rows]
+
+    async def passkey_owner(self, device_id: UUID) -> UUID | None:
+        return await self._pool.fetchval(
+            "SELECT user_id FROM devices WHERE id = $1 AND platform = 'web'"
+            " AND COALESCE(status, 'active') != 'removed'",
+            device_id,
+        )
+
+    async def remove_passkey(self, device_id: UUID) -> None:
+        await self._pool.execute(
+            "UPDATE devices SET status = 'removed' WHERE id = $1 AND platform = 'web'", device_id
         )
 
     async def set_sign_count(self, device_id: UUID, count: int) -> None:
@@ -413,8 +453,15 @@ class PgAccess:
         await self._pool.execute("UPDATE devices SET last_seen = now() WHERE id = $1", device_id)
 
     async def set_push_token(self, device_id: UUID, token: str | None) -> None:
+        # one handset, one person: registering takes it from anyone else who had it. The same
+        # person's older rows keep it, so a re-registered phone still hears meanwhile
+        # taking the token off (sign-out) takes it off every row that had it, older ones included
         await self._pool.execute(
-            "UPDATE devices SET push_token = $2 WHERE id = $1", device_id, token
+            "UPDATE devices SET push_token = CASE WHEN id = $1 THEN $2 END WHERE id = $1 OR"
+            " (push_token = $2 AND user_id <> (SELECT user_id FROM devices WHERE id = $1)) OR"
+            " ($2::text IS NULL AND push_token = (SELECT push_token FROM devices WHERE id = $1))",
+            device_id,
+            token,
         )
 
     async def clear_push_token(self, token: str) -> None:
@@ -573,9 +620,23 @@ class PgAccess:
         )
         return done == "UPDATE 1"
 
-    async def redeem_invite(self, token_hash: str, personality: str, now: datetime) -> dict | None:
+    async def redeem_invite(
+        self,
+        token_hash: str,
+        personality: str,
+        now: datetime,
+        sub: str | None = None,
+        email: str | None = None,
+    ) -> dict | None:
         """One UPDATE takes the invite, so of two joins at once one gets the row. The person is
-        made in the same transaction: if that fails, the invite is still unused."""
+        made in the same transaction: if that fails, the invite is still unused. A `sub` that is
+        already somebody's fails it, on the unique index."""
+        try:
+            return await self._redeem(token_hash, personality, now, sub, email)
+        except asyncpg.UniqueViolationError:
+            return None
+
+    async def _redeem(self, token_hash, personality, now, sub, email) -> dict | None:
         async with self._pool.acquire() as conn, conn.transaction():
             row = await conn.fetchrow(
                 "UPDATE invites SET used_at = $2 WHERE token_hash = $1"
@@ -587,11 +648,14 @@ class PgAccess:
                 return None
             person_id = uuid4()
             await conn.execute(
-                "INSERT INTO users (id, display_name, role, personality) VALUES ($1, $2, $3, $4)",
+                "INSERT INTO users (id, display_name, role, personality, authentik_sub, email)"
+                " VALUES ($1, $2, $3, $4, $5, $6)",
                 person_id,
                 row["display_name"],
                 row["role"],
                 personality,
+                sub,
+                email,
             )
             await conn.executemany(
                 "INSERT INTO approval_grants (user_id, category, granted_by) VALUES ($1, $2, $3)",

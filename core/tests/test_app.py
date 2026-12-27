@@ -1,9 +1,11 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.conftest import FakeBw, MemoryCache, MemoryUsers, login_item
+from tests.conftest import PRODUCTION, FakeBw, MemoryCache, MemoryUsers, login_item
+from tests.memory import with_sign_in
 from yeti.connectors.registry import build_registry
 from yeti.credentials import Credentials
+from yeti.live import MemoryBus
 from yeti.main import create_app
 from yeti.settings import load_settings
 
@@ -67,7 +69,6 @@ def test_the_env_file_is_gitignored_and_the_example_has_none_of_the_removed_sett
         "TFI_API_KEY",
         "MINIFLUX_URL",
         "MINIFLUX_API_KEY",
-        "DISCORD_BOT_TOKEN",
         "OIDC_CLIENT_SECRET",
         "FIREFLY_",
         "PAPERLESS_URL",
@@ -98,9 +99,10 @@ def client(make_settings, monkeypatch):
 
     monkeypatch.setattr("yeti.main.run_migrations", lambda s: _done())
     monkeypatch.setattr("yeti.main.connect", lambda s: _pool())
-    monkeypatch.setattr("yeti.main.PgUserStore", lambda pool: MemoryUsers())
+    users = MemoryUsers()
+    monkeypatch.setattr("yeti.main.PgUserStore", lambda pool: users)
     monkeypatch.setattr("yeti.main.refresh", noop_lifespan_setup)
-    with TestClient(app) as test_client:
+    with with_sign_in(TestClient(app), users) as test_client:
         yield test_client
 
 
@@ -119,6 +121,7 @@ async def _pool():
     return Pool()
 
 
+@pytest.mark.parametrize("sign_in", ["dev", "token"], indirect=True)
 def test_connectors_endpoint_is_owner_only_and_never_shows_values(client):
     assert client.get("/v1/health/connectors").status_code == 401
     assert client.get("/v1/health/connectors", headers={"X-Dev-User": "nobody"}).status_code == 401
@@ -131,6 +134,7 @@ def test_connectors_endpoint_is_owner_only_and_never_shows_values(client):
     assert "t" * 20 not in response.text
 
 
+@pytest.mark.parametrize("sign_in", ["dev", "token"], indirect=True)
 def test_reload_is_owner_only(client):
     assert (
         client.post("/v1/admin/credentials/reload", headers={"X-Dev-User": "partner"}).status_code
@@ -142,7 +146,8 @@ def test_reload_is_owner_only(client):
 
 
 def test_dev_header_is_ignored_outside_development(make_settings, monkeypatch):
-    app = create_app(make_settings(yeti_env="production", yeti_dev_login=True))
+    # from Tailscale, so it is the sign-in that refuses and not the network rule
+    app = create_app(make_settings(yeti_env="production"))
     monkeypatch.setattr("yeti.main.run_migrations", lambda s: _done())
     monkeypatch.setattr("yeti.main.connect", lambda s: _pool())
     monkeypatch.setattr("yeti.main.PgUserStore", lambda pool: MemoryUsers())
@@ -153,10 +158,12 @@ def test_dev_header_is_ignored_outside_development(make_settings, monkeypatch):
         )
 
     monkeypatch.setattr("yeti.main.refresh", nothing)
-    with TestClient(app) as test_client:
+    monkeypatch.setattr("yeti.main.check_roles", lambda gateway: _done())  # no gateway here
+    monkeypatch.setattr("yeti.main.ValkeyBus", lambda url: MemoryBus())  # nor a Valkey
+    with TestClient(app, client=("100.64.0.1", 1)) as test_client:
         assert (
             test_client.get("/v1/health/connectors", headers={"X-Dev-User": "owner"}).status_code
-            == 501
+            == 401
         )
 
 
@@ -191,7 +198,8 @@ def test_litellm_key_is_required_in_development_only(make_settings, monkeypatch,
     with pytest.raises(SystemExit) as no_web:
         load_settings(tmp_path / "no.env")
     assert str(no_web.value) == "Missing required setting: YETI_WEB_URL"
-    monkeypatch.setenv("YETI_WEB_URL", "https://yeti.example")
+    for name, value in PRODUCTION.items():
+        monkeypatch.setenv(name.upper(), value)
     assert load_settings(tmp_path / "no.env").litellm_api_key is None
     monkeypatch.setenv("YETI_ENV", "development")
     with pytest.raises(SystemExit) as exit_:
@@ -200,10 +208,10 @@ def test_litellm_key_is_required_in_development_only(make_settings, monkeypatch,
 
 
 def test_production_ignores_dev_settings_and_names_them(make_settings):
-    dev_only = dict(connectors_live=["sherpa"], dev_email_to="a@b.c", yeti_dev_login=True)
+    dev_only = dict(connectors_live=["sherpa"], dev_email_to="a@b.c")
     prod = make_settings(yeti_env="production", litellm_api_key=None, **dev_only)
     assert (prod.connectors_live, prod.dev_email_to, prod.dev_login_enabled) == ([], None, False)
-    assert prod.ignored_in_production == ["CONNECTORS_LIVE", "DEV_EMAIL_TO", "YETI_DEV_LOGIN"]
+    assert prod.ignored_in_production == ["CONNECTORS_LIVE", "DEV_EMAIL_TO"]
     assert make_settings(yeti_env="production").ignored_in_production == []
     assert make_settings(**dev_only).connectors_live == ["sherpa"]  # development keeps them
 
@@ -216,7 +224,7 @@ def test_production_startup_logs_one_warning_about_ignored_settings(
     settings = make_settings(
         yeti_env="production",
         connectors_live=["sherpa"],
-        yeti_dev_login=True,
+        yeti_tunnel_address="172.20.0.9",
         bw_server=None,
         bw_clientid=None,
     )
@@ -227,11 +235,12 @@ def test_production_startup_logs_one_warning_about_ignored_settings(
     monkeypatch.setattr("yeti.main.build_registry", lambda s, c: _registry(s, c))
     monkeypatch.setattr("yeti.main.refresh_forever", _never)
     monkeypatch.setattr("yeti.main.litellm_api_key", lambda s, c: "sk-from-the-vault")
+    monkeypatch.setattr("yeti.main.check_roles", lambda gateway: _done())  # no gateway here
     caplog.set_level(logging.INFO, logger="yeti")
     with TestClient(create_app(settings)):
         pass
     warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
-    assert warnings == ["Ignored in production: CONNECTORS_LIVE, YETI_DEV_LOGIN"]
+    assert warnings == ["Ignored in production: CONNECTORS_LIVE"]
     assert not [r for r in caplog.records if "Vaultwarden unavailable" in r.getMessage()]
 
 

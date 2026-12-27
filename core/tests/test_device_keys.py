@@ -138,7 +138,9 @@ def test_registering_again_replaces_the_old_key(make_settings, monkeypatch):
 
         # An add_device approval was created
         waiting = client.get("/v1/approvals", headers=ARNAV).json()
-        add_appr = next(a for a in waiting if a["summary"] == "Use a new iPhone for approvals?")
+        add_appr = next(
+            a for a in waiting if a["summary"].startswith("Use a new iPhone for approvals?")
+        )
 
         # Old key is still active and approves the new key
         done = decide(client, ARNAV, add_appr["id"], old)
@@ -444,6 +446,7 @@ def test_the_dev_header_and_the_service_token_alone_never_decide(make_settings, 
         assert not ran(access)
 
 
+@pytest.mark.dev_only  # a second method is active at once only here
 def test_a_passkey_still_works_next_to_a_phone(make_settings, monkeypatch):
     client, _, access, _ = world(make_settings, monkeypatch)
     with client:
@@ -456,7 +459,7 @@ def test_a_passkey_still_works_next_to_a_phone(make_settings, monkeypatch):
         proof = {"kind": "passkey", "credential": key.assert_(options)}
         done = send(client, ARNAV, approval, proof)
         assert done.json()["ran"] is True and len(ran(access)) == 1
-        assert client.get("/v1/passkeys", headers=ARNAV).json() == {"count": 1}
+        assert client.get("/v1/passkeys", headers=ARNAV).json()["count"] == 1
 
 
 def test_a_passkey_is_not_a_phone_key_and_the_other_way_round(make_settings, monkeypatch):
@@ -465,7 +468,7 @@ def test_a_passkey_is_not_a_phone_key_and_the_other_way_round(make_settings, mon
         register(client, ARNAV)
         assert client.get("/v1/devices", headers=ARNAV).json() == []  # a passkey is no phone
         phone_for(client, ARNAV)
-        assert client.get("/v1/passkeys", headers=ARNAV).json() == {"count": 1}  # nor the reverse
+        assert client.get("/v1/passkeys", headers=ARNAV).json()["count"] == 1  # nor the reverse
 
 
 def test_a_partner_with_a_grant_decides_from_her_own_phone(make_settings, monkeypatch):
@@ -560,7 +563,9 @@ def test_another_persons_key_cannot_activate_it(make_settings, monkeypatch):
         )
         new_phone.device_id = made.json()["id"]
         waiting = client.get("/v1/approvals", headers=ARNAV).json()
-        add_appr = next(a for a in waiting if a["summary"] == "Use a new iPhone for approvals?")
+        add_appr = next(
+            a for a in waiting if a["summary"].startswith("Use a new iPhone for approvals?")
+        )
 
         # Priya tries to decide Arnav's approval -> 403
         assert challenge(client, PRIYA, add_appr["id"], priya_phone).status_code == 403

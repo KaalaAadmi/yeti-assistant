@@ -24,3 +24,13 @@ test("another person's private request shows the mask in the private style", asy
   expect(screen.getAllByText("Private request")).toHaveLength(1); // no reply under it
   expect(screen.getByText("Marco")).toBeInTheDocument();
 });
+
+test("a fetch that failed while Tailscale was switching is tried again, not remembered", async () => {
+  let ok = false;
+  vi.stubGlobal("fetch", async () => new Response("[]", { status: ok ? 200 : 500, headers: { "Content-Type": "application/json" } }));
+  const { rerender } = render(<History me={{ role: "owner", name: "Arnav", away: false }} />);
+  await screen.findByRole("alert");
+  ok = true;
+  rerender(<History me={{ role: "owner", name: "Arnav", away: true }} />);
+  expect(await screen.findByText("Nothing yet.")).toBeInTheDocument();
+});

@@ -3,7 +3,9 @@ import { ChevronLeft } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import { RefreshControl, ScrollView, Text, View } from "react-native";
 import type { components } from "@yeti/api-client";
+import { backupLine } from "@yeti/api-client";
 
+import { AwayScreen, useAway } from "./Away";
 import { useSession } from "./session";
 import { color, radius, space, ty } from "./theme";
 import { Button, IconButton, Screen } from "./ui";
@@ -22,6 +24,7 @@ function Page<T>({ title, sub, read, children }: { title: string; sub: string; r
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const owner = me?.role === "owner";
+  const away = useAway();
 
   const load = useCallback(async () => {
     setBusy(true);
@@ -36,10 +39,11 @@ function Page<T>({ title, sub, read, children }: { title: string; sub: string; r
     }
   }, [api, read]);
   useEffect(() => {
-    if (owner) void load();
-  }, [owner, load]);
+    if (owner && !away) void load();
+  }, [owner, away, load]);
 
   if (!owner) return <Redirect href="/chat" />;
+  if (away) return <AwayScreen />;
   return (
     <Screen>
       <View style={{ flexDirection: "row", paddingHorizontal: space[2], paddingTop: space[2] }}>
@@ -105,6 +109,9 @@ export function System() {
       {(data) => (
         <>
           <View style={card}>{data.checks.map((c) => <Line key={c.name} name={c.name} value={c.up ? "Up" : "Down"} warn={!c.up} />)}</View>
+          <View style={card}>
+            <Line name="Last backup" value={backupLine(data.backup)} warn={data.backup?.ok === false} />
+          </View>
           <View style={card}>
             <Text style={ty.h3} accessibilityRole="header">Connectors</Text>
             {connectors(data.connectors)}

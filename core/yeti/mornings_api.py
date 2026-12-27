@@ -124,6 +124,7 @@ def member(user: Annotated[User, Depends(current_user)]) -> User:
 def make_router(app) -> APIRouter:
     r = APIRouter()
     st = app.state
+    dev = r if st.settings.is_dev else APIRouter()  # never included in production
 
     @r.get("/v1/routines")
     async def routines(user: Annotated[User, Depends(member)]) -> list[RoutineOut]:
@@ -293,7 +294,7 @@ def make_router(app) -> APIRouter:
             raise HTTPException(422, "Not a message id") from err
         return {"sent": await st.outbox.ack(row_id)}
 
-    @r.post("/v1/dev/routines/{name}/run")
+    @dev.post("/v1/dev/routines/{name}/run")
     async def dev_run(
         name: str,
         request: Request,

@@ -424,6 +424,82 @@ Every `sensitive` tool call names what it touches (whose data, the shared house,
 - **Tokens:** access tokens last 10 minutes. Refresh tokens last 30 days and are replaced at each use. The web keeps its refresh token in the tab’s session storage, behind a strict Content Security Policy.
 - **No fallback for local roles:** checked by a home step that stops the local model and expects a refusal, plus an example LiteLLM file in `deploy/` with a test.
 - **The home tests** run once, on the box, in production.
+- **Built in milestone 13 session 1:**
+  - **Tokens:** core checks Authentik access tokens against its JWKS (RS256 or ES256, taken from the key, never from the token’s header). `OIDC_JWKS_URL` can give an inside address for the keys alone, while the issuer is still checked exactly (Q91).
+  - **Settings:** `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `YETI_OWNER_EMAIL` and `YETI_TRUSTED_PROXY` (Caddy’s one fixed address).
+  - **Proxy headers:** core runs with `--no-proxy-headers`, so only its own trusted-proxy check reads `X-Forwarded-For`.
+  - **Approval devices:** a first approval device needs a sign-in less than 10 minutes old, by `auth_time`. A later device waits for an approval on an existing one, and the card and the new device show the same code.
+  - **Removed people:** `GET /v1/export` gives a removed person their own notes and memories, for 7 days.
+  - **Joining and People changes:** `POST /v1/join` needs an access token. A person’s `PATCH` carries the version it was made from, and core answers 409 when it is stale.
+- **Google Calendar linking (Q92):** the callback passes `code` and `state` to a page of the app, which finishes through a signed-in call. Core refuses if the signed-in person isn’t the one who started it.
+- **Built in milestone 13 session 2:**
+  - **Signing in:** both apps sign in with PKCE. The web uses `oidc-client-ts`: the access token in memory, the refresh token in the tab’s session storage. The phone uses `expo-auth-session`, with the refresh token in the Keychain, readable only while unlocked.
+  - **Refresh and sign out:** one refresh at a time, with rotation. Sign out revokes the tokens and removes the push token.
+  - **Routes:** `GET /v1/auth/config`, `DELETE /v1/passkeys/{id}` and `POST /v1/connect/google/finish`. Removing a phone or passkey needs a sign-in less than 10 minutes old.
+  - **The live-event socket** closes with code 4402 when its token expires.
+  - **The web app’s security policy** lets the page talk to core and the issuer only. So the web container needs `OIDC_ISSUER_URL` when it runs, and `NEXT_PUBLIC_YETI_CORE_URL` when its image is built.
+  - **Authentik’s redirect addresses:** `yeti://auth` and `https://<web app>/auth`.
+- **The tunnel’s paths (Q93):** besides the household API, the tunnel serves the web pages `/join`, `/auth`, `/connect/google` and `/export`, the files under `/_next/static`, and core’s `/v1/join`, `/v1/auth/config`, `/v1/connect/google/callback`, `/v1/connect/google/finish` and `/v1/export`. Nothing else of the web app.
+- **Signing out (Q94):** signing out of YETI leaves Authentik’s own session alone. The next sign-in asks for the password again, and the sign-out screen reminds a shared computer to sign out of Authentik too.
+- **Built in milestone 13 session 3:**
+  - **Three route lists,** written once in `core/yeti/network.py`. The Tailscale-only list has the owner screens, plus proposals, connector health, credential reload, room changes, disk space and the API docs. The tunnel list has the household API and the Q93 paths. The box list has the Discord bot’s routes and Home Assistant’s webhooks. A route on no list is refused from outside Tailscale, and a test walks the route table.
+  - **What counts as Tailscale:** only a `100.64.0.0/10` or Tailscale IPv6 address passed on by Caddy. A request from cloudflared, or with Cloudflare’s headers, never counts.
+  - **The box list (Q96)** answers only callers that came straight to core, never through Caddy or the tunnel. From session 4, that means only core's own loopback (its container healthcheck) and the exact addresses in `YETI_BOX_CALLERS`: the bot's and Prometheus's fixed addresses, and the address that callers on the host, such as Home Assistant, arrive from. Docker shows those host callers as its gateway address, not `127.0.0.1`.
+  - **Rate limits:** 120 a minute per person (the apps and Discord share one count), and 10 a minute per unsigned address (IPv6 counted by /64). A person’s pictures and the bot’s outbox get 600 a minute each (Q95). Counts live in Valkey. If Valkey is down, unsigned requests are refused and signed ones go through.
+  - **Telling tunnel visitors apart (Q97):** `YETI_TUNNEL_ADDRESS` is cloudflared’s fixed address. `CF-Connecting-IP` is believed only from that address, and only for rate limits. From session 4, production refuses to start without it.
+  - **Posters (Q98):** `GET /v1/media/poster` fetches through the outside-content guard, only from `POSTER_HOSTS` (starting with `image.tmdb.org`). The web’s `img-src` is `'self'`, core, `data:` and `blob:`.
+  - **Start-up checks:** production stops when `YETI_TRUSTED_PROXY`, `YETI_WEB_URL` or the gateway key is missing, when the dev login is on, when the gateway can’t be reached, or when `yeti-private` is missing. A missing speech role turns voice off, with a warning.
+  - **No cloud fallback for local roles:** `deploy/litellm.yaml` is the example gateway config. A test fails if `yeti-private`, `yeti-stt`, `yeti-tts`, `yeti-vision` or `yeti-embed` gains any fallback.
+  - **An iPhone reinstall** starts signed out, with no approval key.
+- **Health check (Q99):** `/healthz` and `/metrics` answer Tailscale and the box (Prometheus scrapes from the box). `/healthz` says only whether core is up.
+- **The owner’s extra reach (Q100):** some household routes let the owner see or change other people’s things: their history, conversations and devices, and a room’s access list. That extra reach works only from Tailscale, checked in one place. Through the tunnel, the owner gets only what anyone gets.
+- **Decided for session 4 (26 Dec):**
+  - **Expired tokens:** a validly signed token that has expired gets 401 and counts in that person’s bucket. Only a bad signature or no token counts as unsigned.
+  - **Production refuses to start** without `YETI_TUNNEL_ADDRESS` or `YETI_BOX_CALLERS`, or when `YETI_BOX_CALLERS` holds the proxy, the tunnel or a Tailscale address.
+  - **The web image carries no domain.** It calls core on its own origin, since Caddy sends `/v1/*` on `yeti.<domain>` to core. The phone’s build still sets the full address.
+  - **The tunnel goes through Caddy.** cloudflared sends `yeti.<domain>` to Caddy, and for cloudflared’s address Caddy serves only the Q93 web paths.
+  - **Two database logins:** the migration step owns the schema, and core and the worker can only read and write rows.
+  - **Images** are built by GitHub Actions and pushed to a private GHCR, tagged by commit, from `main` only. **Deploys stay manual** on the box (`docker compose pull && up -d`). CI never holds a Tailscale key, which replaces “deploy over Tailscale” in the tech stack.
+  - **Logs:** exception text and tracebacks go through the same redactor as everything else.
+- **Built in milestone 13 session 4:**
+  - **Images:** core (the worker shares it), web, the Discord bot and the migration step, in `deploy/*.Dockerfile`: pinned, non-root, built for amd64.
+  - **Compose:** `deploy/compose.yaml`, run by hand on the box with `YETI_IMAGE_TAG`. Core’s port is published on `127.0.0.1` only, and Valkey sits on an internal network with a password. Every container is read-only, with no capabilities.
+  - **Database:** `yeti-migrate` applies migrations, and core only checks that they’re current.
+  - **Requests:** bodies are capped at 1 MiB.
+  - **Logs:** they record where something failed, never what it said, and never an outgoing address.
+  - **Host callers:** on stock Docker, callers on the host such as Home Assistant arrive as the gateway of core’s `db` network (HOME-TESTS 1.7).
+  - **Homelab changes:** what has to change in the HomeLab repo is in `deploy/HOMELAB-CHANGES.md`, and Arnav applies it himself.
+- **Answered 27 Dec (Q101 to Q104):**
+  - **Q101:** core stays on `homelab`, `db` and its internal network, as above. Every other container on `db` and `homelab` drops `NET_RAW`, so none can pose as a trusted address.
+  - **Q102:** `/metrics` waits until after milestone 13. Prometheus isn’t one of the box callers until then.
+  - **Q103:** owner checks that guard Arnav’s own things (his Google account, his wardrobe, his proposals) stay plain role checks. Only reach over other people needs Tailscale.
+  - **Q104:** an expired, validly signed token counts as its person for 10 minutes after it expires. After that it counts as unsigned.
+- **The Discord bot gets least privilege (27 Dec).** It reads every message it can see, so it is the part most exposed to outside content. It gets only core’s address, its own service token, its Discord token and its channel settings. It has no database login, no `YETI_SECRET_KEY`, no Vaultwarden login, no Valkey, and it isn’t on `db`.
+- **Built in milestone 13 session 5:**
+  - **Hindsight** (1.3.0, pinned) runs in the compose file on `yeti-memory`, an internal network with no way out, made once on the box. Postgres, LiteLLM, core, the worker and the backup job are on it too. Hindsight runs its embedder and reranker inside its own container, and its one model call is `yeti-private`. Every outward and telemetry option is off, and a test holds them off.
+  - **Four database logins:** `yeti` owns the schema and runs migrations, `yeti_app` reads and writes rows, `hindsight` owns its own database, and `yeti_backup` can only read the two.
+  - **Backups:** a `yeti-backup` image. Each night it writes dumps of `yeti` and `hindsight`, the vault, Valkey’s running timers and a manifest into a folder only the `yeti-backup` user can read. Backrest takes it off the box encrypted. It keeps seven nights, plus anything under two days old. A failed backup sends Arnav one notice naming the step.
+  - **The backup leaves out:** `.env`, Vaultwarden data and cached credentials. After a full restore, core waits for Vaultwarden, so Vaultwarden is restored first.
+  - **Restores:** `deploy/restore.sh` restores only into empty databases and an empty vault. It refuses a backup whose files changed or that holds files the manifest doesn’t list.
+  - **The Discord bot’s token** is in `.env` as `YETI_DISCORD_BOT_TOKEN`, not in Vaultwarden.
+- **Answered 27 Dec (Q105 to Q107):**
+  - **Q105:** keep `yeti-memory`.
+  - **Q106:** Hindsight’s LiteLLM key allows `yeti-private` only.
+  - **Q107:** after a real restore, a reminder that was already delivered may fire once more. A repeat is better than a silent miss.
+  - **Memory Defense:** it’s set on explicitly in the compose file and held by a test, rather than left to Hindsight’s default.
+- **Built in milestone 13 session 6 (27 Dec, CI green on `ed074ab`):**
+  - `docs/RUNBOOK.md` covers first-time setup, upgrade, rollback (and when it isn’t safe), restoring over a running box, restoring after losing the box, faults and secrets.
+  - `deploy/preflight.sh` checks the box before each start. It only reads, and never prints a secret.
+  - `docs/HOME-TESTS.md` is now production throughout, and a test keeps dev-only commands out.
+  - `GET /v1/me` has `via_tailscale`. Off Tailscale, the owner sees “Turn on Tailscale to open this” on House screens and “Only yours” on History.
+  - The offline bar says “Can’t reach YETI. Check your connection.”
+  - `GET /v1/system` has the last backup. It shows failed when nothing has been reported for 26 hours.
+  - Memory Defense is set by a bank template in the compose file, and core sets it again on each write.
+  - CI never cancels runs on `main`. It publishes images only after every build, the scan and the smoke run pass. Python is pinned to 3.13.
+- **Q108 (27 Dec), the copies a lost box would take with it:** A.
+  - Every secret in the runbook’s table lives in a password manager that doesn’t run on the box (not the box’s Vaultwarden).
+  - A printed sheet holds the few that unlock the rest: the Backrest repository password, and the password manager’s own recovery.
+  - Vaultwarden’s and Authentik’s data go off the box encrypted, through Backrest.
 
 ## Observability and testing
 

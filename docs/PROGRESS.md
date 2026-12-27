@@ -1407,3 +1407,234 @@ On the phone: Reminders, +; Media, Book; People, a person; ask "search the web f
 
 **Roadmap.** Phase 0: milestones 0 and 2 to 12b built; 12b merged into `main` as `b0336ef`, with every
 suite run again there. Next: milestone 13 (`docs/m13-plan.md`), with milestone 1 and the end-to-end home run.
+
+## Milestone 13, session 1: sign-in in core (2026-12-25, branch `m13-production`, from `6fd6a32`)
+
+**Prompt 46 Part A.** Both apps warn "Running low on space" below 10% free (Q90). A role or grant change
+carries the version of the person it was made from, and core answers 409 if that moved. Times in History,
+notices, approvals and the chat greeting are Dublin's, labelled "Dublin" on a device elsewhere. Also fixed:
+location answers printed UTC.
+
+**S1, sign-in in core.**
+- Authentik access tokens are checked against its JWKS (RS256 or ES256 from the key, never the header).
+- The person is `users.authentik_sub`. The first owner is the verified `YETI_OWNER_EMAIL` from a Tailscale
+  address; a join link binds a new account.
+- Someone removed gets 401 everywhere but `GET /v1/export`, for 7 days.
+- With a token, a first approval method needs a sign-in under 10 minutes old; later ones wait for an
+  approval, and the card and the new device show the same code.
+- Production refuses to start with sign-in half set up.
+- The permission tests run with the dev login and with real tokens. `core/tests/idp.py` is a test issuer
+  (`uv run python -m tests.idp`).
+
+**Review.** A reviewer told to break sign-in found: a stolen token could delete a phone and enrol its own
+(Critical); a waiting device could be swapped under an identical card; two first phones at once were both
+active; old signing keys could stay trusted; weak start-up checks; guests could register passkeys. All fixed,
+each with a test. The first version of the code on the card could be matched by the swapped-in key too,
+because the device lists built it from core's rows; a device now shows only the code of the id it kept.
+Left open:
+- The Google Calendar callback is not tied to who started it (Q92).
+- A stolen token of any age can still delete a phone. Its owner then signs in again to add one.
+- An open event socket outlives its token (it closes when the person is removed).
+- `--no-proxy-headers` is only a launch convention until S4's compose file. Without it, a caller on the
+  same machine as core can forge the address the first-owner rule reads.
+- A passkey can't be removed by any screen or route. Phones can.
+
+**Not done here.** The apps don't sign in with tokens yet, and there is no web `/export` page (S2).
+Tailscale-only routes and rate limits (S3). Nothing was tried against a real Authentik.
+
+**Checks.** Core 2353 passed, 13 skipped (Postgres tests on); Discord 87; api-client 40; web 163; phone 204;
+typechecks and ruff clean.
+
+**Try it.** The dev login works as before. For tokens, see "Sign-in with tokens" in `README.md`.
+
+**Next.** S2: sign-in on the web and the phone. Arnav: Q91, Q92, and HOME-TESTS 1.10.
+
+## Milestone 13, session 2: sign-in in the apps (2026-12-25, branch `m13-production`, from `0f08d61`)
+
+**Done.**
+- Part A: removing a phone or passkey needs a sign-in under 10 minutes old; passkeys can be removed in both
+  apps, with a warning for the last way to approve; the event socket closes when its token expires; a
+  waiting People change is re-checked when approved; times in notice text and routine approvals say Dublin.
+- Q92: Google's callback links nothing; a signed-in call finishes it, and only for the person who started.
+- S2: both apps sign in with PKCE (`oidc-client-ts`, `expo-auth-session`), refresh once at a time with
+  rotation, and sign out. Join, `/export` and the calendar page on the web. The dev picker is in
+  development builds only. The web app runs under a content security policy (`apps/web/src/proxy.ts`).
+
+**Reviews.** One reviewer on core found: a removal could race a registration; the new log redaction broke
+uvicorn's access line; routine approval notices lacked "Dublin". One told to steal or replay a token found no
+remote way. It found: after sign-out a new tab could ride on the issuer's session; on the phone a second
+person saw the first one's loaded screens; a retried request could go out under the next person's token; the
+web's revocation could be cancelled by the redirect; a loose check on the return path. All fixed with tests.
+After that: the export, join and calendar pages now say "Signed out" on a refused refresh, and People warns
+before removing your own last way to approve.
+
+**Known limits, not fixed.**
+- A duplicated browser tab shares the refresh token, so the second of the two to use it is signed out.
+- iOS keeps the Keychain when the app is deleted, so a reinstall resumes the sign-in.
+- On Android the sign-in browser may keep the issuer's cookie (only iOS honours the private session).
+- Cancelling at Google after starting on the phone lands on the web app, with no link back.
+- A live-event ticket bought just after a token expired closes at once and is retried until the refresh.
+- The web's policy allows images from any `https:` address (media posters come from wherever Sherpa says).
+
+**Checks.** Core 2380 passed, 13 skipped (Postgres tests on); Discord 87; api-client 74; web 204; phone 230;
+typechecks and ruff clean. Real core and test issuer: `apps/web/e2e/signin.mjs` on a production build (no
+CSP violations; a spoken reply's audio was not exercised) and `apps/mobile/e2e/sign_in.yaml` on the Simulator.
+Nothing was tried against a real Authentik or a real iPhone.
+
+**Try it.** `README.md`, "Sign-in with tokens".
+
+**Next.** S3: Tailscale-only routes, the rate limit, start-up checks. Arnav: Q93, Q94, HOME-TESTS 1.10.
+
+## Milestone 13, session 3 (prompt 48): network rules, limits, start-up checks
+
+**Done** (plan in `docs/m13-s3-plan.md`, on `m13-production`).
+- Part A. A second reviewer over S2's late fixes; on a shared phone or browser, one person's replayed
+  action, request cards, late 401 and push token no longer reach the next, and a removal can't be
+  overtaken by an activation. A reinstall on iOS starts signed out. Posters come through core, and the web
+  loads pictures from itself and core only. Cancel at Google after a phone start leads back to the app.
+  Q93 and Q94 answered.
+- Part B, production only. One list in `core/yeti/network.py` of what answers Tailscale only, the
+  household, and the box; anything unlisted is refused outside Tailscale, and a test walks the route
+  table. 120 calls a minute a person, 10 an address unsigned, counted in Valkey. Start-up stops on a
+  missing `YETI_TRUSTED_PROXY`, `YETI_WEB_URL` or model role. `deploy/litellm.yaml`, held by a test.
+- Found on the way: the `wardrobe` Vaultwarden item was never read.
+
+**Reviews.** Part A: no SSRF, leak or auth hole; a re-registered phone got no pushes, a control character
+in a poster address crashed, the poster cache could hold 400 MB, "Can't reach YETI" stayed for the next
+person. All fixed, and offline sign-out no longer waits for core. Part B: no way in from outside Tailscale
+and none round the limit; the gateway config test missed six ways out, and the bot could hit 120 after a
+backlog. Both fixed. The advisor then found that the re-registration fix left a signed-out phone still
+getting pushes; fixed. Ponytail review of both parts and the fix commits: ship; one dead line removed. Kept:
+the socket `close` fallback (for a server without the denial response), the second user lookup in the
+limiter, and core's address in `img-src` (the prompt asks for it).
+
+**Known limits, not fixed.**
+- An expired token counts as unsigned: after 10 from one address it gets 429, not 401.
+- With `YETI_TUNNEL_ADDRESS` unset, everyone outside shares one unsigned limit (a warning at start-up).
+- Exception text and tracebacks are not redacted in core's log.
+- The iOS device-key delete does not report a failure, so a new install cannot tell if it worked.
+- On Android the sign-in browser may keep the issuer's cookie.
+
+**Checks.** Core 2508 passed, 11 skipped (Postgres and Valkey tests on); Discord 87; api-client 75;
+web 206; phone 239; typechecks and ruff clean. The browser and Simulator sign-in runs were not repeated.
+
+**Try it.** Development behaves as before. The production rules run in `core/tests/test_network.py`,
+`test_limits.py` and `test_startup.py`; on the box, HOME-TESTS 1.11, 3.14 and 3.15.
+
+**Not tried.** A real Caddy, cloudflared, Docker network, LiteLLM gateway or iPhone.
+
+**Waiting for Arnav.** Q95 to Q98 (built as recommended), Q99 (S4 needs it), Q100 (before the tunnel opens).
+
+**Next.** S4: images and the compose project.
+
+
+## Milestone 13, session 4: images and the compose project (prompt 49, 2026-12-26)
+
+**Done.**
+- Part A: an expired but validly signed token answers 401 and counts in its person's bucket; logs keep
+  where something failed, not what it said; `/v1/dev/*` isn't mounted in production; the iPhone reports
+  an approval key it couldn't delete and never uses one whose wipe is pending.
+- Q95 to Q100 answers: box routes for loopback and `YETI_BOX_CALLERS` only; `/healthz` for the box;
+  Arnav's reach over others only from Tailscale.
+- Four images (`deploy/*.Dockerfile`), `deploy/compose.yaml`, two database logins, `deploy/.env.example`,
+  the Caddy block, `deploy/HOMELAB-CHANGES.md`, GitHub Actions, and `deploy/smoke.sh`, which passed here
+  with the images built for `linux/amd64`.
+- The smoke run found that the worker could not start in the image (no `libpq`); `psycopg[binary]` fixes it.
+- Host callers (Home Assistant) arrive as the gateway of core's `db` network, not `127.0.0.1`: measured on
+  stock Docker 29 and Docker Desktop (HOME-TESTS 1.13).
+
+**Left.** S5 (Hindsight and backups), S6 (the runbook). `/metrics` is not built (Q102). The smoke run has no
+Vaultwarden and does not start the bot. Nothing has run on the box.
+
+**Try it.** `cd core && uv run pytest`; build the four images (`deploy/python.Dockerfile --target core` and
+`--target discord`, `web.Dockerfile`, `migrate.Dockerfile`), tag them `<any>/yeti-*:<tag>`, and run
+`deploy/smoke.sh <any> <tag>`.
+
+**After the two reviews.** Fixed: a request body is capped at 1 MiB (one unsigned request could run core
+out of memory); outbound URLs, with search words and push tokens in them, are no longer logged; a `bw`
+timeout no longer stops start-up; the every-second job stays out of the log; Caddy's error log needs a
+filter for sign-in codes (HOMELAB-CHANGES 2); the owner-check guard and the bot's heartbeat are tighter;
+the suite passes with no Valkey and no `.env`, as on CI's runner.
+
+**Not rerun.** The Mac's disk filled and Docker failed, so the last `deploy/smoke.sh` pass is from before
+the body cap, the `bw` timeout fix, the quieter loggers, the bot's connected flag and the Caddy log
+filter in the smoke Caddyfile. All but the last have unit tests; the filter was tried on its own. CI runs
+the smoke on every push: check that run is green before deploying. No CI run has been seen by an agent.
+
+
+## Milestone 13, session 5: Hindsight, backups and S4's leftovers (prompt 50, 2026-12-27)
+
+**Done.**
+- Part A: the Discord bot has only its own settings and two tokens (no database, vault, secret key or
+  `bw`); the worker's heartbeat beats from its own task; `/join`, `/auth`, `/connect/google` and `/export`
+  end on a page the tunnel serves; CI cancels older runs per branch.
+- Q101 to Q104 answered; an expired token counts as its person for 10 minutes; Docker safety rules in
+  AGENTS.md.
+- `deploy/compose.yaml` has Hindsight (on its own internal network, `yeti-private` only, every outward
+  option off), a nightly `yeti-backup` job (seven nights, plus the last two days), and a `yeti-restore`
+  run by `deploy/restore.sh`. A failed or missing backup sends the owner one notice.
+- `python -m yeti.memory_import` brings the memory notes into an empty bank, safely repeatable.
+
+**Proved on this Mac, with no Docker.** A real `pg_dump` and restore through the box's logins gives the
+same rows, table rights and default privileges; the Hindsight contract passed against Hindsight 1.3.0 run
+from its lock file, with stand-in embeddings and the `rrf` reranker; Memory Defense refused a card number
+and an API key.
+
+**Not proved: S5's "done when" waits for a green CI run.** The images, Hindsight as `compose.yaml` runs it
+(read-only root, local models, no network out), `restore.sh` and `deploy/smoke.sh` have not run: Docker's
+engine stopped during the session. Smoke in CI does all of it. Hindsight's 4 GB limit is unmeasured.
+
+**Left.** S6 (the runbook). `/metrics` (Q102). Q105 to Q107. Nothing has run on the box.
+
+**Try it.** `cd core && uv run pytest`. With a throwaway Postgres superuser and Valkey,
+`BACKUP_TEST_PG=... BACKUP_TEST_VALKEY=... uv run pytest tests/test_backup.py` runs the real round trip.
+
+
+## Milestone 13, session 6: ready for the home run (prompt 51, 2026-12-27)
+
+**Done.**
+- CI is green with containers for the first time (run 52024129108): the compose check gets a path for
+  every bind source, and Python 3.13 is pinned. That first container run passed with nothing to fix, so
+  S5's "done when" holds.
+- Part A: new Hindsight banks get the block rule from compose and core sets it before every write; `main`
+  is never cancelled in CI and images are pushed by one last step; suites run alone (AGENTS.md); home-test
+  step numbers are checked; no `discord` vault item; smoke checks Hindsight's two models are in its image.
+  Q105 A, Q106 B, Q107 A.
+- `docs/HOME-TESTS.md` is for production, and a test keeps dev-only commands out. `docs/RUNBOOK.md` is
+  new. The core image carries `evals/`, so the home run scores the box's own models.
+- `deploy/preflight.sh` checks the box and only reads; smoke runs it green and with planted faults.
+- `GET /v1/me` says `via_tailscale`; both apps say "Turn on Tailscale to open this" or "Only yours" to
+  Arnav when it is false. System shows the last backup, failed if the job has said nothing for 26 hours.
+- Reviewed by an attacker (nine holes in preflight, fixed) and by "Arnav at home" (no DNS rewrite step,
+  people used before they exist, a log check that cannot work behind Caddy, and more, fixed).
+
+**Known and not changed.** Scrutiny and Prometheus have no vault item name in
+`yeti/credentials.py`, so they can never be configured.
+
+**Left.** Merge `m13-production` into `main` (a PR, no force-push), then the home run. Q108. `/metrics`
+(Q102). Nothing has run on the box: the real GHCR check in preflight, Authentik, EAS, APNs, Home
+Assistant and the box's LiteLLM are only as good as these documents until then.
+
+**Try it.** `cd core && uv run pytest`; `cd apps/web && npx vitest run`; `cd apps/mobile && npx jest`.
+
+## Milestone 13: clean-up before the merge (prompt 52, 2026-12-27)
+
+**Done.**
+- Q108 answered (A): the runbook's "Secrets" and "Restore after losing the box", and Backrest plans for
+  Vaultwarden and Authentik in `HOMELAB-CHANGES.md`.
+- Scrutiny and Prometheus have vault items, and a test holds every item connector to one.
+- HOME-TESTS: 1.6.3 checks the refusal in the iPhone's Safari; checks that needed a later step moved;
+  3.9 rewritten. The runbook's Discord permissions are the TRD's.
+- An older `yeti-migrate` and core accept a newer database: tested, so "Roll back" stands.
+- A fresh reviewer over the last S6 fixes found six things, all fixed: the Home Assistant phone signal
+  sent no person, an APNs key core could not read passed preflight, a restore never put the new LiteLLM
+  keys back, the DNS rewrite could cut off the home Wi-Fi, web History and Settings (and the phone's Settings) on a Tailscale flip,
+  and a subnet in `YETI_BOX_CALLERS` passed preflight.
+
+**Known and not changed.** The bus and Luas timetable is downloaded only on Mondays at 04:00, so a new
+box estimates times until then. The bot's code makes no threads, embeds, files or reactions of its own;
+the permission list is the spec's. The phone's Settings still reads again each time its tab is opened.
+
+**Left.** Merge `m13-production` into `main` (a PR, no force-push), then the home run. `/metrics` (Q102).
+
+**Try it.** `cd core && uv run pytest`; `cd apps/web && npx vitest run`; `cd apps/mobile && npx jest`.

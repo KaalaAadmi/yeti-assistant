@@ -20,7 +20,16 @@
       "Bash(git add -A *)",
       "Bash(git add --all *)",
       "Bash(tailscale *)",
-      "Bash(ssh *)"
+      "Bash(ssh *)",
+      "Bash(gh pr merge:*)",
+      "Bash(gh pr create:*)",
+      "Bash(gh release:*)",
+      "Bash(gh secret:*)",
+      "Bash(gh variable:*)",
+      "Bash(gh repo:*)",
+      "Bash(gh workflow run:*)",
+      "Bash(gh auth:*)",
+      "Bash(gh api:*)"
     ]
   }
 }

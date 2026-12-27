@@ -220,6 +220,7 @@ def build(handler: Handler, rules: Rules) -> discord.Client:
     tree = discord.app_commands.CommandTree(bot)
     guild = discord.Object(id=int(rules.config.guild_id))
     polling: list[asyncio.Task] = []
+    bot.connected = False  # discord.py stays "ready" through a disconnect; the healthcheck asks this
 
     @tree.command(
         name="link", description="Link your Discord account to your YETI account", guild=guild
@@ -239,7 +240,16 @@ def build(handler: Handler, rules: Rules) -> discord.Client:
         )
 
     @bot.event
+    async def on_disconnect() -> None:
+        bot.connected = False
+
+    @bot.event
+    async def on_resumed() -> None:
+        bot.connected = True
+
+    @bot.event
     async def on_ready() -> None:
+        bot.connected = True
         log.info("Discord: logged in as %s", bot.user)
         for guild in bot.guilds:
             if str(guild.id) != rules.config.guild_id:
