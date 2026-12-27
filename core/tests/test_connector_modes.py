@@ -3,7 +3,7 @@ import pytest
 from tests.conftest import FakeBw, MemoryCache, login_item
 from yeti.connectors.base import Risk
 from yeti.connectors.registry import CATALOGUE, Mode, build_registry, resolve
-from yeti.credentials import Credentials
+from yeti.credentials import ITEM_NAMES, Credentials
 
 ITEMS = [
     login_item("sherpa", "t" * 20, uris=["http://homelab:8320"]),
@@ -155,6 +155,11 @@ async def test_production_takes_no_notice_of_connectors_live_and_every_one_is_li
     creds = Credentials(s, MemoryCache(), run=FakeBw(items))
     await creds.load()
     registry = await build_registry(s, creds, reachable)
-    # Scrutiny and Prometheus have no client yet, so no item of theirs is read
-    modes = {n: registry.mode(n) for n in CATALOGUE if n not in ("scrutiny", "prometheus")}
+    modes = {n: registry.mode(n) for n in CATALOGUE}
     assert s.connectors_live == [] and set(modes.values()) == {Mode.LIVE}, modes
+
+
+def test_every_connector_that_needs_an_item_has_a_name_the_vault_is_read_for():
+    """Without one the item is dropped, and the connector can never go live."""
+    needed = {name for name, spec in CATALOGUE.items() if spec.needs == "item"}
+    assert needed - ITEM_NAMES == set()

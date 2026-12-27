@@ -48,6 +48,8 @@ ITEM_NAMES = frozenset(
         "google-oauth",
         "wardrobe",
         "github",
+        "scrutiny",
+        "prometheus",
     }
 )
 BW_DATA_DIR = Path("~/.cache/yeti/bw").expanduser()  # never Arnav's own `bw` login

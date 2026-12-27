@@ -14,7 +14,7 @@ YETI never reads anyone's Vaultwarden vault, including your Homelab folder. Inst
 | --- | --- | --- | --- |
 | Service credential | Arnav, once | Vaultwarden YETI collection, read by YETI at start | Kan API key of the `yeti` user |
 | Per-person link | Each person, in their YETI app | YETI's `connector_accounts`, encrypted | Priya's Neohabit login |
-| Internal only | Nobody | Nothing to store: reachable only inside the homelab | Scrutiny, Prometheus, SearXNG |
+| Internal only | Arnav, once, where noted | No secret: reachable only inside the homelab. Scrutiny and Prometheus still have an item, for their address | Scrutiny, Prometheus, SearXNG |
 
 **In development** YETI reads the same `YETI` collection, but every connector is fake until you list it in `CONNECTORS_LIVE` in YETI's `.env`; live ones are read-only in development, except Home Assistant (only the devices you exposed) and email (always sent to you). So make each service credential when you want that connector live; household members link theirs once the apps ship.
 
@@ -61,10 +61,12 @@ Make each one when its connector is built, and save it as a Login item in the `Y
 | Google | An OAuth client for Calendar and Contacts | Google Cloud console, consent screen set to In production | `google-oauth` |
 | TFI | Your Primary key | developer.nationaltransport.ie | `tfi` |
 | GitHub | A fine-grained token for coding jobs | Later, with the coding sandbox on the AI box | `github` |
+| Scrutiny | Nothing in the app | Password = the word `none` (an item with no password is skipped), URI `http://scrutiny:8080` | `scrutiny` |
+| Prometheus | Nothing in the app | Password = the word `none`, URI `http://prometheus:9090` | `prometheus` |
 
 **Not in the collection:** the Discord bot's token. It goes into `.env` as `YETI_DISCORD_BOT_TOKEN`, so the bot needs no Vaultwarden login.
 
-**Nothing to create, just reach:** the Obsidian vault (YETI's container gets read access to `~/vault` and write access to `~/vault/YETI`, the same way as the bridge), ops (YETI joins the `ops` network; restarts stay limited to the allowlist), and the internal-only services: Scrutiny, Prometheus and SearXNG. Scrutiny and Prometheus no longer have a port on the box (they sit behind the Authentik login), so only YETI running on the box reaches them, over the `homelab` network. YETI's dev copy on your Mac uses fake data for those two. SearXNG keeps port 8089 so the dev copy can search.
+**Nothing to create in the app, just reach:** the Obsidian vault (YETI's container gets read access to `~/vault` and write access to `~/vault/YETI`, the same way as the bridge), ops (YETI joins the `ops` network; restarts stay limited to the allowlist), and the internal-only services: Scrutiny, Prometheus and SearXNG. Scrutiny and Prometheus no longer have a port on the box (they sit behind the Authentik login), so only YETI running on the box reaches them, over the `homelab` network (their two items above hold only that address). YETI's dev copy on your Mac uses fake data for those two. SearXNG keeps port 8089 so the dev copy can search.
 
 **Once YETI runs:** point the Uptime Kuma, Diun, Scrutiny, container checker (`container-check.sh`) and Grafana alerts at its webhook as well as Discord, so it can explain them in `#homelab`.
 
