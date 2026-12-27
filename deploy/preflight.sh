@@ -118,6 +118,11 @@ for a in $(val YETI_BOX_CALLERS | tr ',' ' '); do
 done
 [ $relayed = 0 ] && ok "no box caller is the proxy, the tunnel or a Tailscale address" ||
   bad "YETI_BOX_CALLERS holds one core refuses to start with" "take out the proxy, tunnel or Tailscale address"
+odd=0
+for a in $(val YETI_BOX_CALLERS | tr ',' ' '); do
+  [[ $a == *:* ]] || number "$a" >/dev/null || odd=1
+done
+[ $odd = 0 ] || bad "YETI_BOX_CALLERS holds something that is not an address" "single IP addresses only, no subnet or name"
 bot=$(val YETI_BOT_ADDRESS)
 [[ ",$(val YETI_BOX_CALLERS | tr -d ' ')," == *",$bot,"* ]] &&
   ok "YETI_BOX_CALLERS lists the bot" ||
@@ -188,6 +193,17 @@ fi
 
 if [ -e "$vault/YETI" ] && [ "$(listing "$vault/YETI" | awk '{print $2}')" != "$(val YETI_UID)" ]; then
   bad "the vault's YETI/ folder is not owned by YETI_UID" "sudo chown -R <YETI_UID> <vault>/YETI"
+fi
+
+# a missing file would be made a folder by Docker, and core and the worker would crash on it
+key=$(val YETI_APNS_KEY_FILE)
+if [ -n "$key" ]; then
+  read -r mode owner group <<<"$(listing "$key")"
+  bit=7
+  [ "$group" != "$gid" ] || bit=4
+  [ "$owner" != "$(val YETI_UID)" ] || bit=1
+  [ -f "$key" ] && [ "${mode:$bit:1}" = r ] && ok "the APNs key file is there for core to read" ||
+    bad "YETI_APNS_KEY_FILE is no file that YETI_UID can read" "put the .p8 there, owned by YETI_UID, mode 400"
 fi
 
 # --- images ------------------------------------------------------------------------------------

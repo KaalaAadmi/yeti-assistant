@@ -334,3 +334,25 @@ def test_a_value_that_starts_with_a_dollar_is_refused_too(box, value):
 def test_what_core_or_the_bot_stops_without_is_checked_though_compose_allows_it_empty(box, name):
     box.env[name] = ""
     assert name in failed(box)
+
+
+@pytest.mark.parametrize("caller", ["172.21.0.0/24", "homeassistant"])
+def test_a_box_caller_that_is_no_address_is_refused(box, caller):
+    box.env["YETI_BOX_CALLERS"] += f",{caller}"
+    assert "not an address" in failed(box)
+
+
+@pytest.mark.parametrize("fault", ["missing", "a folder", "unreadable", "no"])
+def test_the_apns_key_must_be_a_file_core_can_read(box, fault):
+    """Docker would make a folder where a file is missing, and core would crash in a loop."""
+    key = box.tmp / "A private title.p8"
+    if fault == "a folder":
+        key.mkdir()
+    elif fault != "missing":
+        key.write_text("x")
+        key.chmod(0o000 if fault == "unreadable" else 0o400)
+    box.env["YETI_APNS_KEY_FILE"] = str(key)
+    if fault == "no":
+        assert box.run()[0] == 0
+    else:
+        assert "YETI_APNS_KEY_FILE" in failed(box)
