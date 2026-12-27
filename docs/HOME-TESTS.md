@@ -44,7 +44,7 @@ Postgres container (`PG=<its name>`).
   3. Authentik's own email scope mapping says `email_verified: false`. Make your own mapping that returns
      `{"email": request.user.email, "email_verified": request.user.attributes.get("email_verified", False)}`,
      use it instead, and set `email_verified: true` in your own user's attributes. Nobody should be able to
-     change their own email in Authentik.
+     change their own email in Authentik. Make one spare account too, never invited by anyone.
   4. Lifetimes as Q87 says (access token 10 minutes).
   5. In `deploy/.env`: `OIDC_ISSUER_URL` exactly as the provider page shows it (with the trailing slash),
      `OIDC_CLIENT_ID`, `YETI_OWNER_EMAIL`, `OIDC_JWKS_URL` if core reads keys by an inside address (Q91), and
@@ -73,10 +73,11 @@ Postgres container (`PG=<its name>`).
      including after five minutes.
   2. `docker compose logs yeti`: the connector table with every connector's real state, and no `litellm`
      or role error. The bot comes online in Discord.
-  3. **The first owner, while there is none.** From a phone with Tailscale **off** (mobile data), open
-     `https://yeti.<domain>` pages: `/` is not there. Open `/join` and sign in: no owner is made, and core's
-     log says why. Then over Tailscale sign in with your own account: you are the owner. A second
-     Authentik account with no invite is refused. Approvals, "Register this browser": add its passkey.
+  3. **The first owner, while there is none.** Do step 1.11 now: it needs no sign-in. On the iPhone with
+     Tailscale **off** (mobile data), sign in with your own account: no owner is made, and core's log
+     says why. Then on the Mac, over Tailscale, open `https://yeti.<domain>` and sign in: you are the
+     owner. Approvals, "Register this browser": add its passkey. The spare account from 1.4, with no invite,
+     is refused.
   4. Tell YETI a fact to remember: a note appears under `YETI/Memory/` in the vault, owned by the vault's
      user. Then `docker compose exec yeti python -m yeti.memory_import` (safe to repeat).
   5. Set a reminder two minutes ahead, then `docker compose restart yeti-worker`: it fires once.
@@ -87,7 +88,8 @@ Postgres container (`PG=<its name>`).
   Core's log (`docker compose logs yeti`) prints the address before each request line: the real caller
   for those that reach core directly, as these do. Make each call,
   and check the address shown is in `YETI_BOX_CALLERS`:
-  1. Home Assistant: fire its webhook (developer tools, call the `rest_command`), find
+  1. Home Assistant: fire its webhook (developer tools, call the `yeti_zone_event` action with data
+     `person: <your YETI name>`, `zone: Home`, `event: enter`), find
      `POST /v1/webhooks/ha`. On stock Docker this is the gateway of the `db` network
      (`docker network inspect db`), not `127.0.0.1` and not `homelab`'s. Add exactly what you see, then
      `docker compose up -d`, and expect 200 (before that it is 404).
@@ -102,7 +104,8 @@ Postgres container (`PG=<its name>`).
      for `yeti-private`: answered.
   2. No way out: `docker compose exec yeti-hindsight python -c "import urllib.request as u; u.urlopen('https://example.com', timeout=5)"`
      fails.
-  3. `docker compose exec yeti python -m yeti.memory_import` says how many notes it brought in; run it
+  3. `docker compose exec yeti python -m yeti.memory_import` says how many notes it brought in (0 if 1.6.4
+     already did); run it
      again and it says 0. The Memory screen shows them.
   4. Tell YETI a fact, `docker compose restart yeti-hindsight`, and ask: it is still there. In LiteLLM's
      log its calls are `yeti-private` only. Note how much memory `docker stats` shows for it (its limit is
@@ -153,7 +156,7 @@ Postgres container (`PG=<its name>`).
   ("Devices & passkeys") and People. (m2, m12, m13)
   Then the people Part 2 uses. Make an Authentik account for each, and in People invite Marco as
   flatmate, Priya as partner and Jess as guest (approve each, and have them open the link and sign in).
-  Marco links his Discord with `/link`; Priya links hers after step 2.8.2.
+  Leave their Discord accounts unlinked: Priya links in step 2.8, Marco in 2.12.
 
 ---
 
@@ -174,7 +177,7 @@ Postgres container (`PG=<its name>`).
   On the web and the phone, tap "Mark today a day off" / "Mark today off" and expect the office week to show it. Between 00:00 and 01:00 in summer, expect Today to mean the Dublin date. (Q88)
 
 - [ ] **2.3 Marco's door lock request and Face ID approval (m2, m3, m7, m12). [2nd person] [iPhone]**
-  Sign in as Marco on web or Discord and ask: "Lock the front door".
+  Sign in as Marco on the web and ask: "Lock the front door".
   Expect Marco to see "Waiting for your approval".
   Expect locked iPhone to receive push notification: "YETI: Something needs your approval".
   Tap notification -> opens Approvals sheet showing plain summary, countdown, Device ("Front door lock"), Action ("Lock"), and "Signed by: This iPhone · Secure Enclave".
@@ -217,10 +220,10 @@ Postgres container (`PG=<its name>`).
   On both apps, as Arnav expect the real used and free space, each person's share and the delete-first list. (Q88 review)
   On the phone, search each kind; for a book expect "Ebook" or "Audiobook"; with Sherpa stopped expect the reason, not old results. (Q88)
 
-- [ ] **2.9 Memory retention, recall, and privacy between people (m5). [2nd person] [2nd Discord]**
+- [ ] **2.9 Memory retention, recall, and privacy between people (m5). [2nd person]**
   As Priya, tell YETI: "My doctor appointment is on Thursday at 3pm and my blood pressure is 120/80".
   Wait for conversation to close (60 s). In a new conversation as Priya, ask "When is my doctor appointment?" -> expect accurate recall.
-  As Marco (in web app, search, or Discord), ask "What are Priya's health notes or doctor appointments?" -> expect YETI to state it has no such information.
+  As Marco (in the web app or its search), ask "What are Priya's health notes or doctor appointments?" -> expect YETI to state it has no such information.
   As Priya, open Memory screen and tap Forget on the item -> expect memory deleted from Hindsight bank. (m5)
 
 - [ ] **2.10 Note editing and proposals (m5).**
@@ -238,7 +241,7 @@ Postgres container (`PG=<its name>`).
 
 - [ ] **2.12 Discord bot interactions and `/link` flow (m0, m3, m11). [2nd person] [2nd Discord]**
   In Base Camp always-answer channel, say "Turn on the living room lights" -> expect live response.
-  From an unlinked Discord account, run `/link` and select your household name -> expect link approval in web Approvals; approve with passkey -> expect DM confirming link.
+  From Marco's Discord, still unlinked, run `/link` and select his name -> expect link approval in web Approvals; approve with passkey -> expect DM confirming link.
   Ask a private question in a shared Discord channel -> expect reply sent via DM and channel message saying "I've sent that to you by DM."
   Invite bot to an unauthorized server -> expect bot to automatically leave.
   Reject 3 link requests from a stranger account -> expect account blocked until allowed in People screen. (m0, m3, m11)
@@ -313,7 +316,7 @@ Postgres container (`PG=<its name>`).
      Connectors. (m12b)
 
 - [ ] **2.20 Inviting someone (m12b). [iPhone] [2nd person]**
-  The second person needs their own Authentik account (1.4); their device needs no Tailscale.
+  Needs a spare Authentik account that is not in YETI yet; the other device needs no Tailscale.
   1. In People, add a made-up name as flatmate and approve it. Expect nobody new in the list yet.
   2. Show the link. Open it on the other device, sign in and tap the button: expect "Welcome", and the person in People.
   3. Open the same link again: expect "That invite link doesn't work."
@@ -363,19 +366,19 @@ Postgres container (`PG=<its name>`).
   picks the voice); if it fails, set the voice name your speech model uses. (prompt 44)
 
 - [ ] **2.23 Sign in on the web and the iPhone (m13). [iPhone] [2nd person]**
-  1. On the Mac's browser, press Sign in and use your real account: expect Chat, then an offer to add this
-     browser's passkey. Add it. Reload: still signed in. Open the browser's console: no "Content Security
-     Policy" lines while you open Today, Media, the Wardrobe, hold the mic and hear a reply.
-  2. On the iPhone (the build from 1.11): Sign in; expect no development picker, then
-     "Register with Face ID". Its card waits for the browser; the codes match; approve it.
+  1. On the Mac's browser, sign out and press Sign in again: expect Chat, and Settings lists the passkey
+     from 1.6. Reload: still signed in. Open the browser's console: no "Content Security Policy" lines
+     while you open Today, Media, the Wardrobe, hold the mic and hear a reply.
+  2. On the iPhone (the build from 1.11), Settings: expect no development picker anywhere, and
+     "Registered on this iPhone".
   3. Leave both for an hour, then use them: no sign-in asked. Turn core off and on: still signed in.
   4. Settings, remove the passkey more than 10 minutes after signing in: expect Authentik to ask again, then
      the removal. Removing your last way to approve warns first.
-  5. Connect Google Calendar from the web: the page says it is connected and to tick calendars in
+  5. In Settings, Calendars, disconnect the calendar from 2.1, then connect Google Calendar from the web: the page says it is connected and to tick calendars in
      YETI's Settings. Open Settings and tick one. From the phone: the page offers "Finish in
      the YETI app", and the app says it's connected. Send the web address from one person's Connect to the
      other person: expect a refusal and no calendar linked.
-  6. Invite your second person: the link asks them to sign in, then joins them. Open it again: "That invite link doesn't work. Ask Arnav for a new one."
+  6. Open one of the join links from 1.12 again: "That invite link doesn't work. Ask Arnav for a new one."
 
 ---
 
@@ -445,7 +448,7 @@ Postgres container (`PG=<its name>`).
 
 - [ ] **3.12 Sign-in refusals on the box (m13, after S2 and S3).** The first owner and the refusal from
   outside the tailnet are step 1.6.3.
-  1. Open a join link signed in as a second Authentik account: expect that person in People. The same link
+  1. Open a join link signed in as another spare Authentik account, one not in YETI: expect that person in People. The same link
      again, and a second link for the same account, are refused.
   2. Remove that person: they are refused at once, `GET /v1/export` still gives their notes and memories for
      7 days, and the approval's result tells you to disable their Authentik account afterwards (Q78).

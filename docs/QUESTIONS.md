@@ -454,10 +454,10 @@ miss). Option B: restore marks every overdue reminder delivered. Recommend A.
 
 ## Milestone 13, session 6 (ready for the home run)
 
-108. **Where the things a lost box takes with it live.** A restore needs `.env` (above all
-`YETI_SECRET_KEY`), the Backrest repository password, Vaultwarden's backup, Authentik's backup and the
-APNs `.p8`. YETI's backup holds none of them, and the spec doesn't say where they are kept. If the only
-password manager is the Vaultwarden on the box, losing the box loses them all. Option A: a password
+108. **Where the things a lost box takes with it live.** The TRD keeps a copy of `YETI_SECRET_KEY` outside
+the box, in Arnav's own password manager. A restore also needs the rest of `.env`, the Backrest
+repository password, Vaultwarden's and Authentik's backups and the APNs `.p8`, and the spec doesn't say
+where those go, or that the password manager is not the Vaultwarden on the box. Option A: a password
 manager that doesn't depend on the box (or a printed sheet) holds the secrets, and Vaultwarden's and
 Authentik's backups go off the box. Option B: Backrest backs up those folders too, and only its
 repository password is kept elsewhere. Recommend A, with the Backrest password on the sheet. The runbook

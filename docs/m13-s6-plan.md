@@ -36,4 +36,4 @@ containers.
 - [x] B1. HOME-TESTS for production, and a scan test. The core image gets `evals/` so step "evals"
       runs on the box.
 - [x] B2. `docs/RUNBOOK.md`, linked from README; the plan's "What only Arnav does" updated.
-- [ ] Reviewers (Arnav at home, attacker), Ponytail per part, final CI run green, PROGRESS.
+- [x] Reviewers (Arnav at home, attacker), Ponytail per part, PROGRESS; the final CI run is in the report.

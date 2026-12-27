@@ -159,7 +159,7 @@ export function Chat({ me, onEdit = () => {} }: { me: Me; onEdit?: (d: Draft) =>
                     </button>
                   )}
                   {m.cards?.map((c, n) =>
-                    c.kind === "outfit" ? <Outfit key={n} role={me.role} outfit={c} /> : c.kind === "verdict" ? <Verdict key={n} role={me.role} check={c} /> : <RoutineCard key={c.approval_id} role={me.role} card={c} onEdit={onEdit} />,
+                    c.kind === "outfit" ? <Outfit key={n} role={me.role} outfit={c} away={me.away} /> : c.kind === "verdict" ? <Verdict key={n} role={me.role} check={c} away={me.away} /> : <RoutineCard key={c.approval_id} role={me.role} card={c} onEdit={onEdit} />,
                   )}
                 </li>
               ))}

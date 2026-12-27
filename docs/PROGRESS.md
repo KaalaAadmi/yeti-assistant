@@ -1609,8 +1609,7 @@ engine stopped during the session. Smoke in CI does all of it. Hindsight's 4 GB 
   people used before they exist, a log check that cannot work behind Caddy, and more, fixed).
 
 **Known and not changed.** Scrutiny and Prometheus have no vault item name in
-`yeti/credentials.py`, so they can never be configured. In the web app, chat outfit cards keep buttons
-that core refuses away from Tailscale.
+`yeti/credentials.py`, so they can never be configured.
 
 **Left.** Merge `m13-production` into `main` (a PR, no force-push), then the home run. Q108. `/metrics`
 (Q102). Nothing has run on the box: the real GHCR check in preflight, Authentik, EAS, APNs, Home

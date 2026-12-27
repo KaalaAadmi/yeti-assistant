@@ -144,7 +144,7 @@ In its `secrets.yaml`: `yeti_authorization: "Bearer <HA_WEBHOOK_SECRET>"` (the w
           Authorization: !secret yeti_authorization
         payload: '{"person": "{{ person }}", "signal": "{{ signal }}", "wifi_home": {{ wifi_home }} }'
 
-Add the `automation:` blocks from the README (under "Reminders, timers and lists" and "Mornings and
+Restart Home Assistant after editing its YAML. Add the `automation:` blocks from the README (under "Reminders, timers and lists" and "Mornings and
 office days") that call them, and a zone named
 `Dunnes`. `person` is the person's YETI name, or what "Call me" says in their Settings.
 
@@ -189,8 +189,8 @@ An older core starts against a newer schema. Migrations are not undone.
 
 **Not safe** when a listed migration drops, renames or rewrites something (read it: `DROP`, `RENAME`,
 `UPDATE`, `DELETE`, `ALTER ... TYPE`): the old release would read data that changed under it. Go back
-to the backup you made before the upgrade: set the old commit and tag as above, then
-"Put a backup back over a running box". Everything since that backup is lost.
+to the backup you made before the upgrade: check out the old commit and put it in `YETI_IMAGE_TAG`,
+but do not `up` yet; then "Put a backup back over a running box". Everything since that backup is lost.
 
 ## Put a backup back over a running box
 
@@ -220,7 +220,7 @@ You need, from outside the box: Vaultwarden's own backup, the Backrest repositor
    YETI holds none.
 2. The homelab (Postgres with pgvector, LiteLLM, Caddy, the tunnel), and **Authentik from its own
    backup**. A new Authentik gives everyone a new id, and then nobody can sign in to their own account.
-3. Set-up steps 1 to 4 and 7, with the same commit and your saved `.env`. In step 3 use the passwords
+3. Set-up steps 1 to 4, and from step 7 only the `useradd` and `install` lines, with the same commit and your saved `.env`. In step 3 use the passwords
    already in `.env`, not new ones. LiteLLM needs new keys. Then check what a new box can change:
    `YETI_UID`, `YETI_GID`, `YETI_BACKUP_UID`, `YETI_BACKUP_GID`, the three fixed addresses and the
    `db` gateway in `YETI_BOX_CALLERS`.
