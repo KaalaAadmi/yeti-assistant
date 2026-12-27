@@ -91,10 +91,50 @@ Postgres and Valkey must be running on this Mac (see "Local services"). Then:
 
 ```bash
 cd core && uv sync && uv run pytest                                   # no network, no keys
-uv run uvicorn yeti.main:app --host 127.0.0.1 --port 8000 --reload   # migrates, loads credentials
+uv run uvicorn yeti.main:app --no-proxy-headers --host 127.0.0.1 --port 8000 --reload   # migrates, loads credentials
 uv run python -m yeti.worker                                          # second terminal: the clock (below)
-cd ../discord && uv sync && uv run python -m yeti_discord             # token from the test vault
+cd ../discord && uv sync && uv run python -m yeti_discord             # token: YETI_DISCORD_BOT_TOKEN in .env
 ```
+
+### Sign-in with tokens
+
+The dev login is the everyday way in. Core also takes Authentik access tokens whenever
+`OIDC_ISSUER_URL` and `OIDC_CLIENT_ID` are set. To try that with no Authentik:
+
+```bash
+cd core && uv run python -m tests.idp   # a test issuer on 127.0.0.1:9100; prints both settings
+```
+
+Put both settings in `.env`, restart core, and give the four seeded people their test accounts:
+
+```bash
+psql "<the dev database>" -c "update users set authentik_sub = role || '-sub'"
+(cd apps/web && OIDC_ISSUER_URL=http://127.0.0.1:9100/application/o/yeti/ npm run dev)
+```
+
+"Sign in" then shows the issuer's list of people (`owner-sub` is Arnav). The phone app asks core for the
+issuer, so it needs no setting of its own. The dev picker stays beside the button while `YETI_DEV_LOGIN` is
+on, in development builds only. Both sign-ins checked for real (core with `YETI_DEV_LOGIN=false`):
+
+```bash
+(cd apps/web && NEXT_PUBLIC_YETI_CORE_URL=http://127.0.0.1:8000 npx next build && OIDC_ISSUER_URL=http://127.0.0.1:9100/application/o/yeti/ npx next start)
+(cd apps/web && node e2e/signin.mjs)                    # in the system Chrome; fails on any CSP violation
+maestro test apps/mobile/e2e/sign_in.yaml               # booted Simulator, Metro on 8081, core on localhost
+```
+
+Core runs with `--no-proxy-headers`, so that only `YETI_TRUSTED_PROXY` says where a
+request came from. The tests run the permission rules with both kinds of sign-in.
+
+### Network rules (production only)
+
+With `YETI_ENV=production`, `core/yeti/network.py` decides who reaches which route: Tailscale-only
+(owner screens and `/healthz`), the household's routes, and those for the bot and Home Assistant on the
+box. A new route answers Tailscale only until it is listed, and `tests/test_network.py` fails until it
+is. `core/yeti/limits.py` allows 120 calls a minute a person (600 for pictures) and 10 an address for
+anything unsigned, counted in Valkey; the bot's own outbox calls have 600. Production also needs `YETI_TRUSTED_PROXY`, and stops at start-up
+when LiteLLM does not list `yeti-fast`, `yeti-private` or `yeti-embed`. `deploy/litellm.yaml` is an
+example gateway config whose local roles have no fallback. Posters are fetched by core from
+`POSTER_HOSTS` only. None of this applies in development.
 
 ### The web app
 
@@ -139,7 +179,7 @@ At work core listens on `127.0.0.1`, which a phone can't reach. At home the Mac 
 Tailscale address so the iPhone can, and nothing else:
 
 ```bash
-cd core && uv run uvicorn yeti.main:app --host "$(tailscale ip -4)" --port 8000
+cd core && uv run uvicorn yeti.main:app --no-proxy-headers --host "$(tailscale ip -4)" --port 8000
 ```
 
 Then set `EXPO_PUBLIC_API_URL=http://<mac-name>.<tailnet>.ts.net:8000` in the `development` profile of
@@ -218,7 +258,7 @@ rest_command:
     url: "http://<yeti-host>:8000/v1/webhooks/ha"
     method: POST
     headers:
-      Authorization: "Bearer !secret yeti_webhook_secret"
+      Authorization: !secret yeti_authorization  # in secrets.yaml: "Bearer <HA_WEBHOOK_SECRET>"
       Content-Type: "application/json"
     payload: '{"person": "{{ person }}", "zone": "{{ zone }}", "event": "{{ event }}"}'
 
@@ -298,7 +338,7 @@ rest_command:
     url: "http://<yeti-host>:8000/v1/webhooks/ha/phone"
     method: POST
     headers:
-      Authorization: "Bearer !secret yeti_webhook_secret"
+      Authorization: !secret yeti_authorization  # in secrets.yaml: "Bearer <HA_WEBHOOK_SECRET>"
       Content-Type: "application/json"
     payload: '{"person": "Arnav", "signal": "{{ signal }}", "wifi_home": {{ wifi_home }} }'
 
@@ -440,7 +480,8 @@ podman compose -f dev/hindsight/compose.yaml --env-file .env up -d
 
 Then set `HINDSIGHT_URL=http://127.0.0.1:8888` in `.env`. To check the client against the real
 service, run `HINDSIGHT_TEST_URL=http://127.0.0.1:8888 uv run pytest tests/test_hindsight_contract.py`
-in `core/`. It was written against the client's source and has not run against a live Hindsight yet.
+in `core/` (add `HINDSIGHT_TEST_API_KEY` if the server wants a key). On the box Hindsight is the
+`yeti-hindsight` service of `deploy/compose.yaml`, and the smoke run holds that contract against it.
 
 ### Prompts and evals
 
@@ -494,10 +535,9 @@ Then, once, in the browser at https://localhost:8222:
 4. As `yeti@example.test`: Settings, Security, Keys, View API key. Those are `BW_CLIENTID` and
    `BW_CLIENTSECRET`; its master password is `BW_PASSWORD`. Put the three in `.env`.
 5. As yours, add Login items to the `YETI` collection, owned by the organization:
-   - `discord`: password = the YETI Dev bot's token (see below).
    - `miniflux`, `sherpa`, `tfi`: any username, password `fake-test-token-1234567890`, URI
      `https://localhost:9`. These stay fake because `CONNECTORS_LIVE` is empty.
-6. `cd core && uv run python -m yeti.credentials --check` should list the four items.
+6. `cd core && uv run python -m yeti.credentials --check` should list the three items.
 
 ### Home Assistant (milestone 7)
 
@@ -556,10 +596,11 @@ Requests made from Discord are left to Sherpa's own bot.
 ### The YETI Dev Discord bot
 
 1. https://discord.com/developers/applications, New Application, "YETI Dev".
-2. Bot, Reset Token, copy it into the `discord` item above. Turn on **Message Content Intent**.
+2. Bot, Reset Token, paste it into `YETI_DISCORD_BOT_TOKEN` in `.env` (not the vault: the bot never
+   reads it). Turn on **Message Content Intent**.
 3. OAuth2, URL Generator: scopes `bot` **and `applications.commands`** (the second is what lets the
-   server show `/link` and `/unlink`); permissions View Channels, Send Messages, Read Message
-   History, Add Reactions. Open the URL and add it to your test server (only you in it).
+   server show `/link` and `/unlink`); permissions View Channels, Read Message History, Send
+   Messages, Send Messages in Threads, Create Public Threads, Embed Links, Attach Files, Add Reactions. Open the URL and add it to your test server (only you in it).
 
    **A bot added before milestone 11 has no `applications.commands` scope.** Build the URL again
    with both scopes and open it, choosing the same server. Discord then updates the bot in place:
@@ -573,7 +614,7 @@ Requests made from Discord are left to Sherpa's own bot.
 6. Start core, then the bot, each in its own terminal:
 
 ```bash
-cd core && uv run uvicorn yeti.main:app --host 127.0.0.1 --port 8000
+cd core && uv run uvicorn yeti.main:app --no-proxy-headers --host 127.0.0.1 --port 8000
 cd discord && uv run python -m yeti_discord
 ```
 
@@ -604,6 +645,14 @@ and hosts only, then exits):
 ```bash
 cd core && uv run python -m yeti.credentials --check
 ```
+
+## Production: the box
+
+Setting up, upgrading, rolling back, restoring and what to do when something is wrong:
+[`docs/RUNBOOK.md`](docs/RUNBOOK.md). Images and the compose project are in [`deploy/`](deploy/README.md);
+what has to change in the homelab's repo first is in
+[`deploy/HOMELAB-CHANGES.md`](deploy/HOMELAB-CHANGES.md). `deploy/smoke.sh <registry> <tag>` runs the
+built images as production on any machine with Docker. None of the development setup above applies there.
 
 ## Real or fake connectors
 

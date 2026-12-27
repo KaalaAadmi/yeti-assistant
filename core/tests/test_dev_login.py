@@ -1,4 +1,3 @@
-import pytest
 from fastapi.testclient import TestClient
 
 from tests.conftest import MemoryCache, MemoryUsers
@@ -6,6 +5,7 @@ from yeti.auth import ROLES
 from yeti.connectors.registry import build_registry
 from yeti.credentials import Credentials
 from yeti.dev_seed import DEV_USERS, seed_dev_users
+from yeti.live import MemoryBus
 from yeti.main import create_app
 
 
@@ -23,10 +23,7 @@ async def test_seed_adds_the_four_users_in_development_and_is_safe_to_repeat(mak
 
 async def test_seed_never_runs_outside_development(make_settings):
     store = MemoryUsers()
-    assert (
-        await seed_dev_users(make_settings(yeti_env="production", yeti_dev_login=True), store)
-        is False
-    )
+    assert await seed_dev_users(make_settings(yeti_env="production"), store) is False
     assert await store.all() == []
 
 
@@ -71,7 +68,13 @@ def booted(make_settings, monkeypatch, **overrides):
     monkeypatch.setattr("yeti.main.PgUserStore", lambda p: users)
     monkeypatch.setattr("yeti.main.PgCacheStore", lambda p: MemoryCache())
     monkeypatch.setattr("yeti.main.refresh", refresh)
-    return TestClient(create_app(settings)), users
+
+    async def roles_are_there(gateway):  # tests/test_startup.py covers the check
+        return None
+
+    monkeypatch.setattr("yeti.main.check_roles", roles_are_there)
+    monkeypatch.setattr("yeti.main.ValkeyBus", lambda url: MemoryBus())  # no Valkey here
+    return TestClient(create_app(settings), client=("100.64.0.1", 1)), users
 
 
 def test_startup_seeds_the_picker_and_each_user_can_sign_in(make_settings, monkeypatch):
@@ -86,15 +89,14 @@ def test_startup_seeds_the_picker_and_each_user_can_sign_in(make_settings, monke
             assert got == expected
 
 
-@pytest.mark.parametrize("flag", [True, False])
-def test_in_production_nothing_is_seeded_and_there_is_no_picker(make_settings, monkeypatch, flag):
-    client, users = booted(make_settings, monkeypatch, yeti_env="production", yeti_dev_login=flag)
+def test_in_production_nothing_is_seeded_and_there_is_no_picker(make_settings, monkeypatch):
+    client, users = booted(make_settings, monkeypatch, yeti_env="production")
     with client:
         assert users.users == {}
         assert client.get("/v1/dev/users").status_code == 404
         assert client.post("/v1/dev/sign-in", headers={"X-Dev-User": "owner"}).status_code == 404
         sign_in = client.get("/v1/health/connectors", headers={"X-Dev-User": "owner"})
-        assert (sign_in.status_code, sign_in.json()["detail"]) == (501, "Sign-in is not set up yet")
+        assert (sign_in.status_code, sign_in.json()["detail"]) == (401, "Sign in first")
 
 
 def test_with_the_flag_off_in_development_there_is_no_picker_either(make_settings, monkeypatch):

@@ -1,0 +1,113 @@
+# Builds and checks on every push; publishes images from main only. Deploying is by hand on the box
+# (deploy/README.md): nothing here holds a key that reaches the house.
+name: images
+on: [push]
+permissions:
+  contents: read
+
+# a stack of pushes to a branch builds only the newest: each run is many Actions minutes. `main`
+# publishes, so each of its runs has a group of its own and none is cancelled, running or queued.
+concurrency:
+  group: images-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  CADDY: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+  TRIVY: ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+  GITLEAKS: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+  REGISTRY: ghcr.io/kaalaaadmi
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
+        env: {POSTGRES_PASSWORD: scratch, POSTGRES_DB: yeti}
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
+      valkey:  # for the backup's restore test
+        image: valkey/valkey:9-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
+        ports: ["6379:6379"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {fetch-depth: 0, persist-credentials: false}
+      - name: Secret scan
+        run: docker run --rm -v "$PWD:/repo:ro" "$GITLEAKS" git /repo --redact --no-banner
+      - name: Tools
+        run: |
+          pipx install uv==0.14.0
+          sudo curl -fsSL -o /usr/local/bin/dbmate https://github.com/amacneil/dbmate/releases/download/v2.39.0/dbmate-linux-amd64
+          echo "a11ed8783821c7b43bb00b5e9a25ff01114826576077c496907830d691ed7b5c  /usr/local/bin/dbmate" | sha256sum -c
+          sudo chmod +x /usr/local/bin/dbmate
+          # pg_dump no older than the server it dumps (17), for the backup's restore test
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y --no-install-recommends postgresql-client-17
+          echo /usr/lib/postgresql/17/bin >>"$GITHUB_PATH"
+      - name: The two database logins, then the migrations as the owner
+        run: |
+          export PGPASSWORD=scratch
+          psql -q -h localhost -U postgres -d postgres -v owner_password=ownerpw -v app_password=apppw -v hindsight_password=hindsightpw -v backup_password=backuppw -f deploy/db-logins.sql
+          PGPASSWORD=ownerpw DATABASE_URL="postgres://yeti@localhost:5432/yeti?sslmode=disable" \
+            dbmate --migrations-dir core/migrations --no-dump-schema migrate
+      - name: Core tests
+        working-directory: core
+        env:
+          DATABASE_APP_URL: postgresql://yeti_app:apppw@localhost:5432/yeti
+          DATABASE_TEST_URL: postgresql://yeti_app:apppw@localhost:5432/yeti
+          BACKUP_TEST_PG: postgresql://postgres:scratch@localhost:5432/postgres
+          BACKUP_TEST_VALKEY: redis://localhost:6379/1
+        run: uv run pytest -q
+      - name: Discord bot tests
+        working-directory: discord
+        run: uv run pytest -q
+      - name: Caddy block
+        run: |
+          docker run --rm -e YETI_DOMAIN=example.test -e YETI_TUNNEL_ADDRESS=172.30.0.9 \
+            -v "$PWD/deploy/caddy/yeti.caddy:/etc/caddy/Caddyfile:ro" "$CADDY" \
+            caddy validate --adapter caddyfile --config /etc/caddy/Caddyfile
+
+  images:
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - name: Build
+        run: |
+          build() { docker build --platform linux/amd64 -t "$REGISTRY/yeti-$1:$GITHUB_SHA" "${@:2}" .; }
+          build core -f deploy/python.Dockerfile --target core
+          build discord -f deploy/python.Dockerfile --target discord
+          build web -f deploy/web.Dockerfile
+          build migrate -f deploy/migrate.Dockerfile
+          build backup -f deploy/python.Dockerfile --target backup
+      - name: Tools for the Hindsight contract test
+        run: pipx install uv==0.14.0
+      - name: Production-like run of those images
+        run: deploy/smoke.sh "$REGISTRY" "$GITHUB_SHA"
+      - name: Scan for critical findings
+        run: |
+          for name in core discord web migrate backup; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY" image \
+              --severity CRITICAL --exit-code 1 --no-progress "$REGISTRY/yeti-$name:$GITHUB_SHA"
+          done
+      # Last, so it runs only when every image built, the smoke run and the scan passed. A registry
+      # can't take five images at once: all go up aside first, then get the commit's tag, which is
+      # only a small write. deploy/preflight.sh refuses a commit that lacks any of the five.
+      - name: Push (main only)
+        if: github.ref == 'refs/heads/main'
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for name in core discord web migrate backup; do
+            docker tag "$REGISTRY/yeti-$name:$GITHUB_SHA" "$REGISTRY/yeti-$name:staging-$GITHUB_SHA"
+            docker push "$REGISTRY/yeti-$name:staging-$GITHUB_SHA"
+          done
+          for name in core discord web migrate backup; do
+            docker push "$REGISTRY/yeti-$name:$GITHUB_SHA"
+          done

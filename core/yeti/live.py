@@ -20,6 +20,7 @@ from uuid import UUID, uuid4
 import valkey.asyncio as valkey
 
 from yeti.auth import User
+from yeti.reach import reaches_others
 
 log = logging.getLogger(__name__)
 
@@ -49,6 +50,10 @@ class Bus(Protocol):
 
     async def set(self, key: str, value: str, ttl: int) -> None: ...
     async def get(self, key: str) -> str | None: ...
+    async def hit(self, key: str, window: int) -> tuple[int, int]:
+        """Count one use of `key`: (uses in this window, seconds until the window ends)."""
+        ...
+
     async def take(self, key: str) -> str | None:
         """Get and delete in one step, so a value is used once."""
         ...
@@ -83,6 +88,15 @@ class ValkeyBus:
 
     async def get(self, key: str) -> str | None:
         return await self._client.get(key)
+
+    async def hit(self, key: str, window: int) -> tuple[int, int]:
+        # one transaction: no read then write, and the key is never left without an end
+        async with self._client.pipeline(transaction=True) as pipe:
+            pipe.set(key, 0, ex=window, nx=True)
+            pipe.incr(key)
+            pipe.ttl(key)
+            _, count, left = await pipe.execute()
+        return count, left
 
     async def take(self, key: str) -> str | None:
         return await self._client.getdel(key)
@@ -119,6 +133,13 @@ class MemoryBus:
 
     async def set(self, key: str, value: str, ttl: int) -> None:
         self._values[key] = (value, self._now() + ttl)
+
+    async def hit(self, key: str, window: int) -> tuple[int, int]:
+        value, expires = self._values.get(key, ("0", 0.0))
+        if expires <= self._now():
+            value, expires = "0", self._now() + window
+        self._values[key] = (str(int(value) + 1), expires)
+        return int(value) + 1, int(expires - self._now())
 
     async def get(self, key: str) -> str | None:
         value, expires = self._values.get(key, ("", 0.0))
@@ -163,18 +184,22 @@ class Live:
             return None
         return json.loads(raw) if raw else None
 
-    async def issue_ticket(self, user_id: UUID) -> str:
-        """A socket can't send our sign-in header, so a signed-in call buys a one-use ticket."""
+    async def issue_ticket(self, user_id: UUID, until: float | None = None) -> str:
+        """A socket can't send our sign-in header, so a signed-in call buys a one-use ticket.
+        `until`: when the sign-in behind it ends, as a Unix time."""
         ticket = secrets.token_urlsafe(32)
-        await self.bus.set(f"ticket:{ticket}", str(user_id), TICKET_TTL)
+        await self.bus.set(f"ticket:{ticket}", f"{user_id} {until or ''}", TICKET_TTL)
         return ticket
 
-    async def redeem(self, ticket: str) -> UUID | None:
+    async def redeem(self, ticket: str) -> tuple[UUID | None, float | None]:
         try:
             raw = await self.bus.take(f"ticket:{ticket}")
         except Exception:  # boundary: no ticket, no socket
-            return None
-        return UUID(raw) if raw else None
+            return None, None
+        if not raw:
+            return None, None
+        user_id, _, until = raw.partition(" ")
+        return UUID(user_id), float(until) if until else None
 
 
 class StatusStore(Protocol):
@@ -347,4 +372,4 @@ async def running(store: RunningStore, live: Live, user_id: UUID) -> list[dict]:
 
 def visible_to(user: User, event: dict) -> bool:
     """Owner-only events never reach anyone else, whoever published them."""
-    return event.get("type") not in OWNER_ONLY or user.role == "owner"
+    return event.get("type") not in OWNER_ONLY or reaches_others(user)

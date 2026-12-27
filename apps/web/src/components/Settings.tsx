@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { OnlyYours } from "./Away";
 
 import { api } from "@/api/client";
-import type { components } from "@yeti/api-client";
+import { askedAgain } from "@/auth";
+import { type components, isLastMethod, LAST_METHOD } from "@yeti/api-client";
 import type { Me } from "@/session";
 
 import { Calendars } from "./Calendars";
@@ -15,6 +17,7 @@ import { TAP_KEY } from "./Talk";
 type Style = "composed" | "tired";
 
 type Device = components["schemas"]["PhoneOut"];
+type Passkey = components["schemas"]["PasskeyRow"];
 type NoticeSetting = components["schemas"]["NoticeSettingOut"];
 type Channel = NoticeSetting["channel"];
 const CHANNEL: Record<Channel, string> = { phone: "Phone", discord: "Discord", both: "Both" };
@@ -27,11 +30,14 @@ export function Settings({ me }: { me: Me }) {
   const [note, setNote] = useState<string | null>(null);
   const [linked, setLinked] = useState(false);
   const [devices, setDevices] = useState<Device[]>([]);
+  const [passkeys, setPasskeys] = useState<Passkey[]>([]);
+  const [lastOne, setLastOne] = useState<string | null>(null);
   const [notices, setNotices] = useState<NoticeSetting[]>([]);
   const [tap, setTap] = useState(false);
   useEffect(() => setTap(localStorage.getItem(TAP_KEY) === "1"), []);
 
-  const load = () => {
+  const readFor = useRef<string | null>(null);
+  const loadMine = () => {
     void api(me.role)
       .GET("/v1/me")
       .then(({ data }) => {
@@ -39,12 +45,18 @@ export function Settings({ me }: { me: Me }) {
         setStyle(data.personality);
         setAddress(data.address ?? "");
         setLinked(data.discord_linked);
+        readFor.current = me.role;
       });
+  };
+  const load = () => {
     void api(me.role)
       .GET("/v1/devices")
       .then(({ data }) => {
         if (data) setDevices(data);
       });
+    void api(me.role)
+      .GET("/v1/passkeys")
+      .then(({ data }) => setPasskeys(data?.items ?? []));
     void api(me.role)
       .GET("/v1/notices/settings")
       .then(({ data }) => {
@@ -53,8 +65,9 @@ export function Settings({ me }: { me: Me }) {
   };
 
   useEffect(() => {
+    if (readFor.current !== me.role) loadMine(); // once read, a Tailscale flip must not undo what is half typed
     load();
-  }, [me.role]);
+  }, [me.role, me.away]);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -70,12 +83,18 @@ export function Settings({ me }: { me: Me }) {
     } else setNote("That didn't work. Please try again.");
   }
 
-  async function removeDevice(id: string) {
-    const { response } = await api(me.role).DELETE("/v1/devices/{device_id}", { params: { path: { device_id: id } } });
+  async function removeDevice(id: string, web = false) {
+    // the last way to approve takes a second press
+    if (isLastMethod(id, devices, passkeys) && lastOne !== id) return setLastOne(id);
+    setLastOne(null);
+    const params = { params: { path: { device_id: id } } };
+    const client = api(me.role);
+    const { response } = web ? await client.DELETE("/v1/passkeys/{device_id}", params) : await client.DELETE("/v1/devices/{device_id}", params);
+    if (askedAgain(response, "settings", setNote)) return;
     if (response.ok) {
-      setNote("Device removed.");
+      setNote(web ? "Passkey removed." : "Device removed.");
       load();
-    } else setNote("Could not remove device.");
+    } else setNote(web ? "Could not remove passkey." : "Could not remove device.");
   }
 
   async function setNoticeChannel(kind: string, channel: Channel) {
@@ -142,6 +161,7 @@ export function Settings({ me }: { me: Me }) {
       </div>
       <div className="card settings">
         <h2>Devices &amp; passkeys</h2>
+        <OnlyYours me={me} />
         {devices.length === 0 && <p className="muted">No phones registered for approvals yet.</p>}
         {devices.map((d) => (
           <div key={d.id} className="setting">
@@ -149,9 +169,19 @@ export function Settings({ me }: { me: Me }) {
               <strong>{PHONE[d.platform]}</strong> ({d.yours ? "Your phone" : d.person}){" "}
               <span className="muted">· {d.status === "pending" ? "Waiting for approval from your web app" : "Active"}</span>
             </div>
-            <button onClick={() => void removeDevice(d.id)} aria-label={`Remove device ${d.id}`}>Remove</button>
+            <button onClick={() => void removeDevice(d.id)} aria-label={`Remove device ${d.id}`}>{lastOne === d.id ? "Remove anyway" : "Remove"}</button>
           </div>
         ))}
+        {passkeys.map((k) => (
+          <div key={k.id} className="setting">
+            <div>
+              <strong>Browser passkey</strong>{" "}
+              <span className="muted">· added {new Date(k.created_at).toLocaleDateString("en-IE", { timeZone: "Europe/Dublin" })}{k.status === "pending" ? " · Waiting for approval" : ""}</span>
+            </div>
+            <button onClick={() => void removeDevice(k.id, true)} aria-label={`Remove passkey ${k.id}`}>{lastOne === k.id ? "Remove anyway" : "Remove passkey"}</button>
+          </div>
+        ))}
+        {lastOne && <p role="alert">{LAST_METHOD}</p>}
       </div>
       <div className="card settings">
         <h2>Notifications</h2>

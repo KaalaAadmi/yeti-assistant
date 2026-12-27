@@ -326,3 +326,143 @@ neither the PRD nor the technical spec gives a figure. The phone warned "Low dis
 was on the delete-first list, even with 952 GB free; it now shows the used and free figures and the
 delete-first list, as the web does, with no warning. Option A: leave it so. Option B: warn in both apps
 below 10% free. Option C: Sherpa says when it is low. Recommend B. Nothing depends on it.
+**ANSWERED (prompt 46): B. Built: both apps warn "Running low on space" below 10% free, with the used and free figures.**
+
+91. **Where core reads Authentik's signing keys.** Core learns the address from the issuer's discovery page,
+and the issuer is the address the apps use. AGENTS.md says API calls never use the
+`https://….home.arnavbhattacharya.com` names, and the connectors spec gives no inside address for Authentik.
+Option A: the issuer's own address. Option B: an inside address for the keys alone, in `OIDC_JWKS_URL`, with
+the issuer still checked exactly as the token says it. Recommend B; it is built (empty means A). Arnav gives
+the address, and the connectors spec should list it.
+**ANSWERED (prompt 47): B, as built. Arnav supplies `OIDC_JWKS_URL` at home, usually
+`http://<authentik container>:9000/application/o/<app slug>/jwks/` on the `homelab` network.**
+
+92. **The Google Calendar link isn't tied to who started it.** Older than sign-in, found by its review. The
+callback needs no sign-in and trusts `state`, so someone who starts "Connect calendar", sends the link to
+another person and gets them to consent on Google's screen then holds that person's calendar. With one dev
+login this meant little; with real accounts it matters. Option A: the callback hands `code` and `state` to a
+page of the web app, which finishes through a signed-in call, and core refuses if the signed-in person is not
+the one who started (core's `finish` already takes `signed_in`). Option B: a cookie set at start, which
+fails when the phone opens another browser. Recommend A, built with the web sign-in (S2), before anyone
+else moves in.
+**ANSWERED (prompt 47): A. Built in S2: the page finishes through a signed-in call; when Connect was
+started on the phone it offers "Finish in the YETI app", and the app finishes with its own token.**
+
+93. **What else must the tunnel serve?** Q79 opens the join page, its call and the Google callback. Signing
+in from outside also needs the web pages `/auth`, `/connect/google` and `/export`, the web app's
+`/_next/static` files, and core's `/v1/auth/config`, `/v1/connect/google/finish` and `/v1/export`. Option A:
+add exactly those to the tunnel. Option B: the pages and files only work over Tailscale, so only Arnav can
+join, export or connect a calendar. Recommend A; S3 and S4 need the answer.
+**ANSWERED (prompt 48): A. The tunnel serves exactly the paths in the technical spec.**
+
+94. **Signing out of YETI leaves Authentik signed in.** The spec says sign out clears tokens, the push
+token and notices, and it does. Built as well: the next sign-in asks Authentik for the password again
+(`prompt=login`). Someone who opens Authentik itself in that browser is still signed in there. Option A:
+leave it. Option B: sign out also ends the Authentik session (its end-session page), which signs the person
+out of their other house apps in that browser too and needs a redirect address in the provider. Recommend
+A, and say "sign out of Authentik too" on a shared computer.
+**ANSWERED (prompt 48): A. After sign-out the web says "On a shared computer, sign out of Authentik too."**
+
+95. **Pictures against 120 a minute.** The wardrobe asks core for one picture per item, all at once, and
+posters now come through core too, so a wardrobe of 100 items would hit Q82's limit in normal use.
+Option A: picture GETs (wardrobe photo, collage, poster) of a signed-in person count in their own
+bucket of 600 a minute; everything else stays 120. Option B: one bucket of 120, and both apps load
+pictures slowly. Recommend A; it is built, and is one number to change. The bot's calls for nobody
+(the outbox: claim up to 20, then ack each) have 600 too, so a backlog after an outage is not sent twice.
+**ANSWERED (prompt 49): A.** Picture GETs have their own bucket of 600 a minute; the bot's outbox 600.
+
+96. **Callers on the box that are neither Tailscale nor the tunnel.** The Discord bot and Home
+Assistant call core directly. Option A: a third list in core for their routes, open only to a request
+that didn't come through Caddy or the tunnel. Option B: put them on the tunnel list, where the
+internet can try the bot's token. Recommend A; it is built. "Didn't come through Caddy" also lets in a
+home-network caller if core's port were published on the LAN (the secrets still guard these routes), so
+it must stay on `127.0.0.1` as the TRD says.
+**ANSWERED (prompt 49): A, tightened; built in S4.** The box's routes answer only core's loopback and the exact addresses in `YETI_BOX_CALLERS` (the bot's, Prometheus's, and the one host callers arrive from: measured on stock Docker as the gateway of core's `db` network, HOME-TESTS 1.13). Production refuses to start if the list is empty, holds the proxy or tunnel address, or anything in Tailscale's ranges.
+
+97. **Telling tunnel visitors apart.** cloudflared sits on the `homelab` network and Caddy trusts no
+proxy, so core sees cloudflared's one address for everyone outside, and one stranger could use up
+the unsigned limit for the whole household. Option A: `YETI_TUNNEL_ADDRESS`, cloudflared's fixed
+address; only then is Cloudflare's `CF-Connecting-IP` believed, for rate limits only. Option B: the
+Caddy block rewrites `X-Forwarded-For` from that header. Recommend A; it is built, and empty means
+one shared bucket. S4 pins both addresses.
+**ANSWERED (prompt 49): A, and required.** Production does not start without `YETI_TUNNEL_ADDRESS`.
+
+98. **Which hosts posters come from.** Core fetches posters only from `POSTER_HOSTS`. Only
+`image.tmdb.org` is in Sherpa's code; music, book, comic and manga covers are whatever address the *arr
+apps hand back, so some may be blank at first. Option A: start with TMDB, and add each host core's log
+names once you trust it (HOME-TESTS 3.15). Option B: any public `https` host, which lets outside
+content choose where core connects. Recommend A; it is built.
+**ANSWERED (prompt 49): A.** `image.tmdb.org` to start; likely other hosts are listed in HOME-TESTS 3.15, not added.
+
+99. **A health check from the box.** `/healthz` answers Tailscale only, as Q81 says, so a Docker
+healthcheck inside core's container, or a monitor on the box, gets 404 in production. Option A: also
+answer a call that came straight from the box (move it to the box list). Option B: S4's healthcheck
+checks something else, such as the open port. Recommend A; not built, and S4 needs the answer.
+**ANSWERED (prompt 49): A; built in S4.** `/healthz` and `/metrics` answer Tailscale and the box, as a fourth list; `/healthz` only says it is up.
+
+100. **Arnav's extra reach on the household's routes, through the tunnel.** Some routes are everyone's
+but let Arnav do more: another person's history, devices and conversations, removing someone's device,
+and any room's access list. With Arnav's own sign-in these work from anywhere. Option A: leave it; the
+sign-in is the guard, and approvals still need the device. Option B: those extra powers work only from
+Tailscale, checked in one place. Recommend B before the tunnel is opened; not built, as the spec lists
+only the owner screens.
+**ANSWERED (prompt 49): B; built in S4.** The owner's extra reach over other people's things works only from Tailscale, through `yeti.reach.reaches_others`; a test fails if a tunnel route asks for the owner's role anywhere else. One effect: the media space report over Discord is refused even to Arnav.
+
+101. **Which networks core joins.** The technical spec ("Addresses") has core on `homelab` and `db`, with
+Postgres reached on `db`; prompt 49 lists only `homelab` for Postgres. Built as the spec says
+(`homelab`, `db` and the internal one). A side effect on stock Docker: host callers arrive from `db`'s
+gateway. Option A: keep it. Option B: move Postgres to `homelab` and drop `db`. Recommend A.
+**ANSWERED (prompt 50): A.** Core keeps `homelab`, `db` and `yeti-internal`; every other container on `homelab` **and** `db` drops `NET_RAW`, because `db`'s gateway is a trusted address.
+
+102. **`/metrics` is not built.** The spec names it and S3 listed it, shut; no milestone 13 session builds
+it, so the Prometheus job in `deploy/HOMELAB-CHANGES.md` would get 404. Option A: build it in S6.
+Option B: after milestone 13. Recommend B: `/healthz` is enough to alert on.
+**ANSWERED (prompt 50): B.** After milestone 13. Prometheus is not a box caller until then; `/metrics` keeps answering 404.
+
+103. **What counts as Arnav's extra reach (Q100).** Routes where the owner check guards Arnav's *own*
+things (his Google account, proposals, his wardrobe, buy checks, Discord's office day) or a choice
+everyone's data doesn't hang on were left on the plain role check; they are named one by one in
+`core/tests/test_reach.py`. Option A: that reading. Option B: every owner check needs Tailscale.
+Recommend A.
+**ANSWERED (prompt 50): A.**
+
+104. **How long an expired token still counts as its person.** Prompt 49 says an expired but validly
+signed token counts in that person's bucket. Someone holding an old leaked one could use up their 120 a
+minute from outside (auth still answers 401). Option A: leave it. Option B: count it as unsigned once it
+is more than a day past expiry. Recommend B.
+**ANSWERED (prompt 50): B, with 10 minutes, not a day.** Built: past 10 minutes after expiry the token counts as unsigned.
+
+## Milestone 13, session 5 (Hindsight and backups)
+
+105. **A fourth network for Hindsight.** Q101 named `homelab`, `db` and `yeti-internal`. Hindsight reads
+every personal fact, so it should have no route out, and `homelab` and `db` both have one. Built: an
+external network made with `--internal`, `yeti-memory`, holding Hindsight, core, the worker, LiteLLM and
+Postgres. The backup and restore containers use it too instead of `db`, for the same reason. Option A: keep it. Option B: put Hindsight on `db` and `homelab` and rely on its settings alone.
+Recommend A.
+**ANSWERED (prompt 51): A.** Keep `yeti-memory`.
+
+106. **`yeti-embed` on Hindsight's key.** Prompt 50 limits the key to `yeti-private` and `yeti-embed`; the
+spec has Hindsight run its embedder and reranker inside its own container, so only `yeti-private` is ever
+called. Built: local models, the key as prompted. Option A: keep both roles on the key. Option B: limit it
+to `yeti-private`. Recommend B: nothing uses the other.
+**ANSWERED (prompt 51): B.** Hindsight's key allows `yeti-private` only.
+
+107. **A reminder delivered after last night's backup fires again after a real restore.** The restored
+database still has it as due. Option A: deliver it once more (built: a repeat is better than a silent
+miss). Option B: restore marks every overdue reminder delivered. Recommend A.
+**ANSWERED (prompt 51): A.** Deliver it once more.
+
+## Milestone 13, session 6 (ready for the home run)
+
+108. **Where the things a lost box takes with it live.** The TRD keeps a copy of `YETI_SECRET_KEY` outside
+the box, in Arnav's own password manager. A restore also needs the rest of `.env`, the Backrest
+repository password, Vaultwarden's and Authentik's backups and the APNs `.p8`, and the spec doesn't say
+where those go, or that the password manager is not the Vaultwarden on the box. Option A: a password
+manager that doesn't depend on the box (or a printed sheet) holds the secrets, and Vaultwarden's and
+Authentik's backups go off the box. Option B: Backrest backs up those folders too, and only its
+repository password is kept elsewhere. Recommend A, with the Backrest password on the sheet. The runbook
+is written for A.
+**ANSWERED (prompt 52): A.** Every secret in the runbook's "Secrets" table lives in a password manager
+that doesn't run on the box (Apple Passwords works; the box's Vaultwarden doesn't count), a printed sheet
+at home holds the Backrest repository password and the password manager's recovery, and Vaultwarden's
+and Authentik's data go off the box encrypted, through Backrest.

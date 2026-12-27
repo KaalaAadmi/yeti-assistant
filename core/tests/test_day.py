@@ -2,6 +2,7 @@
 nudges, the brief, the Discord outbox and the office-day tools."""
 
 import asyncio
+import re
 from datetime import date, datetime, timedelta
 from types import SimpleNamespace
 from uuid import uuid4
@@ -13,6 +14,7 @@ from yeti import clock as clk
 from yeti.brief import BriefData, faithful, template
 from yeti.connectors.base import Refused
 from yeti.connectors.news import Headline
+from yeti.day import hhmm
 from yeti.leave import at_home, leave_tick, plan_for, ready_at
 from yeti.night import evening_check, night_checkin
 from yeti.office_tools import office_week, plan_day
@@ -207,6 +209,8 @@ def test_the_re_wake_is_for_office_days_only_and_goes_once(world):
     for minutes in (-35, -30, -26, -20):
         run(lambda m=minutes: leave_tick(st, owner, leave + timedelta(minutes=m)))
     assert tape.kinds().count("rewake") == 1
+    said = next(e["text"] for e in tape.events if e["kind"] == "rewake")
+    assert f"Leave-by is {hhmm(leave)} Dublin." in said
     assert run(lambda: st.mornings.state_of(owner.id, leave)).state == "rewake"
 
 
@@ -384,11 +388,15 @@ DATA = BriefData(
 
 def test_the_template_has_every_fact_and_needs_no_model():
     text = template(DATA, "sir")
-    assert "Standup at 10:30" in text and "leave by 08:50" in text and "office day 2 of 3" in text
+    assert (
+        "Standup at 10:30 Dublin" in text
+        and "leave by 08:50 Dublin" in text
+        and "office day 2 of 3" in text
+    )
 
 
 def test_a_model_version_is_kept_when_it_uses_only_the_data():
-    good = "Morning. Cloud, 4 to 9. [[Standup]] at 10:30, then leave by 08:50."
+    good = "Morning. Cloud, 4 to 9. [[Standup]] at 10:30 Dublin, then leave by 08:50 Dublin."
     assert faithful(good, DATA)
 
 
@@ -397,7 +405,8 @@ def test_a_model_version_is_kept_when_it_uses_only_the_data():
     [
         "Morning. [[Standup]] at 10:45, leave by 08:50.",  # a time that is not in the data
         "Morning. [[Standup]] at 10:30, then [[Lunch with Dana]] at 08:50.",  # an invented event
-        "Morning. Leave by 08:50.",  # dropped the event
+        "Morning. Leave by 08:50 Dublin.",  # dropped the event
+        "Morning. [[Standup]] at 10:30, leave by 08:50 Dublin.",  # a time with no label
     ],
 )
 def test_a_model_version_that_invents_or_drops_a_fact_is_refused(bad):
@@ -419,7 +428,8 @@ def test_the_template_is_used_when_the_model_is_down_or_makes_things_up(world):
     class Honest:
         async def ask(self, prompt, **kw):
             return (
-                "Cloud today. [[Standup]] at 10:30. Leave by 08:50. Office day 2 of 3.",
+                "Cloud today. [[Standup]] at 10:30 Dublin. Leave by 08:50 Dublin."
+                " Office day 2 of 3.",
                 "yeti-fast",
             )
 
@@ -570,7 +580,7 @@ def test_when_should_i_leave_answers_from_the_plan_and_says_how_far_to_trust_it(
 
     c, st, tape, owner, run = world
     text = run(lambda: leave_answer(st, owner, FRI + timedelta(days=3)))
-    assert text.startswith("Leave by ") and "Monday 23 November" in text
+    assert re.match(r"Leave by \d\d:\d\d Dublin on Monday 23 November\.", text), text
     assert "(demo data)" in text  # the fake timetable
 
 

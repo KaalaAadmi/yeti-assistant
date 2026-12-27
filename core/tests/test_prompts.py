@@ -134,13 +134,14 @@ def test_a_variable_before_the_context_of_a_cached_prompt_stops_start_up(tmp_pat
 def test_a_bad_prompt_directory_stops_core_before_it_serves(make_settings, monkeypatch, tmp_path):
     from fastapi.testclient import TestClient
 
-    from yeti.main import create_app
+    from yeti.main import StartupFailed, create_app
 
     def broken():
         raise PromptError("missing prompt file: prompts/main-agent.md")
 
     monkeypatch.setattr("yeti.main.default_prompts", broken)
-    with pytest.raises(PromptError), TestClient(create_app(make_settings())):
+    stopped = pytest.raises(StartupFailed, match="missing prompt file")
+    with stopped, TestClient(create_app(make_settings())):
         pass
 
 

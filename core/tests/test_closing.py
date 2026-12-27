@@ -200,7 +200,7 @@ async def test_the_postgres_close_sets_closed_at_and_a_new_message_reopens_it():
 
     try:
         pool = await asyncpg.create_pool(load_settings().asyncpg_dsn, min_size=1, max_size=1)
-    except (OSError, asyncpg.PostgresError, ValueError):
+    except (OSError, asyncpg.PostgresError, ValueError, SystemExit):  # or no .env
         pytest.skip("no development database")
     uid, cid = uuid4(), uuid4()
     try:

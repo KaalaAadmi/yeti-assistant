@@ -38,6 +38,7 @@ async function respond(request: Request): Promise<Response> {
   const json = (body: Body, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
   const { pathname } = new URL(request.url);
   const m = request.method;
+  if (pathname === "/v1/auth/config") return json({ dev_login: true, issuer: null, client_id: null });
   if (pathname === "/v1/dev/users") return json(USERS);
   if (pathname === "/v1/reminders" && m === "GET") return json(reminders);
   if (pathname === "/v1/reminders" && m === "POST") return json(WAITING, 201);

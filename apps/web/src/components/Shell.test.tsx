@@ -24,6 +24,7 @@ let calls: Call[];
 function respond(url: string, method: string): Response {
   const json = (body: Body, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  if (url.endsWith("/v1/auth/config")) return json({ dev_login: true, issuer: null, client_id: null });
   if (url.endsWith("/v1/dev/users")) return json(USERS);
   if (url.endsWith("/v1/dev/sign-in") && method === "POST") return new Response(null, { status: 204 });
   if (url.endsWith("/v1/conversations")) return json([]);
@@ -112,10 +113,17 @@ test("only the owner has a Connectors page, with a reload button", async () => {
   expect(reload.headers["x-dev-user"]).toBe("owner");
 });
 
-test("when dev login is off the picker says so", async () => {
-  vi.stubGlobal("fetch", async () => new Response("{}", { status: 404 }));
-  render(<Shell />);
-  expect(await screen.findByRole("alert")).toHaveTextContent("Dev login is switched off");
+test("when core says dev login is off there is no picker, only the house account", async () => {
+  vi.resetModules(); // what core said is remembered for the page's life
+  const asked: string[] = [];
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+    asked.push(String(input instanceof Request ? input.url : input));
+    return new Response(JSON.stringify({ dev_login: false, issuer: "https://auth.test/o/", client_id: "yeti" }));
+  });
+  const { Shell: Fresh } = await import("./Shell");
+  render(<Fresh />);
+  expect(await screen.findByRole("button", { name: "Sign in" })).toBeInTheDocument();
+  expect(asked.filter((u) => u.includes("/v1/dev/"))).toEqual([]);
 });
 
 async function signInAs(name: RegExp) {
@@ -172,7 +180,7 @@ test("the menu button opens and closes the sheet below 900 px", async () => {
 
 test("the picker asks who is talking and shows each person's initial and role", async () => {
   render(<Shell />);
-  expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Who’s talking to YETI?".replace("’", "'"));
+  expect(await screen.findByRole("heading", { level: 1, name: /talking to YETI/ })).toBeInTheDocument();
   const marco = await screen.findByRole("button", { name: /Marco/ });
   expect(within(marco).getByText("M")).toBeInTheDocument();
   expect(within(marco).getByText("(flatmate)")).toBeInTheDocument();

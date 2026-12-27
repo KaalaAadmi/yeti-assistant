@@ -18,6 +18,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi.testclient import TestClient
 
 from tests.conftest import MemoryCache, MemoryUsers
+from tests.idp import Idp
 from yeti.approvals import Approval
 from yeti.auth import User
 from yeti.connectors.registry import build_registry
@@ -32,6 +33,7 @@ from yeti.live import MemoryBus
 from yeti.location import MemoryLocation
 from yeti.main import create_app
 from yeti.office_days import MemoryOffice
+from yeti.oidc import Verifier
 from yeti.outbox import MemoryOutbox
 from yeti.passkeys import Passkey
 from yeti.reminders import MemoryReminders
@@ -53,6 +55,7 @@ class MemoryAccess:
         self.invite_rows: dict[UUID, dict] = {}
         self.grants: dict[UUID, set[str]] = {}
         self.keys: dict[UUID, list[Passkey]] = {}
+        self.unapproved: set[UUID] = set()  # passkeys with status `pending`
         self.owner_of_key: dict[UUID, UUID] = {}
         # device id -> user_id, platform, key, status, last_seen, created_at, push_token
         self.phone_rows: dict[UUID, dict] = {}
@@ -62,7 +65,8 @@ class MemoryAccess:
         self.settings: dict[str, object] = {}
         self.idem: dict[tuple, tuple] = {}
         self.emails: dict[UUID, str | None] = {}
-        self.waiting: dict[UUID, tuple[User, datetime]] = {}  # removed, inside the 7 days
+        # removed, inside the 7 days; the user store reads it too, as both read `users` in Postgres
+        self.waiting: dict[UUID, tuple[User, datetime]] = users.gone if users else {}
         self.purged: list[UUID] = []
         self.turns: dict[UUID, dict] = {}  # filled by MemoryChat in the route tests
         self.reminder_rows, self.list_rows = MemoryReminders(), MemoryLists()
@@ -185,12 +189,44 @@ class MemoryAccess:
 
     # passkeys
     async def passkeys_of(self, user_id):
-        return list(self.keys.get(user_id, []))
+        return [k for k in self.keys.get(user_id, []) if k.device_id not in self.unapproved]
 
-    async def add_passkey(self, user_id, stored):
+    async def activate_passkey(self, device_id, user_id):
+        mine = any(k.device_id == device_id for k in self.keys.get(user_id, []))
+        if not mine or device_id not in self.unapproved:
+            return False
+        self.unapproved.discard(device_id)
+        return True
+
+    async def add_passkey(self, user_id, stored, status="active"):
         device = uuid4()
+        if status == "pending":
+            waiting = self.unapproved
+            self.keys[user_id] = [
+                k for k in self.keys.get(user_id, []) if k.device_id not in waiting
+            ]
+            self.unapproved.add(device)
         self.keys.setdefault(user_id, []).append(Passkey.parse(device, stored))
         return device
+
+    async def passkey_rows(self, user_id):
+        return [
+            {
+                "id": k.device_id,
+                "status": "pending" if k.device_id in self.unapproved else "active",
+                "created_at": datetime.now(UTC),
+            }
+            for k in self.keys.get(user_id, [])
+        ]
+
+    async def passkey_owner(self, device_id):
+        owners = (u for u, keys in self.keys.items() if any(k.device_id == device_id for k in keys))
+        return next(owners, None)
+
+    async def remove_passkey(self, device_id):
+        for user_id, keys in self.keys.items():
+            self.keys[user_id] = [k for k in keys if k.device_id != device_id]
+        self.unapproved.discard(device_id)
 
     async def set_sign_count(self, device_id, count):
         for keys in self.keys.values():
@@ -272,6 +308,13 @@ class MemoryAccess:
             self.phone_rows[device_id]["last_seen"] = datetime.now(UTC)
 
     async def set_push_token(self, device_id, token):
+        if token:
+            mine = self.phone_rows.get(device_id, {}).get("user_id")
+            for row in self.phone_rows.values():
+                if row.get("push_token") == token and row["user_id"] != mine:
+                    row["push_token"] = None
+        elif held := self.phone_rows.get(device_id, {}).get("push_token"):
+            await self.clear_push_token(held)
         if device_id in self.phone_rows:
             self.phone_rows[device_id]["push_token"] = token
 
@@ -391,12 +434,16 @@ class MemoryAccess:
         row["done"] = True
         return True
 
-    async def redeem_invite(self, token_hash, personality, now):
+    async def redeem_invite(self, token_hash, personality, now, sub=None, email=None):
         for row in self.invite_rows.values():
             if row["token_hash"] == token_hash and self._open(row, now):
+                if sub in self.users.subs:  # the unique index on `authentik_sub`
+                    return None
                 row["done"] = True
                 person = User(uuid4(), row["display_name"], row["role"], personality)
-                await self.add_person(person, None)
+                await self.add_person(person, email)
+                if sub:
+                    self.users.subs[sub] = person.id
                 self.grants[person.id] = set(row["grants"])
                 return {"display_name": row["display_name"], "role": row["role"]}
         return None
@@ -427,6 +474,7 @@ class MemoryAccess:
 
     async def purge_person(self, person_id):
         self.waiting.pop(person_id, None)
+        self.users.subs = {s: u for s, u in self.users.subs.items() if u != person_id}
         self.purged.append(person_id)
         self.grants.pop(person_id, None)
         self.keys.pop(person_id, None)
@@ -532,7 +580,29 @@ class Clock:
         self.now += timedelta(**kw)
 
 
-def boot(make_settings, monkeypatch, chat=None, models=None, **overrides):
+SIGN_IN = "dev"  # or "token": set by the `sign_in` fixture
+
+
+def with_sign_in(client, users):
+    """In a `token` run, `X-Dev-User: role` leaves the test client as a real access token for that
+    person, from the test issuer. The header never reaches core, so it can't be what passes."""
+    if SIGN_IN != "token":
+        return client
+    idp = Idp()
+    client.app.state.verifier = Verifier(idp.issuer, idp.client_id, client=idp.client())
+    users.role_subs = True
+
+    def swap(request):
+        if role := request.headers.pop("x-dev-user", None):
+            request.headers["authorization"] = f"Bearer {idp.mint(f'role:{role}')}"
+
+    client.event_hooks = {"request": [swap]}
+    return client
+
+
+def boot(
+    make_settings, monkeypatch, chat=None, models=None, idp=None, peer="100.64.0.1", **overrides
+):
     """The real app and routes with in-memory stores. Returns (client, users, access)."""
     import tempfile
 
@@ -544,7 +614,11 @@ def boot(make_settings, monkeypatch, chat=None, models=None, **overrides):
     from yeti.vault import MemoryIndex, MemoryProposals
 
     overrides.setdefault("obsidian_vault_path", tempfile.mkdtemp())
-    settings = make_settings(yeti_dev_login=True, **overrides)
+    overrides.setdefault("yeti_dev_login", True)
+    if idp:  # real tokens, from the test issuer
+        overrides.setdefault("oidc_issuer_url", idp.issuer)
+        overrides.setdefault("oidc_client_id", idp.client_id)
+    settings = make_settings(**overrides)
     users = MemoryUsers()
     chat = chat or MemoryChat()
     access = MemoryAccess(users)
@@ -602,7 +676,11 @@ def boot(make_settings, monkeypatch, chat=None, models=None, **overrides):
     monkeypatch.setattr("yeti.main.refresh", refresh)
     access.where = where
     access.backend = backend
-    return TestClient(create_app(settings)), users, access
+    app = create_app(settings)
+    if idp:
+        app.state.verifier.client = idp.client()
+    # the default caller is on the tailnet
+    return with_sign_in(TestClient(app, client=(peer, 50000)), users), users, access
 
 
 class MemoryEmail:

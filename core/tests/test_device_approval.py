@@ -10,6 +10,8 @@ import asyncio
 from datetime import timedelta
 from uuid import UUID
 
+import pytest
+
 from tests.memory import SoftwarePasskey, SoftwarePhone
 from tests.test_device_keys import challenge, decide, phone_for, ran
 from tests.test_permissions import ARNAV, MARCO, PRIYA, ask, register, world
@@ -34,14 +36,20 @@ def add_phone(client, headers, platform="ios") -> SoftwarePhone:
 
 def add_approval(client, headers):
     return next(
-        a for a in client.get("/v1/approvals", headers=headers).json() if a["summary"] == ADD
+        a
+        for a in client.get("/v1/approvals", headers=headers).json()
+        if a["summary"].startswith(ADD)
     )
 
 
 def marcos_request(client) -> str:
     """The approval Marco's chat request made, apart from any add-a-phone approval."""
     ask(client, MARCO)
-    (mine,) = [a for a in client.get("/v1/approvals", headers=ARNAV).json() if a["summary"] != ADD]
+    (mine,) = [
+        a
+        for a in client.get("/v1/approvals", headers=ARNAV).json()
+        if not a["summary"].startswith(ADD)
+    ]
     return mine["id"]
 
 
@@ -173,6 +181,7 @@ def test_a_passkey_can_approve_a_new_phone_too(make_settings, monkeypatch):
 # --- the first-method window ----------------------------------------------------------------
 
 
+@pytest.mark.dev_only  # the dev sign-in slot; tokens: test_approval_methods
 def test_the_first_method_window_ends_after_ten_minutes(make_settings, monkeypatch):
     """Mutation: change FIRST_METHOD_MINUTES to 10000. The late key turns active."""
     client, *_ = world(make_settings, monkeypatch)
@@ -189,6 +198,7 @@ def test_the_first_method_window_ends_after_ten_minutes(make_settings, monkeypat
         assert add_phone(client, ARNAV).status == "pending"
 
 
+@pytest.mark.dev_only  # a token always brings its sign-in time
 def test_with_no_sign_in_on_record_the_window_is_closed(make_settings, monkeypatch):
     """Mutation: treat a missing sign-in time as recent. The key turns active."""
     client, *_ = world(make_settings, monkeypatch)
@@ -237,6 +247,62 @@ def test_a_key_that_is_not_pending_cannot_be_activated(make_settings, monkeypatc
         owner = next(u.id for u in access.users.users.values() if u.role == "owner")
         asyncio.run(keys.activate(UUID(old.device_id), owner))
         assert statuses(client) == {}
+
+
+def test_activation_waits_for_a_removal_that_is_under_way(make_settings, monkeypatch):
+    """Without the person's lock, a key removed between the check and the write came back."""
+    client, _, access, _ = world(make_settings, monkeypatch)
+    with client:
+        keys = client.app.state.device_keys
+        phone_for(client, ARNAV)
+        new = add_phone(client, ARNAV)
+        owner = next(u.id for u in access.users.users.values() if u.role == "owner")
+
+        async def race() -> None:
+            async with keys.locks[owner]:
+                activating = asyncio.create_task(keys.activate(UUID(new.device_id), owner))
+                await asyncio.sleep(0.05)
+                assert not activating.done()
+            assert await activating
+
+        asyncio.run(race())
+
+
+def test_a_push_token_is_on_one_phone_only(make_settings, monkeypatch):
+    """The next person on a phone must not get the last person's pushes."""
+    client, _, access, _ = world(make_settings, monkeypatch)
+    with client:
+        arnav, marco = phone_for(client, ARNAV), phone_for(client, MARCO)
+        for headers, phone in ((ARNAV, arnav), (MARCO, marco)):
+            got = client.put(
+                f"/v1/devices/{phone.device_id}/push-token",
+                json={"token": "apns-one-handset"},
+                headers=headers,
+            )
+            assert got.status_code == 200
+        rows = {str(d): r.get("push_token") for d, r in access.phone_rows.items()}
+        assert rows == {arnav.device_id: None, marco.device_id: "apns-one-handset"}
+
+
+def test_a_phone_registering_again_keeps_the_old_rows_pushes(make_settings, monkeypatch):
+    """A reinstalled phone's new key waits for approval: the notice of it must still arrive."""
+    client, _, access, _ = world(make_settings, monkeypatch)
+    with client:
+        old, new = phone_for(client, ARNAV), phone_for(client, ARNAV)
+        for phone in (old, new):
+            got = client.put(
+                f"/v1/devices/{phone.device_id}/push-token",
+                json={"token": "apns-one-handset"},
+                headers=ARNAV,
+            )
+            assert got.status_code == 200
+        held = {str(d): r.get("push_token") for d, r in access.phone_rows.items()}
+        assert held[old.device_id] == held[new.device_id] == "apns-one-handset"
+
+        # signing out only names the new row, and must still silence the handset
+        gone = client.delete(f"/v1/devices/{new.device_id}/push-token", headers=ARNAV)
+        assert gone.status_code == 204
+        assert all(r.get("push_token") is None for r in access.phone_rows.values())
 
 
 # --- announcements --------------------------------------------------------------------------

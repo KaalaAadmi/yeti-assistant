@@ -76,6 +76,11 @@ class ValkeyTimers:
                 won.append(_load(raw))
         return won
 
+    async def all(self) -> list[Timer]:
+        """Everyone's, for the backup."""
+        raws = [await self._client.get(f"timer:{i}") for i in await self._client.zrange(SET, 0, -1)]
+        return [_load(raw) for raw in raws if raw]
+
     async def of(self, owner_id):
         found = []
         for raw_id in await self._client.zrange(SET, 0, -1):
@@ -108,6 +113,9 @@ class MemoryTimers:
         for t in due:
             del self.rows[t.id]
         return due
+
+    async def all(self) -> list[Timer]:
+        return list(self.rows.values())
 
     async def of(self, owner_id):
         return sorted(

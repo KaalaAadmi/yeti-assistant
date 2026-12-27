@@ -52,17 +52,19 @@ export async function syncPushToken(api: Api): Promise<void> {
   const deviceId = await SecureStore.getItemAsync(DEVICE_ID);
   if (!deviceId || !(await notificationsAllowed())) return;
   const { data: token } = await Notifications.getDevicePushTokenAsync();
-  if (typeof token !== "string" || token === (await SecureStore.getItemAsync(PUSH_TOKEN))) return;
+  // remembered with the device it went to: a phone registered again has a new row with no token
+  const sent = `${deviceId}:${token}`;
+  if (typeof token !== "string" || sent === (await SecureStore.getItemAsync(PUSH_TOKEN))) return;
   const res = await api.PUT("/v1/devices/{device_id}/push-token", { params: { path: { device_id: deviceId } }, body: { token } });
-  if (res.response.ok) await SecureStore.setItemAsync(PUSH_TOKEN, token);
+  if (res.response.ok) await SecureStore.setItemAsync(PUSH_TOKEN, sent);
 }
 
 /** At sign-out: core stops pushing to this phone. Errors are ignored: the key is deleted next anyway. */
 export async function clearPushToken(api: Api): Promise<void> {
   const deviceId = await SecureStore.getItemAsync(DEVICE_ID);
   await SecureStore.deleteItemAsync(PUSH_TOKEN).catch(() => {});
-  if (deviceId) await api.DELETE("/v1/devices/{device_id}/push-token", { params: { path: { device_id: deviceId } } }).catch(() => {});
   await Notifications.setBadgeCountAsync(0).catch(() => {});
+  if (deviceId) await api.DELETE("/v1/devices/{device_id}/push-token", { params: { path: { device_id: deviceId } } }).catch(() => {});
 }
 
 type Router = { push: (href: never) => void };

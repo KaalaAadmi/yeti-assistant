@@ -11,7 +11,8 @@ import {
 import { ChevronLeft, Lock } from "lucide-react-native";
 import type { components } from "@yeti/api-client";
 
-import { CHANNEL } from "@yeti/api-client";
+import { CHANNEL, clockTime } from "@yeti/api-client";
+import { OnlyYours } from "../../src/Away";
 import { useSession } from "../../src/session";
 import { color, radius, space, ty } from "../../src/theme";
 import { IconButton, Screen } from "../../src/ui";
@@ -21,7 +22,7 @@ type ToolCall = components["schemas"]["ToolCallRecord"];
 type HistoryItem = components["schemas"]["HistoryEntry"];
 
 export default function History() {
-  const { api } = useSession();
+  const { api, me } = useSession();
   const router = useRouter();
   const [items, setItems] = useState<HistoryItem[]>([]);
   const [filter, setFilter] = useState<"all" | "actions" | "approvals" | "failed">("all");
@@ -41,7 +42,7 @@ export default function History() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [api]);
+  }, [api, me?.away]); // off Tailscale the answer is only your own: drop the old rows
 
   useFocusEffect(useCallback(() => void load(), [load])); // a hidden tab stays mounted: read again
 
@@ -81,6 +82,7 @@ export default function History() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={color.accent.primary} />}
       >
         <Text style={ty.h1} accessibilityRole="header">History</Text>
+        <OnlyYours />
 
         {note && <Text accessibilityRole="alert" style={ty.small}>{note}</Text>}
 
@@ -137,9 +139,7 @@ export default function History() {
           <View style={{ gap: space[2] }}>
             {filtered.map((item) => {
               const label = item.input_text;
-              let time = "";
-              const d = new Date(item.created_at);
-              time = isNaN(d.getTime()) ? item.created_at : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+              const time = isNaN(Date.parse(item.created_at)) ? item.created_at : clockTime(item.created_at, new Date(), { day: "numeric", month: "short" });
               const state = stateOf(item);
 
               return (

@@ -31,7 +31,7 @@ USERS = [
 ]
 ME = {
     "id": "1", "display_name": "Arnav Bhattacharya", "role": "owner",
-    "personality": "composed", "address": "sir", "discord_linked": True, "discord_name": "arnav#42",
+    "personality": "composed", "address": "sir", "discord_linked": True, "discord_name": "arnav#42", "via_tailscale": True,
 }  # fmt: skip
 state: dict = {}
 sockets: list[WebSocket] = []
@@ -463,7 +463,7 @@ async def create_media_request(request: Request):
 @app.get("/v1/people")
 def get_people():
     return [
-        {**u, "email": None, "discord_linked": u["role"] != "guest", "discord_name": {"1": "arnav#42", "2": "marco.d"}.get(u["id"]), "grants": []}
+        {**u, "email": None, "discord_linked": u["role"] != "guest", "discord_name": {"1": "arnav#42", "2": "marco.d"}.get(u["id"]), "grants": [], "version": "v1"}
         for u in USERS
     ]
 
@@ -500,7 +500,8 @@ def get_services():
 @app.get("/v1/system")
 def get_system():
     checks = [{"name": n, "up": n != "Valkey"} for n in ("Database", "Valkey", "Model gateway")]
-    return {"checks": checks, "connectors": rows()}
+    backup = {"at": "2026-10-13T02:30:00Z", "ok": True, "step": None, "ok_at": "2026-10-13T02:30:00Z"}
+    return {"checks": checks, "connectors": rows(), "backup": backup}
 
 
 @app.get("/v1/usage")

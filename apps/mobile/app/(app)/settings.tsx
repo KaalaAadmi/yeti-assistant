@@ -1,3 +1,4 @@
+import { dublinDay, isLastMethod, LAST_METHOD } from "@yeti/api-client";
 import { useFocusEffect, useRouter } from "expo-router";
 import { ChevronLeft } from "lucide-react-native";
 import { useCallback, useState } from "react";
@@ -6,6 +7,7 @@ import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { thisDeviceId } from "../../src/approvals";
 import { notificationsAllowed } from "../../src/push";
 import { refused } from "../../src/refused";
+import { OnlyYours } from "../../src/Away";
 import { useSession } from "../../src/session";
 import { color, family, radius, space, ty } from "../../src/theme";
 import { Calendars, LocationSharing, Mornings, TapToTalk } from "../../src/personalSettings";
@@ -22,10 +24,16 @@ const KIND_NAME: Record<string, string> = { reminder: "Reminders", brief: "Morni
 
 type DeviceItem = components["schemas"]["PhoneOut"];
 const PHONE_STATUS: Record<string, string> = { active: "Active", pending: "Waiting for approval from your web app" };
+const phoneStatus = (d: DeviceItem) => PHONE_STATUS[d.status ?? "active"] ?? d.status;
+/** A waiting phone's approval card ends with the same code (core: `code_of`). Only from the id this
+ * phone kept: core's list holds whatever key is waiting now, swapped in or not. */
+const thisPhoneStatus = (d: DeviceItem, kept: string) =>
+  d.status === "pending" ? `${phoneStatus(d)} · code ${kept.slice(0, 4).toUpperCase()}` : phoneStatus(d);
 type NoticeSetting = components["schemas"]["NoticeSettingOut"];
+type Passkey = components["schemas"]["PasskeyRow"];
 
 export default function Settings() {
-  const { api, me, signOut } = useSession();
+  const { api, me, signOut, fresh } = useSession();
   const router = useRouter();
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
@@ -37,9 +45,11 @@ export default function Settings() {
   const mine = devices.some((d) => d.id === deviceId);
   const [noticeSettings, setNoticeSettings] = useState<NoticeSetting[]>([]);
   const [note, setNote] = useState<string | null>(null);
+  const [passkeys, setPasskeys] = useState<Passkey[]>([]);
+  const [lastOne, setLastOne] = useState<string | null>(null); // asked once already to remove it
   const say = useCallback((text: string) => setNote(text), []);
 
-  const load = async () => {
+  const loadMine = useCallback(() => {
     void api.GET("/v1/me").then(({ data }) => {
       if (!data) return setNote("Something went wrong on the server. Please try again.");
       setName(data.display_name);
@@ -47,21 +57,25 @@ export default function Settings() {
       setStyle(data.personality);
       setLinked(data.discord_linked);
     }, () => setNote("I can't reach YETI right now. Is core running?"));
+  }, [api]);
+  const load = async () => {
     void thisDeviceId().then(setDeviceId);
     void notificationsAllowed().then(setNoticesOn).catch(() => {});
     void api.GET("/v1/devices").then(({ data }) => {
       if (data) setDevices(data);
     });
+    void api.GET("/v1/passkeys").then(({ data }) => setPasskeys(data?.items ?? []));
     void api.GET("/v1/notices/settings").then(({ data }) => {
       if (data) setNoticeSettings(data);
     });
   };
 
   // a hidden tab stays mounted: read again each time it is opened
+  useFocusEffect(loadMine); // not on a Tailscale flip: that would undo what is half typed
   useFocusEffect(
     useCallback(() => {
     void load();
-  }, [api]),
+  }, [api, me?.away]),
   );
 
   async function save() {
@@ -69,8 +83,14 @@ export default function Settings() {
     setNote(data ? "Saved." : "That form of address isn't allowed. Use letters, spaces, ' - or . only, up to 30.");
   }
 
-  async function removeDevice(id: string) {
-    const res = await api.DELETE("/v1/devices/{device_id}", { params: { path: { device_id: id } } });
+  async function removeDevice(id: string, web = false) {
+    if (isLastMethod(id, devices, passkeys) && lastOne !== id) {
+      setLastOne(id);
+      return;
+    }
+    setLastOne(null);
+    const params = { params: { path: { device_id: id } } };
+    const res = await fresh(() => (web ? api.DELETE("/v1/passkeys/{device_id}", params) : api.DELETE("/v1/devices/{device_id}", params)));
     if (res.response.ok) {
       setNote("Device removed.");
       void load();
@@ -145,22 +165,38 @@ export default function Settings() {
         <TapToTalk />
         <Section title="This iPhone & Devices">
           <Text style={ty.body}>Approvals with Face ID</Text>
-          <Text style={ty.muted}>{PHONE_STATUS[devices.find((d) => d.id === deviceId)?.status ?? ""] ?? "Not registered"}</Text>
+          <Text style={ty.muted}>{mine ? thisPhoneStatus(devices.find((d) => d.id === deviceId)!, deviceId!) : "Not registered"}</Text>
           <Button title={mine ? "Register this iPhone again" : "Register this iPhone"} tone="secondary" onPress={() => router.push("/register")} />
           {devices.length > 0 && (
             <View style={{ gap: space[2], marginTop: space[2] }}>
               <Text style={ty.caption}>REGISTERED PHONES</Text>
+              <OnlyYours />
               {devices.map((d) => (
                 <View key={d.id} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: space[1] }}>
                   <View style={{ flex: 1 }}>
                     <Text style={ty.body}>{d.platform.toUpperCase()} · {d.yours ? "Your phone" : d.person}</Text>
-                    <Text style={ty.muted}>{PHONE_STATUS[d.status ?? "active"] ?? d.status}</Text>
+                    <Text style={ty.muted}>{phoneStatus(d)}</Text>
                   </View>
-                  <Button title="Remove" tone="danger" onPress={() => void removeDevice(d.id)} />
+                  <Button title={lastOne === d.id ? "Remove anyway" : "Remove"} tone="danger" onPress={() => void removeDevice(d.id)} />
                 </View>
               ))}
             </View>
           )}
+          {passkeys.length > 0 && (
+            <View style={{ gap: space[2], marginTop: space[2] }}>
+              <Text style={ty.caption}>BROWSER PASSKEYS</Text>
+              {passkeys.map((k) => (
+                <View key={k.id} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: space[1] }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={ty.body}>Browser · added {dublinDay(0, new Date(k.created_at))}</Text>
+                    <Text style={ty.muted}>{k.status === "pending" ? "Waiting for approval" : "Active"}</Text>
+                  </View>
+                  <Button title={lastOne === k.id ? "Remove anyway" : "Remove passkey"} tone="danger" onPress={() => void removeDevice(k.id, true)} />
+                </View>
+              ))}
+            </View>
+          )}
+          {lastOne && <Text accessibilityRole="alert" style={[ty.small, { color: color.state.danger }]}>{LAST_METHOD}</Text>}
         </Section>
         <Section title="Notices">
           <Text style={ty.body}>Notification Channels</Text>

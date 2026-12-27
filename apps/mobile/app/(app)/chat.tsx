@@ -1,5 +1,7 @@
+import { fetch as streamingFetch } from "expo/fetch";
+import { sendMessage } from "@yeti/api-client";
 import { Mic, SendHorizontal } from "lucide-react-native";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useMemo } from "react";
 import { FlatList, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, Text, TextInput, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { linkParts } from "@yeti/api-client";
@@ -95,9 +97,10 @@ function Bubble({ m, onRetry, live, onContinue }: { m: Message; onRetry: (text: 
 }
 
 export default function Chat() {
-  const { me } = useSession();
+  const { me, authFetch } = useSession();
   const { requests, offline } = useLive();
-  const chat = useChat(me!.role, offline);
+  const stream = useMemo(() => authFetch(streamingFetch as unknown as typeof fetch), [authFetch]);
+  const chat = useChat(me!.role, offline, sendMessage, stream);
   const [draft, setDraft] = useState("");
   const list = useRef<FlatList<Message>>(null);
   const atBottom = useRef(true);
@@ -129,7 +132,7 @@ export default function Chat() {
 
   return (
     <Screen>
-      {offline && <Banner text="Can't reach YETI. Is Tailscale on?" sub="Retrying shortly." />}
+      {offline && <Banner text="Can't reach YETI. Check your connection." sub="Retrying shortly." />}
       {guest && <Banner tone="info" text={`${me!.name} · guest. Chat only.`} />}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         {empty ? (

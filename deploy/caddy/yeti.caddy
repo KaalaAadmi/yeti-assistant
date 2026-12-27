@@ -1,0 +1,31 @@
+# YETI's site. Copy into the house's Caddyfile (deploy/HOMELAB-CHANGES.md). Caddy needs two variables:
+# YETI_DOMAIN (the house's domain) and YETI_TUNNEL_ADDRESS (cloudflared's fixed address).
+#
+# No `log` here: access logs would keep the sign-in code and the live-stream ticket from the query.
+# No `trusted_proxies` anywhere: core believes only what Caddy itself writes in X-Forwarded-For.
+yeti.{$YETI_DOMAIN} {
+	# Through the Cloudflare Tunnel: core's API, which applies its own list (core/yeti/network.py),
+	# and of the web app only the pages the tunnel is for (Q93). Anything else is not there.
+	@tunnel remote_ip {$YETI_TUNNEL_ADDRESS}
+	handle @tunnel {
+		@api path /v1/*
+		handle @api {
+			reverse_proxy yeti-box:8000
+		}
+		@page path /join /auth /connect/google /export /_next/static/*
+		handle @page {
+			reverse_proxy yeti-web:3000
+		}
+		handle {
+			respond 404
+		}
+	}
+
+	# Everyone else (the tailnet and the home network): core refuses what isn't theirs.
+	handle /v1/* {
+		reverse_proxy yeti-box:8000
+	}
+	handle {
+		reverse_proxy yeti-web:3000
+	}
+}

@@ -212,6 +212,9 @@ Below 900 px, the sidebar becomes a top bar with a menu sheet.
 
 | Screen | What it must show |
 |---|---|
+| Sign in | the orb and "Sign in"; the dev picker under it only in a development build with dev login on; "Signed out. Sign in again." after a refused refresh |
+| Export (someone removed) | "Take your things": one button, Download my data |
+| Finish Google Calendar | "Connecting…", a refusal in core's words, or "Finish in the YETI app" when the phone started it |
 | Sign in (dev picker) | the mascot, "Who's talking to YETI?", one row per person with their role; the chosen row gets a pink border |
 | Chat, empty | the mascot, a greeting, suggestion chips, the focused composer |
 | Chat, active | a conversation list (search, Today/Yesterday); the thread with bubbles, source chips, the status card and a streaming reply |
@@ -248,6 +251,8 @@ and Settings live under More. A guest sees no tab bar.
 
 | Screen | Notes |
 |---|---|
+| Sign in | the orb and "Sign in"; then, with no way to approve yet, "Register with Face ID" or "Not now" |
+| One more step | after registering a second device: approve it elsewhere, matching the code shown |
 | Sign in (dev picker) | the orb, rows per person; the chosen row is pink |
 | Chat, empty | a big idle orb, greeting, suggestions, the composer above the tab bar |
 | Chat, working | back, title, surface chip; bubbles; the status card with sub-steps; the streaming caret |
@@ -260,7 +265,8 @@ and Settings live under More. A guest sees no tab bar.
 | Register this iPhone | what the key is, Face ID, what happens if Face ID changes |
 | Simulator | "Approvals need a real iPhone" with a failed orb, and nothing else blocked |
 | Lock screen | content-free notices only: "Something needs your approval", "Reminder", "Your morning brief is ready" |
-| Offline | a red bar "Can't reach YETI. Is Tailscale on?", a failed request with Try again, queued messages |
+| Offline | a red bar "Can't reach YETI. Check your connection.", a failed request with Try again, queued messages. Household members don't need Tailscale |
+| Owner without Tailscale | House screens (People, Connectors, Services, System, Usage, Proposals, Wardrobe), the space panel in Media and the buttons that change them show one line, "Turn on Tailscale to open this", instead of an error. History and the device list show "Only yours. Turn on Tailscale to see everyone's." above the list. Core says which it is (`GET /v1/me`, `via_tailscale`); the app asks again when it comes to the front. The web app does the same |
 | Partner Approvals, Flatmate Home, Guest Chat | role variants |
 | More | a hub, in grouped lists: Yours (Lists, Reminders, Notes, Memory, Media), House for the owner only (People, Connectors, History, Proposals), then Settings |
 | Chats | the conversation list: search, Today/Yesterday, a live orb on a running chat, a lock on private chats. The Chat tab opens the latest chat; the list sits one step back. |

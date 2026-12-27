@@ -82,7 +82,7 @@ export function TodayScreen({ me }: { me: Me }) {
           </div>
         </div>
       )}
-      {today.outfit && <Outfit role={me.role} outfit={today.outfit} />}
+      {today.outfit && <Outfit role={me.role} outfit={today.outfit} away={me.away} />}
       <div className="today-grid">
         <div className="card">
           <p className="caption"><CloudSun size={16} /> Weather</p>

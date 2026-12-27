@@ -183,3 +183,14 @@ test("an item the Engine gave no season can still have its colour corrected", as
   await userEvent.click(screen.getByRole("button", { name: "Save tags" }));
   await waitFor(() => expect(sent.at(-1)!.body).toEqual({ overrides: { colour: "Charcoal" } }));
 });
+
+test("away from Tailscale an outfit and a verdict offer no action core would refuse", () => {
+  render(
+    <>
+      <Outfit role="owner" outfit={outfit} away />
+      <Verdict role="owner" check={check} away />
+    </>,
+  );
+  expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  expect(screen.getAllByText("Turn on Tailscale to open this")).toHaveLength(2);
+});

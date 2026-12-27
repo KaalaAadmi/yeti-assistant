@@ -9,6 +9,9 @@ import "./globals.css";
 
 export const metadata = { title: "YETI" };
 
+// every page is rendered per request, so its scripts can carry that request's nonce (src/proxy.ts)
+export const dynamic = "force-dynamic";
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">

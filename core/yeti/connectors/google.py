@@ -119,12 +119,12 @@ class Google:
             raise NotConfigured("Google sign-in is not set up")
         return item
 
-    async def start(self, user_id: UUID) -> str:
+    async def start(self, user_id: UUID, surface: str = "web") -> str:
         client = self._client()
         state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(64)
         await self.bus.set(
             f"google:state:{state}",
-            json.dumps({"user_id": str(user_id), "verifier": verifier}),
+            json.dumps({"user_id": str(user_id), "verifier": verifier, "surface": surface}),
             STATE_SECONDS,
         )
         return (
@@ -145,7 +145,12 @@ class Google:
             )
         )
 
-    async def finish(self, code: str, state: str, signed_in: UUID | None = None) -> UUID:
+    async def surface_of(self, state: str) -> str:
+        """Which app began this sign-in. The state is only looked at, not used up."""
+        raw = await self.bus.get(f"google:state:{state}")
+        return "app" if raw and json.loads(raw).get("surface") == "app" else "web"
+
+    async def finish(self, code: str, state: str, signed_in: UUID) -> UUID:
         """Trade the code for tokens and keep them for the person who started it. A browser that
         is signed in as someone else cannot finish another person's link. The state is used up
         either way."""
@@ -153,7 +158,7 @@ class Google:
         if raw is None:
             raise BadState("That sign-in link has expired. Start again.")
         saved = json.loads(raw)
-        if signed_in is not None and str(signed_in) != saved["user_id"]:
+        if str(signed_in) != saved["user_id"]:
             raise BadState("That sign-in link belongs to someone else.")
         client = self._client()
         body = await self._token_call(

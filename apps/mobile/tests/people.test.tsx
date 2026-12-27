@@ -12,7 +12,7 @@ jest.mock("../src/live", () => ({
   useLive: () => ({ requests: {}, offline: false, pulse: 0, on: () => () => {} }),
 }));
 
-const marco: S["PersonOut"] = { id: "p1", display_name: "Marco", email: null, role: "flatmate", grants: [], discord_linked: false };
+const marco: S["PersonOut"] = { id: "p1", display_name: "Marco", email: null, role: "flatmate", grants: [], version: "v1", discord_linked: false };
 
 async function open() {
   await SecureStore.setItemAsync("yeti.dev-user", JSON.stringify({ role: "owner", name: "Arnav" }));
@@ -60,4 +60,23 @@ it("lists who is being removed, and Undo asks for approval", async () => {
   jest.useRealTimers();
   await fireEvent.press(await screen.findByLabelText("Undo removing Sam"));
   expect(await screen.findByText("Approve undoing Sam's removal in Approvals.")).toBeTruthy();
+});
+
+it("says why a stale change was refused, and reloads what core holds", async () => {
+  await SecureStore.setItemAsync("yeti.dev-user", JSON.stringify({ role: "owner", name: "Arnav" }));
+  let reads = 0;
+  const core = fakeCore({
+    "GET /v1/approvals": () => json([]),
+    "GET /v1/discord/link-requests": () => json([]),
+    "GET /v1/people": () => json([reads++ ? { ...marco, role: "partner", version: "v2" } : marco]),
+    "GET /v1/devices": () => json([]),
+    "PATCH /v1/people/p1": () => json({ detail: "Marco changed since this page was loaded." }, 409),
+  });
+  global.fetch = core.impl;
+  await renderRouter("./app", { initialUrl: "/person-detail?id=p1" });
+  jest.useRealTimers();
+  await fireEvent.press(await screen.findByLabelText("Role: Guest"));
+  expect(await screen.findByText("Marco changed since this page was loaded.")).toBeTruthy();
+  expect(screen.getByLabelText("Role: Partner").props.accessibilityState.selected).toBe(true);
+  expect(core.calls.find((c) => c.method === "PATCH")?.body).toEqual({ role: "guest", version: "v1" });
 });

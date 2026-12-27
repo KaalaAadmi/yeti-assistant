@@ -122,6 +122,7 @@ async def test_only_the_owner_gets_the_space_report(user):
     assert sent == []
 
 
+@pytest.mark.usefixtures("from_tailscale")
 async def test_the_owner_gets_the_space_report():
     sherpa, _, _ = make()
     report = await sherpa.space(OWNER)

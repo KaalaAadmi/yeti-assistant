@@ -19,6 +19,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, AppState, Text, View } from "react-native";
 
 import { API_URL } from "./config";
+import { useSession } from "./session";
 import { Orb } from "./Orb";
 import { color, radius, space, ty } from "./theme";
 import { IconButton } from "./ui";
@@ -29,7 +30,6 @@ const DRAG_AWAY = 60; // points from where the finger went down
 // mono at 64 kbps: a full minute is about half a megabyte
 const RECORDING = { ...RecordingPresets.HIGH_QUALITY, numberOfChannels: 1, bitRate: 64_000 };
 
-const server = () => ({ baseUrl: API_URL, fetchImpl: expoFetch as unknown as typeof fetch });
 const remove = (uri: string | null) => {
   if (!uri) return;
   const file = new File(uri);
@@ -49,6 +49,8 @@ const REPLY = "yeti-reply.mp3";
 const quiet = () => setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }); // or sound goes to the earpiece
 
 export function useTalk(role: string, ask: (text: string) => Promise<string | undefined>) {
+  const { authFetch } = useSession();
+  const server = () => ({ baseUrl: API_URL, fetchImpl: authFetch(expoFetch as unknown as typeof fetch) });
   const recorder = useAudioRecorder(RECORDING);
   const [state, setState] = useState<TalkState>("idle");
   const [note, setNote] = useState<string | null>(null);

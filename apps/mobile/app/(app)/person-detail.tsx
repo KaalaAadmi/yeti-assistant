@@ -1,3 +1,4 @@
+import { isLastMethod, LAST_METHOD } from "@yeti/api-client";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import {
@@ -13,6 +14,7 @@ import { ChevronLeft } from "lucide-react-native";
 
 import { refused } from "../../src/refused";
 import { GRANTS } from "../../src/Invites";
+import { AwayScreen, useAway } from "../../src/Away";
 import { useSession } from "../../src/session";
 import { color, overlay, radius, space, ty } from "../../src/theme";
 import { Button, IconButton, Screen, Section } from "../../src/ui";
@@ -29,16 +31,18 @@ const lastSeen = (at: string | null | undefined): string => {
 
 export default function PersonDetail() {
   const { id } = useLocalSearchParams<{ id?: string }>();
-  const { api, me } = useSession();
+  const { api, me, fresh } = useSession();
   const router = useRouter();
 
   const [person, setPerson] = useState<Person | null>(null);
   const [phones, setPhones] = useState<Phone[]>([]);
   const [loading, setLoading] = useState(true);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [lastOne, setLastOne] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
 
   const isOwner = me?.role === "owner";
+  const away = useAway();
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -63,25 +67,23 @@ export default function PersonDetail() {
       setPerson(null);
       setPhones([]);
       setConfirmRemove(false);
+      setLastOne(null);
       setNote(null);
       setLoading(true);
-      void load();
-    }, [id, load]),
+      if (!away) void load();
+    }, [id, away, load]),
   );
 
-  const changeRole = async (newRole: "partner" | "flatmate" | "guest") => {
-    if (!id || !isOwner) return;
-    try {
-      // nothing changes until it is approved (Q70), so the screen keeps the current role
-      const { data } = await api.PATCH("/v1/people/{person_id}", {
-        params: { path: { person_id: id } },
-        body: { role: newRole },
-      });
-      setNote(data ? `Approve the change to ${newRole} in Approvals.` : "Could not change role.");
-    } catch {
-      setNote("Could not change role.");
-    }
+  // Nothing changes until it is approved (Q70), so the screen keeps what core holds. The change
+  // carries the version on screen: core refuses a stale one, says why, and the screen reloads.
+  const change = async (body: components["schemas"]["PersonPatch"], asked: string) => {
+    if (!person || !isOwner) return;
+    const problem = await refused(api.PATCH("/v1/people/{person_id}", { params: { path: { person_id: person.id } }, body: { ...body, version: person.version } }), "Could not ask for that change.");
+    if (problem) await load();
+    setNote(problem ?? asked);
   };
+
+  const changeRole = (newRole: "partner" | "flatmate" | "guest") => change({ role: newRole }, `Approve the change to ${newRole} in Approvals.`);
 
   const removePerson = async () => {
     if (!id || !isOwner) return;
@@ -96,17 +98,21 @@ export default function PersonDetail() {
     }
   };
 
-  // nothing changes until it is approved (Q70), so the chips keep what core holds
   const toggleGrant = async (grant: (typeof GRANTS)[number][0]) => {
     if (!person) return;
     const has = person.grants.includes(grant);
     const grants = GRANTS.map(([g]) => g).filter((g) => (g === grant ? !has : person.grants.includes(g)));
-    const problem = await refused(api.PATCH("/v1/people/{person_id}", { params: { path: { person_id: person.id } }, body: { grants } }), "Could not ask for that change.");
-    setNote(problem ?? `Approve the change for ${person.display_name} in Approvals.`);
+    await change({ grants }, `Approve the change for ${person.display_name} in Approvals.`);
   };
 
   const removePhone = async (phone: Phone) => {
-    const problem = await refused(api.DELETE("/v1/devices/{device_id}", { params: { path: { device_id: phone.id } } }), "Could not remove that phone.");
+    // your own last way to approve takes a second press
+    if (lastOne !== phone.id && phone.yours) {
+      const keys = await api.GET("/v1/passkeys");
+      if (isLastMethod(phone.id, phones, keys.data?.items ?? [])) return setLastOne(phone.id);
+    }
+    setLastOne(null);
+    const problem = await refused(fresh(() => api.DELETE("/v1/devices/{device_id}", { params: { path: { device_id: phone.id } } })), "Could not remove that phone.");
     if (problem) return setNote(problem);
     setPhones((prev) => prev.filter((p) => p.id !== phone.id));
   };
@@ -118,6 +124,8 @@ export default function PersonDetail() {
     setPerson((prev) => (prev ? { ...prev, discord_linked: false } : null));
     setNote("Discord link removed.");
   };
+
+  if (away) return <AwayScreen />;
 
   return (
     <Screen>
@@ -239,8 +247,8 @@ export default function PersonDetail() {
                     </View>
                     {isOwner && (
                       <Button
-                        title="Remove"
-                        accessibilityLabel={`Remove ${ph.platform === "ios" ? "iPhone" : "Android phone"}`}
+                        title={lastOne === ph.id ? "Remove anyway" : "Remove"}
+                        accessibilityLabel={lastOne === ph.id ? "Remove anyway" : `Remove ${ph.platform === "ios" ? "iPhone" : "Android phone"}`}
                         tone="ghost"
                         onPress={() => void removePhone(ph)}
                       />
@@ -248,6 +256,7 @@ export default function PersonDetail() {
                   </View>
                 ))
               )}
+              {lastOne && <Text accessibilityRole="alert" style={ty.small}>{LAST_METHOD}</Text>}
             </Section>
 
             <Section title="Accounts">

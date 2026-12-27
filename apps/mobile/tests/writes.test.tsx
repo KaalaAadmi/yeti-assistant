@@ -217,13 +217,13 @@ describe("What the web can send and the phone can too", () => {
   });
 
   test("People: an existing person's approval grants can be changed", async () => {
-    const marco: S["PersonOut"] = { id: "2", display_name: "Marco", role: "flatmate", grants: ["shared_lists"], discord_linked: false, discord_name: null, email: null };
+    const marco: S["PersonOut"] = { id: "2", display_name: "Marco", role: "flatmate", grants: ["shared_lists"], version: "v1", discord_linked: false, discord_name: null, email: null };
     const core = await start(
       { "GET /v1/people": () => json([marco]), "GET /v1/devices": () => json([]), "PATCH /v1/people/:id": () => json({ approval_id: "a1" }, 202) },
       "/person-detail?id=2",
     );
     await fireEvent.press(await screen.findByRole("button", { name: "Can approve Calendar" }));
-    await waitFor(() => expect(writes(core)).toEqual([["PATCH", "/v1/people/2", { grants: ["shared_calendar", "shared_lists"] }]]));
+    await waitFor(() => expect(writes(core)).toEqual([["PATCH", "/v1/people/2", { grants: ["shared_calendar", "shared_lists"], version: "v1" }]]));
     expect(await screen.findByText("Approve the change for Marco in Approvals.")).toBeTruthy();
   });
 });
@@ -310,4 +310,16 @@ test("Notes: a half-written note is still there after going to Approvals and bac
   await fireEvent.press(screen.getByRole("button", { name: "Back to Notes" }));
   await fireEvent.press(await screen.findByRole("button", { name: "New note" }));
   expect(screen.getByLabelText("Note content").props.value).toBe("");
+});
+
+describe("Low space (Q90)", () => {
+  test.each([
+    [100e9, false],
+    [99e9, true],
+  ])("%d bytes free of 1 TB warns: %s", async (free, warns) => {
+    const space: S["MediaSpace"] = { total_bytes: 1e12, used_bytes: 1e12 - free, free_bytes: free, people: [], delete_first: [], fake: false };
+    await start({ "GET /v1/media/requests": () => json({ fake: false, requests: [] }), "GET /v1/media/downloads": () => json({ fake: false, downloads: [] }), "GET /v1/media/space": () => json(space) }, "/media");
+    await screen.findByText(/^Used .* free\.$/);
+    expect(screen.queryByText(/^Running low on space: \d+ GB used, \d+ GB free\.$/) !== null).toBe(warns);
+  });
 });

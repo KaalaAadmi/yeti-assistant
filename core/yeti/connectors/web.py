@@ -316,11 +316,8 @@ class Web:
             async with self._open_http() as client:
                 resp = await client.get(url, params=params, timeout=10.0)
                 if resp.status_code != 200:
-                    log.warning(
-                        "SearXNG search failed status %d: %s",
-                        resp.status_code,
-                        resp.text[:100],
-                    )
+                    # not the body: it may repeat the search's words
+                    log.warning("SearXNG search failed status %d", resp.status_code)
                     raise ConnectorError(f"Search engine returned HTTP {resp.status_code}")
                 data = resp.json()
         except httpx2.TimeoutException as err:

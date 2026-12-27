@@ -10,7 +10,7 @@ from pydantic_ai.messages import ToolReturnPart
 from pydantic_ai.models.function import DeltaToolCall, FunctionModel
 
 from tests.conftest import MemoryCache, MemoryUsers
-from tests.memory import MemoryAccess
+from tests.memory import MemoryAccess, with_sign_in
 from tests.test_models import FakeGateway
 from yeti.approvals import ApprovalService
 from yeti.auth import User
@@ -180,6 +180,9 @@ class Models:
 
     async def mapped(self, role):
         return False  # no speech model here
+
+    async def served(self):
+        return {"yeti-fast", "yeti-private", "yeti-embed"}
 
 
 async def _up(url):
@@ -477,7 +480,7 @@ def test_the_chat_route_streams_events_for_a_signed_in_person(make_settings, mon
     monkeypatch.setattr("yeti.main.PgEmailStore", lambda p: None)
     monkeypatch.setattr("yeti.main.PgAccess", lambda p: MemoryAccess(users))
     monkeypatch.setattr("yeti.main.refresh", refresh)
-    with TestClient(create_app(settings)) as client:
+    with with_sign_in(TestClient(create_app(settings)), users) as client:
         assert client.post("/v1/chat", json={"message": "hi"}).status_code == 401
         head = {"X-Dev-User": "partner"}
         assert client.post("/v1/chat", json={"message": ""}, headers=head).status_code == 422

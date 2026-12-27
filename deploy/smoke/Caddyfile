@@ -1,0 +1,15 @@
+{
+	local_certs
+	skip_install_trust
+	# as HOMELAB-CHANGES.md asks of the house's Caddyfile
+	log default {
+		format filter {
+			request>uri query {
+				delete code
+				delete state
+				delete ticket
+			}
+		}
+	}
+}
+import /etc/caddy/yeti.caddy

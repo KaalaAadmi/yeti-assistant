@@ -134,7 +134,7 @@ def test_the_dev_simulator_acts_as_the_signed_in_person_and_is_gone_in_productio
         assert out.json() == {"recorded": True, "fired": 1}
         assert [e["source"] for e in access.where.log] == ["dev_simulator"]
         assert http.post("/v1/dev/zone", json={"zone": "Home", "event": "leave"}).status_code == 401
-    prod, _, _ = boot(make_settings, monkeypatch, yeti_env="production")
+    prod, _, _ = boot(make_settings, monkeypatch, yeti_env="production", yeti_dev_login=False)
     with prod:
         assert prod.post("/v1/dev/zone", json={"zone": "Home", "event": "leave"}).status_code == 404
 

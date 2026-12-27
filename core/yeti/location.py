@@ -11,6 +11,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Protocol
 from uuid import UUID
 
+from yeti import clock as clk
 from yeti.auth import User
 from yeti.connectors.base import NeedsApproval, Refused, ToolResult
 
@@ -56,8 +57,8 @@ def _where(last: dict | None) -> tuple[str, datetime | None]:
 def _line(seen: Seen) -> str:
     here = "no location yet" if seen.zone == "unknown" else seen.zone
     if seen.since:
-        here += f" since {seen.since:%H:%M}"
-    moves = "; ".join(f"{c['event']}d {c['zone']} {c['at']:%H:%M}" for c in seen.changes)
+        here += f" since {clk.local(seen.since):%H:%M}"
+    moves = "; ".join(f"{c['event']}d {c['zone']} {clk.local(c['at']):%H:%M}" for c in seen.changes)
     return f"{seen.person}: {here}. Today: {moves or 'no changes'}."
 
 

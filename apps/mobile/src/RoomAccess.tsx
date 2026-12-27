@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { components } from "@yeti/api-client";
 
+import { Shut, useAway } from "./Away";
 import { useSession } from "./session";
 import { color, radius, space, ty } from "./theme";
 
@@ -13,6 +14,7 @@ export function RoomAccess({ room, people, myId, onChanged, onFailed }: { room: 
   const { api, me } = useSession();
   const [open, setOpen] = useState(false);
   const owner = me?.role === "owner";
+  const away = useAway(); // whose a room is, and other people's rooms, change over Tailscale only
   const inside = room.access ?? [];
   const nameOf = (id: string) => people.find((p) => p.id === id)?.display_name ?? "Someone";
 
@@ -56,13 +58,14 @@ export function RoomAccess({ room, people, myId, onChanged, onFailed }: { room: 
           <Text style={[ty.small, { color: color.accent.text }]}>Who can use it</Text>
         </Pressable>
       )}
-      {mayEdit && open && owner && (
+      {mayEdit && open && away && <Shut />}
+      {mayEdit && open && owner && !away && (
         <View accessibilityRole="radiogroup" style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
           {chip("all", "Everyone", "radio", !room.private_to, () => setPrivate(null), "Everyone")}
           {people.map((p) => chip(p.id, `Private to ${p.display_name}`, "radio", room.private_to === p.id, () => setPrivate(p.id), p.display_name))}
         </View>
       )}
-      {mayEdit && open && room.private_to && (
+      {mayEdit && open && room.private_to && (!away || room.private_to === myId) && (
         <View style={{ gap: space[2] }}>
           <Text style={ty.muted}>Also in this room</Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>

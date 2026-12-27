@@ -2,11 +2,13 @@
 
 import { Plus, Search } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Shut } from "./Away";
 
 import { api } from "@/api/client";
-import { MEDIA_KIND_LABEL, MEDIA_KINDS } from "@yeti/api-client";
+import { lowSpace, MEDIA_KIND_LABEL, MEDIA_KINDS } from "@yeti/api-client";
 import type { Me } from "@/session";
 import type { components } from "@yeti/api-client";
+import { usePoster } from "@/usePhoto";
 
 
 type Result = components["schemas"]["MediaResult"];
@@ -29,6 +31,15 @@ const STATUS: Record<string, string> = { requested: "Requested", downloading: "D
 const statusText = (s: string) => STATUS[s] ?? s.charAt(0).toUpperCase() + s.slice(1);
 
 const gb = (n: number) => `${Math.round(n / 1e9)} GB`;
+
+function Poster({ role, url, title }: { role: string; url: string; title: string }) {
+  const src = usePoster(role, url);
+  return (
+    <div className="poster">
+      {src && <img src={src} alt={`Poster for ${title}`} onError={(e) => (e.currentTarget.hidden = true)} />}
+    </div>
+  );
+}
 
 // Search, request, your requests, what is downloading, and (Arnav only) the disk. Every request
 // goes to core as the signed-in person; core tells Sherpa who it is for.
@@ -53,14 +64,14 @@ export function Media({ me }: { me: Me }) {
         setDemo(Boolean(r.data.fake));
       }
       if (d.data) setDownloads(items(d.data.downloads, isDownload));
-      if (me.role === "owner") {
+      if (me.role === "owner" && !me.away) {
         const s = await client.GET("/v1/media/space");
         if (s.data && isSpace(s.data)) setSpace(s.data);
       }
     } catch {
       setNote("I can't reach Sherpa right now.");
     }
-  }, [me.role]);
+  }, [me.role, me.away]);
 
   useEffect(() => {
     void load();
@@ -97,12 +108,6 @@ export function Media({ me }: { me: Me }) {
     if (p !== undefined) return <span className="chip">Downloading {p}%</span>;
     return <span className="chip">{statusText(r.status)}</span>;
   };
-  const poster = (img: string, title: string) => (
-    <div className="poster">
-      {img && <img src={img} alt={`Poster for ${title}`} onError={(e) => (e.currentTarget.hidden = true)} />}
-    </div>
-  );
-
   return (
     <section>
       <div className="page-head">
@@ -133,7 +138,7 @@ export function Media({ me }: { me: Me }) {
           <div className="posters">
             {results.map((r) => (
               <div key={r.ref} className="card media-card">
-                {poster(r.image ?? "", r.display ?? r.title)}
+                <Poster role={me.role} url={r.image ?? ""} title={r.display ?? r.title} />
                 <h3>{r.display ?? r.title}</h3>
                 <p className="muted">{MEDIA_KIND_LABEL[r.kind] ?? r.kind}{r.overview ? ` · ${r.overview}` : ""}</p>
                 {r.in_library ? (
@@ -160,7 +165,7 @@ export function Media({ me }: { me: Me }) {
           <div className="posters">
             {mine.map((r) => (
               <div key={r.id} className="card media-card">
-                {poster("", r.title)}
+                <div className="poster" />
                 <h3>{r.title}</h3>
                 <p className="muted">{MEDIA_KIND_LABEL[r.kind] ?? r.kind}{r.year ? ` · ${r.year}` : ""}</p>
                 {statusChip(r)}
@@ -181,11 +186,19 @@ export function Media({ me }: { me: Me }) {
         )}
       </section>
 
-      {me.role === "owner" && space && (
+      {me.away && (
+        <section aria-label="Space">
+          <h2 className="caption">Space</h2>
+          <Shut />
+        </section>
+      )}
+
+      {!me.away && me.role === "owner" && space && (
         <section aria-label="Space">
           <h2 className="caption">Space</h2>
           <div className="card">
             <p>Used {gb(space.used_bytes)} of {gb(space.total_bytes)}, {gb(space.free_bytes)} free.</p>
+            {lowSpace(space) && <p role="alert">Running low on space: {gb(space.used_bytes)} used, {gb(space.free_bytes)} free.</p>}
             <ul>
               {space.people.map((p) => (
                 <li key={p.requested_by_name}>{p.requested_by_name}: {p.items} items, {gb(p.bytes)}</li>

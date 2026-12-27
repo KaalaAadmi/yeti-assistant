@@ -66,7 +66,7 @@ class MemoryBackend(Protocol):
         source: str | None = None, source_at: str | None = None,
     ) -> None: ...  # fmt: skip
     async def recall(self, bank: str, query: str, max_chars: int, private: bool) -> list[str]: ...
-    async def facts(self, bank: str, limit: int) -> list[Fact]: ...
+    async def facts(self, bank: str, limit: int, offset: int = 0) -> list[Fact]: ...
     async def forget(self, bank: str, document_id: str) -> None: ...
     async def delete_bank(self, bank: str) -> None: ...
 
@@ -133,6 +133,18 @@ class Memory:
             return []
         await self.backend.ensure_bank(bank)
         return await self.backend.facts(bank, LIST_LIMIT)
+
+    async def all_of(self, user: User) -> list[Fact]:
+        """Every fact in the person's own bank, for their export. Hindsight gives 1000 at most
+        at a time."""
+        bank = self._own(user)
+        if bank is None:
+            return []
+        await self.backend.ensure_bank(bank)
+        found: list[Fact] = []
+        while page := await self.backend.facts(bank, LIST_LIMIT, len(found)):
+            found += page
+        return found
 
     # --- writing -------------------------------------------------------------------------------
     def _check_role(self) -> None:
@@ -240,12 +252,12 @@ class FakeBackend:
             and (private or self.tags.get((bank, i)) == PERSONAL)
         ]  # fmt: skip
 
-    async def facts(self, bank, limit):
+    async def facts(self, bank, limit, offset=0):
         got = self.banks.get(bank, {})
         return [
             Fact(i, t, tag_of(self.tags.get((bank, i))), *self.sources.get((bank, i), (None, None)))
             for i, t in got.items()
-        ][:limit]
+        ][offset : offset + limit]
 
     async def forget(self, bank, document_id):
         self.banks.get(bank, {}).pop(document_id, None)
@@ -283,6 +295,10 @@ class HindsightBackend:
             meta["source"] = source
         if source_at:
             meta["source_at"] = source_at
+        # here, so no caller writes to a bank with no defense; not from the cache, because the
+        # database can be recreated under a running core
+        self._ready.discard(bank)
+        await self.ensure_bank(bank)
         await self._client.aretain(
             bank, text, document_id=document_id, metadata=meta, update_mode="replace",
             tags=[tag], observation_scopes="per_tag",
@@ -296,8 +312,8 @@ class HindsightBackend:
         )
         return [r.text for r in got.results]
 
-    async def facts(self, bank, limit):
-        listed = await self._client.documents.list_documents(bank, limit=limit)
+    async def facts(self, bank, limit, offset=0):
+        listed = await self._client.documents.list_documents(bank, limit=limit, offset=offset)
         return [
             Fact(
                 d.id,

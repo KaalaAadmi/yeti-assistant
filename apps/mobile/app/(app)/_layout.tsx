@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useApprovalCount } from "../../src/useApprovalCount";
 import { useSession } from "../../src/session";
+import { Starting } from "../../src/Starting";
 import { color, family, radius, type, ty } from "../../src/theme";
 
 function Badge({ n }: { n: number }) {
@@ -35,7 +36,7 @@ export default function AppLayout() {
   const insets = useSafeAreaInsets();
   const waiting = useApprovalCount();
 
-  if (me === undefined) return null;
+  if (me === undefined) return <Starting />;
   if (!me) return <Redirect href={removed ? "/signed-out" : "/sign-in"} />;
 
   const guest = me.role === "guest";

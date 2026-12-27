@@ -48,6 +48,14 @@ private func lookup(_ label: String, context: LAContext? = nil) -> [String: Any]
   return query
 }
 
+// Deleting must be known to have worked: a key left behind would belong to whoever had the phone.
+// No kSecReturnRef here, which a delete doesn't take.
+private func wipe(_ label: String) throws {
+  let query: [String: Any] = [kSecClass as String: kSecClassKey, kSecAttrApplicationTag as String: tag(label)]
+  let status = SecItemDelete(query as CFDictionary)
+  guard status == errSecSuccess || status == errSecItemNotFound else { throw KeyFailed("delete \(status)") }
+}
+
 public class DeviceKeyModule: Module {
   public func definition() -> ModuleDefinition {
     Name("DeviceKey")
@@ -66,7 +74,7 @@ public class DeviceKeyModule: Module {
         throw NeedsRealDevice()
       #else
         guard SecureEnclave.isAvailable else { throw NeedsRealDevice() }
-        SecItemDelete(lookup(label) as CFDictionary)
+        try wipe(label)
         var error: Unmanaged<CFError>?
         guard let access = SecAccessControlCreateWithFlags(
           nil,
@@ -119,7 +127,7 @@ public class DeviceKeyModule: Module {
     }
 
     AsyncFunction("deleteKey") { (label: String) -> Void in
-      SecItemDelete(lookup(label) as CFDictionary)
+      try wipe(label)
     }
   }
 }

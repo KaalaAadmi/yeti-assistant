@@ -3,6 +3,7 @@
 import { Mic, Square } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { authFetch } from "@/api/session";
 import { CORE_URL } from "@/api/client";
 import type { Me } from "@/session";
 import { type Take, type TalkState, type VoiceState, createTalk, speak, transcribe, voiceState } from "@yeti/api-client";
@@ -78,7 +79,7 @@ export function useVoice(me: Me, onSaid: (text: string) => void) {
   const talk = useRef<ReturnType<typeof createTalk<Blob>> | null>(null);
   talk.current ??= createTalk<Blob>({
     open: openRecorder,
-    send: (audio, ms) => transcribe(me.role, audio, audio.type.includes("mp4") ? "talk.m4a" : "talk.webm", ms, { baseUrl: CORE_URL }),
+    send: (audio, ms) => transcribe(me.role, audio, audio.type.includes("mp4") ? "talk.m4a" : "talk.webm", ms, { baseUrl: CORE_URL, fetchImpl: authFetch }),
     said: (text) => said.current(text),
     note: setNote,
     state: setState,
@@ -90,7 +91,7 @@ export function useVoice(me: Me, onSaid: (text: string) => void) {
   }, [silence]);
 
   useEffect(() => {
-    void voiceState(me.role, { baseUrl: CORE_URL }).then((got) => (voice.current = got));
+    void voiceState(me.role, { baseUrl: CORE_URL, fetchImpl: authFetch }).then((got) => (voice.current = got));
     const hidden = () => document.hidden && stopAll();
     document.addEventListener("visibilitychange", hidden);
     return () => {
@@ -104,7 +105,7 @@ export function useVoice(me: Me, onSaid: (text: string) => void) {
     if (typeof MediaRecorder === "undefined" || !navigator.mediaDevices?.getUserMedia) return setNote("This browser can't record audio.");
     if (!voice.current?.listen) {
       // asked again, so a model mapped since then is found. This press never records: it may be over.
-      const got = (voice.current = await voiceState(me.role, { baseUrl: CORE_URL }));
+      const got = (voice.current = await voiceState(me.role, { baseUrl: CORE_URL, fetchImpl: authFetch }));
       return setNote(!got ? "I can't reach YETI right now." : got.listen ? "Ready. Hold the mic again to talk." : NOT_SET_UP);
     }
     await talk.current?.start();
@@ -114,7 +115,7 @@ export function useVoice(me: Me, onSaid: (text: string) => void) {
   const say = useCallback(
     async (text: string, mine: number) => {
       if (!voice.current?.speak || mine !== turn.current) return;
-      const response = await speak(me.role, text, { baseUrl: CORE_URL });
+      const response = await speak(me.role, text, { baseUrl: CORE_URL, fetchImpl: authFetch });
       if (!response || mine !== turn.current) return;
       const sound = await response.blob();
       if (mine !== turn.current) return;

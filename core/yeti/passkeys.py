@@ -129,7 +129,7 @@ class Passkeys:
         )
         return json.loads(options_to_json(options))
 
-    async def register(self, user: User, credential: dict) -> UUID:
+    async def register(self, user: User, credential: dict, status: str = "active") -> UUID:
         stored = await self._bus.take(f"passkey:register:{user.id}")  # a try uses it up
         if stored is None:
             raise BadProof
@@ -150,4 +150,4 @@ class Passkeys:
             checked.credential_public_key,
             checked.sign_count,
         )
-        return await self._store.add_passkey(user.id, key.stored())
+        return await self._store.add_passkey(user.id, key.stored(), status)

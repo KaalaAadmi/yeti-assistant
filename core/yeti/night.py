@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta
 
 from yeti import clock as clk
 from yeti.auth import User
-from yeti.day import HOME, OFF, OFFICE, events_of, hhmm, notify
+from yeti.day import HOME, OFF, OFFICE, events_of, notify, said_time
 from yeti.office_days import is_bank_holiday, is_weekend
 from yeti.voice import DEMO
 
@@ -41,7 +41,7 @@ async def night_checkin(st, user: User, cfg: dict, now: datetime, day: date) -> 
     parts = [f"{week['done']} of {week['target']} office days done this week."]
     if events:
         first = next((e for e in events if not e.all_day), events[0])
-        slot = "all day" if first.all_day else f"at {hhmm(first.start)}"
+        slot = "all day" if first.all_day else f"at {said_time(first.start)}"
         parts.append(f"Tomorrow has {first.title} {slot}.")
     parts.append(f"Office or home tomorrow, {user.called}?")
     text = " ".join(parts) + (f" {DEMO}" if fake else "")

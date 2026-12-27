@@ -76,7 +76,7 @@ export function Calendars({ api, say }: { api: Api; say: (note: string) => void 
     void api.GET("/v1/connect/google").then(({ data }) => setState(data ?? null), () => {});
   }, [api]);
   async function connect() {
-    const { data } = await api.GET("/v1/connect/google/start");
+    const { data } = await api.GET("/v1/connect/google/start", { params: { query: { surface: "app" } } });
     if (!data) return say(FAIL);
     void Linking.openURL(data.url);
   }

@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+from uuid import uuid4
 
 import pytest
 
@@ -34,4 +35,17 @@ async def test_a_subscriber_waiting_longer_than_the_default_read_timeout_still_g
             await bus.publish("t:slow", "late")
             assert await asyncio.wait_for(waiting, 2) == "late"
     finally:
+        await bus.close()
+
+
+async def test_hits_made_at_once_are_each_counted_once_and_the_window_starts_once():
+    """No read then write: 200 callers get 1 to 200."""
+    bus = ValkeyBus(URL)
+    key = f"test:hit:{uuid4()}"
+    try:
+        got = await asyncio.gather(*(bus.hit(key, 60) for _ in range(200)))
+        assert sorted(count for count, _ in got) == list(range(1, 201))
+        assert all(0 < left <= 60 for _, left in got)
+    finally:
+        await bus.take(key)
         await bus.close()

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { api } from "@/api/client";
 import type { components } from "@yeti/api-client";
+import { backupLine } from "@yeti/api-client";
 import type { Me } from "@/session";
 
 type Row = components["schemas"]["ServiceRow"];
@@ -111,6 +112,15 @@ export function System({ me }: { me: Me }) {
                   <span className={`chip ${c.up ? "ok" : "warn-chip"}`}>{c.up ? "Up" : "Down"}</span>
                 </li>
               ))}
+            </ul>
+          </section>
+          <section className="card" aria-label="Backups">
+            <h2>Backups</h2>
+            <ul className="rows">
+              <li className="row">
+                <div className="grow">Last backup</div>
+                <span className={`chip${data.backup?.ok ? " ok" : data.backup ? " warn-chip" : ""}`}>{backupLine(data.backup)}</span>
+              </li>
             </ul>
           </section>
           <section className="card" aria-label="Connectors">

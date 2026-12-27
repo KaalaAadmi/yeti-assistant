@@ -47,7 +47,7 @@ class World:
 
     async def connect(self, user_id=ME):
         code, state = self.fake.consent(await self.google.start(user_id))
-        return await self.google.finish(code, state)
+        return await self.google.finish(code, state, signed_in=ME)
 
 
 @pytest.fixture
@@ -79,16 +79,16 @@ async def test_connecting_keeps_encrypted_tokens_for_that_person_only(w):
 
 async def test_a_state_works_once(w):
     code, state = w.fake.consent(await w.google.start(ME))
-    await w.google.finish(code, state)
+    await w.google.finish(code, state, signed_in=ME)
     with pytest.raises(BadState):
-        await w.google.finish(code, state)
+        await w.google.finish(code, state, signed_in=ME)
 
 
 async def test_a_state_expires_after_ten_minutes(w):
     code, state = w.fake.consent(await w.google.start(ME))
     w.mono.advance(minutes=11)
     with pytest.raises(BadState):
-        await w.google.finish(code, state)
+        await w.google.finish(code, state, signed_in=ME)
     assert await w.store.account(ME) is None
 
 
@@ -103,13 +103,13 @@ async def test_a_state_belongs_to_the_person_who_started_it(w):
 
 async def test_an_unknown_state_is_refused(w):
     with pytest.raises(BadState):
-        await w.google.finish("code", "never-issued")
+        await w.google.finish("code", "never-issued", signed_in=ME)
 
 
 async def test_a_grant_missing_a_scope_is_refused(w):
     code, state = w.fake.consent(await w.google.start(ME), scopes=SCOPES[:1])
     with pytest.raises(BadState):
-        await w.google.finish(code, state)
+        await w.google.finish(code, state, signed_in=ME)
     assert await w.store.account(ME) is None
 
 

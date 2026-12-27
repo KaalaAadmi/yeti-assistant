@@ -1,7 +1,7 @@
 [project]
 name = "yeti-core"
 version = "0.1.0"
-requires-python = ">=3.13"
+requires-python = "==3.13.*"
 dependencies = [
   "fastapi",
   "uvicorn[standard]",
@@ -21,8 +21,9 @@ dependencies = [
   "python-dateutil>=4.0.0",
   "holidays>=0.110",
   "gtfs-realtime-bindings>=3.0.0",
-  "pyjwt[crypto]>=2.15.1",  # signs the APNs provider token (ES256 over the .p8 key)
+  "pyjwt[crypto]==2.15.1",  # APNs provider token and Authentik sign-in; pinned: it guards sign-in
   "segno>=1.6.6",
+  "psycopg[binary]>=3.2",  # the images have no system libpq, which Procrastinate needs
 ]
 
 [build-system]
@@ -45,6 +46,7 @@ dev = [
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+markers = ["dev_only: about the dev login, so not repeated with tokens"]
 
 [tool.ruff]
 line-length = 100

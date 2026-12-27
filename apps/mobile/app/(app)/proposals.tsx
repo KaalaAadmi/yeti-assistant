@@ -11,6 +11,7 @@ import { Check, ChevronLeft, Sparkles, X } from "lucide-react-native";
 import type { components } from "@yeti/api-client";
 
 import { refused } from "../../src/refused";
+import { AwayScreen, useAway } from "../../src/Away";
 import { useSession } from "../../src/session";
 import { color, radius, space, ty } from "../../src/theme";
 import { Button, IconButton, Screen } from "../../src/ui";
@@ -26,6 +27,7 @@ export default function Proposals() {
   const [note, setNote] = useState<string | null>(null);
 
   const isOwner = me?.role === "owner";
+  const away = useAway();
 
   const load = useCallback(async () => {
     try {
@@ -44,12 +46,12 @@ export default function Proposals() {
   // a hidden tab stays mounted: read again each time it is opened
   useFocusEffect(
     useCallback(() => {
-    if (isOwner) {
+    if (isOwner && !away) {
       void load();
     } else {
       setLoading(false);
     }
-  }, [isOwner, load]),
+  }, [isOwner, away, load]),
   );
 
   const onRefresh = () => {
@@ -63,6 +65,8 @@ export default function Proposals() {
   };
 
   const openProposals = proposals.filter((p) => p.status === "open");
+
+  if (away) return <AwayScreen />;
 
   return (
     <Screen>

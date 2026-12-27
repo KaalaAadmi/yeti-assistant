@@ -22,6 +22,7 @@ from dateutil import rrule as rr
 from yeti.auth import User
 from yeti.connectors.base import Refused
 from yeti.live import Live
+from yeti.reach import reaches_others
 
 HOUSE = ZoneInfo("Europe/Dublin")
 SNOOZE = timedelta(minutes=10)
@@ -379,7 +380,7 @@ class Reminders:
 
     async def cancel(self, user: User, reminder_id: UUID) -> Reminder:
         r = await self._mine(user, reminder_id)
-        if user.role != "owner" and user.id not in (r.owner_id, r.created_by):
+        if not reaches_others(user) and user.id not in (r.owner_id, r.created_by):
             raise Refused(NOT_YOURS)
         gone = await self.store.move(r.id, OPEN, "cancelled")
         if gone is None:

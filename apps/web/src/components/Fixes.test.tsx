@@ -25,7 +25,7 @@ afterEach(() => {
 
 const owner = { name: "Arnav Example", role: "owner" };
 const today: S["TodayOut"] = { brief: null, leave_by: null, office_week: { week_start: "2026-12-21", days: [], done: 0, target: 3 }, reminders: [], shopping_open: 0 };
-const me = (address: string | null): S["MeOut"] => ({ id: "1", display_name: "Arnav Example", role: "owner", personality: "composed", address, discord_linked: false });
+const me = (address: string | null): S["MeOut"] => ({ id: "1", display_name: "Arnav Example", role: "owner", personality: "composed", address, discord_linked: false, via_tailscale: true });
 const asked = (expires_at: string): S["ApprovalOut"][] => [{ area: null, requested_by: null, approver_id: null, id: "a", category: "shared_house", summary: "Lock the door", status: "pending", expires_at, action: null }];
 
 describe("fixes from the 21 Dec screenshots", () => {
