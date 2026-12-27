@@ -168,7 +168,7 @@ NOT_REACH = {
     # fetching the owner: to tell them something, ask them, or know it is them speaking
     "auth.discord_caller": "the owner speaking through Discord, as themself",
     "backup.watch": "who is told",
-    "day.load_timetable": "the owner's own stops",
+    "day.timetable_legs": "the owner's own stops",
     "gate.Gate._ask": "who is asked to approve",
     "limits._person": "whose bucket a call counts in",
     "lists.Lists.delete_for_app": "who is told",

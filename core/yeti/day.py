@@ -199,17 +199,31 @@ def install(st) -> None:
 async def catch_up_timetable(st, pause: float = 300) -> None:
     """With no timetable, or one over 8 days old, fetch one, once: a new box would otherwise
     estimate until Monday 04:00. A new box has no owner either, so it looks again until it can."""
-    try:
-        while True:
+    while True:
+        try:
             at = await PgTimetable(st.pool).loaded_at()
             if at and st.clock() - at <= timedelta(days=8):
                 return
-            if (kept := await load_timetable(st, st.clock())) is not None:
-                log.info("Timetable loaded: %s stops kept", kept)
-                return
-            await asyncio.sleep(pause)
+            if await timetable_legs(st):
+                break
+        except Exception:  # boundary: nothing was downloaded yet, so it looks again
+            log.exception("Could not tell whether to load the timetable")
+        await asyncio.sleep(pause)
+    try:
+        log.info("Timetable loaded: %s stops kept", await load_timetable(st, st.clock()))
     except Exception:  # boundary: the worker carries on, and the Monday job tries again
         log.exception("Timetable load failed")
+
+
+async def timetable_legs(st) -> dict | None:
+    """The stops a timetable is cut down to. None: there is nothing to load (not live, no owner)."""
+    registry = await st.sources.registry()
+    if registry.mode("tfi") not in (Mode.LIVE, Mode.LIVE_READ_ONLY):
+        return None
+    owner = await st.users.by_role("owner")
+    if owner is None:
+        return None
+    return (await st.routines.get(owner, "morning"))["config"]["commute"]
 
 
 async def load_timetable(st, now: datetime) -> int | None:
@@ -220,13 +234,9 @@ async def load_timetable(st, now: datetime) -> int | None:
 
     from yeti.connectors.tfi import fetch_zip, load_zip
 
-    registry = await st.sources.registry()
-    if registry.mode("tfi") not in (Mode.LIVE, Mode.LIVE_READ_ONLY):
+    legs = await timetable_legs(st)
+    if legs is None:
         return None
-    owner = await st.users.by_role("owner")
-    if owner is None:
-        return None
-    legs = (await st.routines.get(owner, "morning"))["config"]["commute"]
     days = [clk.today(now) + timedelta(days=i) for i in range(10)]
     with tempfile.TemporaryDirectory() as tmp:
         zip_path = Path(tmp) / "gtfs.zip"
