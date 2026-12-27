@@ -111,17 +111,14 @@ else
   done
   [ $wrong = 0 ] && ok "the three fixed addresses are apart, in $homelab, and where they belong"
 fi
-relayed=0
+relayed=0 odd=0
 for a in $(val YETI_BOX_CALLERS | tr ',' ' '); do
   if [ "$a" = "$(val YETI_TRUSTED_PROXY)" ] || [ "$a" = "$(val YETI_TUNNEL_ADDRESS)" ] ||
     { n=$(number "$a") && within "$n" 100.64.0.0/10; }; then relayed=1; fi
+  [[ $a == *:* ]] || number "$a" >/dev/null || odd=1
 done
 [ $relayed = 0 ] && ok "no box caller is the proxy, the tunnel or a Tailscale address" ||
   bad "YETI_BOX_CALLERS holds one core refuses to start with" "take out the proxy, tunnel or Tailscale address"
-odd=0
-for a in $(val YETI_BOX_CALLERS | tr ',' ' '); do
-  [[ $a == *:* ]] || number "$a" >/dev/null || odd=1
-done
 [ $odd = 0 ] || bad "YETI_BOX_CALLERS holds something that is not an address" "single IP addresses only, no subnet or name"
 bot=$(val YETI_BOT_ADDRESS)
 [[ ",$(val YETI_BOX_CALLERS | tr -d ' ')," == *",$bot,"* ]] &&

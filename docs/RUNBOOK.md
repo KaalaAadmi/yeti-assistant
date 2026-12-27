@@ -94,7 +94,7 @@ Two things to make outside the box:
 
 In Backrest, add `/srv/yeti-backups` to a plan that runs after 02:30, skipping `.partial-*`. Keep its
 repository password outside the box ("Secrets" below). Add the Vaultwarden and Authentik plans too
-(HOMELAB-CHANGES, "Backups").
+(HOMELAB-CHANGES, "Backups"). Print the sheet now ("Secrets" below) and keep it at home.
 
 *Worked:* `ls -ld /srv/yeti-backups` shows `drwx------ yeti-backup yeti-backup`.
 

@@ -146,7 +146,8 @@ Postgres container (`PG=<its name>`).
      `vault`, and no second one that day; System shows "Failed at: vault". Back up again: it shows OK. (m13)
 
 - [ ] **1.11 APNs key and the iPhone build (m12). [iPhone]**
-  1. Download the APNs `.p8` key from the Apple Developer portal onto the box, readable by `YETI_UID`. In
+  1. Download the APNs `.p8` key from the Apple Developer portal onto the box, readable by `YETI_UID`, and
+     save its text in your password manager (Apple lets you download it once). In
      `deploy/.env` set `YETI_APNS_KEY_FILE`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID=dev.yeti.assistant`,
      and `APNS_SANDBOX=false`, then `docker compose up -d`.
   2. On the Mac, in `apps/mobile`: `git pull` and `npm install`, set `extra.eas.projectId` (beside `apiUrl`) in `app.config.ts`, register
