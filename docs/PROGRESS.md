@@ -1628,12 +1628,12 @@ Assistant and the box's LiteLLM are only as good as these documents until then.
 - An older `yeti-migrate` and core accept a newer database: tested, so "Roll back" stands.
 - A fresh reviewer over the last S6 fixes found six things, all fixed: the Home Assistant phone signal
   sent no person, an APNs key core could not read passed preflight, a restore never put the new LiteLLM
-  keys back, the DNS rewrite could cut off the home Wi-Fi, web History and Settings on a Tailscale flip,
+  keys back, the DNS rewrite could cut off the home Wi-Fi, web History and Settings (and the phone's Settings) on a Tailscale flip,
   and a subnet in `YETI_BOX_CALLERS` passed preflight.
 
 **Known and not changed.** The bus and Luas timetable is downloaded only on Mondays at 04:00, so a new
 box estimates times until then. The bot's code makes no threads, embeds, files or reactions of its own;
-the permission list is the spec's. The phone's Settings still reads again each time it is opened.
+the permission list is the spec's. The phone's Settings still reads again each time its tab is opened.
 
 **Left.** Merge `m13-production` into `main` (a PR, no force-push), then the home run. `/metrics` (Q102).
 

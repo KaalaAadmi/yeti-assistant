@@ -217,14 +217,16 @@ empty the vault folder and run it again.
 ## Restore after losing the box
 
 You need, from outside the box: your password manager (not the box's Vaultwarden) with `.env`, the APNs
-`.p8` and the other "Secrets", the printed sheet, and the Backrest repository (Google Drive or the USB
-SSD).
+`.p8` and the other "Secrets", the printed sheet, the Backrest repository (Google Drive or the USB SSD),
+and for Google Drive the sign-in that opens it.
 
 1. The homelab's base: Docker, Postgres with pgvector, LiteLLM, Caddy, the tunnel. Then **Backrest**:
-   connect it to the existing repository with the password from the printed sheet.
+   connect it to the existing repository with the password from the printed sheet. For Drive, sign in to
+   that Google account again (its password is in your password manager).
 2. **Vaultwarden first**: restore its plan's data and start it. Core gets its credentials from it, and
    YETI's own backup holds none.
-3. **Authentik**: restore its plan (the database dump and its folders). A new, empty Authentik gives
+3. **Authentik**: restore its plan (the database dump and its folders) and start it with its old `.env`,
+   `AUTHENTIK_SECRET_KEY` included. A new, empty Authentik gives
    everyone a new id, and then nobody can sign in to their own account.
 4. Set-up steps 1 to 4, and from step 7 only the `useradd` and `install` lines, with the same commit and
    your saved `.env`. In step 3 use the passwords already in `.env`, not new ones. LiteLLM needs new keys.
@@ -330,6 +332,8 @@ changing one in `.env`: `docker compose up -d`, and update the password manager.
 | APNs `.p8` | iPhone pushes | the box (Apple lets you download it once) | a new key at Apple |
 | GHCR token | pulling images | root's Docker login | a new token, `docker login` again |
 | Backrest repository password | the backups off the box | Backrest, the printed sheet | in Backrest |
+| the Google sign-in Backrest's Drive repository uses | reaching the backups | Backrest | at Google, then in Backrest |
+| Authentik's `.env` (`AUTHENTIK_SECRET_KEY`) | Authentik's own secrets | the homelab's repo or box | as Authentik's docs say |
 
 **If `YETI_SECRET_KEY` is lost:** set a new one. Nothing in the database is destroyed. Cached
 credentials are fetched again from Vaultwarden (which must be reachable), everyone who connected

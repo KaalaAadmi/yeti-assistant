@@ -56,7 +56,7 @@ Postgres container (`PG=<its name>`).
 
 - [ ] **1.5 Settings, Vaultwarden and preflight (m1, m2, m7, m8, m13).**
   1. Vaultwarden's YETI collection holds the items in `docs/YETI – service access setup.md`, among them
-     `litellm`, `home-assistant`, `sherpa` and `google-oauth`. Delete any `discord` item: the bot's token
+     `litellm`, `home-assistant`, `sherpa`, `google-oauth`, `scrutiny` and `prometheus`. Delete any `discord` item: the bot's token
      goes in `YETI_DISCORD_BOT_TOKEN` in `deploy/.env`, and nothing reads the item.
   2. Fill `deploy/.env` (from `.env.example`, `chmod 600`). `YETI_UID`/`YETI_GID` are the vault's
      owner's (`id -u`, `id -g`), and the vault is group-readable. Set `HOME_LAT` and `HOME_LON`, and
@@ -118,8 +118,7 @@ Postgres container (`PG=<its name>`).
 
 - [ ] **1.9 Live connectors (m8, m9, m13).**
   Every connector with a credential is live on the box. In the web app, Services: each shows its real
-  state and nothing says "(demo data)". Scrutiny and Prometheus too: "Connected" with their items in the
-  collection (`docs/YETI – service access setup.md`), "Not set up" without. In Chat ask for the weather, a
+  state and nothing says "(demo data)". Scrutiny and Prometheus too: "Connected". In Chat ask for the weather, a
   media search and "what's in the news today?": real answers, the last with source links. (Bus and Luas
   times are checked in 2.1: the timetable is downloaded on Mondays at 04:00.) (m8, m9)
 

@@ -79,7 +79,13 @@ needs a certificate for the name, got the way your other sites get theirs.
 
 Check, from a device on Tailscale: `nslookup yeti.<domain>` gives the box's `100.x` address. And from a
 device on the home Wi-Fi with Tailscale off: it must **not**. A `100.x` address there means AdGuard is
-also the house's DNS and the rewrite cuts those devices off: give the rewrite to tailnet clients only.
+also the house's DNS and the rewrite cuts those devices off. Then delete the rewrite and add this under
+Filters, Custom filtering rules, which answers tailnet clients only:
+
+    |yeti.<domain>^$client=100.64.0.0/10,dnsrewrite=NOERROR;A;<box's 100.x address>
+
+Run both checks again. It works only if AdGuard sees the clients' own `100.x` addresses (its query log
+shows them), not a Docker address.
 
 ## 4. Postgres
 
@@ -130,7 +136,8 @@ have no cloud fallback. Hindsight runs its own search models inside its containe
      or `sqlite3 .backup` copy made just before the plan runs, not only the file in use.
    - **Authentik**: a dump of its Postgres database (make it before the plan runs) and its media and
      certificate folders (check where yours keeps them). Never the live database files.
-6. Not in any of these, so keep them in the password manager: `.env` and the APNs `.p8`.
+6. Not in any of these, so keep them in the password manager: `.env`, the APNs `.p8`, Authentik's own
+   `.env`, and the sign-in for Backrest's Google Drive.
 
 ## 5. Prometheus (later)
 
