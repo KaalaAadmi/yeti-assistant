@@ -5,7 +5,8 @@ from pathlib import Path
 
 import yaml
 
-README = (Path(__file__).parents[2] / "README.md").read_text()
+ROOT = Path(__file__).parents[2]
+README = (ROOT / "README.md").read_text()
 
 
 class Loader(yaml.SafeLoader):
@@ -20,6 +21,9 @@ def test_each_automation_supplies_every_field_of_the_command_it_calls():
     blocks = [b for b in blocks if "rest_command" in (b or {})]
     commands = {name: c for b in blocks for name, c in b["rest_command"].items()}
     assert set(commands) == {"yeti_zone_event", "yeti_phone_signal"}
+    # the runbook has its own copy of the commands, used with these automations
+    runbook = re.findall(r"payload: '(.*)'", (ROOT / "docs/RUNBOOK.md").read_text())
+    assert set(runbook) == {c["payload"] for c in commands.values()}
     called = set()
     for automation in (a for b in blocks for a in b["automation"]):
         for action in automation["action"]:
