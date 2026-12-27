@@ -5,6 +5,8 @@ from pathlib import Path
 
 import yaml
 
+from yeti.schemas import PhoneSignal
+
 ROOT = Path(__file__).parents[2]
 README = (ROOT / "README.md").read_text()
 
@@ -24,6 +26,10 @@ def test_each_automation_supplies_every_field_of_the_command_it_calls():
     # the runbook has its own copy of the commands, used with these automations
     runbook = re.findall(r"payload: '(.*)'", (ROOT / "docs/RUNBOOK.md").read_text())
     assert set(runbook) == {c["payload"] for c in commands.values()}
+    # and `person` can't vanish from all of them at once: core refuses a body without it
+    phone = set(re.findall(r'"(\w+)":', commands["yeti_phone_signal"]["payload"]))
+    needed = {name for name, f in PhoneSignal.model_fields.items() if f.is_required()}
+    assert needed <= phone <= set(PhoneSignal.model_fields)
     called = set()
     for automation in (a for b in blocks for a in b["automation"]):
         for action in automation["action"]:
