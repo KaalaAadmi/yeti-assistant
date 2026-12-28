@@ -123,7 +123,7 @@ first-level names.
      already did); run it
      again and it says 0. The Memory screen shows them.
   4. Tell YETI a fact, `docker compose restart yeti-hindsight`, and ask: it is still there. In LiteLLM's
-     log its calls are `yeti-private` only. Note how much memory `docker stats` shows for it (its limit is
+     log its calls are `yeti-private` (or its local fallback) only. Note how much memory `docker stats` shows for it (its limit is
      4 GB). (m5, m13)
 
 - [ ] **1.9 Live connectors (m8, m9, m13).**
@@ -361,9 +361,9 @@ first-level names.
   4. As anyone else: none of the three in the web sidebar or the phone's More. (m12b)
 
 - [ ] **2.22 Hold to talk (m12b, session 6). [iPhone] [2nd person]**
-  Set-up: in the box's LiteLLM, map `yeti-stt` to the speech-to-text model on the box, with **no fallback**
-  (read the config: nothing names `yeti-stt` or `yeti-tts` under `fallbacks`, and both point at a local
-  address). Core looks at the gateway's list when it starts, so `docker compose restart yeti` after
+  Set-up: in the box's LiteLLM, map `yeti-stt` to the speech-to-text model on the box, with **no cloud fallback**
+  (read the config: anything under `fallbacks` for `yeti-stt` or `yeti-tts` is a local model, and both
+  point at a local address). Core looks at the gateway's list when it starts, so `docker compose restart yeti` after
   each change to it.
   1. First take `yeti-stt` out of LiteLLM and `docker compose restart yeti`: hold the mic. Expect "Voice isn't set up here", and no iOS microphone question.
   2. After mapping (and restarting core), close and reopen the app, then hold the mic. The first time, iOS asks, with "YETI listens only while you hold the mic

@@ -84,8 +84,8 @@ Add two public hostnames:
 **The tailnet's answer for the same name.** In AdGuard, add a DNS rewrite: `yeti.arnavbhattacharya.com` to the
 box's Tailscale address, and set AdGuard as the tailnet's DNS for that name (Tailscale admin, DNS).
 Public DNS keeps pointing at the tunnel (Q80). The rewrite and the
-split-DNS entry are for `yeti.arnavbhattacharya.com` alone: `auth.arnavbhattacharya.com` stays on the tunnel. Without this, your own devices come through the
-tunnel: only the join pages load, no first owner can be made and your screens answer 404. Caddy
+split-DNS entry are for `yeti.arnavbhattacharya.com` alone: `auth.arnavbhattacharya.com` stays on the tunnel. Without the rewrite, your own devices
+come through the tunnel: only the join pages load, no first owner can be made and your screens answer 404. Caddy
 gets the certificate for the name itself, through Cloudflare's DNS (section 2).
 
 Check, from a device on Tailscale: `nslookup yeti.arnavbhattacharya.com` gives the box's `100.x` address. And from a

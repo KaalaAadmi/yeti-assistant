@@ -332,7 +332,7 @@ changing one in `.env`: `docker compose up -d`, and update the password manager.
 | `YETI_VALKEY_PASSWORD` | Valkey | `.env` | new value |
 | `YETI_DISCORD_SERVICE_TOKEN` | the bot proving itself to core | `.env` | new value |
 | `YETI_DISCORD_BOT_TOKEN` | the bot's Discord login | `.env` | reset in the Discord developer portal |
-| `CLOUDFLARE_API_TOKEN` | Caddy's certificate for YETI's name | the homelab's repo or box | a new token at Cloudflare, then restart Caddy |
+| `CLOUDFLARE_API_TOKEN` | Caddy's certificate for YETI's name | Caddy's environment on the box, never a repo | a new token at Cloudflare, then restart Caddy |
 | `HA_WEBHOOK_SECRET` | Home Assistant's webhook | `.env`, Home Assistant | change both |
 | `HINDSIGHT_API_KEY` | core proving itself to Hindsight | `.env` | new value |
 | `YETI_HINDSIGHT_LITELLM_KEY` | Hindsight's model key | `.env` | delete it in LiteLLM and make a new one (step 4) |
