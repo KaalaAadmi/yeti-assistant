@@ -57,7 +57,7 @@ export function timetableAge(t: Timetable): string {
   if (!t) return "";
   const published = t.dated && `Published ${new Date(`${t.dated}T12:00:00Z`).toLocaleDateString("en-IE", { ...HOUSE, day: "numeric", month: "short" })}`;
   const checked = t.checked_at && `checked ${clockTime(t.checked_at, new Date(), { day: "numeric", month: "short" })}`;
-  return [published, t.version && `${published ? "version" : "Version"} ${t.version}`, checked].filter(Boolean).join(" · ") || "No timetable yet";
+  return [published, t.version && `${published ? "version" : "Version"} ${t.version}`, checked].filter(Boolean).join(" · ") || "Date not known yet";
 }
 
 /** Where a request came from, as History names it. */

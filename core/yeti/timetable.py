@@ -15,6 +15,7 @@ from pathlib import Path
 
 from yeti import clock as clk
 from yeti.connectors import tfi
+from yeti.connectors.base import ConnectorError
 from yeti.connectors.registry import Mode
 
 log = logging.getLogger("yeti.timetable")
@@ -67,26 +68,30 @@ async def check(st, now: datetime) -> None:
     table = st.timetable
     wanted = await selection(st)
     if wanted is None:
-        await table.save(requested_at=None)  # nothing would ever answer the button
+        if (await table.state()).requested_at:  # tfi is off or unreachable: the press failed
+            await table.save(requested_at=None, result="failed")
         return
     stops = json.dumps(wanted)
     async with table.lock() as ours:
         if not ours:
             return
         state = await table.state()
+        if state.running_since:  # we hold the lock, so that run was killed
+            await table.save(running_since=None, result="failed")
+            state = await table.state()
         why = due(state, stops, now)
         if why is None:
             return
-        # counted as failed until it ends well, so a killed run is retried hourly and not in a loop
+        # counted as a failure until it ends well: a killed run is retried hourly, not in a loop
         await table.save(
-            requested_at=None, running_since=now, checked_at=now, result="failed", tried=stops,
+            requested_at=None, running_since=now, checked_at=now, tried=stops,
             failures=state.failures + 1 if why == "retry" else 1,
         )  # fmt: skip
         try:
             await _load(st, now, wanted, stops, state)
         except Exception:  # boundary: the old timetable stays, and this is tried again
             log.exception("Timetable load failed")
-            await table.save(running_since=None)
+            await table.save(running_since=None, result="failed")
 
 
 async def _load(st, now: datetime, wanted: dict, stops: str, state: tfi.CheckState) -> None:
@@ -113,6 +118,8 @@ async def _load(st, now: datetime, wanted: dict, stops: str, state: tfi.CheckSta
         loaded = await asyncio.to_thread(  # minutes of parsing: the loop keeps going
             tfi.load_zip, path, wanted["names"], wanted["ids"], days, wanted["buses"]
         )
+    if not loaded.rows or not loaded.services:
+        raise ConnectorError("The new timetable has no trips at these stops.")
     await table.replace(
         loaded, now, result="updated", loaded=stops, version=loaded.version,
         dated=_published(got.last_modified) or loaded.start, **file, **done,

@@ -100,5 +100,5 @@ test("the timetable says what the last check came to, and how old the file is", 
   expect(timetableState(null)).toBe("Couldn’t be read");
   expect(timetableAge(t)).toBe("Published 21 Dec");
   expect(timetableAge({ ...t, dated: null, version: "v7" })).toBe("Version v7");
-  expect(timetableAge({ ...t, dated: null })).toBe("No timetable yet");
+  expect(timetableAge({ ...t, dated: null })).toBe("Date not known yet");
 });

@@ -4,8 +4,7 @@ The timetable is `GTFS_Realtime.zip`, checked daily (`yeti.timetable`), streamed
 the stops of the commute, so the tables stay small. Live updates are a protobuf feed with an
 `x-api-key`. The feed is asked for at most once a minute, whoever asks: every caller reads the same
 cached copy. A feed that is down leaves the timetable (`source` "timetable"), and no timetable
-leaves
-an estimate.
+leaves an estimate.
 
 The Luas may or may not appear in the live feed. `Tfi.report` counts how many of today's Luas and
 bus rides had a live update, so the first real run says which it is.
@@ -36,6 +35,7 @@ log = logging.getLogger(__name__)
 POLL = timedelta(seconds=60)
 STUCK = timedelta(minutes=30)  # a run older than this was killed, not slow
 TRAM, BUS = "0", "3"  # GTFS route_type
+MOST_STOPS = 50  # one commute name matching more is not a stop's name
 FeedGetter = Callable[[], Awaitable[bytes]]
 
 
@@ -118,9 +118,19 @@ def load_zip(
             with z.open(name) as raw:
                 yield from csv.DictReader(io.TextIOWrapper(raw, encoding="utf-8-sig"))
 
+        found: dict[str, dict[str, str]] = {w: {} for w in wanted if w}
         for s in table("stops.txt"):
-            if s["stop_id"] in extra_ids or any(w and w in s["stop_name"].lower() for w in wanted):
+            if s["stop_id"] in extra_ids:
                 out.stops[s["stop_id"]] = s["stop_name"]
+            for w, stops in found.items():
+                if len(stops) <= MOST_STOPS and w in s["stop_name"].lower():
+                    stops[s["stop_id"]] = s["stop_name"]
+        for w, stops in found.items():
+            # or a household member's "a" would keep the whole country's rows in memory
+            if len(stops) > MOST_STOPS:
+                log.warning("%r matches too many stops, so it is left out", w)
+            else:
+                out.stops.update(stops)
         kept = [r for r in table("stop_times.txt") if r["stop_id"] in out.stops]
         kept_ids = {k["trip_id"] for k in kept}
         trips = {t["trip_id"]: t for t in table("trips.txt") if t["trip_id"] in kept_ids}

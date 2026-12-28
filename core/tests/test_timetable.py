@@ -222,10 +222,42 @@ async def test_a_run_that_was_killed_is_retried_an_hour_later(world):
     killed.cancel()
     await asyncio.gather(killed, return_exceptions=True)
     world.server.gate = None
-    assert (await world.st.timetable.state()).result == "failed"
-    await world.check(NOW + timedelta(seconds=10))
+    state = await world.check(NOW + timedelta(seconds=10))
     assert len(world.server.asked) == 1
+    # the lock is free, so that run is dead: no more "Checking…", and the button works
+    assert not state.checking(NOW + timedelta(seconds=10)) and state.result == "failed"
     assert (await world.check(NOW + timedelta(hours=1))).result == "updated"
+
+
+async def test_a_run_still_going_after_half_an_hour_is_not_called_a_failure(world):
+    await world.check()
+    world.server.gate = asyncio.Event()
+    running = asyncio.create_task(world.check(TOMORROW))
+    await asyncio.sleep(0.05)
+    assert (await world.st.timetable.state()).result == "updated"  # the last one that ended
+    world.server.gate.set()
+    await running
+
+
+async def test_a_name_that_matches_half_the_country_is_left_out(world, caplog):
+    world.server.body = gtfs(*(f"Stop a{i}" for i in range(60)))
+    await world.st.routines.change(OWNER, "morning", config={"commute": {"alight": "a"}})
+    assert (await world.check()).result == "updated"
+    assert len(world.st.timetable.data.stops) == 2  # Goldenbridge and Abbey Street
+    assert "matches too many stops" in caplog.text
+
+
+async def test_a_file_with_none_of_the_stops_does_not_replace_a_good_one(world):
+    await world.check()
+    old = world.st.timetable.data
+    empty = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(world.server.body)) as src, zipfile.ZipFile(empty, "w") as z:
+        for name in src.namelist():
+            text = src.read(name).decode()
+            z.writestr(name, text.splitlines()[0] + "\n" if name == "stop_times.txt" else text)
+    world.server.body, world.server.etag = empty.getvalue(), '"b"'
+    state = await world.check(TOMORROW)
+    assert state.result == "failed" and world.st.timetable.data is old
 
 
 async def test_it_waits_for_an_owner(world):
@@ -244,6 +276,7 @@ async def test_with_no_live_timetable_a_press_is_dropped_and_nothing_is_asked(wo
     await world.st.timetable.press(NOW)
     state = await world.check()
     assert state.requested_at is None and world.server.asked == []
+    assert state.result == "failed"  # said, not the last "Up to date"
 
 
 def test_the_daily_check_is_at_half_past_three_in_dublin_across_the_clock_change():
