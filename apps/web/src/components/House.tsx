@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { api } from "@/api/client";
 import type { components } from "@yeti/api-client";
-import { backupLine } from "@yeti/api-client";
+import { backupLine, timetableAge, timetableState } from "@yeti/api-client";
 import type { Me } from "@/session";
 
 type Row = components["schemas"]["ServiceRow"];
@@ -95,6 +95,34 @@ export function Services({ me }: { me: Me }) {
   );
 }
 
+function TimetableCard({ me, t, load }: { me: Me; t: SystemData["timetable"]; load: () => Promise<void> }) {
+  const [failed, setFailed] = useState(false);
+  const checking = !!t?.checking;
+  useEffect(() => {
+    if (!checking) return;
+    const poll = setInterval(() => void load(), 2000);
+    return () => clearInterval(poll);
+  }, [checking, load]);
+  const refresh = async () => {
+    const started = await api(me.role).POST("/v1/system/timetable/refresh").then((r) => !!r.data, () => false);
+    setFailed(!started);
+    await load();
+  };
+  return (
+    <section className="card" aria-label="Bus and Luas timetable">
+      <h2>Bus and Luas timetable</h2>
+      <ul className="rows">
+        <li className="row">
+          <div className="grow">{timetableAge(t)}</div>
+          <span role="status" className={`chip${t?.result === "failed" && !checking ? " warn-chip" : ""}`}>{timetableState(t)}</span>
+        </li>
+      </ul>
+      {failed && <p role="alert" className="notice">The check didn’t start.</p>}
+      {t?.mode === "live" && <button disabled={checking} onClick={() => void refresh()}>Refresh timetable</button>}
+    </section>
+  );
+}
+
 export function System({ me }: { me: Me }) {
   const { data, note, load } = useRead<SystemData>(useCallback(() => api(me.role).GET("/v1/system"), [me.role]));
   return (
@@ -123,6 +151,7 @@ export function System({ me }: { me: Me }) {
               </li>
             </ul>
           </section>
+          <TimetableCard me={me} t={data.timetable} load={load} />
           <section className="card" aria-label="Connectors">
             <h2>Connectors</h2>
             <Connected rows={data.connectors} />

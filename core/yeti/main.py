@@ -55,6 +55,7 @@ from yeti.connectors.fake_web import FakeWeb
 from yeti.connectors.google import Google
 from yeti.connectors.registry import Registry, build_registry
 from yeti.connectors.sherpa import KINDS, Said, Sherpa
+from yeti.connectors.tfi import PgTimetable
 from yeti.connectors.web import Web
 from yeti.credentials import REFRESH_SECONDS, Credentials, CredentialsUnavailable, litellm_api_key
 from yeti.daily import Daily
@@ -292,6 +293,7 @@ async def build_daily(app: FastAPI, pool, live: Live) -> None:
     st.reminders = Reminders(PgReminders(pool), st.users, live=live)
     st.timers = ValkeyTimers(st.settings.valkey_url)
     st.lists = Lists(PgLists(pool))
+    st.timetable = PgTimetable(pool)
     st.clock = clk.system_clock
     st.home_routines = HomeRoutines(st, PgHomeRoutines(pool))
     if getattr(st, "chat", None):

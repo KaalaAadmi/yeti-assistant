@@ -12,10 +12,10 @@ from functools import partial
 
 from procrastinate import App, PsycopgConnector
 
+from yeti import timetable
 from yeti.backup import watch as watch_backup
 from yeti.connectors import factory
 from yeti.connectors.registry import build_registry
-from yeti.day import load_timetable
 from yeti.home import HomeService
 from yeti.leave import leave_tick
 from yeti.media_ready import announce_ready
@@ -37,7 +37,7 @@ SCHEDULE = {
     "routine_tick": "* * * * * 0",  # every minute: the night and evening routines, and waking up
     "leave_check": "*/2 * * * * 0",  # every 2 minutes: leave-by, its reminders and running late
     "check_backup": "*/10 * * * * 0",  # a failed or missing nightly backup: one notice to Arnav
-    "load_timetable": "0 4 * * 1 0",  # Monday 04:00: the bus and Luas timetable
+    "timetable_tick": "* * * * * */10",  # the bus and Luas timetable: is a check due?
 }
 
 
@@ -164,12 +164,11 @@ def make_jobs(st, connector) -> App:
             "morning", datetime.fromtimestamp(timestamp, UTC), partial(leave_tick, st)
         )
 
-    @job("load_timetable")
-    async def load_the_timetable(timestamp: int):
+    @job("timetable_tick")
+    async def timetable_tick(timestamp: int):
         try:
-            kept = await load_timetable(st, datetime.fromtimestamp(timestamp, UTC))
-            log.info("Timetable loaded: %s stops kept", kept)
-        except Exception:  # boundary: a failed download leaves last week's timetable in place
-            log.exception("Timetable load failed")
+            await timetable.check(st, st.clock())
+        except Exception:  # boundary: the database may be restarting; the next one looks again
+            log.exception("Timetable check failed")
 
     return app

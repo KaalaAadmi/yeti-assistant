@@ -35,13 +35,32 @@ export function dublinToday(now = new Date()): string {
   return now.toLocaleDateString("en-IE", { ...HOUSE, weekday: "long", day: "numeric", month: "long" });
 }
 
-/** Where a request came from, as History names it. */
 /** The System screen's line for what the backup job last reported, the same in both apps. */
 export function backupLine(b: components["schemas"]["LastBackup"] | null): string {
   if (!b) return "No report yet";
   return `${b.ok ? "OK" : `Failed at: ${b.step}`}, ${clockTime(b.at, new Date(), { day: "numeric", month: "short" })}`;
 }
 
+type Timetable = components["schemas"]["TimetableStatus"] | null;
+
+/** What the last check of the bus and Luas timetable came to, in both apps' words. */
+export function timetableState(t: Timetable): string {
+  if (!t) return "Couldn’t be read";
+  if (t.mode !== "live") return t.mode === "demo" ? "(demo data)" : "Not set up";
+  if (t.checking) return "Checking…";
+  if (!t.result) return "Not checked yet";
+  return { current: "Up to date", updated: "Updated", failed: "Couldn’t download: try again later" }[t.result];
+}
+
+/** Which timetable is in use and when it was last asked about, so a stale one shows. */
+export function timetableAge(t: Timetable): string {
+  if (!t) return "";
+  const published = t.dated && `Published ${new Date(`${t.dated}T12:00:00Z`).toLocaleDateString("en-IE", { ...HOUSE, day: "numeric", month: "short" })}`;
+  const checked = t.checked_at && `checked ${clockTime(t.checked_at, new Date(), { day: "numeric", month: "short" })}`;
+  return [published, t.version && `${published ? "version" : "Version"} ${t.version}`, checked].filter(Boolean).join(" · ") || "Date not known yet";
+}
+
+/** Where a request came from, as History names it. */
 export const CHANNEL: Record<string, string> = { voice: "Voice", ios: "Phone", android: "Phone", web: "Web", desktop: "Desktop", discord: "Discord", openwebui: "Open WebUI", routine: "Schedule" };
 
 export const MEDIA_KINDS = ["movie", "series", "anime", "music", "book", "comic", "manga"] as const satisfies readonly components["schemas"]["MediaRequest"]["kind"][];

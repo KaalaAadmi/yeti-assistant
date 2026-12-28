@@ -22,6 +22,7 @@ from tests.idp import Idp
 from yeti.approvals import Approval
 from yeti.auth import User
 from yeti.connectors.registry import build_registry
+from yeti.connectors.tfi import MemoryTimetable
 from yeti.credentials import Credentials
 from yeti.device_keys import parse as phone_parse
 from yeti.discord_links import MemoryDiscordLinks
@@ -665,6 +666,7 @@ def boot(
     monkeypatch.setattr("yeti.main.ValkeyBus", lambda url: MemoryBus())
     monkeypatch.setattr("yeti.main.PgRoutines", lambda p: MemoryRoutines())
     monkeypatch.setattr("yeti.main.PgOffice", lambda p: MemoryOffice())
+    monkeypatch.setattr("yeti.main.PgTimetable", lambda p: MemoryTimetable())
     monkeypatch.setattr("yeti.main.PgRuns", lambda p: MemoryRuns())
     monkeypatch.setattr("yeti.main.PgOutbox", lambda p: MemoryOutbox())
     monkeypatch.setattr("yeti.main.PgDiscordLinks", lambda p: access.links)

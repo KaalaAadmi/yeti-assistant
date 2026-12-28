@@ -12,18 +12,22 @@ jest.mock("../src/live", () => ({
   useLive: () => ({ requests: {}, offline: false, pulse: 0, on: () => () => {} }),
 }));
 
+const held: S["TimetableStatus"] = { mode: "live", checking: false, result: "current", dated: "2026-12-21", version: null, checked_at: "2026-12-22T03:30:00Z" };
+let timetable = held;
 const row = (name: string, state: string): S["ServiceRow"] => ({ name, state, host: "homelab", connected: state.startsWith("live") });
 let asked: string[];
 
 async function open(url: string, role = "owner", name = "Arnav") {
   asked = [];
+  timetable = held;
   await SecureStore.setItemAsync("yeti.dev-user", JSON.stringify({ role, name }));
   const serve = (path: string, body: Parameters<typeof json>[0]) => ({ [`GET ${path}`]: () => (asked.push(path), json(body)) });
   global.fetch = fakeCore({
     "GET /v1/approvals": () => json([]),
     "GET /v1/discord/link-requests": () => json([]),
     ...serve("/v1/services", { connectors: [row("wardrobe", "fake"), row("tfi", "live (read-only)")], found: [{ name: "Mealie", box: "K8 Plus", port: 9925 }], scan_available: true, demo: true } satisfies S["Services"]),
-    ...serve("/v1/system", { checks: [{ name: "Database", up: true }, { name: "Valkey", up: false }], connectors: [row("weather", "off (unreachable)")], backup: { at: "2026-12-22T02:30:00Z", ok: false, step: "vault", ok_at: null } } satisfies S["System"]),
+    "POST /v1/system/timetable/refresh": () => ((timetable = { ...held, checking: true }), json(timetable)),
+    "GET /v1/system": () => (asked.push("/v1/system"), json({ timetable, checks: [{ name: "Database", up: true }, { name: "Valkey", up: false }], connectors: [row("weather", "off (unreachable)")], backup: { at: "2026-12-22T02:30:00Z", ok: false, step: "vault", ok_at: null } } satisfies S["System"])),
     ...serve("/v1/usage", { month: "2026-12", turns: 12, private_turns: 3, roles: [{ role: "yeti-fast", turns: 9 }], spend_usd: null, budget_usd: null } satisfies S["Usage"]),
   }).impl;
   await renderRouter("./app", { initialUrl: url });
@@ -52,6 +56,17 @@ test("System shows what is down and offers no restart", async () => {
   expect(screen.getByText("Unreachable")).toBeTruthy();
   expect(screen.queryByText(/restart$/i)).toBeNull();
 });
+
+test("System shows the timetable's date, and a refresh says Checking until it is done", async () => {
+  await open("/system");
+  expect(await screen.findByText(/^Published 21 Dec · checked 22 Dec,? 03:30/)).toBeTruthy();
+  expect(screen.getByText("Up to date")).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText("Refresh timetable"));
+  expect(await screen.findByText("Checking…")).toBeTruthy();
+  expect(screen.getByLabelText("Refresh timetable").props.accessibilityState.disabled).toBe(true);
+  timetable = { ...held, result: "updated" };
+  expect(await screen.findByText("Updated", {}, { timeout: 4000 })).toBeTruthy();
+}, 10000);
 
 test("Usage says not available, never zero", async () => {
   await open("/usage");

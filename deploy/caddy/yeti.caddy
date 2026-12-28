@@ -1,9 +1,16 @@
-# YETI's site. Copy into the house's Caddyfile (deploy/HOMELAB-CHANGES.md). Caddy needs two variables:
-# YETI_DOMAIN (the house's domain) and YETI_TUNNEL_ADDRESS (cloudflared's fixed address).
+# YETI's site. Copy into the house's Caddyfile (deploy/HOMELAB-CHANGES.md). Caddy needs three variables:
+# YETI_DOMAIN (the house's domain), YETI_TUNNEL_ADDRESS (cloudflared's fixed address) and
+# CLOUDFLARE_API_TOKEN, and must be built with the caddy-dns/cloudflare module.
 #
 # No `log` here: access logs would keep the sign-in code and the live-stream ticket from the query.
 # No `trusted_proxies` anywhere: core believes only what Caddy itself writes in X-Forwarded-For.
 yeti.{$YETI_DOMAIN} {
+	# Not under the house's wildcard certificate, and with no public A record only DNS can prove it.
+	tls {
+		dns cloudflare {$CLOUDFLARE_API_TOKEN}
+		resolvers 1.1.1.1
+	}
+
 	# Through the Cloudflare Tunnel: core's API, which applies its own list (core/yeti/network.py),
 	# and of the web app only the pages the tunnel is for (Q93). Anything else is not there.
 	@tunnel remote_ip {$YETI_TUNNEL_ADDRESS}

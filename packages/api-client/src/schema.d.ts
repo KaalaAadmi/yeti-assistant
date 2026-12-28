@@ -1815,6 +1815,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/system/timetable/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh Timetable
+         * @description Asks the worker to check now. While one is waiting or running, this shows that one.
+         */
+        post: operations["refresh_timetable_v1_system_timetable_refresh_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/timers": {
         parameters: {
             query?: never;
@@ -4041,6 +4061,7 @@ export interface components {
             checks: components["schemas"]["Check"][];
             /** Connectors */
             connectors: components["schemas"]["ServiceRow"][];
+            timetable: components["schemas"]["TimetableStatus"] | null;
         };
         /**
          * Tags
@@ -4101,6 +4122,24 @@ export interface components {
             label: string;
             /** Seconds */
             seconds: number;
+        };
+        /** TimetableStatus */
+        TimetableStatus: {
+            /** Checked At */
+            checked_at: string | null;
+            /** Checking */
+            checking: boolean;
+            /** Dated */
+            dated: string | null;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "live" | "demo" | "off";
+            /** Result */
+            result: ("updated" | "current" | "failed") | null;
+            /** Version */
+            version: string | null;
         };
         /** TodayOut */
         TodayOut: {
@@ -8175,6 +8214,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["System"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refresh_timetable_v1_system_timetable_refresh_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-dev-user"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimetableStatus"];
                 };
             };
             /** @description Validation Error */

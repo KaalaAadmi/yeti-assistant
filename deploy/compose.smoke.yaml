@@ -33,7 +33,7 @@ services:
     environment: {YETI_DOMAIN: example.test, YETI_TUNNEL_ADDRESS: 172.30.0.9}
     volumes:
       - "./smoke/Caddyfile:/etc/caddy/Caddyfile:ro"
-      - "./caddy/yeti.caddy:/etc/caddy/yeti.caddy:ro"
+      - "${YETI_SMOKE_CADDY_SITE:?}:/etc/caddy/yeti.caddy:ro"
     networks:
       homelab: {ipv4_address: 172.30.0.3, aliases: [yeti.example.test]}
       tailnet: {aliases: [yeti.example.test]}

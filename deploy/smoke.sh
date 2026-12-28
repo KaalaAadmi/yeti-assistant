@@ -33,10 +33,14 @@ for net in homelab:172.30.0.0/24:172.30.0.128/25 db:172.31.0.0/24: tailnet:100.1
 done
 
 sed "s|ghcr.io/kaalaaadmi|$registry|" compose.yaml >"$work/compose.yaml"
+# the real block, less its certificate: there is no Cloudflare here, and `local_certs` signs instead
+sed '/^[[:space:]]*tls {$/,/^[[:space:]]*}$/d' caddy/yeti.caddy >"$work/yeti.caddy"
+if cmp -s caddy/yeti.caddy "$work/yeti.caddy"; then echo "FAIL  no tls block to take out of yeti.caddy"; exit 1; fi
 secret=$(openssl rand -hex 32)
 cat >"$work/env" <<ENV
 YETI_IMAGE_TAG=$tag
 YETI_SMOKE_REGISTRY=$registry
+YETI_SMOKE_CADDY_SITE=$work/yeti.caddy
 YETI_UID=1000
 YETI_GID=1000
 YETI_VAULT_DIR=$work/vault

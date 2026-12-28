@@ -4,8 +4,12 @@ For Arnav, at the box. Set up once, upgrade, roll back, restore, and what to do 
 wrong. `docs/HOME-TESTS.md` is the test run that follows the first set-up.
 
 **Every box command runs as root** (`sudo -i`), from `/opt/yeti/deploy`, so that one user holds the
-checkout, `.env` and the GHCR login. `<domain>` is the house's domain. `PG` is the name of the
+checkout, `.env` and the GHCR login. `PG` is the name of the
 shared Postgres container: set it once per shell with `PG=<its name>`.
+
+**YETI is `https://yeti.arnavbhattacharya.com`**, for your own devices and the tunnel alike, and **Authentik's public
+name is `auth.arnavbhattacharya.com`**. Neither is under `home.`: Cloudflare's free certificate covers only
+first-level names.
 
 ## First-time setup
 
@@ -26,10 +30,12 @@ as the images.
 
 In the homelab's own repo, do `deploy/HOMELAB-CHANGES.md` sections 1 to 3: the fixed addresses, the
 `yeti-memory` network with Postgres and LiteLLM on it, `cap_drop: [NET_RAW]` on their neighbours, the
-Caddy block, the tunnel hostname (through Caddy), and the AdGuard rewrite for your own devices.
+Caddy block and its `CLOUDFLARE_API_TOKEN`, the two tunnel hostnames (YETI's through Caddy,
+Authentik's to `http://authentik-server:9000`), and the AdGuard rewrite and split-DNS entry for
+YETI's name alone, for your own devices.
 
 *Worked:* `docker network inspect yeti-memory --format '{{.Internal}} {{range .Containers}}{{.Name}} {{end}}'`
-says `true` and names Postgres and LiteLLM; from a device on Tailscale, `nslookup yeti.<domain>`
+says `true` and names Postgres and LiteLLM; from a device on Tailscale, `nslookup yeti.arnavbhattacharya.com`
 gives the box's `100.x` address.
 
 ### 3. Postgres logins and pgvector
@@ -48,7 +54,8 @@ section 4).
 ### 4. LiteLLM: roles and Hindsight's key
 
 Map every role in `deploy/litellm.yaml`. `yeti-private`, `yeti-stt`, `yeti-tts`, `yeti-vision` and
-`yeti-embed` are local, with no fallback and no `default_fallbacks`. Then make two virtual keys:
+`yeti-embed` are local: each may fall back only to another local model (such as `yeti-private` to
+`yeti-private-local`), never to the cloud, and there is no `default_fallbacks`. Then make two virtual keys:
 core's own, for every role, and Hindsight's. `<litellm address>` is where LiteLLM answers from the
 box, and `LITELLM_MASTER_KEY` is in its own compose file.
 
@@ -75,7 +82,7 @@ does not start without it. The Discord bot's token is not an item; it goes in `.
 Two things to make outside the box:
 
 - **Google**, for Calendar: an OAuth client of type Web application, with the redirect
-  `https://yeti.<domain>/v1/connect/google/callback` (the same in `GOOGLE_REDIRECT_URI`), saved as the
+  `https://yeti.arnavbhattacharya.com/v1/connect/google/callback` (the same in `GOOGLE_REDIRECT_URI`), saved as the
   `google-oauth` item. The README, "Google Calendar", has the scopes.
 - **Discord:** a new application "YETI". Bot, Reset Token, into `YETI_DISCORD_BOT_TOKEN`; turn on
   **Message Content Intent**. OAuth2, URL Generator: scopes `bot` and `applications.commands`,
@@ -123,7 +130,7 @@ It only reads. Each line is `ok`, or `FAIL` with the fix.
 
 *Worked:* `--check` lists your items with masked secrets; `yeti-migrate` has exited 0 and every other
 service says healthy (give Hindsight a few minutes); `docker compose logs yeti` shows the connector
-table and no error; `https://yeti.<domain>` over Tailscale shows Sign in.
+table and no error; `https://yeti.arnavbhattacharya.com` over Tailscale shows Sign in.
 
 ### 11. Home Assistant
 
@@ -263,9 +270,9 @@ read `docker compose logs yeti-migrate` (usually `YETI_MIGRATE_DB_PASSWORD`). Ot
 | `Invalid setting: X` | `X` is in the wrong form; `.env.example` says what it is |
 | `core must not run as root: YETI_UID is the vault owner's number` | `YETI_UID` is the vault owner's number, never 0 |
 | `YETI_BOX_CALLERS holds the proxy, the tunnel or a Tailscale address` | only the bot's address and the host's gateway belong there |
-| `OIDC_ISSUER_URL must be an https address in production` | copy it from the provider page |
-| `WEBAUTHN_RP_ID must be the house's own name in production` | `yeti.<domain>` |
-| `WEBAUTHN_ORIGIN must be https on WEBAUTHN_RP_ID in production` | `https://yeti.<domain>` |
+| `OIDC_ISSUER_URL must be an https address in production` | `https://auth.arnavbhattacharya.com/application/o/yeti/` |
+| `WEBAUTHN_RP_ID must be the house's own name in production` | `yeti.arnavbhattacharya.com` |
+| `WEBAUTHN_ORIGIN must be https on WEBAUTHN_RP_ID in production` | `https://yeti.arnavbhattacharya.com` |
 | `the database is N migration(s) behind: run yeti-migrate` | `docker compose up -d`, so `yeti-migrate` runs |
 | `there is no `litellm` credential, so no model can be asked` | add the `litellm` item; check `BW_*` |
 | `LITELLM_BASE_URL: the gateway can't be asked` | is LiteLLM up and on `yeti-memory`? is the key right? |
@@ -291,7 +298,7 @@ used), `Cached credential X unreadable` (`YETI_SECRET_KEY` changed).
 Turn Tailscale on. If it stays, work down this list (core's log shows Caddy's address for every
 request that came through Caddy, so it cannot tell you who called):
 
-1. `nslookup yeti.<domain>` on that device must give the box's `100.x` address. A public address means
+1. `nslookup yeti.arnavbhattacharya.com` on that device must give the box's `100.x` address. A public address means
    you came through the tunnel: fix the AdGuard rewrite (HOMELAB-CHANGES section 3).
 2. `YETI_TRUSTED_PROXY` must be Caddy's address on `homelab` (`./preflight.sh` checks it).
 3. Caddy must see real addresses: if its published ports hand it a Docker address for every visitor,
@@ -325,6 +332,7 @@ changing one in `.env`: `docker compose up -d`, and update the password manager.
 | `YETI_VALKEY_PASSWORD` | Valkey | `.env` | new value |
 | `YETI_DISCORD_SERVICE_TOKEN` | the bot proving itself to core | `.env` | new value |
 | `YETI_DISCORD_BOT_TOKEN` | the bot's Discord login | `.env` | reset in the Discord developer portal |
+| `CLOUDFLARE_API_TOKEN` | Caddy's certificate for YETI's name | Caddy's environment on the box, never a repo | a new token at Cloudflare, then restart Caddy |
 | `HA_WEBHOOK_SECRET` | Home Assistant's webhook | `.env`, Home Assistant | change both |
 | `HINDSIGHT_API_KEY` | core proving itself to Hindsight | `.env` | new value |
 | `YETI_HINDSIGHT_LITELLM_KEY` | Hindsight's model key | `.env` | delete it in LiteLLM and make a new one (step 4) |

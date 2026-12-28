@@ -3,7 +3,7 @@ import { ChevronLeft } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
 import { RefreshControl, ScrollView, Text, View } from "react-native";
 import type { components } from "@yeti/api-client";
-import { backupLine } from "@yeti/api-client";
+import { backupLine, timetableAge, timetableState } from "@yeti/api-client";
 
 import { AwayScreen, useAway } from "./Away";
 import { useSession } from "./session";
@@ -17,7 +17,7 @@ type Client = ReturnType<typeof useSession>["api"];
 const STATE: Record<string, string> = { fake: "Made-up data", live: "Connected", "live (read-only)": "Connected, read-only", "off (no credential)": "Not set up", "off (unreachable)": "Unreachable" };
 const card = { gap: space[3], backgroundColor: color.surface.card, borderRadius: radius.card, padding: space[4] };
 
-function Page<T>({ title, sub, read, children }: { title: string; sub: string; read: (api: Client) => Promise<{ data?: T }>; children: (data: T, reload: () => void) => React.ReactNode }) {
+function Page<T>({ title, sub, read, children }: { title: string; sub: string; read: (api: Client) => Promise<{ data?: T }>; children: (data: T, reload: (quietly?: boolean) => Promise<void>) => React.ReactNode }) {
   const { api, me } = useSession();
   const router = useRouter();
   const [data, setData] = useState<T | null>(null);
@@ -26,8 +26,9 @@ function Page<T>({ title, sub, read, children }: { title: string; sub: string; r
   const owner = me?.role === "owner";
   const away = useAway();
 
-  const load = useCallback(async () => {
-    setBusy(true);
+  // quietly: a poll, which must not flash the pull-to-refresh spinner
+  const load = useCallback(async (quietly?: boolean) => {
+    if (!quietly) setBusy(true);
     try {
       const got = await read(api);
       if (got.data) setData(got.data);
@@ -55,7 +56,7 @@ function Page<T>({ title, sub, read, children }: { title: string; sub: string; r
           <Text style={ty.muted}>{sub}</Text>
         </View>
         {note && <Text accessibilityRole="alert" style={ty.small}>{note}</Text>}
-        {data && children(data, () => void load())}
+        {data && children(data, load)}
       </ScrollView>
     </Screen>
   );
@@ -103,15 +104,41 @@ export function Services() {
   );
 }
 
+function TimetableCard({ t, reload }: { t: components["schemas"]["System"]["timetable"]; reload: (quietly?: boolean) => Promise<void> }) {
+  const { api } = useSession();
+  const [failed, setFailed] = useState(false);
+  const checking = !!t?.checking;
+  useEffect(() => {
+    if (!checking) return;
+    const poll = setInterval(() => void reload(true), 2000);
+    return () => clearInterval(poll);
+  }, [checking, reload]);
+  const refresh = async () => {
+    const started = await api.POST("/v1/system/timetable/refresh").then((r) => !!r.data, () => false);
+    setFailed(!started);
+    await reload(true);
+  };
+  return (
+    <View style={card}>
+      <Text style={ty.h3} accessibilityRole="header">Bus and Luas timetable</Text>
+      <Text style={ty.caption}>{timetableAge(t)}</Text>
+      <Text accessibilityLiveRegion="polite" style={[ty.small, t?.result === "failed" && !checking ? { color: color.state.warning } : undefined]}>{timetableState(t)}</Text>
+      {failed && <Text accessibilityRole="alert" style={ty.small}>The check didn’t start.</Text>}
+      {t?.mode === "live" && <Button title="Refresh timetable" tone="secondary" disabled={checking} onPress={() => void refresh()} />}
+    </View>
+  );
+}
+
 export function System() {
   return (
     <Page title="System" sub="What YETI itself depends on. Upgrades and restarts stay in the terminal." read={useCallback((c: Client) => c.GET("/v1/system"), [])}>
-      {(data) => (
+      {(data, reload) => (
         <>
           <View style={card}>{data.checks.map((c) => <Line key={c.name} name={c.name} value={c.up ? "Up" : "Down"} warn={!c.up} />)}</View>
           <View style={card}>
             <Line name="Last backup" value={backupLine(data.backup)} warn={data.backup?.ok === false} />
           </View>
+          <TimetableCard t={data.timetable} reload={reload} />
           <View style={card}>
             <Text style={ty.h3} accessibilityRole="header">Connectors</Text>
             {connectors(data.connectors)}

@@ -501,7 +501,19 @@ def get_services():
 def get_system():
     checks = [{"name": n, "up": n != "Valkey"} for n in ("Database", "Valkey", "Model gateway")]
     backup = {"at": "2026-10-13T02:30:00Z", "ok": True, "step": None, "ok_at": "2026-10-13T02:30:00Z"}
-    return {"checks": checks, "connectors": rows(), "backup": backup}
+    return {"checks": checks, "connectors": rows(), "backup": backup, "timetable": timetable()}
+
+
+def timetable(checking=False):
+    return {
+        "mode": "live", "checking": checking, "result": "current", "dated": "2026-10-12",
+        "version": None, "checked_at": "2026-10-13T02:30:00Z",
+    }
+
+
+@app.post("/v1/system/timetable/refresh")
+def refresh_timetable():
+    return timetable(checking=True)
 
 
 @app.get("/v1/usage")

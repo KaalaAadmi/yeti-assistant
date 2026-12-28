@@ -61,6 +61,7 @@ TAILSCALE_ONLY = _routes("""
     POST /v1/people/invites/{invite_id}/link
     GET /v1/services
     GET /v1/system
+    POST /v1/system/timetable/refresh
     GET /v1/usage
     GET /v1/media/space
     GET /v1/health/connectors

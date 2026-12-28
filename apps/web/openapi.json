@@ -5024,9 +5024,20 @@
             },
             "title": "Connectors",
             "type": "array"
+          },
+          "timetable": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TimetableStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
+          "timetable",
           "checks",
           "connectors",
           "backup"
@@ -5211,6 +5222,84 @@
           "seconds"
         ],
         "title": "TimerOut",
+        "type": "object"
+      },
+      "TimetableStatus": {
+        "properties": {
+          "checked_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          },
+          "checking": {
+            "title": "Checking",
+            "type": "boolean"
+          },
+          "dated": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dated"
+          },
+          "mode": {
+            "enum": [
+              "live",
+              "demo",
+              "off"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "enum": [
+                  "updated",
+                  "current",
+                  "failed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "required": [
+          "mode",
+          "checking",
+          "result",
+          "dated",
+          "version",
+          "checked_at"
+        ],
+        "title": "TimetableStatus",
         "type": "object"
       },
       "TodayOut": {
@@ -12470,6 +12559,53 @@
           }
         },
         "summary": "System"
+      }
+    },
+    "/v1/system/timetable/refresh": {
+      "post": {
+        "description": "Asks the worker to check now. While one is waiting or running, this shows that one.",
+        "operationId": "refresh_timetable_v1_system_timetable_refresh_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimetableStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Refresh Timetable"
       }
     },
     "/v1/timers": {
