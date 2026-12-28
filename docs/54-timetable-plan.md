@@ -25,4 +25,4 @@
 - [x] API, network list, OpenAPI and client types
 - [x] web and phone System screens
 - [x] HOME-TESTS 2.1, PROGRESS, `.env.example`
-- [ ] suites, review, Ponytail, push, CI
+- [x] suites, review, Ponytail, push, CI

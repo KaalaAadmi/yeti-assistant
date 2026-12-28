@@ -35,7 +35,7 @@ log = logging.getLogger(__name__)
 POLL = timedelta(seconds=60)
 STUCK = timedelta(minutes=30)  # a run older than this was killed, not slow
 TRAM, BUS = "0", "3"  # GTFS route_type
-MOST_STOPS = 50  # one commute name matching more is not a stop's name
+MOST_STOPS = 50  # another person's commute name matching more is not a stop's name
 FeedGetter = Callable[[], Awaitable[bytes]]
 
 
@@ -105,12 +105,19 @@ def base_name(name: str) -> str:
 
 
 def load_zip(
-    source, names: list[str], extra_ids: list[str], days: list[date], routes: list[str]
+    source,
+    names: list[str],
+    extra_ids: list[str],
+    days: list[date],
+    routes: list[str],
+    others: list[str] = (),
 ) -> Loaded:
     """Read a GTFS zip once, keeping only what the commute needs. `names` are stop names (matched
     on the part before any bracket), `extra_ids` are stop ids from TFI_STOP_IDS, `routes` the bus
-    numbers wanted. Every tram is kept, because the Luas line is the one named by its stops."""
+    numbers wanted. Every tram is kept, because the Luas line is the one named by its stops.
+    `others` are matched like `names`, unless one matches more than `MOST_STOPS`."""
     wanted = {base_name(n) for n in names}
+    capped = {base_name(n) for n in others} - wanted
     out = Loaded()
     with zipfile.ZipFile(source) as z:
 
@@ -118,12 +125,13 @@ def load_zip(
             with z.open(name) as raw:
                 yield from csv.DictReader(io.TextIOWrapper(raw, encoding="utf-8-sig"))
 
-        found: dict[str, dict[str, str]] = {w: {} for w in wanted if w}
+        found: dict[str, dict[str, str]] = {w: {} for w in capped if w}
         for s in table("stops.txt"):
-            if s["stop_id"] in extra_ids:
+            name = s["stop_name"].lower()
+            if s["stop_id"] in extra_ids or any(w and w in name for w in wanted):
                 out.stops[s["stop_id"]] = s["stop_name"]
             for w, stops in found.items():
-                if len(stops) <= MOST_STOPS and w in s["stop_name"].lower():
+                if len(stops) <= MOST_STOPS and w in name:
                     stops[s["stop_id"]] = s["stop_name"]
         for w, stops in found.items():
             # or a household member's "a" would keep the whole country's rows in memory

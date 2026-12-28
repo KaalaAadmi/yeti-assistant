@@ -38,8 +38,14 @@ async def selection(st) -> dict | None:
     mine = (await st.routines.get(owner, "morning"))["config"]["commute"]
     saved = await st.routines.store.all_enabled("morning", include_off=True)
     legs = [mine, *({**mine, **r["config"]["commute"]} for r in saved if "commute" in r["config"])]
+    places = ("board", "change", "alight")
+    own = {tfi.base_name(mine[key]) for key in places}
     return {
-        "names": sorted({c[key] for c in legs for key in ("board", "change", "alight")}),
+        "names": sorted({mine[key] for key in places}),
+        # only other people's names are capped (`tfi.MOST_STOPS`): the owner's are never dropped
+        "others": sorted(
+            {c[key] for c in legs for key in places if tfi.base_name(c[key]) not in own}
+        ),
         "buses": sorted({bus for c in legs for bus in c["buses"]}),
         "ids": sorted(st.settings.tfi_stop_ids),
     }
@@ -116,7 +122,13 @@ async def _load(st, now: datetime, wanted: dict, stops: str, state: tfi.CheckSta
             return
         days = [clk.today(now) + timedelta(days=i) for i in range(DAYS)]
         loaded = await asyncio.to_thread(  # minutes of parsing: the loop keeps going
-            tfi.load_zip, path, wanted["names"], wanted["ids"], days, wanted["buses"]
+            tfi.load_zip,
+            path,
+            wanted["names"],
+            wanted["ids"],
+            days,
+            wanted["buses"],
+            wanted["others"],
         )
     if not loaded.rows or not loaded.services:
         raise ConnectorError("The new timetable has no trips at these stops.")

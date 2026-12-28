@@ -1668,6 +1668,10 @@ the permission list is the spec's. The phone's Settings still reads again each t
 - System in both apps shows the file's date, when it was last checked, and Refresh timetable.
   `POST /v1/system/timetable/refresh` is the owner's, over Tailscale only.
 - Migration 31 (`tfi_check`).
+- Someone else's stop name that matches more than 50 stops is left out, with only a log line: their
+  times are then estimated. The owner's names are never dropped.
+- A downloaded file with no trips at the stops is refused, and the old one stays.
+- A run that was killed is marked failed at the next look and retried an hour after it started.
 
 **Left.** The home run. Nothing has asked the NTA: whether it honours a conditional request, and what
 `feed_info.txt` holds, are seen at home. Neither app can edit commute stops; the API can.

@@ -239,12 +239,22 @@ async def test_a_run_still_going_after_half_an_hour_is_not_called_a_failure(worl
     await running
 
 
-async def test_a_name_that_matches_half_the_country_is_left_out(world, caplog):
+async def test_anothers_name_that_matches_half_the_country_is_left_out(world, caplog):
     world.server.body = gtfs(*(f"Stop a{i}" for i in range(60)))
-    await world.st.routines.change(OWNER, "morning", config={"commute": {"alight": "a"}})
+    partner = SimpleNamespace(id="priya", role="partner")
+    await world.st.routines.change(partner, "morning", config={"commute": {"alight": "a"}})
     assert (await world.check()).result == "updated"
-    assert len(world.st.timetable.data.stops) == 2  # Goldenbridge and Abbey Street
+    assert len(world.st.timetable.data.stops) == 3  # the owner's own three
     assert "matches too many stops" in caplog.text
+
+
+async def test_the_owners_own_name_is_never_left_out(world):
+    """ "Abbey Street" is matched inside longer names all over the country."""
+    world.server.body = gtfs(*(f"Abbey Street {i}" for i in range(60)))
+    partner = SimpleNamespace(id="priya", role="partner")
+    await world.st.routines.change(partner, "morning", config={"commute": {"buses": ["39A"]}})
+    await world.check()
+    assert len(await world.st.timetable.stop_ids(["Abbey Street"])) == 61
 
 
 async def test_a_file_with_none_of_the_stops_does_not_replace_a_good_one(world):
