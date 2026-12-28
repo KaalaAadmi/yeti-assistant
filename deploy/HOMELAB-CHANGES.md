@@ -1,7 +1,11 @@
 # What has to change in the homelab's own repo
 
 For Arnav. YETI's repo never edits the homelab's compose files; these are the changes to make there
-before `deploy/compose.yaml` can run. `<domain>` is the house's domain.
+before `deploy/compose.yaml` can run.
+
+**YETI is `https://yeti.arnavbhattacharya.com`**, for your own devices and the tunnel alike, and **Authentik's public
+name is `auth.arnavbhattacharya.com`**. Neither is under `home.`: Cloudflare's free certificate covers only
+first-level names.
 
 ## 1. Fixed addresses on the `homelab` network
 
@@ -15,19 +19,21 @@ YETI trusts three containers by address, so each needs one that Docker will neve
    and no range, pick high fixed addresses nothing has yet, and check again after a reboot.
 3. Give these a fixed `ipv4_address` on `homelab`:
 
-| Container | Why | Goes into YETI's `.env` as |
-|---|---|---|
-| `caddy` | the only source of `X-Forwarded-For` core believes | `YETI_TRUSTED_PROXY` |
-| `cloudflared` | tells tunnel visitors from everyone else | `YETI_TUNNEL_ADDRESS`, and Caddy's own environment |
+| Container | Address | Why | Goes into YETI's `.env` as |
+|---|---|---|---|
+| `caddy` | `172.20.0.2` | the only source of `X-Forwarded-For` core believes | `YETI_TRUSTED_PROXY` |
+| `cloudflared` | `172.20.0.3` | tells tunnel visitors from everyone else | `YETI_TUNNEL_ADDRESS`, and Caddy's own environment |
 
-The Discord bot's address (`YETI_BOT_ADDRESS`) is set by YETI's compose file; choose one in the same
-fixed part.
+The Discord bot's address is `172.20.0.4` (`YETI_BOT_ADDRESS`), which YETI's compose file sets.
 
 ## 2. Caddy
 
 1. Copy the block in `deploy/caddy/yeti.caddy` into the Caddyfile (or `import` it).
-2. Give the Caddy container `YETI_DOMAIN=<domain>` and `YETI_TUNNEL_ADDRESS=<cloudflared's address>`.
-   If that address is wrong, tunnel visitors are served the web app's other pages (core still refuses
+2. Give the Caddy container `YETI_DOMAIN=arnavbhattacharya.com`, `YETI_TUNNEL_ADDRESS=172.20.0.3` and
+   `CLOUDFLARE_API_TOKEN` (Zone Read and DNS Edit on that zone only; keep it out of git). Its build needs
+   the `caddy-dns/cloudflare` module: `docker exec caddy caddy list-modules` lists
+   `dns.providers.cloudflare`.
+   If the tunnel address is wrong, tunnel visitors are served the web app's other pages (core still refuses
    them the data). HOME-TESTS checks it.
 3. No `trusted_proxies` for this site or globally, and no `header_up X-Forwarded-For`.
 4. No access log for this site: a log would keep the sign-in code and the live-stream ticket from
@@ -67,22 +73,27 @@ on the host arrive as). A container with `NET_RAW` can pose as one of those addr
 
 ## 3. Cloudflare Tunnel
 
-Add a public hostname `yeti.<domain>` whose service is **Caddy, never core**: `https://caddy:443`,
-with *Origin Server Name* (`originServerName`) `yeti.<domain>`. A rule that points at `yeti:8000` or
-`yeti-box:8000` would skip Caddy and count as neither Tailscale nor the tunnel.
+Add two public hostnames:
 
-**The tailnet's answer for the same name.** In AdGuard, add a DNS rewrite: `yeti.<domain>` to the
+1. `yeti.arnavbhattacharya.com`, whose service is **Caddy, never core**: `https://caddy:443`, with *Origin Server Name*
+   (`originServerName`) `yeti.arnavbhattacharya.com`. A rule that points at `yeti:8000` or `yeti-box:8000` would skip Caddy
+   and count as neither Tailscale nor the tunnel.
+2. `auth.arnavbhattacharya.com`, whose service is `http://authentik-server:9000`. This puts Authentik's sign-in and admin
+   pages on the internet: give your Authentik account a second factor.
+
+**The tailnet's answer for the same name.** In AdGuard, add a DNS rewrite: `yeti.arnavbhattacharya.com` to the
 box's Tailscale address, and set AdGuard as the tailnet's DNS for that name (Tailscale admin, DNS).
-Public DNS keeps pointing at the tunnel (Q80). Without this, your own devices come through the
+Public DNS keeps pointing at the tunnel (Q80). The rewrite and the
+split-DNS entry are for `yeti.arnavbhattacharya.com` alone: `auth.arnavbhattacharya.com` stays on the tunnel. Without this, your own devices come through the
 tunnel: only the join pages load, no first owner can be made and your screens answer 404. Caddy
-needs a certificate for the name, got the way your other sites get theirs.
+gets the certificate for the name itself, through Cloudflare's DNS (section 2).
 
-Check, from a device on Tailscale: `nslookup yeti.<domain>` gives the box's `100.x` address. And from a
+Check, from a device on Tailscale: `nslookup yeti.arnavbhattacharya.com` gives the box's `100.x` address. And from a
 device on the home Wi-Fi with Tailscale off: it must **not**. A `100.x` address there means AdGuard is
 also the house's DNS and the rewrite cuts those devices off. Then delete the rewrite and add this under
 Filters, Custom filtering rules, which answers tailnet clients only:
 
-    |yeti.<domain>^$client=100.64.0.0/10,dnsrewrite=NOERROR;A;<box's 100.x address>
+    |yeti.arnavbhattacharya.com^$client=100.64.0.0/10,dnsrewrite=NOERROR;A;<box's 100.x address>
 
 Run both checks again. It works only if AdGuard sees the clients' own `100.x` addresses (its query log
 shows them), not a Docker address.

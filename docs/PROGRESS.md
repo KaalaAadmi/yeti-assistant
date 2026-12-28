@@ -1679,3 +1679,13 @@ the permission list is the spec's. The phone's Settings still reads again each t
 **Try it.** `cd core && uv run pytest tests/test_timetable.py tests/test_house_api.py`;
 `DATABASE_TEST_URL=<scratch database> uv run pytest tests/test_timetable_pg.py`;
 `cd apps/web && npm test`; `cd apps/mobile && npm test`; `cd packages/api-client && npm test`.
+
+## YETI's name on the box (prompt 56, 2026-12-28)
+
+**Done.**
+- `deploy/caddy/yeti.caddy` gets its certificate through Cloudflare's DNS. CI validates it with a Caddy
+  built with `caddy-dns/cloudflare`; the smoke run uses the block without its `tls` part.
+- The homelab changes, runbook, home tests and `.env.example` name `yeti.arnavbhattacharya.com` and `auth.arnavbhattacharya.com`.
+- The local-fallback rule is written as local-to-local only. The example config's test is as strict as before.
+
+**Left.** The home run. No certificate has been asked for.

@@ -13,16 +13,21 @@ Marks:
 
 `docs/RUNBOOK.md` has the commands for the first set-up, in the same order; each step here is what
 proves that part. Box commands run on the box, as root (`sudo -i`), in the checkout's `deploy/`
-folder (`/opt/yeti/deploy`). `<domain>` is the house's domain, and `PG` the name of the shared
+folder (`/opt/yeti/deploy`). `PG` is the name of the shared
 Postgres container (`PG=<its name>`).
+
+**YETI is `https://yeti.arnavbhattacharya.com`**, for your own devices and the tunnel alike, and **Authentik's public
+name is `auth.arnavbhattacharya.com`**. Neither is under `home.`: Cloudflare's free certificate covers only
+first-level names.
 
 - [ ] **1.1 The box: code and homelab changes (m13 S3).**
   1. `git -C /opt/yeti log -1 --oneline` shows the commit of `main` whose images you will run, and its
      `images` run on GitHub Actions is green, including the smoke run and the scan. In GitHub,
      Packages: five `yeti-*` images, private.
   2. Make the homelab changes in `deploy/HOMELAB-CHANGES.md` sections 1 to 3 (fixed addresses,
-     `yeti-memory`, `NET_RAW`, Caddy, the tunnel). The tunnel hostname goes **through Caddy**, not straight
-     to core, unlike the other tunnel hostnames.
+     `yeti-memory`, `NET_RAW`, Caddy, the two tunnel hostnames, AdGuard and split DNS for YETI's name
+     alone). YETI's hostname goes **through Caddy**, not straight to core; `auth.arnavbhattacharya.com` goes to
+     `http://authentik-server:9000`.
   3. `docker network inspect yeti-memory --format '{{.Internal}}'` says `true`. (m13)
 
 - [ ] **1.2 Postgres logins and the backup user (m13 S5).**
@@ -33,11 +38,12 @@ Postgres container (`PG=<its name>`).
 - [ ] **1.3 Model gateway (m0, m4, m13).**
   In the box's LiteLLM, compare with `deploy/litellm.yaml`: `yeti-fast`, `yeti-deep`, `yeti-private`,
   `yeti-coder`, `yeti-writer`, `yeti-vision` and `yeti-embed` answer; `yeti-private`, `yeti-stt`,
-  `yeti-tts`, `yeti-vision` and `yeti-embed` are local, with no fallback of any kind and no
+  `yeti-tts`, `yeti-vision` and `yeti-embed` are local: each may fall back only to another local model
+  (such as `yeti-private` to `yeti-private-local`), never to the cloud, and there is no
   `default_fallbacks`. (m0, m4, m13)
 
 - [ ] **1.4 Authentik application for sign-in (m13).**
-  1. One OAuth2/OpenID provider, public client, PKCE. Select a **signing key** (RSA or EC P-256); with none,
+  1. One OAuth2/OpenID provider, public client, PKCE, for an application with the slug `yeti`. Select a **signing key** (RSA or EC P-256); with none,
      tokens are signed with the client secret and core refuses them all. Select **no encryption key**.
   2. Turn on **Include claims in id_token**, and request the `openid profile email offline_access` scopes.
   3. Authentik's own email scope mapping says `email_verified: false`. Make your own mapping that returns
@@ -45,12 +51,14 @@ Postgres container (`PG=<its name>`).
      use it instead, and set `email_verified: true` in your own user's attributes. Nobody should be able to
      change their own email in Authentik. Make one spare account too, never invited by anyone.
   4. Lifetimes as Q87 says (access token 10 minutes).
-  5. In `deploy/.env`: `OIDC_ISSUER_URL` exactly as the provider page shows it (with the trailing slash),
-     `OIDC_CLIENT_ID`, `YETI_OWNER_EMAIL`, `OIDC_JWKS_URL` if core reads keys by an inside address (Q91), and
+  5. In `deploy/.env`: `OIDC_ISSUER_URL=https://auth.arnavbhattacharya.com/application/o/yeti/` (with the trailing slash).
+     `https://auth.arnavbhattacharya.com/application/o/yeti/.well-known/openid-configuration` must give exactly
+     that `issuer` (the provider page shows the name you opened Authentik by, so open it by this one).
+     Also `OIDC_CLIENT_ID`, `YETI_OWNER_EMAIL`, `OIDC_JWKS_URL` if core reads keys by an inside address (Q91), and
      `YETI_TRUSTED_PROXY` as Caddy's one fixed address on the `homelab` network.
-  6. `OIDC_JWKS_URL` is usually `http://<authentik container>:9000/application/o/<app slug>/jwks/`. Step
-     1.6 proves core reads it.
-  7. Add the two redirect addresses, exactly: `yeti://auth` (phone) and `https://yeti.<domain>/auth`.
+  6. `OIDC_JWKS_URL` is usually the host `http://authentik-server:9000` with the path
+     `/application/o/yeti/jwks/`. Step 1.6 proves core reads it.
+  7. Add the two redirect addresses, exactly: `yeti://auth` (phone) and `https://yeti.arnavbhattacharya.com/auth`.
      Allow the web app's origin, or Authentik refuses the browser's token request.
   (m13)
 
@@ -73,10 +81,10 @@ Postgres container (`PG=<its name>`).
   2. `docker compose logs yeti`: the connector table with every connector's real state, and no `litellm`
      or role error. The bot comes online in Discord.
   3. **The first owner, while there is none.** On the iPhone with Tailscale **off** (mobile data), open
-     `https://yeti.<domain>/connect/google#state=check&code=check` in Safari, tap Sign in and use your own
+     `https://yeti.arnavbhattacharya.com/connect/google#state=check&code=check` in Safari, tap Sign in and use your own
      account (no calendar is connected: the two values are made up). No owner is made, and
      `docker compose logs yeti` says "not made the first owner: the request is not from a Tailscale
-     address". Then on the Mac, over Tailscale, open `https://yeti.<domain>` and sign in: that signing in
+     address". Then on the Mac, over Tailscale, open `https://yeti.arnavbhattacharya.com` and sign in: that signing in
      works proves core reads the keys (Q91), and you are the owner. Approvals, "Register this browser":
      add its passkey. The spare account from 1.4, with no invite, is refused. Then decode one access token
      (locally, never on a website): expect `iss`, `aud` = the client id, `azp`, `sub`, `email`,
@@ -155,7 +163,7 @@ Postgres container (`PG=<its name>`).
      `docker compose up -d`.
   2. On the Mac, in `apps/mobile`: `git pull` and `npm install`, set `extra.eas.projectId` (beside `apiUrl`) in `app.config.ts`, register
      the iPhone with `npx eas-cli device:create`, and in the `preview`
-     profile of `eas.json` set `"EXPO_PUBLIC_API_URL": "https://yeti.<domain>"` beside `APP_VARIANT`.
+     profile of `eas.json` set `"EXPO_PUBLIC_API_URL": "https://yeti.arnavbhattacharya.com"` beside `APP_VARIANT`.
      Then `npx eas-cli build --profile preview --platform ios` and install it.
      Expect the app "YETI" with the native orb splash screen and no DomWebView toast. (m12)
 
@@ -431,7 +439,9 @@ Postgres container (`PG=<its name>`).
 - [ ] **3.7 Private data boundary and local model enforcement (m5, m9).**
   Ask a query containing private data (medical/financial/private notes).
   Verify turn is routed exclusively to `yeti-private` on the local AI box.
-  Temporarily stop local `yeti-private` model on the box and repeat query -> expect clean refusal ("I can't do that one right now. It involves private details...") and verify it NEVER falls back to cloud models (Groq). (m5, m9)
+  If `yeti-private` has a local fallback, stop the first model only and repeat -> expect an answer, and
+  LiteLLM's log naming the local fallback.
+  Temporarily stop every local model that serves `yeti-private` and repeat query -> expect clean refusal ("I can't do that one right now. It involves private details...") and verify it NEVER falls back to cloud models (Groq). (m5, m9)
   Do the same for speech (stop `yeti-stt`, hold to talk: "I couldn't hear that just now"; stop `yeti-tts`:
   no spoken reply). In LiteLLM's log, expect no cloud call for either. Core sends no photo to any model of
   its own; 2.19 checks the Wardrobe Engine's. (m13)
@@ -483,12 +493,12 @@ Postgres container (`PG=<its name>`).
   1. From a phone with Tailscale **off** (mobile data): sign-in, chat, lists and lights work. Open People,
      Services, System, Usage and Wardrobe (signed in as Arnav): each says "Turn on Tailscale to open
      this", and History says "Only yours. Turn on Tailscale to see everyone's."
-     `curl -i https://yeti.<domain>/v1/people` and `/healthz` give 404.
+     `curl -i https://yeti.arnavbhattacharya.com/v1/people` and `/healthz` give 404.
   2. From the home Wi-Fi with Tailscale off: the same 404 and the same two lines. With Tailscale on: they
      work, and switching back to the app is enough to clear the lines.
   3. That 1 and 2 behave so is the proof Caddy passes core the real address. If your Tailscale requests
      get 404 too, the runbook's "An owner screen says it is not there" says what to check.
-  4. `for i in $(seq 12); do curl -s -o /dev/null -w '%{http_code}\n' https://yeti.<domain>/v1/auth/config; done`
+  4. `for i in $(seq 12); do curl -s -o /dev/null -w '%{http_code}\n' https://yeti.arnavbhattacharya.com/v1/auth/config; done`
      with Tailscale off: ten `200` then `429` with `Retry-After`. From a second phone on mobile data, at
      the same time: `200` (they are told apart).
   5. Use both apps normally for a few minutes, with the wardrobe open and a media search: expect no

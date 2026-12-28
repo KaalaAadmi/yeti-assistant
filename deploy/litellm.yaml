@@ -2,10 +2,11 @@
 # hosts are placeholders.
 #
 # The local roles (yeti-private, yeti-stt, yeti-tts, yeti-vision, yeti-embed) take private words,
-# speech and pictures. Every deployment of one is a model of your own, and nothing is a fallback
-# for it: no `fallbacks`, `default_fallbacks` (it catches every role), context-window or
-# content-policy fallbacks, and no alias. When the model is down, YETI says it can't.
-# core/tests/test_deploy_litellm.py holds this file to that.
+# speech and pictures. Every deployment of one is a model of your own, and it may fall back only
+# to another model of your own, never to the cloud. No `default_fallbacks` (it catches every role)
+# and no alias to the cloud. When no local model answers, YETI says it can't.
+# A real config may have a local-to-local fallback (`yeti-private` to `yeti-private-local`). This
+# example has none, and core/tests/test_deploy_litellm.py holds it to no fallback of any kind.
 model_list:
   - model_name: yeti-fast
     litellm_params: { model: openai/qwen-fast, api_base: "http://ai-box:8080/v1", api_key: none }

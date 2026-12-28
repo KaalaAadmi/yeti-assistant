@@ -466,3 +466,8 @@ is written for A.
 that doesn't run on the box (Apple Passwords works; the box's Vaultwarden doesn't count), a printed sheet
 at home holds the Backrest repository password and the password manager's recovery, and Vaultwarden's
 and Authentik's data go off the box encrypted, through Backrest.
+
+109. **Which names does AdGuard rewrite?** Prompt 56 says "that one name". Recommend: `yeti.arnavbhattacharya.com`
+alone. Core tells your own devices from the tunnel by their address, so YETI's name needs it, and
+YETI's Caddy block serves no `auth.arnavbhattacharya.com`, which would break if rewritten to the box. Written
+that way; say if Authentik's was meant too.
