@@ -99,7 +99,6 @@ services:
       - "${YETI_APNS_KEY_FILE:-/dev/null}:/run/apns.p8:ro"
     extra_hosts: &hosts
       - "host.docker.internal:host-gateway"
-      - "${YETI_VAULT_HOST:?}:host-gateway"
     networks:
       homelab:
         aliases: [yeti-box]  # the name Caddy and the bot use: it exists on this network only

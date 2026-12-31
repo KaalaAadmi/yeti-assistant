@@ -1689,3 +1689,12 @@ the permission list is the spec's. The phone's Settings still reads again each t
 - The local-fallback rule is written as local-to-local only. The example config's test is as strict as before.
 
 **Left.** The home run. No certificate has been asked for.
+
+## The vault through Caddy's alias (homelab-new prompt 60, 2026-12-31)
+
+**Done.** `deploy/compose.yaml` maps only `host.docker.internal` to the host. The vault's name is now
+Caddy's network alias on `homelab`; `YETI_VAULT_HOST` is gone. A test holds the mapping list.
+
+**Left.** The home run, after `homelab-new`'s Caddy aliases are deployed (HOME-TESTS 1.6).
+
+**Try it.** `cd core && uv run pytest tests/test_deploy_compose.py`.
