@@ -45,25 +45,25 @@ Same setting names in `.env` everywhere, only the values change. Code that works
 homelab is a bug. Rows marked ⚠️ also change behaviour. (The full table is in
 `docs/Connectors and API.md`, "Settings per machine".)
 
-| Setting | Work laptop | Home laptop | Box (production) |
-|---|---|---|---|
-| `YETI_ENV` | `development` | `development` | `production` ⚠️ fakes off, read-only rule off, real recipients (with approval) |
-| `DATABASE_URL` | `postgresql+asyncpg://yeti_dev:yeti_dev@localhost:5433/yeti_dev` | same (its own local Postgres 17) | `postgresql+asyncpg://yeti:<password>@postgres:5432/yeti` |
-| `VALKEY_URL` | `redis://localhost:6379/1` | same | `redis://yeti-valkey:6379/0` (YETI's own container) |
-| `BW_SERVER` | `https://localhost:8222` (test vault) | `https://vault.home.arnavbhattacharya.com` | same, via `extra_hosts` |
-| `BW_CLIENTID`, `BW_CLIENTSECRET`, `BW_PASSWORD` | test vault's `yeti` user | real `yeti` user | real `yeti` user |
-| `BW_COLLECTION` | `YETI` | `YETI` | `YETI` |
-| `BW_CA_CERT` | `$(mkcert -CAROOT)/rootCA.pem` | empty | empty |
-| `LITELLM_BASE_URL` | `http://localhost:4000` | `http://localhost:4000` | `http://litellm:4000` |
-| `LITELLM_API_KEY` | local gateway key | local gateway key | empty ⚠️ read from the vault item `litellm` |
-| `DISCORD_*` IDs | YETI Dev bot's server | Base Camp | Base Camp |
-| `SEARXNG_URL` | empty: fake | `http://homelab:8089` | `http://searxng:8080` |
-| `WEB_FETCH_BLOCKED_DOMAINS` | `arnavbhattacharya.com` | same | same |
-| `OBSIDIAN_VAULT_PATH` | `./dev-data/vault` | `./dev-data/vault` | the real vault, mounted |
-| `CONNECTORS_LIVE` | your choice | your choice | ignored ⚠️ |
-| `DEV_EMAIL_TO` | your address | your address | ignored ⚠️ |
-| `MEDIA_LIVE_REQUESTS` | false | false (true to test a real request) | ignored ⚠️ |
-| `YETI_DEV_LOGIN` | on | on | ignored ⚠️ |
+| Setting                                         | Work laptop                                                      | Home laptop                                | Box (production)                                                               |
+| ----------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------ |
+| `YETI_ENV`                                      | `development`                                                    | `development`                              | `production` ⚠️ fakes off, read-only rule off, real recipients (with approval) |
+| `DATABASE_URL`                                  | `postgresql+asyncpg://yeti_dev:yeti_dev@localhost:5433/yeti_dev` | same (its own local Postgres 17)           | `postgresql+asyncpg://yeti:<password>@postgres:5432/yeti`                      |
+| `VALKEY_URL`                                    | `redis://localhost:6379/1`                                       | same                                       | `redis://yeti-valkey:6379/0` (YETI's own container)                            |
+| `BW_SERVER`                                     | `https://localhost:8222` (test vault)                            | `https://vault.home.arnavbhattacharya.com` | same, via `extra_hosts`                                                        |
+| `BW_CLIENTID`, `BW_CLIENTSECRET`, `BW_PASSWORD` | test vault's `yeti` user                                         | real `yeti` user                           | real `yeti` user                                                               |
+| `BW_COLLECTION`                                 | `YETI`                                                           | `YETI`                                     | `YETI`                                                                         |
+| `BW_CA_CERT`                                    | `$(mkcert -CAROOT)/rootCA.pem`                                   | empty                                      | empty                                                                          |
+| `LITELLM_BASE_URL`                              | `http://localhost:4000`                                          | `http://localhost:4000`                    | `http://litellm:4000`                                                          |
+| `LITELLM_API_KEY`                               | local gateway key                                                | local gateway key                          | empty ⚠️ read from the vault item `litellm`                                    |
+| `DISCORD_*` IDs                                 | YETI Dev bot's server                                            | Base Camp                                  | Base Camp                                                                      |
+| `SEARXNG_URL`                                   | empty: fake                                                      | `http://homelab:8089`                      | `http://searxng:8080`                                                          |
+| `WEB_FETCH_BLOCKED_DOMAINS`                     | `arnavbhattacharya.com`                                          | same                                       | same                                                                           |
+| `OBSIDIAN_VAULT_PATH`                           | `./dev-data/vault`                                               | `./dev-data/vault`                         | the real vault, mounted                                                        |
+| `CONNECTORS_LIVE`                               | your choice                                                      | your choice                                | ignored ⚠️                                                                     |
+| `DEV_EMAIL_TO`                                  | your address                                                     | your address                               | ignored ⚠️                                                                     |
+| `MEDIA_LIVE_REQUESTS`                           | false                                                            | false (true to test a real request)        | ignored ⚠️                                                                     |
+| `YETI_DEV_LOGIN`                                | on                                                               | on                                         | ignored ⚠️                                                                     |
 
 In production core ignores these settings and logs one warning if any is set. The work
 laptop has no Tailscale and no homelab credentials, ever, so every homelab connector stays fake
@@ -258,7 +258,7 @@ rest_command:
     url: "http://<yeti-host>:8000/v1/webhooks/ha"
     method: POST
     headers:
-      Authorization: !secret yeti_authorization  # in secrets.yaml: "Bearer <HA_WEBHOOK_SECRET>"
+      Authorization: !secret yeti_authorization # in secrets.yaml: "Bearer <HA_WEBHOOK_SECRET>"
       Content-Type: "application/json"
     payload: '{"person": "{{ person }}", "zone": "{{ zone }}", "event": "{{ event }}"}'
 
@@ -338,7 +338,7 @@ rest_command:
     url: "http://<yeti-host>:8000/v1/webhooks/ha/phone"
     method: POST
     headers:
-      Authorization: !secret yeti_authorization  # in secrets.yaml: "Bearer <HA_WEBHOOK_SECRET>"
+      Authorization: !secret yeti_authorization # in secrets.yaml: "Bearer <HA_WEBHOOK_SECRET>"
       Content-Type: "application/json"
     payload: '{"person": "{{ person }}", "signal": "{{ signal }}", "wifi_home": {{ wifi_home }} }'
 
@@ -449,12 +449,11 @@ export GROQ_API_KEY=...        # in your shell only, never in a file in this rep
 export LITELLM_MASTER_KEY=$(grep '^LITELLM_API_KEY=' .env | cut -d= -f2-)
 uvx --from 'litellm[proxy]' litellm --config dev/litellm.yaml --host 127.0.0.1 --port 4000
 ```
+
 YETI sends LiteLLM the role name and the prompt, nothing else. LiteLLM decides how each role
 thinks and how long it may write, so core sets no thinking flag and no `max_tokens`. Core waits
 30 s for `yeti-fast` and `yeti-private`, 120 s for `yeti-vision` and 300 s for `yeti-deep`,
 `yeti-coder` and `yeti-writer`. Change one with `MODEL_TIMEOUT_<ROLE>` in `.env` (seconds).
-
-
 
 ### Memory (Hindsight)
 
@@ -608,6 +607,7 @@ Requests made from Discord are left to Sherpa's own bot.
    you don't kick it or reset its token, and nothing it remembers is lost. Restart the bot and its
    log says `2 slash commands registered`. If it says `could not register /link and /unlink`, the
    scope is missing.
+
 4. In Discord, Settings, Advanced, Developer Mode. Right-click the server, yourself and each channel
    to copy IDs into `DISCORD_GUILD_ID`, `DISCORD_OWNER_ID`, `DISCORD_ALLOWED_CHANNEL_IDS` and
    `DISCORD_ALWAYS_ANSWER_CHANNEL_IDS` in `.env`.
