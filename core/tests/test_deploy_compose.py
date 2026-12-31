@@ -337,3 +337,10 @@ def test_compose_itself_accepts_the_file():
     subprocess.run(
         ["docker", "compose", "-f", str(FILE), "config", "-q"], env=os.environ | values, check=True
     )
+
+
+def test_only_the_host_itself_is_mapped():
+    """The *.home names are Caddy's aliases on homelab (homelab-new). Mapped to the host instead,
+    a container on homelab reaches ufw, which drops it."""
+    mapped = {h for s in SERVICES.values() for h in s.get("extra_hosts") or []}
+    assert mapped == {"host.docker.internal:host-gateway"}
