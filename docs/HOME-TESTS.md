@@ -80,6 +80,8 @@ first-level names.
      including after five minutes.
   2. `docker compose logs yeti`: the connector table with every connector's real state, and no `litellm`
      or role error. The bot comes online in Discord.
+     `docker compose exec yeti getent hosts vault.home.arnavbhattacharya.com` answers `172.20.0.2`
+     (Caddy's alias from `homelab-new`; a Tailscale address means Caddy wasn't recreated with its aliases).
   3. **The first owner, while there is none.** On the iPhone with Tailscale **off** (mobile data), open
      `https://yeti.arnavbhattacharya.com/connect/google#state=check&code=check` in Safari, tap Sign in and use your own
      account (no calendar is connected: the two values are made up). No owner is made, and

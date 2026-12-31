@@ -57,6 +57,12 @@ The Discord bot's address is `172.20.0.4` (`YETI_BOT_ADDRESS`), which YETI's com
 
 Caddy talks to core and the web app in plain HTTP on `homelab`.
 
+**Core needs Caddy's aliases** (`homelab-new`, `docker/caddy/compose.yaml`: every `<app>.home.<domain>` name
+as an alias on `homelab`). Core reaches the vault at `https://vault.home.<domain>` through them; YETI's
+compose file no longer maps that name to the host, where ufw drops the call. Deploy the aliases first
+(`docker compose up -d` in `docker/caddy`), then this compose file. `YETI_VAULT_HOST` is no longer read:
+delete its line from `.env`.
+
 **Hindsight's network.** Make it once, with no way out, and put Postgres and LiteLLM on it too (in
 their own compose files, as an external network, beside the ones they have):
 
