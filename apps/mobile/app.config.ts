@@ -20,13 +20,16 @@ const config: ExpoConfig = {
     bundleIdentifier: dev ? "dev.yeti.assistant.dev" : "dev.yeti.assistant",
     supportsTablet: false,
     infoPlist: {
-      NSFaceIDUsageDescription: "YETI asks for Face ID to approve things from this iPhone.",
+      NSFaceIDUsageDescription:
+        "YETI asks for Face ID to approve things from this iPhone.",
       ITSAppUsesNonExemptEncryption: false,
       // The dev client draws a floating gear over every screen. It is not part of the app, so it starts off.
       ...(dev && { EXDevMenuShowFloatingActionButton: false }),
       ...(needsException && {
         NSAppTransportSecurity: {
-          NSExceptionDomains: { [host]: { NSExceptionAllowsInsecureHTTPLoads: true } },
+          NSExceptionDomains: {
+            [host]: { NSExceptionAllowsInsecureHTTPLoads: true },
+          },
         },
       }),
     },
@@ -42,7 +45,8 @@ const config: ExpoConfig = {
     [
       "expo-audio",
       {
-        microphonePermission: "YETI listens only while you hold the mic button.",
+        microphonePermission:
+          "YETI listens only while you hold the mic button.",
         enableBackgroundPlayback: false,
         enableBackgroundRecording: false,
       },
@@ -65,7 +69,8 @@ const config: ExpoConfig = {
     ],
   ],
   experiments: { typedRoutes: true },
-  extra: { apiUrl },
+  owner: "kaalaaadmi",
+  extra: { apiUrl, eas: { projectId: "c0f3a40b-cb4e-47bf-90c0-026a3e607103" } },
 };
 
 export default config;
