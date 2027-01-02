@@ -1,4 +1,6 @@
 import type { ExpoConfig } from "expo/config";
+import tokens from "../../docs/design/tokens.json";
+const { color } = tokens;
 
 // Plain http to core is allowed only in the development build, and only for core's own host.
 // Release profiles (preview, production) get no exception, so they need an https address.
@@ -20,13 +22,16 @@ const config: ExpoConfig = {
     bundleIdentifier: dev ? "dev.yeti.assistant.dev" : "dev.yeti.assistant",
     supportsTablet: false,
     infoPlist: {
-      NSFaceIDUsageDescription: "YETI asks for Face ID to approve things from this iPhone.",
+      NSFaceIDUsageDescription:
+        "YETI asks for Face ID to approve things from this iPhone.",
       ITSAppUsesNonExemptEncryption: false,
       // The dev client draws a floating gear over every screen. It is not part of the app, so it starts off.
       ...(dev && { EXDevMenuShowFloatingActionButton: false }),
       ...(needsException && {
         NSAppTransportSecurity: {
-          NSExceptionDomains: { [host]: { NSExceptionAllowsInsecureHTTPLoads: true } },
+          NSExceptionDomains: {
+            [host]: { NSExceptionAllowsInsecureHTTPLoads: true },
+          },
         },
       }),
     },
@@ -34,6 +39,11 @@ const config: ExpoConfig = {
   android: {
     package: dev ? "dev.yeti.assistant.dev" : "dev.yeti.assistant",
     permissions: ["USE_BIOMETRIC"],
+    adaptiveIcon: {
+      foregroundImage: "./assets/android-icon-foreground.png",
+      monochromeImage: "./assets/android-icon-monochrome.png",
+      backgroundColor: color.bg.base,
+    },
   },
   plugins: [
     "expo-router",
@@ -42,13 +52,30 @@ const config: ExpoConfig = {
     [
       "expo-audio",
       {
-        microphonePermission: "YETI listens only while you hold the mic button.",
+        microphonePermission:
+          "YETI listens only while you hold the mic button.",
         enableBackgroundPlayback: false,
         enableBackgroundRecording: false,
       },
     ],
     // development builds use Apple's sandbox, preview and production the real service
-    ["expo-notifications", { mode: dev ? "development" : "production" }],
+    [
+      "expo-notifications",
+      {
+        mode: dev ? "development" : "production",
+        icon: "./assets/notification-icon.png",
+        color: color.accent.primary,
+      },
+    ],
+    [
+      "expo-splash-screen",
+      {
+        image: "./assets/splash-icon.png",
+        imageWidth: 200,
+        resizeMode: "contain",
+        backgroundColor: color.bg.base,
+      },
+    ],
     ["expo-build-properties", { android: { usesCleartextTraffic: dev } }],
     [
       "expo-font",
@@ -65,7 +92,8 @@ const config: ExpoConfig = {
     ],
   ],
   experiments: { typedRoutes: true },
-  extra: { apiUrl },
+  owner: "kaalaaadmi",
+  extra: { apiUrl, eas: { projectId: "c0f3a40b-cb4e-47bf-90c0-026a3e607103" } },
 };
 
 export default config;
